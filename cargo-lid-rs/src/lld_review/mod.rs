@@ -1002,7 +1002,7 @@ fn disagreement<'a>(fragment: &Fragment, declarations: &'a [Declared]) -> Option
     if named.iter().any(|declaration| agrees(fragment, declaration)) { None } else { named.first().copied() }
 }
 
-/// The declarations one fragment is compared to: those it [`matches`], and
+/// The declarations one fragment is compared to: those it [`fn@matches`], and
 /// none at all where it writes no parentheses, since a fragment without them
 /// names a type rather than a function. Both ways of being compared to nothing
 /// are this answer being empty — the fragment that names no declared function
