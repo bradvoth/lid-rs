@@ -215,6 +215,14 @@ pub struct TheStatusIsZeroWithNoFindingAndOneWithAFinding;
 #[derive(Spec)]
 pub struct ARunThatReachesNoAnswerIsTheToolingStatus;
 
+/// When [`run_with`](crate::catalog::run_with) runs a command whose entry's
+/// invocation is `Invocation::NothingToDo`, the
+/// [`Report`](crate::catalog::Report) it answers with shall carry no findings
+/// and a [`Status`](crate::catalog::Status) of `Pass` — never the refusal an
+/// `Unbuilt` entry answers with.
+#[derive(Spec)]
+pub struct ANothingToDoInvocationAnswersAPassNotARefusal;
+
 // ---- The catalog lists itself -------------------------------------------------
 
 /// When [`table`](crate::catalog::table) is read, every command of pipeline
@@ -323,6 +331,14 @@ pub type TheSyncCommandYieldsOneFindingCarryingTheComparisonsMessage =
 /// that publishes.
 #[derive(Spec)]
 pub struct PackageNamesEveryPublishingMemberInOneInvocation;
+
+/// When [`table`](crate::catalog::table) builds the `package` entry, the
+/// [`Invocation`](crate::catalog::Invocation) it carries shall be
+/// `Invocation::NothingToDo` where the workspace names no publishing member,
+/// and the existing named form — naming every publishing member in one
+/// invocation — otherwise.
+#[derive(Spec)]
+pub struct ACatalogWithNothingToPackageNamesTheNothingToDoInvocation;
 
 /// When [`run_with`](crate::catalog::run_with) is given the `doc` command, the
 /// [`Invocation`](crate::catalog::Invocation) it hands the

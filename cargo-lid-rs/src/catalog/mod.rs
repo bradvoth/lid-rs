@@ -93,9 +93,10 @@ pub enum Unbuilt {
 }
 
 /// What a command is: the fixed invocation and where its findings come from,
-/// or unbuilt and why. One enum, so a built entry has exactly one invocation
-/// and an unbuilt one exactly one reason, and the two cannot contradict each
-/// other.
+/// nothing to run because there is nothing to do (`NothingToDo`), or unbuilt
+/// and why. One enum, so a built entry has exactly one invocation — a real
+/// one or `NothingToDo` — and an unbuilt one exactly one reason, and none of
+/// the three can contradict another.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Invocation {
     /// A cargo invocation that emits a JSON diagnostic stream, whose findings
@@ -118,6 +119,10 @@ pub enum Invocation {
     /// than a tool's, and whose message this slice cannot take apart
     /// (Deferred 7).
     SyncComparison,
+    /// No tool runs, because there is nothing for this command to do here —
+    /// success, not a refusal, unlike [`Unbuilt`], which is one: the command
+    /// is built and nothing failed, there was simply nothing to do it to.
+    NothingToDo,
     /// No invocation: this workspace does not build the command, for the
     /// reason carried.
     Unbuilt(Unbuilt),
@@ -235,11 +240,11 @@ const UNBUILT: &[(&str, Unbuilt)] = &[
     spec::TheCatalogNamesEveryCommandAndWhetherItIsBuilt,
     spec::AnUnbuiltEntryNamesASliceAQuestionOrAnOwnerElsewhere,
     spec::PackageNamesEveryPublishingMemberInOneInvocation,
+    spec::ACatalogWithNothingToPackageNamesTheNothingToDoInvocation,
     spec::TheDocInvocationNamesTheFlagThatDocumentsPrivateItems,
     spec::TheDocInvocationCarriesTheEnvironmentThatDeniesABrokenLink,
 )]
 pub fn table(publishing: &[String]) -> Vec<Command> {
-    let members = publishing.iter().flat_map(|member| ["-p".to_string(), member.clone()]);
     let built = [
         ("check", Invocation::JsonDiagnostics {
             args: ["check", "--all-targets", "--message-format", "json"].map(String::from).to_vec(),
@@ -251,10 +256,7 @@ pub fn table(publishing: &[String]) -> Vec<Command> {
             args: ["doc", "--no-deps", "--document-private-items"].map(String::from).to_vec(),
             env: vec![("RUSTDOCFLAGS".to_string(), "-D rustdoc::broken_intra_doc_links".to_string())],
         }),
-        ("package", Invocation::StderrDiagnostics {
-            args: std::iter::once("package".to_string()).chain(members).collect(),
-            env: Vec::new(),
-        }),
+        ("package", package_invocation(publishing)),
         ("sync", Invocation::SyncComparison),
     ];
     built
@@ -262,6 +264,57 @@ pub fn table(publishing: &[String]) -> Vec<Command> {
         .map(|(name, invocation)| Command { name, invocation })
         .chain(UNBUILT.iter().map(|(name, reason)| Command { name, invocation: Invocation::Unbuilt(reason.clone()) }))
         .collect()
+}
+
+/// The `package` entry's own invocation: [`Invocation::NothingToDo`] where
+/// `publishing` names no member, and
+/// [`package_every_member_invocation`]'s answer otherwise.
+///
+/// The one flow decision behind that row, kept out of [`table`] so that
+/// function stays a flat builder with no branch of its own: `table` builds
+/// nine rows and this item decides which invocation one of them gets, and a
+/// leaf may do one or the other, never both. Building the non-empty answer is
+/// itself a unit of work and stays out of this item for the same reason —
+/// [`package_every_member_invocation`] does that work, so this function only
+/// ever decides and never builds. A wrong answer here — the wrong variant for
+/// an empty or non-empty `publishing` — falsifies
+/// [`ACatalogWithNothingToPackageNamesTheNothingToDoInvocation`](spec::ACatalogWithNothingToPackageNamesTheNothingToDoInvocation)
+/// exactly as a wrong answer from `table` itself would, if `table` ever
+/// stopped calling this helper for the `package` row or handed it the wrong
+/// argument — which is why the claim is cited on both.
+#[implements(spec::ACatalogWithNothingToPackageNamesTheNothingToDoInvocation)]
+pub fn package_invocation(publishing: &[String]) -> Invocation {
+    if publishing.is_empty() { Invocation::NothingToDo } else { package_every_member_invocation(publishing) }
+}
+
+/// The `package` entry's invocation once there is at least one member to
+/// package: `StderrDiagnostics` running `cargo package` with `-p` for every
+/// member `publishing` holds, in one invocation, and no environment.
+///
+/// The unit of work [`package_invocation`] hands off rather than does itself:
+/// [`package_invocation`] holds the one flow decision behind the `package`
+/// row and nothing else, so building the named form — the `args` vector
+/// chaining `"package"` with `-p <member>` for each member — belongs here,
+/// not inline under its `else`, for the same dispatch/work reason the
+/// helper itself was extracted from `table`.
+///
+/// Cited here rather than only on [`package_invocation`]: after this change
+/// `package_invocation` decides which invocation the row gets but no longer
+/// builds the named one itself, so the item that actually names every
+/// publishing member in the invocation is this one. A traced mutant's plan
+/// is exactly the validators of the specs the mutated function itself cites;
+/// a mutant that dropped the `flat_map` over `publishing` — the precise way
+/// this claim could go false — would fall outside the one validator written
+/// to catch it if the citation stayed on `package_invocation` alone, which
+/// cites no `flat_map` of its own to be judged against.
+#[implements(spec::PackageNamesEveryPublishingMemberInOneInvocation)]
+fn package_every_member_invocation(publishing: &[String]) -> Invocation {
+    Invocation::StderrDiagnostics {
+        args: std::iter::once("package".to_string())
+            .chain(publishing.iter().flat_map(|member| ["-p".to_string(), member.clone()]))
+            .collect(),
+        env: Vec::new(),
+    }
 }
 
 /// One command by name: resolve the workspace, read the `gates.md` a finding's
@@ -297,9 +350,9 @@ pub fn run(command: &str) -> Result<Report, String> {
 /// One [`Invocation`] spawned: the tool's two streams, or the reason it could
 /// not be run at all.
 ///
-/// The spawning half's dispatch, over the four things an invocation can be.
+/// The spawning half's dispatch, over the five things an invocation can be.
 ///
-/// Two of its arms spawn nothing, and one of those two decides something a
+/// Three of its arms spawn nothing, and two of those three decide something a
 /// claim states. The `sync` comparison is this binary's own work rather than a
 /// tool's, so nothing about it is a stream until this item says which one it
 /// is: the message goes where a tool with no JSON stream puts its diagnostics,
@@ -308,7 +361,12 @@ pub fn run(command: &str) -> Result<Report, String> {
 /// all, which is
 /// [`TheSyncFindingsAreOneMessageWithDifferencesAndNoneWithout`](spec::TheSyncFindingsAreOneMessageWithDifferencesAndNoneWithout)
 /// made false — so that claim is cited here, and observed without spawning
-/// anything.
+/// anything. `Invocation::NothingToDo` spawns nothing for a different reason:
+/// there is nothing to package, so there is nothing to run, and answering
+/// anything but an empty, successful output would be
+/// [`ANothingToDoInvocationAnswersAPassNotARefusal`](spec::ANothingToDoInvocationAnswersAPassNotARefusal)
+/// made false — a tool that ran and found nothing, not a tool that could not
+/// run.
 ///
 /// The two cargo arms carry no claim: what they answer is a real process's
 /// output, and a validation of either would be a build.
@@ -318,7 +376,7 @@ pub fn run(command: &str) -> Result<Report, String> {
 /// could give makes any claim false. It answers the one sentence
 /// [`unbuilt_sentence`] composes rather than a second one written here, which
 /// is the "six places state a gate" rule and not a claim about a run.
-#[implements(spec::TheSyncFindingsAreOneMessageWithDifferencesAndNoneWithout)]
+#[implements(spec::TheSyncFindingsAreOneMessageWithDifferencesAndNoneWithout, spec::ANothingToDoInvocationAnswersAPassNotARefusal)]
 fn spawned(project: &Project, command: &str, invocation: &Invocation) -> Result<ToolOutput, String> {
     match invocation {
         Invocation::JsonDiagnostics { args } => cargo_output(project, args, &[]),
@@ -326,6 +384,7 @@ fn spawned(project: &Project, command: &str, invocation: &Invocation) -> Result<
         Invocation::SyncComparison => {
             Ok(ToolOutput { stdout: String::new(), stderr: crate::sync::check(project).err().unwrap_or_default() })
         }
+        Invocation::NothingToDo => Ok(ToolOutput::default()),
         Invocation::Unbuilt(reason) => Err(unbuilt_sentence(command, reason)),
     }
 }
@@ -425,16 +484,24 @@ fn run_entry(entry: &Command, gates: &str, runner: &mut impl Runner) -> Report {
 /// [`unbuilt_sentence`] [`run_with`]'s unbuilt arm refuses with, so that this
 /// total match has no arm whose answer nobody wrote down. [`run_with`] refuses
 /// such an entry before any runner is called, so nothing reaches it here.
+///
+/// `Invocation::NothingToDo` ran no tool either, but for the opposite reason:
+/// the command is built and it ran, over nothing to find. The empty finding
+/// list this arm answers with is what makes
+/// [`ANothingToDoInvocationAnswersAPassNotARefusal`](spec::ANothingToDoInvocationAnswersAPassNotARefusal)
+/// hold at [`report_of`], which maps no finding to [`Status::Pass`].
 #[implements(
     spec::EveryDiagnosticOfTheStreamBecomesAFinding,
     spec::ADiagnosticFromAToolWithNoJsonStreamIsReadFromStderr,
     spec::TheSyncFindingsAreOneMessageWithDifferencesAndNoneWithout,
+    spec::ANothingToDoInvocationAnswersAPassNotARefusal,
 )]
 fn findings_of(invocation: &Invocation, output: &ToolOutput, gates: &str, source: &str) -> Vec<Finding> {
     match invocation {
         Invocation::JsonDiagnostics { .. } => findings_from_cargo(&output.stdout, gates, source),
         Invocation::StderrDiagnostics { .. } => findings_from_stderr(&output.stderr, gates, source),
         Invocation::SyncComparison => sync_findings(&output.stderr, source),
+        Invocation::NothingToDo => Vec::new(),
         Invocation::Unbuilt(reason) => vec![tooling_finding(source, unbuilt_sentence(source, reason))],
     }
 }
@@ -1070,7 +1137,10 @@ Caused by:
     fn reason_of(entries: &[Command], name: &str) -> Unbuilt {
         match entry_of(entries, name).invocation {
             Invocation::Unbuilt(reason) => reason,
-            Invocation::JsonDiagnostics { .. } | Invocation::StderrDiagnostics { .. } | Invocation::SyncComparison => {
+            Invocation::JsonDiagnostics { .. }
+            | Invocation::StderrDiagnostics { .. }
+            | Invocation::SyncComparison
+            | Invocation::NothingToDo => {
                 panic!("`{name}` is unbuilt here")
             }
         }
@@ -1107,6 +1177,7 @@ Caused by:
             Invocation::JsonDiagnostics { .. } => "cargo's JSON stream",
             Invocation::StderrDiagnostics { .. } => "the tool's stderr",
             Invocation::SyncComparison => "the sync comparison",
+            Invocation::NothingToDo => "nothing to do",
             Invocation::Unbuilt(_) => "nothing to run",
         }
     }
@@ -1118,7 +1189,7 @@ Caused by:
     fn args_of(invocation: &Invocation) -> Vec<String> {
         match invocation {
             Invocation::JsonDiagnostics { args } | Invocation::StderrDiagnostics { args, .. } => args.clone(),
-            Invocation::SyncComparison | Invocation::Unbuilt(_) => Vec::new(),
+            Invocation::SyncComparison | Invocation::NothingToDo | Invocation::Unbuilt(_) => Vec::new(),
         }
     }
 
@@ -1129,8 +1200,16 @@ Caused by:
     ///
     /// `package`'s arguments name every publishing member, which is the one
     /// thing here that comes from the workspace rather than from the table.
+    /// Where `publishing` names none, `package`'s row is `NothingToDo`
+    /// rather than the named form — nothing to run and no argument, since
+    /// there is nothing to package.
     fn fixed(publishing: &[String]) -> Vec<(&'static str, &'static str, Vec<String>)> {
         let named: Vec<String> = publishing.iter().flat_map(|member| ["-p".to_string(), member.clone()]).collect();
+        let package = if publishing.is_empty() {
+            ("package", "nothing to do", Vec::new())
+        } else {
+            ("package", "the tool's stderr", [strings(&["package"]), named].concat())
+        };
         vec![
             ("check", "cargo's JSON stream", strings(&["check", "--all-targets", "--message-format", "json"])),
             ("doc", "the tool's stderr", strings(&["doc", "--no-deps", "--document-private-items"])),
@@ -1139,7 +1218,7 @@ Caused by:
                 "cargo's JSON stream",
                 strings(&["clippy", "--all-targets", "--message-format", "json", "--", "-D", "warnings"]),
             ),
-            ("package", "the tool's stderr", [strings(&["package"]), named].concat()),
+            package,
             ("sync", "the sync comparison", Vec::new()),
         ]
     }
@@ -1158,7 +1237,10 @@ Caused by:
     fn env_of(invocation: &Invocation) -> Vec<(String, String)> {
         match invocation {
             Invocation::StderrDiagnostics { env, .. } => env.clone(),
-            Invocation::JsonDiagnostics { .. } | Invocation::SyncComparison | Invocation::Unbuilt(_) => Vec::new(),
+            Invocation::JsonDiagnostics { .. }
+            | Invocation::SyncComparison
+            | Invocation::NothingToDo
+            | Invocation::Unbuilt(_) => Vec::new(),
         }
     }
 
@@ -1589,6 +1671,37 @@ Caused by:
     }
 
     #[test]
+    #[validates(spec::ANothingToDoInvocationAnswersAPassNotARefusal)]
+    fn a_nothing_to_do_invocation_answers_a_pass_not_a_refusal() {
+        // `spawned` and `findings_of` are where this claim is seated — the
+        // runner `run_with` takes is injected, so a test that only drives
+        // `run_with` never reaches either. Called directly on
+        // `Invocation::NothingToDo`, on a project that resolves nothing,
+        // `spawned` finds nothing to run and answers an empty, successful
+        // output rather than an error — there is nothing to package, not a
+        // tool that could not run — and that output's findings are none.
+        let unresolvable = Project::from_json("{}").expect("a project that resolves nothing");
+        let output = spawned(&unresolvable, "package", &Invocation::NothingToDo).expect("nothing to run is not a refusal");
+        assert_eq!(output, ToolOutput::default());
+        assert_eq!(findings_of(&Invocation::NothingToDo, &output, GATES, "package"), Vec::new());
+
+        // Driven end to end, with nothing to publish: the `Report` carries no
+        // findings and `Status::Pass` — and not the refusal shape an
+        // `Unbuilt` entry answers with, which is one tooling finding and
+        // `Status::Tooling`.
+        let root = scratch("nothing-to-do-pass");
+        let answered = recorded("package", &root, &[], ToolOutput::default()).1;
+        let refusal = recorded("shape", &root, &[], ToolOutput::default()).1;
+        assert_eq!((answered.findings.clone(), answered.status), (Vec::new(), Status::Pass), "{answered:?}");
+        assert_eq!((refusal.findings.len(), refusal.status), (1, Status::Tooling), "{refusal:?}");
+        assert_ne!(
+            (answered.findings.len(), answered.status),
+            (refusal.findings.len(), refusal.status),
+            "not the refusal shape"
+        );
+    }
+
+    #[test]
     #[validates(spec::PackageNamesEveryPublishingMemberInOneInvocation)]
     fn package_names_every_publishing_member_in_one_invocation() {
         let root = scratch("package-invocation");
@@ -1606,6 +1719,32 @@ Caused by:
         let narrowed = args_of(other.first().expect("the package invocation"));
         let held = ["only-me", "lid-rs-macros"].map(|member| narrowed.iter().any(|arg| arg == member));
         assert_eq!(held, [true, false], "{narrowed:?}");
+    }
+
+    #[test]
+    #[validates(spec::ACatalogWithNothingToPackageNamesTheNothingToDoInvocation)]
+    fn a_catalog_with_nothing_to_package_names_the_nothing_to_do_invocation() {
+        // With nothing to publish, `table`'s `package` row is
+        // `Invocation::NothingToDo` — not the refusal `Unbuilt` would
+        // answer, and not the named form built for a member that does not
+        // exist.
+        let nothing = entry_of(&table(&[]), "package").invocation;
+        let (provenance, args) = fixed_for("package", &[]);
+        assert!(matches!(nothing, Invocation::NothingToDo), "{nothing:?}");
+        assert_eq!((provenance_of(&nothing), args_of(&nothing)), (provenance, args));
+
+        // With two members to publish — not one, since a single member
+        // cannot tell "every member" apart from "the first member" — the row
+        // keeps the existing named form: one invocation naming both, in
+        // `package`, `-p`, first member, `-p`, second member order, and no
+        // environment.
+        let publishing = strings(&["lid-rs", "lid-rs-macros"]);
+        let named = entry_of(&table(&publishing), "package").invocation;
+        let (provenance, _) = fixed_for("package", &publishing);
+        assert!(matches!(named, Invocation::StderrDiagnostics { .. }), "{named:?}");
+        let expected_args =
+            vec!["package".to_string(), "-p".to_string(), publishing[0].clone(), "-p".to_string(), publishing[1].clone()];
+        assert_eq!((provenance_of(&named), args_of(&named), env_of(&named)), (provenance, expected_args, Vec::new()));
     }
 
     #[test]

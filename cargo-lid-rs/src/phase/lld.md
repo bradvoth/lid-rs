@@ -209,16 +209,18 @@ project with — carries no package step at all (measured: `check`, `clippy`,
 `doc`, `test --doc`, `test --lib`, `sync --check`, `mutants`, nothing else),
 so it is already compatible with a workspace that publishes nothing.
 
-The catalog's own copy carries the identical defect, under its own claim's
-own words: `catalog::table` builds the package command as
-`std::iter::once("package".to_string()).chain(members)` (`catalog/mod.rs:255`),
-which for an empty `publishing` is exactly `["package"]` — a bare `cargo
-package`, the same bug this section corrects in `gate()`, packaging every
-crate the catalog was asked to package none of. That is the `catalog`
-slice's own change, already ledgered separately, not this one's: this
-passage names it as a known twin and stops there — fixing it here would
-both overreach this slice's own territory and duplicate work already
-tracked.
+The catalog's own copy of the twin defect is fixed now. `catalog::table`
+still lists a `package` row unconditionally, but no longer builds that row's
+command itself: `catalog::package_invocation` decides what the row carries,
+and where `publishing` is empty it answers `Invocation::NothingToDo` rather
+than chaining `"package"` with no member at all. The shape of the fix
+differs from `gate()`'s own: `gate()` can simply drop the step from the list
+it builds, but the catalog cannot drop the row the same way, because
+`run_with` resolves commands by name and an absent `package` row would make
+it refuse a command that exists. So the catalog keeps the row and gives it
+`Invocation::NothingToDo`, an invocation that runs no tool and answers a
+pass. That was the `catalog` slice's own change, ledgered separately, not
+this one's.
 
 `gate()` was written as though every workspace has a publisher: it pushed
 `Step::Package(publishing.to_vec())` unconditionally, so a workspace with
