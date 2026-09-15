@@ -59,12 +59,72 @@ pub struct WarningsDoNotFailPhaseTwosCheck;
 #[lid(free)]
 pub struct PhasesThreeAndFourCheckTheSkeletonTypeChecks;
 
+// The claim below is the thirteenth rewording this file records, and the first
+// of the no-publisher-no-package-step change's own red set of two — the second
+// being the new claim two items down, which no sentence here covered. Its old
+// text read the gate's steps as one fixed sequence, the package step as
+// unconditional a member of it as `Step::Check` is. A workspace whose every
+// member says `publish = false` is not outside that sentence's scope: it is a
+// workspace this tool serves, and for it the sentence is false rather than
+// merely silent, since no package step runs there at all. A rename with the
+// retired name kept beside it as a `#[deprecated]` alias, by the rule the
+// earlier twelve follow: the alias registers no claim, so the graph sees only
+// the claim it points at, and every citation of the retired name warns with its
+// replacement — five `#[implements]` sites in `mod.rs` and one `#[validates]`,
+// the later phases' work list, and `project.rs`'s two, which sit in no phase's
+// row and are a hand commit's.
+//
+// The mark stays, and it is what keeps that repoint cheap. The sentence is the
+// same multi-clause enumeration the original carried the mark for — a list of
+// steps in order, not one trigger and one response. Check 14's `misnamed` fires
+// only when no cited path's expected name is found in the validator's
+// identifier, and the assertion it then emits is that every cited claim is
+// `FREE`: the existing validator's name is a *prefix of* the renamed claim's
+// expected name rather than prefixed by it, so `admits` answers false the moment
+// Phase 5 repoints the citation, and the mark is the only thing keeping that
+// file compiling while the function keeps its old name. Dropping the mark would
+// force a validator rename Phase 5 has no other reason to make.
+//
+// The new claim below the alias carries no mark: it is written in the
+// controlled language and gets its own validator, named for it from the first
+// commit. It says what the renamed sentence's last clause only concludes —
+// that the omission is the absence of the variant, and not a `Step::Package`
+// naming nothing, which is the value the old code produced and which `args_of`
+// flattens into a bare `cargo package`. It is a sibling of the order claim and
+// no restatement of it: that one is the rule about the gate's order and about
+// what a package step names when one runs, this one the rule about what the
+// variant itself must be when nothing publishes. It is stated over `plan`
+// because `gate` takes no phase — `plan` holds the `Phase::Seven` arm and is
+// the surface a validation drives, as
+// `TheExtraStepsFollowTheMutationStepInTheOrderConfigured` is — though `gate` is
+// what `#[implements]` names as the implementer of both.
+
 /// When phase 7 is checked, the tool shall run the README §4.5 gate in its
-/// order — check, clippy, doc, doctests, lib tests, one `cargo package`
-/// naming every package that publishes, `sync --check`, `mutants`.
+/// order — check, clippy, doc, doctests, lib tests, then, only when the
+/// workspace has a publishing member, one `cargo package` naming all of them
+/// at once, then `sync --check`, then `mutants` — and when the workspace has
+/// none, that same order with no package step in it at all.
 #[derive(Spec)]
 #[lid(free)]
-pub struct PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce;
+pub struct PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish;
+
+/// The name
+/// [`PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish`]
+/// carried while the package step was as unconditional a member of the gate's
+/// order as the steps around it. The alias registers no claim, so the graph
+/// sees only the claim it points at; every citation of this name warns with its
+/// replacement, and those citations are the later phases' work list.
+#[deprecated = "replaced by PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish"]
+pub type PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce =
+    PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish;
+
+/// When [`plan`](crate::phase::plan) is asked for phase 7 with no publishing
+/// member, the vector it answers with shall carry no `Step::Package` at all —
+/// so a workspace whose every member says `publish = false`, or whose metadata
+/// names none, runs the rest of the floor and no `cargo package`, which without
+/// a `-p` would package every member: the opposite of the step's own meaning.
+#[derive(Spec)]
+pub struct AGateWithNothingToPackageNamesNoPackageStep;
 
 /// When a step of a phase's sequence fails, the check shall stop there and
 /// fail naming that step, running no later step.

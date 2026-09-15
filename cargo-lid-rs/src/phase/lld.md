@@ -172,8 +172,273 @@ convention and is irrelevant to the other phases.
 
 Phase 7 is README §4.5 as the tool runs it: the same commands in the same
 order, **one** `cargo package` naming every workspace package whose metadata
-does not say `publish = false`, `sync --check` and `mutants` invoked through
-the library rather than as subprocesses.
+does not say `publish = false` — when the workspace has one to name — `sync
+--check` and `mutants` invoked through the library rather than as
+subprocesses.
+
+**A workspace that publishes nothing is the other legitimate shape, not a
+degenerate one.** An internal application, a workspace of binaries, a
+private service — none of these publish anything, and this step is meant to
+serve them exactly as it serves a workspace that ships crates: by doing
+nothing. Defining the set rather than counting it: every place that states
+what the package step does *in the abstract* — independent of any one
+workspace's actual member list — agrees it is about *publishers*, and none
+of them makes having one a precondition for phase 7 to run at all. Measured,
+there are five: this passage; `spec.rs`'s claim; README.md's own §4.5
+walkthrough (`cargo package -p <a> -p <b> … --allow-dirty`, commented "one
+invocation naming every publishing member," `README.md:793`); the skill's
+copy of the same walkthrough, `lid-rs/skill/references/phase-7.md:12`
+(`# one invocation naming every publishing member; tarballs build
+standalone`) — a synced artifact, mirrored to
+`.claude/skills/lid-rs/references/phase-7.md` by `cargo lid-rs sync`; and
+the catalog slice's own copy, `catalog::table`'s `package` command
+(`catalog/mod.rs`), under its own claim
+`PackageNamesEveryPublishingMemberInOneInvocation`
+(`catalog/spec.rs:325`).
+
+Two further copies read as unconditional too but need no correction, because
+they are concrete instances rather than general statements: `CLAUDE.md`'s
+own gate block and `.github/workflows/gate.yml` both spell out `-p lid-rs -p
+lid-rs-macros -p cargo-lid-rs -p lid-rs-shape` literally — this workspace's
+actual four publishers, named by hand — so neither one is a *rule* about
+what the step does for an arbitrary workspace, only a correct instance of
+running it against this one, which will keep naming these same four crates
+regardless of how `gate()` decides whether to run it at all. A third,
+`cargo-lid-rs/templates/gate.yml` — what `init` scaffolds a new consumer
+project with — carries no package step at all (measured: `check`, `clippy`,
+`doc`, `test --doc`, `test --lib`, `sync --check`, `mutants`, nothing else),
+so it is already compatible with a workspace that publishes nothing.
+
+The catalog's own copy carries the identical defect, under its own claim's
+own words: `catalog::table` builds the package command as
+`std::iter::once("package".to_string()).chain(members)` (`catalog/mod.rs:255`),
+which for an empty `publishing` is exactly `["package"]` — a bare `cargo
+package`, the same bug this section corrects in `gate()`, packaging every
+crate the catalog was asked to package none of. That is the `catalog`
+slice's own change, already ledgered separately, not this one's: this
+passage names it as a known twin and stops there — fixing it here would
+both overreach this slice's own territory and duplicate work already
+tracked.
+
+`gate()` was written as though every workspace has a publisher: it pushed
+`Step::Package(publishing.to_vec())` unconditionally, so a workspace with
+none got a step whose own definition named nothing — not a step that runs
+harmlessly for such a workspace, but one whose meaning has no referent
+there.
+
+The consequence is not harmless. `args_of` flattens an empty name list into
+`["package", "--allow-dirty", "--locked"]` — a bare `cargo package`, which
+packages *every* member of the workspace, the precise opposite of what the
+step exists to do — and `cargo package` does not honour `publish = false` at
+all, so the flag cannot rescue the step even in principle. Verified
+directly: a one-member workspace whose sole crate declares `publish = false`
+reports that crate's `publish` field as `[]` under `cargo metadata` — the
+exact value `publishing_members` already filters out — and `cargo package
+--allow-dirty --locked` against that workspace packages the crate anyway. A
+fix cannot delegate this to cargo; `gate()` itself must never construct a
+package step for an empty list.
+
+**The fix is the one condition the omission needs, not a guard around it.**
+`gate()`'s floor gains a single combinator, keeping the function the one
+chain the dispatch/work rule and this workspace's
+`cognitive-complexity-threshold = 4` already hold it to:
+
+```text
+let floor = [Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::LibTests]
+    .into_iter()
+    .chain((!publishing.is_empty()).then_some(Step::Package(publishing.to_vec())))
+    .chain([Step::SyncCheck, Step::Mutants]);
+floor.into_iter().chain(extra.iter().cloned().map(Step::Extra)).collect()
+```
+
+`plan`'s signature, `Step`, `args_of` and `run_step` are all untouched, and
+the order is exactly as it was: check, clippy, doc, doctests, lib tests, the
+package step where there is one to run, `sync --check`, `mutants`, then the
+workspace's own extras — `the_extra_steps_follow_the_mutation_step_in_the_order_configured`'s
+own assertion that the floor ends at `Step::Mutants` still holds for both
+shapes.
+
+**The existing claim is false, not merely silent, about the shape it never
+named.** `PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce` reads
+the gate's steps as a fixed sequence — check, clippy, doc, doctests, lib
+tests, one `cargo package` naming every publisher, `sync --check`,
+`mutants` — with the package step as unconditional a member of that sequence
+as `Step::Check` is. A workspace with no publishing member is not outside
+the sentence's scope; it is exactly the workspace this tool exists to serve,
+and for it the sentence is false: no such step runs at all. That is a
+stronger defect than the claim being merely imprecise or silent about a case
+nobody had considered — the sentence asserts something about a supported
+configuration that does not hold for it.
+
+The claim is therefore reworded and renamed, not corrected in place:
+`PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce` becomes a
+`#[deprecated]` alias for
+`PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish`,
+which reads —
+
+> When phase 7 is checked, the tool shall run the README §4.5 gate in its
+> order — check, clippy, doc, doctests, lib tests, then, only when the
+> workspace has a publishing member, one `cargo package` naming all of them
+> at once, then `sync --check`, then `mutants` — and when the workspace has
+> none, that same order with no package step in it at all.
+
+Renaming enrols the claim in this change's red set. That is satisfiable
+here: `gate()` returns to `todo!()` at this change's own Phase 3, exactly as
+any function whose behaviour a rename changes must ("A cascade into working
+code still needs todo!()"). Every existing call to `plan(Phase::Seven, ..)`
+— the renamed claim's own validator among them, once its `#[validates]`
+moves to the new name — panics against that `todo!()` rather than returning
+a value, which is red for the reason Phase 5 needs: not a wrong answer, but
+no answer at all until Phase 6 restores the conditional body. The rest of
+the suite going red in the same window is the ordinary Phase-3-to-Phase-6
+state this document and its precedents already accept, not a new cost this
+change introduces — `gate()`'s only caller is `plan`'s own phase-7 arm, and
+phase-check 3/4 (`cargo check --all-targets`, nothing else) and phase-check
+5 (each red-set validator run alone, by exact path) never execute the wider
+suite that a shared `todo!()` would otherwise implicate.
+
+A second, new claim carries what the renamed sentence's second clause only
+states as a conclusion — that the omission must be an *absence*, not a step
+naming zero packages, because those are not the same value to `args_of`:
+
+> When `plan` is asked for phase 7 with no publishing member, the vector it
+> answers with shall carry no `Step::Package` at all — so a workspace whose
+> every member says `publish = false`, or whose metadata names none, runs
+> the rest of the floor and no `cargo package`, which without a `-p` would
+> package every member: the opposite of the step's own meaning.
+
+`plan` and not `gate` because `gate` takes no phase — only `plan` holds the
+`Phase::Seven` arm and is the black-box surface a validation drives, exactly
+as `TheExtraStepsFollowTheMutationStepInTheOrderConfigured` is stated over
+`plan`'s answer rather than over `gate`'s own parameters, though `gate` is
+what `#[implements]` names as the actual implementer of both.
+
+The new claim is named `AGateWithNothingToPackageNamesNoPackageStep`. It is a
+sibling of the renamed order claim, not a restatement of it, the same
+relationship `spec.rs:99` already draws between
+`TheGatesMutationStepDiffsAgainstTheGateCommit` and
+`TheBaseIsTheNewestGateCommitReachableFromHead` — two claims about related
+but distinct facts, either changeable without the other: the renamed claim is
+the gate's rule about order and about what a package step names when one
+runs; this one is the rule about what the *variant itself* must be when
+nothing publishes — the fact the old code got backwards.
+
+`gate()` cites all three claims live on it: the renamed order claim, the new
+no-package claim, and `TheExtraStepsFollowTheMutationStepInTheOrderConfigured`,
+unaffected — extra steps still follow `Step::Mutants` regardless of which
+shape the floor takes. All three are claims a wrong answer from `gate()`
+could falsify: naming the wrong members, running a package step where there
+are none to name, or misplacing the extras.
+
+**The renamed claim keeps `#[lid(free)]`, and that is what keeps the
+repoint cheap.** Its sentence is the same multi-clause enumeration the
+original carried the mark for — a list of steps in order, not one
+trigger and one response — so it stays outside the controlled grammar for
+the reason it always did. Check 14's guard, `misnamed`
+(`lid-rs-macros/src/claim/mod.rs:362`), fires only when `admits`
+(`claim/mod.rs:332`) finds no cited path's expected name in the validator's
+identifier *and* the assertion `<path as Spec>::FREE` it emits is false for
+some cited path; `admits` tests whether the identifier equals the cited
+path's `snake_case`, or carries it as a prefix before a `_`. The existing
+validator, `phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once`,
+is a *prefix of* the renamed claim's own expected name
+(`..._when_any_publish`), not the reverse `admits` requires, so it does not
+admit — but because the renamed claim stays free, `misnamed`'s assertion is
+`true && ..` regardless, and `cargo check` does not care that the function's
+name no longer matches the claim it cites. Phase 5 therefore repoints the
+`#[validates]` citation alone; no rename of the function is forced. Had the
+mark been dropped, the identical mismatch would fail `cargo check` with
+`misnamed`'s own message, and Phase 5 would have had to rename the function
+too — which it could, owning that file, but nothing here calls for it. The
+new claim needs no such analysis: it is a fresh claim with a fresh test, so
+Phase 5 simply names the test for it from the start, admitted from the
+first commit.
+
+**The cascade plan, seat by seat.** Eight sites cite the renamed claim
+today, not seven — `mod.rs`'s five `#[implements]` sites (`Step` at `:85`,
+`plan` at `:1247`, `gate` at `:1265`, `run_step` at `:1305`, `args_of` at
+`:1372`), its one `#[validates]` site (the test at `:2199`), and two more in
+a different file, `project.rs`'s `publishing_members` (`:128`) and
+`is_member` (`:196`). Each needs a named seat, because a deprecation
+warning left standing anywhere is a `cargo clippy -- -D warnings` failure
+at Phase 7, and the citation repoint itself is not a behaviour change at
+any of the eight — `gate`'s own body changes for an unrelated reason, its
+own logic edit, not because its citation moved:
+
+- The five `#[implements]` sites in `mod.rs` sit inside the slice's own
+  directory throughout Phases 3, 4, 5 and 7 (`own_table`/`companion_table`,
+  `policy.rs:490-497` — the whole directory is theirs, unrestricted, once
+  Phase 2 has closed). `gate`'s own body already returns to `todo!()` at
+  Phase 3 for this change, so Phase 3's own commit — already touching this
+  exact file for the real edit — carries the other four attribute repoints
+  alongside it, at no added cost: none of the four changes behaviour, so
+  none needs its own later phase to justify touching the line.
+- The one `#[validates]` site is Phase 5's, by this document's own
+  precedent (`spec.rs:311-314`): "Phase 5 owns the file those validators
+  live in and repoints each citation to the new name while the function
+  keeps its old one."
+- `project.rs:128` and `:196` are in **no** phase's row at all: `phase`'s
+  own crate is `cargo-lid-rs`, but `project.rs` sits outside `src/phase/`,
+  which is the only directory `own_table`/`companion_table` ever admits
+  beyond `src/lib.rs` (Phases 3/4 only) — no phase agent 3 through 7 can
+  write it. A third hand commit joins the two this document already names
+  (`Project::setting_node`, `lld.md:564-566`; `pub mod spec;`,
+  `lld.md:842`), in the same slot those two already use — between Phase 2
+  and Phase 3, the moment the renamed claim and its `#[deprecated]` alias
+  exist in `spec.rs` for the attribute to name. Landing it there, rather
+  than waiting, costs nothing (nothing in Phases 3-6 reads or writes
+  `project.rs`) and rules out forgetting it before Phase 7's clippy step
+  fires on the standing deprecation warning.
+- `README.md:793` and `lid-rs/skill/references/phase-7.md:12` are
+  documentation, not code: nothing in this slice's own gate reads either
+  for correctness (`sync --check` verifies the skill copy mirrors
+  `.claude/skills/lid-rs/references/phase-7.md`, not that either says
+  anything true), so neither is on a clock relative to this slice's own
+  phases. Both are corrected by hand, alongside `lld.md`'s own passage
+  above, as a documentation commit — `README.md`'s directly, the skill
+  reference through `lid-rs/skill/references/phase-7.md` followed by
+  `cargo lid-rs sync` so the mirrored copy under `.claude/` does not go on
+  quietly stating the old, unconditional rule. The catalog's own copy is
+  named above and is that slice's change, not a ninth site here.
+
+`plan`, `run_step`, `args_of`, `Step`, `publishing_members` and `is_member`
+keep citing the order claim once repointed, under whichever seat names
+them above; none of them needs the new claim, because the empty-publishing
+decision is made entirely inside `gate()` before any of them is reached —
+`publishing_members` still answers `vec![]` correctly and is not touched,
+and `args_of` still turns a non-empty `Step::Package` into the right
+invocation, exactly as before.
+
+**Both red-set validators go red through the same `todo!()`, never through
+a wrong-but-compiling answer — the ordinary Phase-3-to-Phase-6 window, not
+a gap in this design — so check 12 is the new claim's only real guard once
+Phase 6 lands the real body.** `gate()` cites both the renamed order claim
+and the new no-package claim, and check 12 plans a mutant from exactly the
+specs the mutated function itself cites, so a mutant that flips
+`!publishing.is_empty()` to always `true` is killed by the new claim's own
+validator — driven with an empty list, it finds the package step still
+there — and a mutant that flips it to always `false` is killed by the
+renamed order claim's validator — driven with a non-empty list, it finds
+the package step gone. One condition, tested from both sides by the two
+claims that between them cite the function that decides it.
+
+**Why this workspace's own gate has never taken the omitted path, and why
+that is not a curiosity about one bug.** Measured against this workspace's
+own `cargo metadata`: `lid-rs`, `lid-rs-macros`, `cargo-lid-rs` and
+`lid-rs-shape` report `publish: null` (publishable); `lid-rs-pipeline` and
+`xtask` report `publish: []` (`publish = false`). `publishing_members()` is
+asked once, of the whole workspace, so it answers empty only when *every*
+member is non-publishing — here it never does, because four always are. A
+workspace this tool is meant to serve — one where every member says
+`publish = false` — is a shape this workspace's own gate cannot take on, no
+matter how many slices it ships or how long it self-hosts. That is the
+general property: self-hosting exercises the tool against exactly the
+shapes its own workspace happens to have, and a branch whose condition this
+workspace's own shape always satisfies, or never satisfies, is invisible to
+its own gate regardless of how thoroughly everything else is exercised.
+This defect reached the tool from downstream — `refractory`, whose every
+member says `publish = false` — precisely because that workspace has the
+shape this one cannot.
 
 **One invocation, not one per package, and the difference is the whole gate.**
 This step ran `cargo package -p <crate>` per publishing member. That form
@@ -3134,12 +3399,16 @@ its two validators, unchanged in body, are renamed alongside it rather
 than kept — each cites this claim alone, and check 14 holds a test to
 being named for a claim it cites, so nothing needs to redden for either
 to land under the new name. A reader counting every rewording in this
-document finds twelve, in four red sets that never share a claim, plus
+document finds thirteen, in five red sets that never share a claim, plus
 this one that belongs to no red set at all — the third being the
-declarations-seat change's own two *rewordings* (Decisions, below), and
-the fourth being the forced-edit widening's own single reworded claim
+declarations-seat change's own two *rewordings* (Decisions, below), the
+fourth being the forced-edit widening's own single reworded claim
 (Forced edits, above; Decisions: "What the forced declaration
-(consequence (1)) is, exactly," below), disjoint from the other three.
+(consequence (1)) is, exactly," below), and the fifth being the
+no-publisher-no-package-step change's own single reworded claim
+(Decisions: "Whether the phase-7 order claim is still true once a
+no-publisher workspace is supported," below), disjoint from the other
+four.
 This tally
 counts rewordings alone, not a change's whole red set: `check_red` reddens
 every claim added since the last gate, not only renamed ones, and the
@@ -3378,7 +3647,7 @@ document does not imply it.
 | `Phase` | Closed set `One`–`Five`, `Seven`; `TryFrom<u8>` refuses 0, 6, 8+ |
 | `Step` | Closed set: the gate's steps, the LLD checks, the red run, and one `Extra` per configured `gate_extra` entry |
 | `check(project, phase, slice) -> Result<(), String>` | One phase's check: the plan, built as `plan(phase, publishing, policy::gate_extra(project)?)`, executed in order. The one place `gate_extra` is read, so a value the tool cannot read fails here — at whichever phase is running, not only at phase 7 |
-| `plan(phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<Step>` | A phase's steps as data; `publishing` names what one `cargo package` runs for and `extra` the workspace's own steps, which follow the floor in the order configured. Phase 2's answer is `[Step::Check, Step::ForcedEdits]`, in that order (Decisions: step order) |
+| `plan(phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<Step>` | A phase's steps as data; `publishing` names who one `cargo package` runs for, when it runs at all — empty, phase 7's floor carries no package step — and `extra` the workspace's own steps, which follow the floor in the order configured. Phase 2's answer is `[Step::Check, Step::ForcedEdits]`, in that order (Decisions: step order) |
 | `execute`, `execute_with`, `run_step` | Runs steps in order; the first failure is the result |
 | `args_of(step: &Step) -> Vec<String>` | One step's cargo arguments as data — `--locked` on every one, `--document-private-items` on the doc step, `package`'s member list and `--allow-dirty` — so what a step invokes is assertable without invoking it; a step that invokes no cargo, an extra step included, answers with nothing |
 | `cargo_step(project, args, env)` | One cargo invocation of `args_of`'s list, its output captured into the failure |
@@ -3531,7 +3800,7 @@ The subject-check reorder in this section breaks the same two tests a **second**
 | Staging | The phase's allowed paths of both seats, plus — at Phase 7 only — the two workspace-root files the hook's own bump wrote | `git add -A`; the agent names files; widening Phase 7's editing policy to `Cargo.toml` and `Cargo.lock` so one set still serves both | The set that bounds edits bounds the commit; anything else the agent could not have written — and the two exceptions are exactly the files the agent did *not* write, because the hook did. Widening the editing policy to keep one set would hand the agent the manifest the policy exists to keep it out of, and would make the refusal message offer `Cargo.toml` as somewhere to fix a failing gate. Two sets that differ by what the hook writes is the honest shape; the editing verdict and `permitted_moves` keep reading the narrower one. **Claims:** `OnlyThePoliciesPathsAreStaged` and `TheStopStagesBothCratesAllowedPaths` are reworded to the staged set; `ChangesOutsideThePolicyRefuseTheStop` and `IntegrityFiltersAgainstBothCratesAllowedPaths` are reworded to filter against the staged set; `NothingToCommitIsARefusal` is reworded to say the test reads the *editing* set, so a Phase 7 whose agent changed nothing is refused though the bump dirtied two files; one new claim puts `Cargo.toml` and `Cargo.lock` in the staged set at Phase 7 and no other phase; one new claim requires each of those two to still equal the bump's own output after the check, refusing by name when it does not. |
 | Check 12's diff base under the gate | The newest `phase 7:` commit reachable from `HEAD`; `git merge-base main HEAD` when the history holds none | Keep `main`; a `[workspace.metadata.lid_rs] mutation_base` setting; hand the gate to a detached runner and refuse until it reports | Measured here 2026-09-11: `main` as the base offered 1,390 mutants and about seventeen minutes, past the 600 s a subagent is allowed between stream events, so Phase 7 was committed by hand; the newest gate commit offered six. `main` also answers the wrong question — it is what the *branch* changed, and a phase is judged on what the phase changed. A configured base is a value whose wrong setting is a vacuous gate, and it reaches the hook from a file a phase could be argued into rewriting. A detached runner keeps the seventeen minutes, adds a process whose failure the hook cannot see, and leaves the commit waiting on it; making the run proportionate removes the reason for it. The `mutants` subcommand and CI keep their own bases, because a human and a release ask different questions. (This row's objection to a detached runner is answered, not reversed, by "The gate runs detached" below: what made that alternative unworkable here was a result the hook could not observe and a commit that still waited on it in the same call: a job record the next poll reads answers the first, and a commit decided on a later call rather than the same one answers the second. Narrowing the base is what bought time before either was designed; it stopped being enough once the narrowed base itself reached the cost measured at that section's opening.) **Claims:** one new claim gives the gate's mutation step a `--diff-base` of `gate_base`'s commit — a *sibling* of `TheBaseIsTheNewestGateCommitReachableFromHead`, not a sharer of it: that claim is the red run's rule about which commit `gate_base` answers with, and this one is the gate's rule about what the mutation step does with the answer, so either could change without the other. One new claim makes the base `git merge-base main HEAD` when the history holds no gate commit, and one more fails the step naming the ref when no merge base exists. |
 | The version bump at Phase 7 | The stop hook raises `[workspace.package] version` one patch level from the manifest at `HEAD`, by a line patch, and regenerates `Cargo.lock`; every cargo step is `--locked` | The `toml` crate; `cargo set-version` from cargo-edit; leave the bump to the human, as it was | Eight hand commits on the record branch were version or lock repairs, and two of them were the same publish trap twice: a `phase 7:` commit that keeps the released version packages a version a registry already holds, and the gate that would have said so is the gate the commit claims to have passed. A TOML dependency is the one the `cargo-lid-rs` slice already rejected ("JSON / metadata parsing"), and one line of one file is not the evidence that overturns it. `cargo set-version` is a third-party binary the hook would have to require installed in every consumer, to edit the same line. Leaving it to the human is what was measured, and it is what failed. **Claims:** one new claim has `bump_workspace_version` write a version one patch level above the workspace `version` the root manifest holds as committed at `HEAD`, which is also its idempotence — where in a stop's order the bump runs is `gate_job::start`'s and no claim's; one for the line patch's target — the first `version = "` line between `[workspace.package]` and the next line beginning `[`, the rule that keeps a later table's `version` safe; one for its failures, naming what was looked for when the header, the line, or three numbers are missing; one for the lock being brought into agreement with `cargo update --workspace --offline`; one for `args_of` putting `--locked` on every cargo step; and one for the subject-version refusal, which is a sibling of `ACommitSubjectMustCarryThisPhasesTag` — that claim is about the tag and says nothing about a version. |
-| The gate's doc step | `cargo doc --no-deps --document-private-items` | Keep the weaker `cargo doc --no-deps` | Without the flag rustdoc never visits a private item, so a broken link there is not an error but an item rustdoc did not read — and a LID slice is mostly private items. The weaker form hid a real rustdoc error until it was found by hand (record branch `d3f9040`). README §4.5, CLAUDE.md and the catalog's `doc` command carried the flag; the skill's `references/phase-7.md` and `.github/workflows/gate.yml` did not, and neither did this copy — all three were corrected together when the hook's copy was fixed, which is the drift §4.5's "every copy of the list a project keeps must match" forbids. **Claims:** one new claim gives `args_of`'s doc step `--document-private-items`. `PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce` and `PhaseOneChecksTheDocs` say only "doc" and "rustdoc" — they name the step's place in the order, not its arguments — so neither is reworded, and the flag is a claim of its own that both orders' doc step satisfies. |
+| The gate's doc step | `cargo doc --no-deps --document-private-items` | Keep the weaker `cargo doc --no-deps` | Without the flag rustdoc never visits a private item, so a broken link there is not an error but an item rustdoc did not read — and a LID slice is mostly private items. The weaker form hid a real rustdoc error until it was found by hand (record branch `d3f9040`). README §4.5, CLAUDE.md and the catalog's `doc` command carried the flag; the skill's `references/phase-7.md` and `.github/workflows/gate.yml` did not, and neither did this copy — all three were corrected together when the hook's copy was fixed, which is the drift §4.5's "every copy of the list a project keeps must match" forbids. **Claims:** one new claim gives `args_of`'s doc step `--document-private-items`. `PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce` and `PhaseOneChecksTheDocs` say only "doc" and "rustdoc" — they name the step's place in the order, not its arguments — so neither is reworded *for this reason*, and the flag is a claim of its own that both orders' doc step satisfies. (The phase-7 claim is later reworded for an unrelated reason — Decisions: "Whether the phase-7 order claim is still true once a no-publisher workspace is supported," below — which does not disturb this row's own point about the doc step's arguments.) |
 | The companion seat's claims file | `seat_claims`: the layout's answer for the own seat, the companion module directory's `spec.rs` for the companion seat | Give `layout` a companion door (`companion_spec_file`) and ask it; move a crate-root proc-macro slice's claims to the companion's `src/spec.rs`; leave the own crate's relative answer in place | Measured 2026-09-12 on `lid-rs-macros`, the first crate-root proc-macro slice under a companion: Phase 2 was admitted only `lid-rs/src/spec.rs`, while the LLD, the six existing claims and their `macro_edge!` lines all live in `lid-rs/src/lid_rs_macros/spec.rs`, so the phase could not commit. Which directory a companion is, the layout already answers (`Form::Companion` is `module_dir`); which file in it holds claims is the colocation rule (`spec.rs` beside the module), not a second reading — so the policy joins the two answers it already holds rather than opening a door for a fact with one possible value. Moving the claims would split a slice's claims across the companion's crate root and its module against README §11.1. **Claims:** add `TheCompanionSeatsClaimsFileIsItsModuleDirectorysSpec`, and correct `PhaseTwoMayWriteOnlyTheCompanionsSpecFiles` in place, whose "the same answer the layout gives for the slice, placed in the companion" is the reading this row replaces and now contradicts the new claim. In place, not by the rename-and-alias rule this document states for a reworded claim: that rule exists so a changed behaviour is a new `struct` line the red run diffs and Phase 5 reddens, and here the behaviour is already delivered and gated under the new claim — a renamed claim would enter the red set with a validator that is green on arrival, which the red check refuses and no phase could make red. A claim whose text is corrected to match behaviour another claim already gates is a documentation defect (tenet 1) and keeps its name. Corrected, Phase 2's companion row is the companion's module directory's `spec.rs`, and its validator reaches that row through `workspace_paths`/`allowed`, which resolve the seat's claims file, rather than by calling `allowed_paths` with a raw claims path of the validation's own choosing — a validation that chose the path would assert the layout's own-crate answer the claim exists to refuse; rewriting that validator is Phase 5's, as work on a claim outside the red set — red from Phase 5 until Phase 6 widens the row, not green throughout, the correction “How the three data edits needing a wrong-but-compiling answer are skeletoned” (below) makes in full. |
 | Stop-refusal budget | Refuse while the check fails, up to Claude Code's cap of eight | One refusal then allow (the first design); refuse forever | A failing check is not a reason to let the phase end; eight rounds of clippy output is more than a fixable phase needs, and the cap leaves a dirty, uncommitted tree the next precondition refuses. A `stop` block is always allowed, so an honest stop is never blocked. |
 | Trusted binary in the tool's own workspace | Hooks name the installed `cargo-lid-rs` directly, refreshed from `main` after merge; no synced script | A synced `hooks/run` script preferring `cargo run -p cargo-lid-rs` here (the first design); a separate worktree build | A worker in this repository edits the hook's own source; running it from the tree means the policy is whatever the worker last wrote. Enforcing only landed policy is the price of the tool being its own consumer. |
@@ -3587,6 +3856,7 @@ The subject-check reorder in this section breaks the same two tests a **second**
 | Whether adding `Step::ForcedEdits` to Phase 2's plan falsifies an existing claim | Yes, and it is corrected in place, keeping its name — the test "The companion seat's claims file" (above) already states: a claim whose text is corrected to match behaviour another claim already gates is a documentation defect under tenet 1, not new behaviour, and keeps its name. `PhaseTwoChecksTheClaimsBuild`'s doc comment — "the tool shall run `cargo check --all-targets` and nothing else" — is false the moment `Step::ForcedEdits` exists on Phase 2's own plan, whether or not that step ever invokes cargo, so it is corrected in place to: "the steps it runs shall invoke cargo exactly once, as `cargo check --all-targets`, `Step::ForcedEdits` beside it invoking none." Applying the test clause by clause: "invokes cargo exactly once, as `cargo check --all-targets`" is not new behaviour — `Step::Check` has always been `["check", "--all-targets", "--locked"]`, and this claim's own validator at `mod.rs:2006` already gates it; "`Step::ForcedEdits` beside it invoking none" is gated by `EveryCargoStepIsLocked` the moment `Step::ForcedEdits` joins `mod.rs:2386`'s enumeration (Shape: `Step::ForcedEdits`, above, records that it must); the step *vector* is gated by `PhaseTwosPlanIsTheCheckThenTheForcedEditsStep`, this change's own claim. Nothing in the corrected sentence needs a red run | Retiring it in favour of `PhaseTwosPlanIsTheCheckThenTheForcedEditsStep` — verified to leave a hole: that claim asserts the step vector's shape and the compiler-explains-it-better ordering rationale, nothing about which cargo invocation `Step::Check` is, and `mod.rs:2006`'s `phase_two_checks_the_claims_build` is the only assertion anywhere in the workspace that `args_of(&Step::Check)` is `["check", "--all-targets", "--locked"]` — retiring the claim leaves a body answering, say, `["build", "--locked"]` for `Step::Check` asserted by nothing at all; deferring the correction to Phase 8 — rejected on tenet 1 alone, a spec sentence the design's own code already makes false must not ship, and there is no phase-timing reason to wait, since a documentation defect corrected in place needs no red run to land; rename-and-alias, the ordinary policy for a reworded claim (Decisions: "A reworded claim under the policy," above) — rejected because the renamed claim would enter the red set with a validator that is green on arrival the moment Phase 6 lands the two-step plan, which `phase-check 5` refuses and no phase could make red — the same trap the companion-claims-file row above already names, worth naming twice in one document since this row fell into it for one round before rereading that precedent | Phase 5's own review found this, not a check: the claims table is Phase 2's file, so Phase 5 could not correct `PhaseTwoChecksTheClaimsBuild` itself and instead weakened its validator, `phase_two_checks_the_claims_build`, to filter `Step::ForcedEdits`'s own empty `args_of` out before comparing (`mod.rs:2001-2007`) — a test that still passes while the doc comment it validates now reads a sentence that is false, which is tenet 1 inverted and the reason this is a rejection rather than an ordinary Phase 6 finding. The validator stays green throughout, as an out-of-red-set claim's must: Phase 5's job here is to rewrite it to assert the fuller corrected sentence — still one cargo invocation, still `Step::ForcedEdits` invoking none — not to redden anything, since nothing in the correction is behaviour this validator or any other does not already gate. Splitting the claim's business rather than collapsing it into `PhaseTwosPlanIsTheCheckThenTheForcedEditsStep` keeps each validator answerable to only what its own name promises: the step-order claim's test need not touch `args_of` at all, and this one's test need not touch the vector's length or order — both knowing `Step::ForcedEdits` exists on the plan is the deliberate overlap, not a redundancy, since each asserts a different fact about the same step. **Claims:** none — a documentation defect corrected in place adds no `struct` line for `check_red`'s `added_structs` to find, so it is outside this change's red set, the reason "The red set for this change" (below) still counts twenty. |
 | The red set for this change, collected in one place | Twenty claims: the two rewordings just above, plus eighteen new — `forced_edit_scope`'s definition (`matches_any` against the widened row, not against `spec_files(claims)`, two clauses and no more); `forced_declaration_file`'s formula for each seat; `seat_forced_edits` converting `forced_declaration_file`'s crate-relative answer into the workspace-relative domain `judge_changed_entry` compares against (`prefix.join(...)`), so a real `pub mod spec;` insertion is recognized as the declaration branch rather than refused as a line-count mismatch — a wiring the next claim's own validator, which calls `admits_forced_edit` directly, does not itself exercise; a declaration-file diff refusal (one exact-bytes `pub mod spec;` insertion at column zero, every other differing line an admitted rename — the rule as it read at `a069ba2`; superseded twice since, first by a blank-tolerant widening this document itself replaced, then by the per-gap widening that stands today — the claim about *which line* `insertion_positions` may name is corrected in place rather than renamed, since that function's own body is untouched throughout ("This widening's own red set, and which member is reddenable," above) — this row is not rewritten to claim either widened rule was true at `a069ba2`, since `4b036c7` shows neither was); three for `is_forced_rename_line`, each independently defeatable and each its own validator — `fn` must be the line's first token (modulo leading whitespace and the named modifiers), both names must be plain Rust identifiers, and every byte the two lines differ by must lie within the name token; a refusal for any other in-scope entry whose before and after do not split into the same number of lines at all, and for the declaration file when they differ by anything other than exactly one added line (also superseded there, now under the rename to `UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts`, the per-gap widening's own name for it — an intermediate rename this row once pointed to has since been superseded again and is not the current name); a `Created`/`Deleted` refusal, `R`/`C` included, before any line is read, citing `ChangeKind::of`'s classification as its formula; a pass-through for an entry `forced_edit_scope` does not admit or `changed_under` does not name, its own validator calling `judge_changed_entry` (or `changed_under`) directly rather than driving through `check(project, Phase::Two, ..)`, which would stay green regardless while `plan`'s Phase 2 arm is still `[Step::Check]`; `PreToolUse` admitting the widened row with no content judgment; `phase-check 2` refusing the phase on any in-scope entry the rule does not admit; a forced-edit refusal, built by `forced_edit_refusal`, naming the file and, for a rename, the first differing line pair, in `refusal_reason`'s own shape; `NO_SLICE`'s phase-neutral reword; `plan`'s Phase 2 answer as `[Step::Check, Step::ForcedEdits]`, in that order; `run_step`'s `Step::ForcedEdits` arm taking the slice and calling `forced_edits_account_for` — nothing about `SliceCrates`/`SliceCode` or `seat_claims`/`seat_code` is this arm's own work to do; `forced_edits_account_for` resolving each seat's own `code` via `seat_code` before calling `seat_forced_edits` — the caller's job, exactly as `workspace_paths` resolves it for `seat_workspace_paths` (`policy.rs:624`) — and `seat_forced_edits` resolving that same seat's own `claims` via `seat_claims` in turn, exactly as `seat_workspace_paths` does (`policy.rs:633-644`); never the own seat's answers reused for the companion in either resolution, a fail-open risk for the proc-macro case if gotten wrong; and `forced_edits_account_for` refusing, naming both canonicalised paths, when `project.root()` disagrees with the git repository's top level once both are canonicalised, before resolving any seat | Leaving the count implicit — one Decisions row's "two," scattered new claims across several more — for Phase 2 to reconstruct by reading the whole table before deriving its own claims; carrying forward a count from an earlier draft rather than resumming after each ruling | `check_red` (`phase::red_set`) diffs the spec file against the last gate and its red set is every claim *added* since then, not only claims renamed: the "own two" this document's own tally paragraphs name (above, and again near the References) count *rewordings* alone, a narrower category that document's running total was already tracking before this section existed, and reading those paragraphs as this change's whole red set would be wrong by eighteen. This row's own count has moved several times already as the design under it changed — thirteen, then an omission found fifteen, then splitting one claim into three and a round of fixes reached eighteen, and a round found two more: the declaration-file domain-conversion wiring no planned validator exercised, and a seat-resolution claim wrongly attributed to `run_step`, split in two — reaching twenty; a further round changed no count at all, only which item two of the twenty cite, once the per-seat body itself was factored out as `seat_forced_edits` (Shape, above): the domain-conversion claim moved to it entirely, and the seat-resolution claim split across the caller and the seat body exactly as the Shape rows' own signatures already did — `code` resolved by `forced_edits_account_for` before the call, `claims` resolved by `seat_forced_edits` after it — rather than staying, wrongly, as one resolution both functions were said to do; a Phase 5 review then found a claim this section's own step addition falsifies (Decisions: "Whether adding `Step::ForcedEdits` to Phase 2's plan falsifies an existing claim," above) — corrected in place, keeping its name, so the count stayed twenty rather than becoming twenty-one, a distinction this row itself got wrong for one round before rereading its own precedent (the companion-claims-file row, above) closely enough. Recomputing from the tables each time, rather than restating a number a prior round already carried forward, is the only version of this row's own count worth trusting. Collecting the full twenty in one row, rather than trusting a reader to sum many separate `**Claims:**` notes correctly across rows scattered through this section, is what a Phase 2 agent deriving this change's actual claims needs without reconstructing the table by hand. |
 | What a forced-edit refusal says | Built by a new sibling, `policy::forced_edit_refusal`, not by widening `refusal_reason` itself (which `shape_agrees` holds to the source's own four-argument signature): the same shape `refusal_reason` already has — the discipline row tagged for Phase 2, what the file may still change to, and what to do instead — proceed within it, or end with the numbered decision — with the leaf's own bare detail (the line pair, the line counts, or the one line a declaration may add) standing in for the generic opening sentence | A bespoke wording with no discipline-row citation; widening `refusal_reason` to take the detail directly | Every other refusal in this design quotes the skill's own sentence for the moment (`ARefusedEditQuotesTheDisciplineRow`); a second wording convention for one refusal would read as a different tool answering, not the same policy. `references/discipline.md` needs new rows tagged `2`, one for each forced form, which this document does not add — the documentation cascade does (Deferred item 12), the same seam Deferred item 3 already names for README, CLAUDE.md and the skill. No item previously joined `refusal_reason`'s own four arguments to the line-pair or line-count detail the leaves already compute — a gap `forced_edit_refusal` closes as a sibling rather than a widened `refusal_reason`, for the reason `changed_paths` was left alone rather than widened, above. **Claims:** one new claim asserts a forced-edit refusal, built by `forced_edit_refusal`, names the file and, for a declaration, the one line it may add, or, for a rename, the first differing line pair it could not admit — `refusal_reason`'s own shape, not a bespoke one. |
+| Whether the phase-7 order claim is still true once a no-publisher workspace is supported | False, not merely silent — reworded and renamed to `PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish`, a `#[deprecated]` alias left at the old name and the `#[lid(free)]` mark kept; a new, non-free claim, `AGateWithNothingToPackageNamesNoPackageStep`, carries the omission itself (the phase-check 7 passage, above, has the full argument, the cascade plan naming every citation's seat, and the mark analysis) | Correcting the sentence in place, keeping the name, on the `PhaseTwoChecksTheClaimsBuild` precedent (Forced edits, above) | That precedent corrects in place only when the new behaviour is *already* gated by another claim, so the claim's own validator needs no red run; here the opposite holds — nothing gated "no package step for zero publishers" before this change, so a validator asserting it must exist and must first be red. A no-publisher workspace is not an edge case this tool merely tolerates: `publishing_members()` already answers it correctly, and every place that defines the package step in the abstract — measured at five, named above — defines it in terms of publishers, none making one a precondition for phase 7 to run at all. Renaming is satisfiable because `gate()` returns to `todo!()` at this change's own Phase 3: every call to `plan(Phase::Seven, ..)` panics rather than returns, which is the red Phase 5 needs. `gate()` cites both the renamed claim and the new one, alongside `TheExtraStepsFollowTheMutationStepInTheOrderConfigured` (unaffected); the other six citers — `plan`, `run_step`, `args_of`, `Step`, `publishing_members`, `is_member` — repoint to the renamed claim's new name under the seats named above: five sites in `mod.rs` at Phase 3, alongside `gate`'s own edit; the validator at Phase 5; and `project.rs`'s two, outside every phase's row, at a third hand commit in the `Project::setting_node` slot between Phase 2 and Phase 3. This change's own red set is two: the reworded claim and the new one. |
 
 This section adds two more reworded claims, in a red set of its own,
 disjoint from every other: `PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles` →
@@ -3596,11 +3866,14 @@ disjoint from every other: `PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles` →
 the same reason: "only" is false now, not merely imprecise — each name now
 covering both this section's forced forms, the declaration and the
 validator rename, rather than the declaration alone. A reader counting
-every reworded claim in the whole document now finds **twelve**, split
-across four red sets that never share a member, plus the one member of
+every reworded claim in the whole document now finds **thirteen**, split
+across five red sets that never share a member, plus the one member of
 neither — the fourth being the forced-edit widening's own single reworded
-claim (Forced edits, above), a later amendment to this same already-gated
-slice and disjoint from every red set named so far.
+claim (Forced edits, above), and the fifth the no-publisher-no-package-step
+change's own single reworded claim (Decisions: "Whether the phase-7 order
+claim is still true once a no-publisher workspace is supported," above),
+each a later amendment to this same already-gated slice and disjoint from
+every red set named so far.
 
 **How to read the claim notes.** Each Decisions row above ends with the claims
 its decision costs: those to be added, and those whose text no longer matches
@@ -3614,7 +3887,10 @@ reworded claim. `TheBaseIsTheNewestGateCommitReachableFromHead`,
 `ACommitSubjectMustCarryThisPhasesTag`,
 `PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce` and
 `PhaseOneChecksTheDocs` are named in those notes as claims that stay as they
-are, each with the reason a sibling was cut instead.
+are, each with the reason a sibling was cut instead — true of this section's
+own rework, though the phase-7 claim among them is reworded later, for the
+unrelated reason a later Decisions row states ("Whether the phase-7 order
+claim is still true once a no-publisher workspace is supported," below).
 
 The rework rows add a sixth rewording, recorded in the `Lid-Rs-Reworks` row:
 `TheTallyIsWrittenAsTrailers` names five trailers where there are now six, and
@@ -3646,17 +3922,21 @@ sixth tally and that section's fourteen both stand unchanged. A ninth,
 above), belongs to neither red set: the leaves it names predate this
 section and are already validated against the order its corrected sentence
 states, so nothing here needs to redden for it to land. A reader counting
-every reworded claim in the whole document finds **twelve**, split across
-four red sets that never share a member, plus this one member of neither —
+every reworded claim in the whole document finds **thirteen**, split across
+five red sets that never share a member, plus this one member of neither —
 the third red set's *rewordings* being the declarations-seat change's own
-two, recorded at the end of the Decisions table below, and the fourth
-being the forced-edit widening's own single reworded claim (Forced edits,
-above). That change's whole red set is larger than its rewordings —
+two, recorded at the end of the Decisions table below. That change's whole
+red set is larger than its rewordings —
 twenty, with the eighteen new claims `check_red` also reddens — collected
 in one place at "The red set for this change" (Decisions, below); the
-forced-edit widening's own red set is smaller, four claims — one
+fourth being the forced-edit widening's own single reworded claim (Forced
+edits, above), whose own red set is smaller, four claims — one
 reworded, three new — collected at "This widening's own red set, and which
-member is reddenable" (Forced edits, above).
+member is reddenable" (Forced edits, above); and the fifth being the
+no-publisher-no-package-step change's own single reworded claim (Decisions:
+"Whether the phase-7 order claim is still true once a no-publisher
+workspace is supported," above), whose own red set is two claims — the
+reworded one and the new `AGateWithNothingToPackageNamesNoPackageStep`.
 
 ## Open Questions & Future Decisions
 

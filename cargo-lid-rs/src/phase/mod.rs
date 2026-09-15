@@ -82,7 +82,7 @@ impl TryFrom<u8> for Phase {
 /// which is README §4.5's list and the red run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[implements(
-    spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce,
+    spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish,
     spec::PhaseTwoChecksTheClaimsBuild,
 )]
 pub enum Step {
@@ -1244,7 +1244,7 @@ pub fn check(project: &Project, phase: Phase, slice: Option<&str>) -> Result<(),
     spec::PhaseTwoChecksTheClaimsBuild,
     spec::WarningsDoNotFailPhaseTwosCheck,
     spec::PhasesThreeAndFourCheckTheSkeletonTypeChecks,
-    spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce,
+    spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish,
     spec::TheExtraStepsFollowTheMutationStepInTheOrderConfigured,
     spec::PhaseTwosPlanIsTheCheckThenTheForcedEditsStep,
 )]
@@ -1258,25 +1258,27 @@ pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<S
     }
 }
 
-/// README §4.5 in order — the five cargo steps, one `cargo package` naming
-/// every publishing member, then the two library steps — and after that
-/// floor, one `Step::Extra` per entry of `extra`, in the order configured.
+/// README §4.5 in order — the five cargo steps, then, only when the workspace
+/// has a publishing member, one `cargo package` naming all of them at once,
+/// then the two library steps — and after that floor, one `Step::Extra` per
+/// entry of `extra`, in the order configured.
+///
+/// A workspace that publishes nothing gets no `Step::Package` at all, rather
+/// than one naming no member: `args_of` flattens an empty name list into a bare
+/// `cargo package`, which packages every member — the opposite of the step's own
+/// meaning, and something `publish = false` cannot rescue, since `cargo package`
+/// does not honour it.
 #[implements(
-    spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce,
+    spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish,
+    spec::AGateWithNothingToPackageNamesNoPackageStep,
     spec::TheExtraStepsFollowTheMutationStepInTheOrderConfigured,
 )]
 fn gate(publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
-    let floor = [
-        Step::Check,
-        Step::Clippy,
-        Step::Doc,
-        Step::DocTests,
-        Step::LibTests,
-        Step::Package(publishing.to_vec()),
-        Step::SyncCheck,
-        Step::Mutants,
-    ];
-    floor.into_iter().chain(extra.iter().cloned().map(Step::Extra)).collect()
+    let floor = [Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::LibTests]
+        .into_iter()
+        .chain((!publishing.is_empty()).then_some(Step::Package(publishing.to_vec())))
+        .chain([Step::SyncCheck, Step::Mutants]);
+    floor.chain(extra.iter().cloned().map(Step::Extra)).collect()
 }
 
 /// Runs steps in order against the project; the first failure is the
@@ -1302,7 +1304,7 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
 /// the merge base with `main` — never the trunk. An extra step carries its
 /// entry as data and `extra_step` runs it.
 #[implements(
-    spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce,
+    spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish,
     spec::WarningsDoNotFailPhaseTwosCheck,
     spec::TheSliceComesFromTheBranchName,
     spec::TheGatesMutationStepDiffsAgainstTheGateCommit,
@@ -1369,7 +1371,7 @@ fn extra_step(project: &Project, entry: &[String]) -> Result<(), String> {
 #[implements(
     spec::EveryCargoStepIsLocked,
     spec::TheDocStepDocumentsPrivateItems,
-    spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce,
+    spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish,
 )]
 pub fn args_of(step: &Step) -> Vec<String> {
     match step {
@@ -2196,7 +2198,7 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce)]
+    #[validates(spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish)]
     fn phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once() {
         let gate = vec![
             Step::Check,
@@ -2234,6 +2236,37 @@ mod tests {
         let tarballs: Vec<bool> = every.iter().map(|name| packaged(&project, name)).collect();
         let observed = (alone, at_once, tarballs);
         assert_eq!(observed, (Ok(()), Ok(()), vec![true, true, true]), "the control packages under either form; every publisher packages, and leaves its tarball, only at once");
+    }
+
+    #[test]
+    #[validates(spec::AGateWithNothingToPackageNamesNoPackageStep)]
+    fn a_gate_with_nothing_to_package_names_no_package_step() {
+        let nothing = plan(Phase::Seven, &[], &[]);
+        // By kind, and not by value. `Step::Package(vec![])` is exactly the
+        // value an unconditional package step produces for a workspace with no
+        // publishing member, and `args_of` flattens it into a bare `cargo
+        // package` that packages every member — so "the empty one is absent" is
+        // the wrong question: a step naming a package nobody asked for would
+        // answer it and still be wrong. What the claim asserts is that no
+        // `Step::Package` of any payload is in the plan at all.
+        let packages: Vec<&Step> = nothing.iter().filter(|step| matches!(step, Step::Package(_))).collect();
+        assert!(packages.is_empty(), "no package step of any payload, the empty one included: {packages:?} in {nothing:?}");
+        // And nothing else is omitted with it: the rest of the floor is intact,
+        // in README §4.5's order, ending at the mutation step exactly as the
+        // publishing shape's floor does.
+        let floor = vec![Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::LibTests, Step::SyncCheck, Step::Mutants];
+        assert_eq!(nothing, floor, "the floor minus the package step, in order");
+        // The regression guard, so the fix cannot be to drop the step: given
+        // publishers, the one step naming all of them is still there, in its
+        // own place between the lib tests and `sync --check`.
+        let publishing = strings(&["a", "b"]);
+        let some = plan(Phase::Seven, &publishing, &[]);
+        let at = some.iter().position(|step| *step == Step::Package(publishing.clone()));
+        assert_eq!(
+            (at, some.get(4), some.get(6)),
+            (Some(5), Some(&Step::LibTests), Some(&Step::SyncCheck)),
+            "a workspace with publishers keeps its one package step, naming all of them: {some:?}"
+        );
     }
 
     #[test]
