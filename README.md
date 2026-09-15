@@ -347,8 +347,8 @@ also what makes the graph enumerable at runtime without anyone reading source.
 `#[implements]` does not inspect body shape or signature conformance; those
 are the shape pass's and the conformance checks' jobs
 ([§4.6](https://bradvoth.github.io/lid-rs/spec/gates.html), [§4.7](https://bradvoth.github.io/lid-rs/spec/gates.html)).
-`#[flow]` is a pin, not a classification: it declares that this function is
-flow and must stay so ([§3.7](https://bradvoth.github.io/lid-rs/spec/mapping.html)).
+`#[flow]` is an optional pin, not a classification: omitting it changes nothing
+— F1–F6 over the body decide — and it only arms rule P ([§3.7](https://bradvoth.github.io/lid-rs/spec/mapping.html)).
 
 ### 3.4 Anatomy of a validation
 
