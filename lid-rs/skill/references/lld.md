@@ -17,9 +17,9 @@ agent decides is not a gate.
 
 ## The checklist — what the tool refuses
 
-Nine checks, each a property of the text with no opinion in it. Five are about
-the document alone, two read something beside it (the slice's own source, and
-the listing of its directory), and two are about the artifacts this file ships with, so that a
+Ten checks, each a property of the text with no opinion in it. Five are about
+the document alone, three read something beside it (the slice's own source,
+the listing of its directory, and its declared dependencies), and two are about the artifacts this file ships with, so that a
 guideline and the code cannot drift, and so that the reader's inability to edit
 is held rather than promised.
 
@@ -31,6 +31,7 @@ is held rather than promised.
 | `ShapeAgrees` | Where a `## Shape` row's first cell writes a signature fragment for a function the slice's own source declares, the fragment's argument count is that function's parameter count, and a return it writes is the one the source wrote |
 | `SkeletonableReturns` | A `## Shape` row's return fragment is not an `impl Trait` return and not a bare `dyn Trait` one |
 | `ReuseRowsLinked` | A first cell's fragment that names another slice's item in the same crate — a lowercase-module-qualified path that is not the slice's own, a sibling's, or a crate's — is written as an intra-doc link |
+| `ReuseRowDeps` | A first cell's fragment writing a lowercase-module-qualified path that names a workspace crate other than the slice's own or its declared companion names a crate the slice's own crate depends on as a normal dependency |
 | `DeferredNumbered` | Every item under `### Deferred` is a numbered list item |
 | `GuidelineNamesEveryCheck` | This checklist names every check the tool knows |
 | `ReaderObservesOnly` | The reader declares `Read`, `Grep`, `Glob` and nothing else |

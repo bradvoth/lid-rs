@@ -48,16 +48,17 @@ const RECEIVER_TOKENS: [&str; 4] = ["Self", "&Self", "&mut Self", "Box<Self>"];
 /// that leaves it out — and neither is wrong.
 const WRITTEN_RECEIVERS: [&str; 3] = ["self", "&self", "&mut self"];
 
-/// Every check, in the order the LLD's table states them: the seven over the
-/// document — five of its text alone, two reading beside it — then the two
+/// Every check, in the order the LLD's table states them: the eight over the
+/// document — five of its text alone, three reading beside it — then the two
 /// over the project's synced artifacts.
-const EVERY_CHECK: [Check; 9] = [
+const EVERY_CHECK: [Check; 10] = [
     Check::DecisionsExist,
     Check::Alternatives,
     Check::ShapeRows,
     Check::ShapeAgrees,
     Check::SkeletonableReturns,
     Check::ReuseRowsLinked,
+    Check::ReuseRowDeps,
     Check::DeferredNumbered,
     Check::GuidelineNamesEveryCheck,
     Check::ReaderObservesOnly,
@@ -162,6 +163,11 @@ pub enum Check {
     /// A first cell's fragment that names another slice's item in the same
     /// crate is written as an intra-doc link, whose resolution is rustdoc's.
     ReuseRowsLinked,
+    /// A first cell's fragment writing a lowercase-module-qualified path
+    /// that names a workspace crate other than the slice's own or its
+    /// declared companion names a crate the slice's own crate depends on as
+    /// a normal dependency.
+    ReuseRowDeps,
     /// Every item under `### Deferred` is a numbered list item.
     DeferredNumbered,
     /// The guideline's checklist names every variant of [`Check`].
@@ -234,6 +240,9 @@ fn rule(check: Check) -> &'static str {
         }
         Check::ReuseRowsLinked => {
             "a first cell's fragment that names another slice's item in the same crate — a lowercase-module-qualified path that is not the slice's own, a sibling's, or a crate's — is written as an intra-doc link"
+        }
+        Check::ReuseRowDeps => {
+            "a first cell's fragment writing a lowercase-module-qualified path that names a workspace crate other than the slice's own or its declared companion names a crate the slice's own crate depends on as a normal dependency"
         }
         Check::DeferredNumbered => "every item under `### Deferred` is a numbered list item",
         Check::GuidelineNamesEveryCheck => "the guideline's checklist names every check the tool knows",
@@ -317,15 +326,16 @@ pub fn rendered(failures: &[Failure]) -> String {
 }
 
 /// Every check over one document, in the table's order — which is the order
-/// [`Check`] declares its variants: the seven document checks against `lld`,
-/// two of which read beside it (the slice's own source, and the listing of its
-/// directory), then the two artifact checks, which read the project's synced
-/// copies and so run whatever slice was named. Every failure is collected — no
-/// check is skipped because an earlier one failed. The project is a parameter
-/// beside the document because the artifact checks are about files the
-/// document does not name, and the source-reading checks about a crate it does
-/// not name; the error is reserved for a project whose root cannot be located
-/// — an unreadable artifact is a [`Failure`] like any other, and a slice whose
+/// [`Check`] declares its variants: the eight document checks against `lld`,
+/// three of which read beside it (the slice's own source, the listing of its
+/// directory, and its declared dependencies), then the two artifact checks,
+/// which read the project's synced copies and so run whatever slice was
+/// named. Every failure is collected — no check is skipped because an earlier
+/// one failed. The project is a parameter beside the document because the
+/// artifact checks are about files the document does not name, and the
+/// source-reading checks about a crate it does not name; the error is
+/// reserved for a project whose root cannot be located — an unreadable
+/// artifact is a [`Failure`] like any other, and a slice whose
 /// crate cannot be located declares nothing and lists nothing.
 #[implements(
     spec::EveryFailureIsReportedNotOnlyTheFirst,
@@ -340,6 +350,7 @@ pub fn check_all(project: &Project, lld: &Lld) -> Result<Vec<Failure>, String> {
         shape_agrees(project, lld),
         shape_returns(lld),
         reuse_rows_linked(project, lld),
+        reuse_row_deps(project, lld),
         deferred_numbered(lld),
         guideline_names_every_check(project)?,
         reader_observes_only(project)?,
@@ -1417,6 +1428,85 @@ fn unlinked_reuse(lld: &Lld, row: &Row, inside: &[String], crates: &[String]) ->
         .then(|| failure(Check::ReuseRowsLinked, &lld.path, row.line))
 }
 
+/// The rows whose first cell names a workspace crate, other than the slice's
+/// own or its companion, that the slice's own crate does not declare as a
+/// normal dependency — the same three doors [`shape_agrees`] and
+/// [`reuse_rows_linked`] already open: [`layout::own_crate`](crate::layout::own_crate) and
+/// [`companion`](crate::phase::policy::companion) for the crate and its
+/// companion, each turned into a name here by [`Project::package_at`] and
+/// hyphens read as underscores — the same reading [`crate_names`] already
+/// makes for every member, asked of one directory apiece rather than of all
+/// of them, so [`dependency_reference`] is handed names and never a path —
+/// and [`crate_names`] itself for which segments are crates at all. None
+/// where the slice has no crate of its own, the same refusal [`declared`]
+/// answers for the same reason.
+#[implements(
+    spec::ASliceNoCrateHoldsHasNoDependencyToCheck,
+    spec::AFragmentNamingItsOwnCrateOrCompanionIsNotADependencyReference,
+    spec::AFragmentNamingAnUndeclaredDependencyFailsItsRow,
+)]
+pub fn reuse_row_deps(project: &Project, lld: &Lld) -> Vec<Failure> {
+    let Some((own_crate, own_name)) = own_crate_and_name(project, &lld.slice) else {
+        return vec![];
+    };
+    row_dependency_failures(project, lld, &own_crate, &own_name)
+}
+
+/// The slice's own crate, as both the directory and the crate name in module
+/// form, collapsed into one outcome: [`layout::own_crate`](crate::layout::own_crate)'s
+/// `Result` and [`Project::package_at`]'s `Option` are two failure modes for
+/// one fact, and answering them separately would leave a name that failed to
+/// resolve indistinguishable from an empty one — which would silently stop
+/// excluding the slice's own crate from its own dependency check. Both the
+/// directory and the name are kept: [`companion_name`] and
+/// [`dependency_names_at`] need the directory, [`dependency_reference`] and
+/// [`undeclared_dependency`] need the name.
+#[implements(
+    spec::ASliceNoCrateHoldsHasNoDependencyToCheck,
+    spec::AFragmentNamingItsOwnCrateOrCompanionIsNotADependencyReference,
+    spec::AFragmentNamingAnUndeclaredDependencyFailsItsRow,
+)]
+fn own_crate_and_name(project: &Project, slice: &str) -> Option<(PathBuf, String)> {
+    let crate_root = layout::own_crate(project, slice).ok()?;
+    let name = project.package_at(&crate_root.join("Cargo.toml"))?.replace('-', "_");
+    Some((crate_root, name))
+}
+
+/// The slice's declared companion, as a crate name in module form, collapsed
+/// the same way: [`phase::policy::companion`](crate::phase::policy::companion)'s
+/// `Refusal` and its `Ok(None)` are both read as "no companion to exclude". Every
+/// refusal case is a misconfigured companion — a slice every phase already
+/// refuses to build, so it cannot arise for a slice under construction, and
+/// this reading has nothing to lose by treating all of them the same as an
+/// ordinary crate's "no companion".
+#[implements(spec::AFragmentNamingItsOwnCrateOrCompanionIsNotADependencyReference)]
+fn companion_name(project: &Project, crate_root: &Path) -> Option<String> {
+    crate::phase::policy::companion(project, crate_root)
+        .ok()
+        .flatten()
+        .and_then(|dir| project.package_at(&dir.join("Cargo.toml")))
+        .map(|name| name.replace('-', "_"))
+}
+
+/// Every row's failure, once the slice's own crate is known to exist: its
+/// declared companion, its declared dependencies, and the workspace's crate
+/// names, asked once each, then handed to [`undeclared_dependency`] for
+/// every `## Shape` row. A document with no such table has no row to ask, as
+/// `shape_table_rows` decides.
+#[implements(
+    spec::AFragmentNamingItsOwnCrateOrCompanionIsNotADependencyReference,
+    spec::AFragmentNamingAnUndeclaredDependencyFailsItsRow,
+)]
+fn row_dependency_failures(project: &Project, lld: &Lld, own_crate: &Path, own_name: &str) -> Vec<Failure> {
+    let companion = companion_name(project, own_crate);
+    let declared = dependency_names_at(project, own_crate);
+    let crates = crate_names(project);
+    shape_table_rows(lld)
+        .iter()
+        .filter_map(|row| undeclared_dependency(lld, row, own_name, companion.as_deref(), &declared, &crates))
+        .collect()
+}
+
 /// The module names one level inside the slice's directory — the directory
 /// [`layout::slice_dir`](crate::layout::slice_dir) answers: a file's stem
 /// without its extension, `mod.rs` left out since it names the slice itself,
@@ -1515,6 +1605,97 @@ fn starts_lowercase(segment: &str) -> bool {
 )]
 fn names_the_slice_or_a_known_module(first: &str, slice: &str, siblings: &[String], crates: &[String]) -> bool {
     first == layout::module_of(slice) || siblings.iter().any(|sibling| sibling == first) || crates.iter().any(|krate| krate == first)
+}
+
+/// The interpreting half of [`Project::dependency_entries_at`], in this
+/// slice's own module: its names, kept only where the entry's kind is
+/// `None`, with hyphens read as underscores — the same conversion
+/// [`crate_names`] makes. A crate is a manifest's declared dependency, for
+/// this check, only when it is a normal one.
+#[implements(spec::ADependencyNameIsItsDeclaredNameWithHyphensAsUnderscores, spec::ADevOrBuildDependencyIsNotADeclaredOne)]
+pub fn dependency_names_at(project: &Project, dir: &Path) -> Vec<String> {
+    project
+        .dependency_entries_at(dir)
+        .iter()
+        .filter(|(_, kind)| kind.is_none())
+        .map(|(name, _)| name.replace('-', "_"))
+        .collect()
+}
+
+/// One decision over one fragment, beside [`is_reuse`]'s: the crate it
+/// names, if its path has two or more segments, its first segment starts
+/// with a lowercase letter, that segment is one of `crates`, and it is
+/// neither `own_crate` nor `companion` — both already crate names in module
+/// form, as [`reuse_row_deps`] prepares them, so this decision does no
+/// directory-to-name conversion of its own — none for a fragment naming no
+/// crate at all, whether because it is not qualified, its qualifier is a
+/// type, or its qualifier is a crate outside the workspace `crates` does not
+/// list.
+#[implements(
+    spec::AFragmentNamingAWorkspaceCrateIsADependencyReference,
+    spec::AFragmentNamingNoWorkspaceCrateIsComparedToNothing,
+    spec::AFragmentNamingItsOwnCrateOrCompanionIsNotADependencyReference,
+)]
+pub fn dependency_reference(fragment: &Fragment, own_crate: &str, companion: Option<&str>, crates: &[String]) -> Option<String> {
+    match fragment.path.as_slice() {
+        [first, _, ..] if starts_lowercase(first) && names_a_dependency_crate(first, own_crate, companion, crates) => {
+            Some(first.clone())
+        }
+        _ => None,
+    }
+}
+
+/// Whether a lowercase first segment names a workspace crate other than the
+/// slice's own crate or its declared companion — the predicate beside
+/// [`dependency_reference`]'s match, as [`names_the_slice_or_a_known_module`]
+/// sits beside [`is_reuse`]'s.
+#[implements(
+    spec::AFragmentNamingAWorkspaceCrateIsADependencyReference,
+    spec::AFragmentNamingItsOwnCrateOrCompanionIsNotADependencyReference,
+    spec::AFragmentNamingNoWorkspaceCrateIsComparedToNothing,
+)]
+fn names_a_dependency_crate(first: &str, own_crate: &str, companion: Option<&str>, crates: &[String]) -> bool {
+    crates.iter().any(|krate| krate == first) && first != own_crate && Some(first) != companion
+}
+
+/// The failure one row earns when a fragment of its first cell names,
+/// through [`dependency_reference`], a crate `declared` does not list — one
+/// failure for the row naming every such crate, however many of its
+/// fragments name one, in the shape [`artifact_failure`] already gives the
+/// two artifact checks.
+#[implements(
+    spec::ARowWhoseFragmentsNameNoCrateOrADeclaredOneHolds,
+    spec::OneFailureCoversEveryUndeclaredCrateARowNames,
+    spec::AnUndeclaredDependencyFailureNamesEveryMissingCrate,
+    spec::AFragmentNamingAnUndeclaredDependencyFailsItsRow,
+)]
+pub fn undeclared_dependency(
+    lld: &Lld,
+    row: &Row,
+    own_crate: &str,
+    companion: Option<&str>,
+    declared: &[String],
+    crates: &[String],
+) -> Option<Failure> {
+    let missing = undeclared_crates(row, own_crate, companion, declared, crates);
+    if missing.is_empty() { None } else { Some(artifact_failure(Check::ReuseRowDeps, &lld.path, row.line, &missing.join(", "))) }
+}
+
+/// The crate names a row's first cell's fragments point at, through
+/// [`dependency_reference`], that `declared` does not list — however many of
+/// the row's fragments name one, in the order the cell wrote them.
+#[implements(
+    spec::ARowWhoseFragmentsNameNoCrateOrADeclaredOneHolds,
+    spec::AFragmentNamingAnUndeclaredDependencyFailsItsRow,
+    spec::OneFailureCoversEveryUndeclaredCrateARowNames,
+    spec::AnUndeclaredDependencyFailureNamesEveryMissingCrate,
+)]
+fn undeclared_crates(row: &Row, own_crate: &str, companion: Option<&str>, declared: &[String], crates: &[String]) -> Vec<String> {
+    fragments(first_cell(row))
+        .iter()
+        .filter_map(|fragment| dependency_reference(fragment, own_crate, companion, crates))
+        .filter(|name| !declared.iter().any(|d| d == name))
+        .collect()
 }
 
 /// One decision over a return fragment: whether a signature written with it
@@ -1712,8 +1893,8 @@ The decisions are told in a paragraph, and there is no table.
 - another
 ";
 
-    /// A guideline whose checklist names four of the nine checks, and whose
-    /// questions name two of the five it omits, outside the checklist — where
+    /// A guideline whose checklist names four of the ten checks, and whose
+    /// questions name two of the six it omits, outside the checklist — where
     /// naming a check is not naming it in the checklist.
     const PARTIAL_CHECKLIST: &str = "\
 # Writing an LLD, and reading one
@@ -1763,24 +1944,106 @@ Outside the checklist, `ShapeRows` and `ReaderObservesOnly` are named here.
         failures.iter().map(located).collect()
     }
 
+    /// One workspace member a scratch `cargo metadata` document can describe,
+    /// beyond the plain name every fixture before this amendment needed: the
+    /// target kind its manifest builds, the `[package.metadata.lid_rs]
+    /// companion` setting it carries if any, and the dependencies its
+    /// manifest declares — what `reuse_row_deps` and the two functions
+    /// beneath it read that no earlier check in this file did.
+    struct Package<'a> {
+        /// The member's directory, relative to the workspace root.
+        member: &'a str,
+        /// The package name `cargo metadata` reports for it.
+        name: &'a str,
+        /// The target kind its `targets` entry writes: `lib` for an ordinary
+        /// crate, `proc-macro` for one that can declare a companion.
+        kind: &'a str,
+        /// The `[package.metadata.lid_rs] companion` setting, when the
+        /// package carries one.
+        companion: Option<&'a str>,
+        /// The manifest's own declared dependencies, each a name paired with
+        /// its kind as `cargo metadata` reports it — `None` for
+        /// `[dependencies]`, `Some("dev")` or `Some("build")` otherwise.
+        dependencies: &'a [(&'a str, Option<&'a str>)],
+    }
+
+    impl<'a> Package<'a> {
+        /// An ordinary library crate with no companion and no dependency —
+        /// what every fixture before this amendment needed.
+        fn lib(member: &'a str, name: &'a str) -> Self {
+            Package { member, name, kind: "lib", companion: None, dependencies: &[] }
+        }
+
+        /// A proc-macro crate, the one kind that can declare a companion.
+        fn proc_macro(member: &'a str, name: &'a str) -> Self {
+            Package { kind: "proc-macro", ..Self::lib(member, name) }
+        }
+
+        /// This package's manifest declaring `dependencies`.
+        fn depending_on(mut self, dependencies: &'a [(&'a str, Option<&'a str>)]) -> Self {
+            self.dependencies = dependencies;
+            self
+        }
+
+        /// This package's manifest naming a `[package.metadata.lid_rs]
+        /// companion`.
+        fn naming_companion(mut self, companion: &'a str) -> Self {
+            self.companion = Some(companion);
+            self
+        }
+    }
+
     /// A `cargo metadata` document for a workspace at `root` whose members are
     /// the directories `members`, each relative to it and each carrying the
     /// package name it is paired with — the name being what [`crate_names`]
     /// reads, and nothing else here.
     fn metadata(root: &Path, members: &[(&str, &str)]) -> String {
-        let packages: Vec<String> = members
-            .iter()
-            .map(|(member, name)| {
-                let manifest = root.join(member).join("Cargo.toml");
-                format!(r#"{{"name":"{name}","manifest_path":"{}","targets":[{{"kind":["lib"],"name":"{name}"}}]}}"#, manifest.display())
-            })
-            .collect();
+        let packages: Vec<Package> = members.iter().map(|&(member, name)| Package::lib(member, name)).collect();
+        metadata_from(root, &packages)
+    }
+
+    /// A `cargo metadata` document for a workspace at `root` describing
+    /// `packages` exactly — for the checks that need more than a bare name: a
+    /// target kind, a companion setting, or a declared dependency.
+    fn metadata_from(root: &Path, packages: &[Package]) -> String {
+        let entries: Vec<String> = packages.iter().map(|package| package_json(root, package)).collect();
         format!(
             r#"{{"workspace_root":"{}","target_directory":"{}","packages":[{}]}}"#,
             root.display(),
             root.join("target").display(),
-            packages.join(",")
+            entries.join(",")
         )
+    }
+
+    /// One package's own JSON, as `cargo metadata` writes it: its name, its
+    /// manifest path, its one target's kind, its declared dependencies, and —
+    /// only when it names one — its `[package.metadata.lid_rs]` table.
+    fn package_json(root: &Path, package: &Package) -> String {
+        let manifest = root.join(package.member).join("Cargo.toml");
+        let dependencies: Vec<String> = package.dependencies.iter().map(|&(name, kind)| dependency_json(name, kind)).collect();
+        let metadata =
+            package.companion.map_or_else(String::new, |companion| format!(r#","metadata":{{"lid_rs":{{"companion":"{companion}"}}}}"#));
+        format!(
+            r#"{{"name":"{}","manifest_path":"{}","targets":[{{"kind":["{}"],"name":"{}"}}],"dependencies":[{}]{}}}"#,
+            package.name,
+            manifest.display(),
+            package.kind,
+            package.name,
+            dependencies.join(","),
+            metadata,
+        )
+    }
+
+    /// One dependency entry as `cargo metadata` writes it: a normal
+    /// dependency's `kind` is JSON `null`, and never the string `"normal"` —
+    /// measured against this workspace's own `cargo metadata` output, where
+    /// every member-to-member edge reports `kind` as `null` and its one
+    /// dev-dependency reports `"dev"`. `Project::dependency_entries_at` reads
+    /// `/kind` with `as_str()`, so a fixture writing `"normal"` would
+    /// disagree with reality and let a wrong reading of it pass.
+    fn dependency_json(name: &str, kind: Option<&str>) -> String {
+        let kind = kind.map_or_else(|| "null".to_string(), |kind| format!(r#""{kind}""#));
+        format!(r#"{{"name":"{name}","kind":{kind}}}"#)
     }
 
     /// A project rooted at `root` with those members, without asking cargo,
@@ -1794,6 +2057,14 @@ Outside the checklist, `ShapeRows` and `ReaderObservesOnly` are named here.
     /// are paired with, for the one check that reads a package's name.
     fn project_naming(root: &Path, members: &[(&str, &str)]) -> Project {
         Project::from_json(&metadata(root, members)).expect("the metadata document parses")
+    }
+
+    /// A project rooted at `root` describing `packages` exactly, for the
+    /// checks that read a target kind, a companion setting, or a declared
+    /// dependency — none of which [`project_at`] or [`project_naming`] can
+    /// express.
+    fn project_from(root: &Path, packages: &[Package]) -> Project {
+        Project::from_json(&metadata_from(root, packages)).expect("the metadata document parses")
     }
 
     /// This workspace's root: the parent of this crate's manifest directory.
@@ -1866,6 +2137,23 @@ pub trait Read {
         (root.clone(), project_at(&root, &["app"]))
     }
 
+    /// A scratch workspace whose member `member` holds the slice `thing`,
+    /// built from `packages` rather than a bare list of names: the same
+    /// files [`slice_with_source`] writes, so [`layout::own_crate`] and
+    /// [`layout::slice_dir`] resolve a real crate, but a project carrying
+    /// the dependencies, target kind and companion setting a bare name
+    /// cannot express — what [`reuse_row_deps`] and the two functions
+    /// beneath it need to be driven end to end rather than handed their
+    /// crate's facts by hand.
+    fn slice_with_deps(name: &str, member: &str, source: &str, document: &str, packages: &[Package]) -> (PathBuf, Project) {
+        let root = fixture::scratch(name);
+        write_at(&root.join(member).join("src/lib.rs"), "pub mod thing;\n");
+        write_at(&root.join(member).join("src/thing/mod.rs"), source);
+        write_at(&root.join(member).join("src/thing/lld.md"), document);
+        let project = project_from(&root, packages);
+        (root, project)
+    }
+
     /// One fragment as a first cell writes it, for the comparisons that are
     /// about a path and its arguments rather than about how a cell is read.
     fn fragment(path: &[&str], arguments: Option<&[&str]>, returns: Option<&str>) -> Fragment {
@@ -1925,8 +2213,9 @@ pub trait Read {
 | `Shape` | a type, with no parentheses to compare |
 ";
 
-    /// A document failing eight of the nine checks at once, the ninth being
-    /// the one a document with a decisions table cannot fail.
+    /// A document failing eight of the ten checks at once: `DecisionsExist`
+    /// cannot fail beside `Alternatives`, and `ReuseRowDeps` has no row here
+    /// naming a workspace crate to fire on.
     const ORDERED_FAILURES: &str = "\
 # thing — a slice
 
@@ -2338,7 +2627,7 @@ pub trait Read {
         install_artifacts(&root);
         let shipped = guideline_names_every_check(&project).expect("the root is locatable");
 
-        // Four of nine named in the checklist; two of the five it omits are
+        // Four of ten named in the checklist; two of the six it omits are
         // named only in the questions, which are not the checklist.
         write_at(&root.join(GUIDELINE), PARTIAL_CHECKLIST);
         let failures = guideline_names_every_check(&project).expect("the root is locatable");
@@ -2354,7 +2643,9 @@ pub trait Read {
             )]
         );
         assert!(
-            failures[0].message.starts_with("`ShapeRows`, `ShapeAgrees`, `SkeletonableReturns`, `ReuseRowsLinked`, `ReaderObservesOnly`"),
+            failures[0]
+                .message
+                .starts_with("`ShapeRows`, `ShapeAgrees`, `SkeletonableReturns`, `ReuseRowsLinked`, `ReuseRowDeps`, `ReaderObservesOnly`"),
             "it names what the checklist omits, in the order the checks are declared: {}",
             failures[0].message
         );
@@ -2484,9 +2775,11 @@ pub trait Read {
     #[test]
     #[validates(spec::TheChecksRunInTheOrderTheTableStatesThem)]
     fn the_checks_run_in_the_order_the_table_states_them() {
-        // Eight of the nine at once, in a project holding neither synced
-        // artifact. The ninth cannot fail beside `Alternatives`: a decisions
-        // table that is not there has no row to leave a cell empty.
+        // Eight of the ten at once, in a project holding neither synced
+        // artifact. `DecisionsExist` cannot fail beside `Alternatives`: a
+        // decisions table that is not there has no row to leave a cell empty.
+        // `ReuseRowDeps` has nothing to fire on: the one fragment here naming
+        // another slice's item names no workspace crate.
         let (_, project) = slice_with_source("lld-review-order", SLICE_SOURCE, ORDERED_FAILURES);
         let doc = Lld::read(&project, "thing").expect("the member holds the slice's document");
         let checks: Vec<Check> = check_all(&project, &doc).expect("the root is locatable").iter().map(|failure| failure.check).collect();
@@ -3001,6 +3294,163 @@ pub trait Read {
             "each unskeletonable row fails on its own line; the rows that merely contain one, and the row writing no return at all, hold"
         );
         assert!(shape_returns(&document("thing", HOLDS)).is_empty(), "a row writing no return has none to refuse");
+    }
+
+    /// A document naming an undeclared crate — read as a real file beside a
+    /// real crate below, so [`reuse_row_deps`] is driven end to end rather
+    /// than handed `own_crate`/`own_name` by hand; `undeclared_dependency`
+    /// and `undeclared_crates` further down still take their crate's facts
+    /// as parameters, since neither claim about them names the composition.
+    const DEPENDENCY_ROW: &str = "\
+# thing — a slice
+
+## Shape
+
+| Item | Role |
+|---|---|
+| `other::thing(x)` | a crate this slice depends on |
+";
+
+    #[test]
+    #[validates(spec::ADependencyNameIsItsDeclaredNameWithHyphensAsUnderscores, spec::ADevOrBuildDependencyIsNotADeclaredOne)]
+    fn a_dependency_name_is_its_declared_name_with_hyphens_as_underscores() {
+        let root = fixture::scratch("lld-review-dependency-names");
+        let own = Package::lib("app", "app").depending_on(&[("lid-rs-shape", None), ("trybuild", Some("dev")), ("xtask", Some("build"))]);
+        let project = project_from(&root, &[own]);
+
+        assert_eq!(
+            dependency_names_at(&project, &root.join("app")),
+            strings(&["lid_rs_shape"]),
+            "a normal dependency's name is read with hyphens as underscores; a dev- or build-only entry is not a declared one"
+        );
+    }
+
+    #[test]
+    #[validates(spec::AFragmentNamingAWorkspaceCrateIsADependencyReference, spec::AFragmentNamingNoWorkspaceCrateIsComparedToNothing)]
+    fn a_fragment_naming_a_workspace_crate_is_a_dependency_reference() {
+        let crates = strings(&["cargo_lid_rs", "lid_rs_shape"]);
+        let asked = |path: &[&str]| dependency_reference(&fragment(path, Some(&["a"]), None), "cargo_lid_rs", None, &crates);
+
+        assert_eq!(asked(&["lid_rs_shape", "signatures"]), Some("lid_rs_shape".to_string()), "a workspace crate other than the slice's own is a dependency reference");
+        assert_eq!(asked(&["run"]), None, "a bare name names no crate at all");
+        assert_eq!(asked(&["Lld", "read"]), None, "an uppercase first segment is a type, never a crate");
+        assert_eq!(asked(&["unpublished_crate", "thing"]), None, "a first segment naming no workspace crate at all is compared to nothing");
+    }
+
+    /// A document whose only `## Shape` row names the slice's own declared
+    /// companion — the fixture the LLD's Decisions table (`lld.md:730`)
+    /// says this amendment must add, so a row naming a companion is asked
+    /// about through the whole of [`reuse_row_deps`] and not merely through
+    /// [`dependency_reference`] handed a hand-resolved `Option`.
+    const COMPANION_ROW: &str = "\
+# thing — a slice
+
+## Shape
+
+| Item | Role |
+|---|---|
+| `shared_helpers::something(x)` | the slice's own companion, not a dependency reference |
+";
+
+    #[test]
+    #[validates(spec::AFragmentNamingItsOwnCrateOrCompanionIsNotADependencyReference)]
+    fn a_fragment_naming_its_own_crate_or_companion_is_not_a_dependency_reference() {
+        // A proc-macro crate naming an ordinary member as its companion,
+        // with a `## Shape` row naming that companion, driven end to end
+        // through `reuse_row_deps` so `policy::companion` is actually
+        // exercised — the sentence's own claim names `reuse_row_deps`, not
+        // `dependency_reference`, so a validator that stops at the leaf
+        // never exercises the composition it is about.
+        let own = Package::proc_macro("mac", "own-macros").naming_companion("shared-helpers");
+        let companion = Package::lib("helper", "shared-helpers");
+        let (_, project) = slice_with_deps("lld-review-companion-name", "mac", "// a proc-macro crate\n", COMPANION_ROW, &[own, companion]);
+        let lld = Lld::read(&project, "thing").expect("the member holds the slice's document");
+
+        assert_eq!(
+            reuse_row_deps(&project, &lld),
+            vec![],
+            "a row naming the slice's own companion carries no failure, driven through `reuse_row_deps` and not merely through `dependency_reference`"
+        );
+
+        // The leaf-level facts the composition above is built from.
+        let root = fixture::scratch("lld-review-companion-name-leaves");
+        let own = Package::proc_macro("mac", "own-macros").naming_companion("shared-helpers");
+        let companion = Package::lib("helper", "shared-helpers");
+        let project = project_from(&root, &[own, companion]);
+
+        let resolved = companion_name(&project, &root.join("mac"));
+        assert_eq!(resolved, Some("shared_helpers".to_string()), "the declared companion, read the same way `crate_names` reads every member: hyphens as underscores");
+        assert_eq!(companion_name(&project, &root.join("helper")), None, "an ordinary crate has no companion to exclude, whatever its metadata carries");
+
+        let crates = strings(&["own_macros", "shared_helpers", "other_crate"]);
+        let asked = |first: &str| dependency_reference(&fragment(&[first, "thing"], Some(&["a"]), None), "own_macros", resolved.as_deref(), &crates);
+        assert_eq!(asked("own_macros"), None, "a fragment naming the slice's own crate is not a dependency reference");
+        assert_eq!(asked("shared_helpers"), None, "a fragment naming the crate the companion resolves to is not a dependency reference either");
+        assert_eq!(asked("other_crate"), Some("other_crate".to_string()), "a fragment naming neither is an ordinary dependency reference");
+    }
+
+    #[test]
+    #[validates(spec::ASliceNoCrateHoldsHasNoDependencyToCheck)]
+    fn a_slice_no_crate_holds_has_no_dependency_to_check() {
+        let root = fixture::scratch("lld-review-deps-no-crate");
+        let project = project_at(&root, &["app"]);
+        let lld = document("nowhere", HOLDS);
+
+        assert!(
+            reuse_row_deps(&project, &lld).is_empty(),
+            "a slice no workspace member holds a document for has no dependency to check, the same refusal `declared` answers for the same reason"
+        );
+    }
+
+    #[test]
+    #[validates(spec::AFragmentNamingAnUndeclaredDependencyFailsItsRow)]
+    fn a_fragment_naming_an_undeclared_dependency_fails_its_row() {
+        // The sentence names `reuse_row_deps`, not `row_dependency_failures`,
+        // so the test drives the whole composition: a real crate `app`,
+        // declaring `helper` but not `other`, and a row naming `other`.
+        let own = Package::lib("app", "app").depending_on(&[("helper", None)]);
+        let helper = Package::lib("helper", "helper");
+        let other = Package::lib("other", "other");
+        let (_, project) =
+            slice_with_deps("lld-review-row-dependency-failures", "app", "pub fn run() {}\n", DEPENDENCY_ROW, &[own, helper, other]);
+        let lld = Lld::read(&project, "thing").expect("the member holds the slice's document");
+
+        assert_eq!(
+            all_located(&reuse_row_deps(&project, &lld)),
+            [(Check::ReuseRowDeps, lld.path.as_path(), line_at(DEPENDENCY_ROW, "| `other::thing(x)` | a crate this slice depends on |"))],
+            "a fragment naming a workspace crate the slice's own crate does not declare fails its row, driven end to end through `reuse_row_deps` rather than handed `own_crate`/`own_name` by hand"
+        );
+    }
+
+    #[test]
+    #[validates(spec::ARowWhoseFragmentsNameNoCrateOrADeclaredOneHolds)]
+    fn a_row_whose_fragments_name_no_crate_or_a_declared_one_holds() {
+        let lld = document("thing", HOLDS);
+        let row = Row { line: 7, cells: strings(&["`run(args)`, `Lld::read(project, slice)`, `lid_rs_shape::signatures(root)`", "role"]) };
+        let declared = strings(&["lid_rs_shape"]);
+        let crates = strings(&["app", "lid_rs_shape"]);
+
+        assert_eq!(
+            undeclared_dependency(&lld, &row, "app", None, &declared, &crates),
+            None,
+            "a bare name, a type, and a crate the slice declares as a dependency all hold"
+        );
+    }
+
+    #[test]
+    #[validates(spec::OneFailureCoversEveryUndeclaredCrateARowNames, spec::AnUndeclaredDependencyFailureNamesEveryMissingCrate)]
+    fn one_failure_covers_every_undeclared_crate_a_row_names() {
+        let lld = document("thing", HOLDS);
+        let row = Row { line: 7, cells: strings(&["`alpha::one(x)`, `beta::two(y)`", "role"]) };
+        let crates = strings(&["app", "alpha", "beta"]);
+
+        let earned = undeclared_dependency(&lld, &row, "app", None, &[], &crates).expect("two undeclared crates fail the row");
+
+        assert_eq!(
+            (earned.check, earned.line, earned.message),
+            (Check::ReuseRowDeps, row.line, format!("alpha, beta: {}", rule(Check::ReuseRowDeps))),
+            "one failure covers the row, naming every crate its fragments pointed at that the slice does not declare"
+        );
     }
 }
 

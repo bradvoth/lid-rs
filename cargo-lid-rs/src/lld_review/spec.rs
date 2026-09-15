@@ -163,9 +163,10 @@ pub struct AnUnreadableSyncedArtifactFailsNamingItsPath;
 /// When [`check_all`](crate::lld_review::check_all) applies the checks, the
 /// failures it answers shall be in the order the table of checks states them
 /// — decisions exist, alternatives, shape rows, rows agree with the code,
-/// returns are skeletonable, a reuse row is linked, deferred is numbered,
-/// guideline names every check, reader observes only — which is the order
-/// [`Check`](crate::lld_review::Check) declares its variants.
+/// returns are skeletonable, a reuse row is linked, a reuse row's crate is a
+/// dependency, deferred is numbered, guideline names every check, reader
+/// observes only — which is the order [`Check`](crate::lld_review::Check)
+/// declares its variants.
 #[derive(Spec)]
 #[lid(free)]
 pub struct TheChecksRunInTheOrderTheTableStatesThem;
@@ -396,3 +397,84 @@ pub struct AReturnThatMerelyContainsAnImplOrDynTypeIsSkeletonable;
 #[derive(Spec)]
 #[lid(free)]
 pub struct ARowWhoseReturnCannotBeSkeletonisedFailsOnItsLine;
+
+// ---- a reuse row's crate is a dependency ---------------------------------------
+//
+// The tenth check reads the same first-cell fragments `is_reuse` already
+// reads, for the opposite purpose: not whether a lowercase-qualified path is a
+// sibling module, but whether it is a workspace crate the slice's own crate
+// fails to declare. These are the first claims in this file written in the
+// controlled language rather than marked `#[lid(free)]`.
+
+/// When [`dependency_names_at`](crate::lld_review::dependency_names_at) reads
+/// a manifest entry whose kind is `None`, the name it answers for that entry
+/// shall equal the entry's declared name with hyphens read as underscores.
+#[derive(Spec)]
+pub struct ADependencyNameIsItsDeclaredNameWithHyphensAsUnderscores;
+
+/// When [`dependency_names_at`](crate::lld_review::dependency_names_at) reads
+/// a manifest entry whose kind is not `None`, it shall not carry that entry's
+/// name.
+#[derive(Spec)]
+pub struct ADevOrBuildDependencyIsNotADeclaredOne;
+
+/// When [`own_crate`](crate::layout::own_crate) answers no crate for the
+/// slice, the failures
+/// [`reuse_row_deps`](crate::lld_review::reuse_row_deps) answers shall be
+/// empty.
+#[derive(Spec)]
+pub struct ASliceNoCrateHoldsHasNoDependencyToCheck;
+
+/// When a fragment's path has two or more segments and a first segment that
+/// is lowercase and names a workspace crate other than
+/// [`own_crate`](crate::layout::own_crate) or its declared companion,
+/// [`dependency_reference`](crate::lld_review::dependency_reference) shall
+/// carry that crate's name.
+#[derive(Spec)]
+pub struct AFragmentNamingAWorkspaceCrateIsADependencyReference;
+
+/// When a fragment's first segment names
+/// [`own_crate`](crate::layout::own_crate) or the crate
+/// [`companion`](crate::phase::policy::companion) resolves for the slice,
+/// [`reuse_row_deps`](crate::lld_review::reuse_row_deps) shall carry no
+/// failure for that row on account of it.
+#[derive(Spec)]
+pub struct AFragmentNamingItsOwnCrateOrCompanionIsNotADependencyReference;
+
+/// When a fragment names no crate that
+/// [`crate_names`](crate::lld_review::crate_names) lists,
+/// [`dependency_reference`](crate::lld_review::dependency_reference) shall
+/// carry no crate.
+#[derive(Spec)]
+pub struct AFragmentNamingNoWorkspaceCrateIsComparedToNothing;
+
+/// When a fragment of a row's first cell names a crate
+/// [`dependency_reference`](crate::lld_review::dependency_reference) points at
+/// that [`dependency_names_at`](crate::lld_review::dependency_names_at) does
+/// not list,
+/// [`reuse_row_deps`](crate::lld_review::reuse_row_deps) shall fail that row
+/// on its line.
+#[derive(Spec)]
+pub struct AFragmentNamingAnUndeclaredDependencyFailsItsRow;
+
+/// When every fragment of a row's first cell names either no crate or a
+/// crate [`dependency_names_at`](crate::lld_review::dependency_names_at)
+/// lists,
+/// [`undeclared_dependency`](crate::lld_review::undeclared_dependency) shall
+/// carry no failure for it.
+#[derive(Spec)]
+pub struct ARowWhoseFragmentsNameNoCrateOrADeclaredOneHolds;
+
+/// When a row's first cell names more than one crate
+/// [`dependency_names_at`](crate::lld_review::dependency_names_at) does not
+/// list,
+/// [`undeclared_dependency`](crate::lld_review::undeclared_dependency) shall
+/// carry one failure for that row.
+#[derive(Spec)]
+pub struct OneFailureCoversEveryUndeclaredCrateARowNames;
+
+/// When [`undeclared_dependency`](crate::lld_review::undeclared_dependency)
+/// builds a failure, its message shall name every crate the row's fragments
+/// pointed at that the slice's crate does not declare.
+#[derive(Spec)]
+pub struct AnUndeclaredDependencyFailureNamesEveryMissingCrate;

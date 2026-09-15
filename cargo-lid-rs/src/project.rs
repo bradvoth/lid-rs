@@ -255,6 +255,26 @@ impl Project {
         })
     }
 
+    /// The dependencies the workspace member whose manifest directory is
+    /// `dir` declares, each as the manifest's own spelling of the name (no
+    /// hyphen conversion) paired with its `kind` as `cargo metadata` reports
+    /// it (`None` for `[dependencies]`, `Some("dev")`, `Some("build")`), with
+    /// no kind filtering — both readings are the caller's. A raw door: like
+    /// `setting_node` above, this implements no claim.
+    pub fn dependency_entries_at(&self, dir: &Path) -> Vec<(String, Option<String>)> {
+        self.packages()
+            .find(|package| self.package_dir_is(package, dir))
+            .and_then(|package| package.pointer("/dependencies").and_then(serde_json::Value::as_array))
+            .into_iter()
+            .flatten()
+            .filter_map(|dependency| {
+                let name = dependency.pointer("/name").and_then(serde_json::Value::as_str)?.to_string();
+                let kind = dependency.pointer("/kind").and_then(serde_json::Value::as_str).map(str::to_string);
+                Some((name, kind))
+            })
+            .collect()
+    }
+
     /// The package whose `manifest_path` is exactly `manifest`.
     fn package_with_manifest(&self, manifest: &str) -> Option<&serde_json::Value> {
         self.packages()

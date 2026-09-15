@@ -114,9 +114,10 @@ while writing, before committing anything.
 ### The mechanical checks
 
 Each is a property something either has or has not, with no judgment in it:
-most of the text alone, two of the text beside what the slice's own
-directory holds. A check that needs a reader's opinion is not here; it is
-the guideline's, and the agent's.
+most of the text alone, three of the text beside what the slice's own
+crate holds — its source, its directory, and its declared dependencies.
+A check that needs a reader's opinion is not here; it is the guideline's,
+and the agent's.
 
 | Check | What it holds | Why, in evidence |
 |---|---|---|
@@ -126,16 +127,18 @@ the guideline's, and the agent's.
 | Rows agree with the code | Where a `## Shape` row's first cell writes a signature fragment for a function the slice's own source declares, the fragment's argument count is that function's parameter count, and a fragment that writes a return type writes the source's | Measured over this workspace's 322 shape rows, with receivers and `Self` read as below: three rows disagree with the code they describe — two writing a return the source does not have, one naming fewer arguments than its function takes — each one a document that had quietly stopped describing its code |
 | Returns are skeletonable | A `## Shape` row's return fragment is a type a layer-0 skeleton can be written for: not an `impl Trait` return, and not a bare `dyn Trait` one | Phase 3 writes every row as a signature with a `todo!()` body. A function returning `impl Trait` does not compile with that body — the hidden type is inferred as `!` and `!` implements nothing — and a bare `dyn Trait` return is unsized. A row in either shape is a row whose skeleton cannot be written, discovered at Phase 3 rather than at Phase 1 |
 | A reuse row is linked | A first cell's fragment that names another slice's item in the same crate — a path of two or more segments whose first segment starts with a lowercase letter and is none of the slice's own name in module form, a file stem or directory inside the slice's directory, or a workspace member's crate name — is written as an intra-doc link | Resolution is the compiler's and never this tool's (README constraint 2). A row written as `` [`plan`](crate::phase::plan) `` is resolved by rustdoc at the doc step this phase already runs, and a path that has moved fails there by name |
+| A reuse row's crate is a dependency | A first cell's fragment writing a lowercase-module-qualified path that names a workspace crate other than the slice's own or its declared companion names a crate the slice's own crate depends on as a normal dependency | Measured over this workspace's 151 crate-qualified shape-row fragments: 135 name a slice's own crate and 11 name a proc-macro slice's declared companion, both excluded; the other 5 name a crate genuinely not their own, and every one is already a declared dependency. The check fires on none of them today — building slice 2.1 needed a hand commit adding `lid-rs-shape` to `cargo-lid-rs`'s dependencies between Phases 2 and 3, because its LLD named an item in a crate its own crate did not yet depend on, and nothing noticed until the skeleton failed to compile. This check moves that discovery to Phase 1 |
 | Deferred is numbered | Every item under the deferred heading is a numbered list item | An unnumbered deferral cannot be cited by a phase that hits it |
 | Guideline names every check | The guideline's checklist names every variant of `Check` | A checklist and an enum that disagree are two sources of truth; the guideline is what a human reads before the code refuses them |
 | Reader observes only | The reader's frontmatter declares `Read`, `Grep`, `Glob` and nothing else | The reader is advisory: that it cannot edit is a property to hold, not a sentence to trust. Its two artifacts are prose an agent executes, so this is the one place a gate can hold them |
 
-There are nine of them, and they read three different things. Five read
+There are ten of them, and they read three different things. Five read
 the document `--slice` names and nothing else — four properties of its
-tables, and the skeletonability of the returns its rows write. Two read
+tables, and the skeletonability of the returns its rows write. Three read
 something beside the document, through the subsection below: one the
-slice's own source, one a listing of the slice's directory. The last two
-read the project's **synced** copies —
+slice's own source, one a listing of the slice's directory and the
+workspace's crate names, one the slice's own crate's declared dependencies.
+The last two read the project's **synced** copies —
 `.claude/skills/lid-rs/references/lld.md` and
 `.claude/agents/lid-rs-lld-review.md` — because those are the files a
 consumer has, and the canonical originals exist only in the crate that
@@ -196,7 +199,7 @@ asks the reader passes every gate this slice adds.
 
 ### Reading the code the rows describe
 
-**What the checks read, and what they refuse to read.** Two of the nine read
+**What the checks read, and what they refuse to read.** Three of the ten read
 something other than the document's own text, and they read different things.
 *Rows agree with the code* reads the slice's own functions through
 `lid_rs_shape::signatures`: every function a crate declares, with the parameter
@@ -208,8 +211,14 @@ the names the source spelled, never what a `use` or an alias would turn them
 into. *A reuse row is linked* reads no code at all: it reads the names of the files
 and directories inside the slice's directory and the names of the workspace's
 member crates, both of which are listings and neither of which is a
-resolution. This slice adds no reading of its own, because a second pass over
-the same files would be a second answer to the same question.
+resolution. *A reuse row's crate is a dependency* reads no code either: it
+reads the declared dependencies of the slice's own crate — a second field of
+the same `cargo metadata` document `Project` already parses once per run — and
+the same crate names and the same companion setting the first two checks
+already read, so this slice's only new reading is that one field. No check here
+adds a reading of its own that a second pass could disagree with, because a
+second pass over the same files or the same document would be a second answer
+to the same question.
 
 **Which source is the slice's.** `lid_rs_shape::signatures` is asked about a
 crate: it walks from that crate's `src/lib.rs` and `src/main.rs` through the
@@ -402,6 +411,68 @@ distinction the rule needs, and it resolves nothing — a name is a name there
 whether or not a `mod` declaration mentions it, and whether or not the item
 behind it exists.
 
+**Which rows are about a workspace dependency.** A different question over the
+same fragments *is_reuse* already sorts: not whether a lowercase-qualified path
+is a sibling module, but whether it is a crate at all. A fragment names a
+dependency when its path has two or more segments, its first segment starts
+with a lowercase letter, that segment names one of the workspace's crates, and
+it names neither the slice's own crate nor the companion
+`phase::policy::companion` resolves for it — the same door `layout`'s own
+`Form` calls to tell a companion directory from an ordinary one, its `Err`
+and `None` both read as no companion, since a misconfigured companion name
+is a different check's question and not this one's.
+
+Both `layout::own_crate` and `phase::policy::companion` answer a *directory*,
+never a name, and a fragment's first segment is a name — `cargo_lid_rs`, never
+a manifest path — so something has to say how one becomes the other. It is
+`Project::package_at`, read with hyphens as underscores: the identical two
+steps `crate_names` already takes for every member, asked here of one
+directory apiece instead of all of them. That is `crate_names`'s existing
+reading asked again, not a second claim about crate names — the rule that a
+crate's name is its package name with hyphens read as underscores does not
+change because the directory it is asked of came from `own_crate` rather than
+from `member_manifest_dirs`.
+
+A row naming its own
+crate is not a dependency question — `cargo_lid_rs::catalog::run` inside the
+catalog slice's own document names nothing that document's crate could fail
+to depend on — and a row naming its own companion is the same case one hop
+over: `lid-rs-macros`'s manifest names `lid-rs` as its companion, and
+`lid_rs::noun_assertion` in that crate's own document names a type the
+*companion's* code holds, never a type `lid-rs-macros` compiles against — a
+proc-macro crate emits tokens naming that type, and depending on the crate its
+macro expands into would be circular. The companion exclusion reads a fact
+`phase::policy::companion` already computes; the own-crate exclusion does
+not — `is_reuse` excludes *every* segment that names a workspace crate,
+without ever asking which one is the slice's own, because the question it
+answers is only *sibling module or not*. Which crate is this one's own is a
+fact this check reads for itself, through the same directory-to-name
+conversion the paragraph above states once and both exclusions share.
+
+Measured over this workspace's 151 crate-qualified shape-row fragments, 135
+name a slice's own crate and 11 name `lid-rs-macros`'s declared companion —
+both of this workspace's proc-macro slices, `noun_assertion` and `claim`,
+describe the companion types their macro's tokens will name. The other 5 name
+a crate genuinely not their own: `cargo_lid_rs::layout::own_crate` and
+`cargo_lid_rs::headless_canopy_agent::…` inside `lid-rs-pipeline`'s document,
+and `lid_rs_macros::expand::observed`, `::span_around` and `::capture_around`
+inside `lid-rs`'s `validate` document — every one of the 5 already a
+dependency the naming crate declares. The check fires on none of them today,
+which is what a check moving a discovery earlier looks like before the
+discovery it exists for recurs.
+
+**What a missing dependency says.** A fragment naming a crate the slice's own
+crate does not declare earns its row a failure in the shape `artifact_failure`
+already gives the two artifact checks: what was found, then the sentence the
+skill states the rule in. One failure covers the row however many of its
+fragments name an undeclared crate, exactly as `unlinked_reuse` already
+collapses a row's unlinked fragments into one failure on its line — but the
+message does not stay silent about which crate: it names every crate the row's
+fragments pointed at that the slice's crate does not declare, so a row naming
+two absent crates says both rather than the first alone, since choosing one
+would be the guess `disagreement` already refuses to make when several
+declarations match a fragment.
+
 **A row that cannot be skeletonised is refused before the claims are derived.**
 Phase 3's skeleton is the Shape table turned into signatures with `todo!()`
 bodies, so a row's return type is a promise that such a signature compiles. Two
@@ -523,49 +594,75 @@ path policy, and they are prose a person writes rather than code a phase
 derives. They exist before Phase 5, because the two artifact checks have
 nothing to read until they do.
 
-Three more things land by hand, and each has a moment.
+Four things have landed by hand, and one more is this amendment's own.
 
-**The dependency, between Phases 2 and 3.** The same hand commit makes
-`layout::module_of` `pub`, the one-word change that lets `declared` and
+**Landed: the dependency, between Phases 2 and 3.** The same hand commit made
+`layout::module_of` `pub` — the one-word change that lets `declared` and
 `is_reuse` ask for the slice's name in module form without a second
-conversion. `cargo-lid-rs` does not depend on
-`lid-rs-shape` today. The workspace's dependency table already carries that
-crate with both a `path` and a `version`, so the change is the single manifest
-line `lid-rs-shape.workspace = true` under this crate's `[dependencies]`. No
-phase agent may write a manifest, and Phase 3's skeleton does not compile
-without it, so it is the main session's commit in the slot between the claims
-and the skeleton — the slot this workspace already uses to land a module
-declaration by hand. What it must resolve to is the version that carries
-`owner` on `lid_rs_shape::Signature`; that is the shape crate's own amendment,
-on its own branch, and it is on main before this slice's Phase 3.
+conversion — and added the single manifest line `lid-rs-shape.workspace =
+true` under `cargo-lid-rs`'s `[dependencies]`, the workspace's dependency
+table already carrying that crate with both a `path` and a `version`. Both
+stand today: `layout::module_of` is `pub` (`layout/mod.rs:806`), and
+`cargo-lid-rs/Cargo.toml:17` carries the dependency line. It resolved to the
+version that carries `owner` on `lid_rs_shape::Signature`, the shape crate's
+own amendment, landed on its own branch and on main before this slice's
+Phase 3.
 
-**The guideline's checklist, with the Phase 2 claims.** `Check` gains three
-variants, and *guideline names every check* fails for every variant the
-checklist omits — this slice's own gate pointed at this slice's own amendment.
-The canonical file is `lid-rs/skill/references/lld.md`, in another crate and
-outside every phase's path policy, so the edit is the main session's, followed
-by `cargo lid-rs sync` so that the project's copy matches. It lands with the
-Phase 2 claims commit rather than being remembered at the gate, and it may land
-early: the check asks only that the checklist name every variant the tool
-knows, so a checklist naming a check whose variant Phase 3 has not written yet
-passes. The checklist's own counts and its sentence about what is a document
-check and what is an artifact check move with it.
+**Landed: the guideline's checklist, with the Phase 2 claims.** `Check`
+gained three variants, `ShapeAgrees`, `SkeletonableReturns` and
+`ReuseRowsLinked` — this slice's own gate pointing at this slice's own
+amendment, as it does for every variant added this way. The canonical file,
+`lid-rs/skill/references/lld.md`, names all three today, synced into this
+project's copy; its own counts and its sentence about what is a document
+check and what is an artifact check moved with them.
 
-**The other documents' rows, before Phase 3.** Two of the new checks fail
-documents that already exist, and the handful they fail on has been swept.
-Three rows disagreed with the code they describe — `policy::slice_crate` and
-`hook_stop` in `cargo-lid-rs/src/phase/lld.md`, each writing a return without
-the `Result` the source returns, and `tally::record` in the same document,
-naming two arguments where the function takes three — and four rows named
-another slice's item in the same crate without linking it, six links in all,
-two rows each in `cargo-lid-rs/src/phase/lld.md`,
+**Landed: the other documents' rows, before Phase 3.** The three rows that
+disagreed with their own source — `policy::slice_crate` and `hook_stop` in
+`cargo-lid-rs/src/phase/lld.md`, each written without the `Result` the source
+returns, and `tally::record` in the same document, naming fewer arguments
+than the function takes — and the six reuse rows written as bare identifiers
+rather than intra-doc links, two apiece in `cargo-lid-rs/src/phase/lld.md`,
 `cargo-lid-rs/src/headless_canopy_agent/lld.md` and
-`lid-rs-pipeline/src/lld.md`. Three more rows wrote a Unicode `→` where the
-grammar reads `->`. All of it is documentation the main session commits on a
-documentation branch, corrected before this slice's Phase 3, so that the
-workspace passes these checks before the skeleton that adds them is written.
-None of it is deferred and none of it is exempted: a gate that grandfathers
-what already exists never fires.
+`lid-rs-pipeline/src/lld.md`, and the three rows that wrote a Unicode `→`
+where the grammar reads `->`, all stand corrected in the tree today — no
+Shape row's first cell in this workspace writes `→` any longer. None of it
+was deferred and none was exempted: a gate that grandfathers what already
+exists never fires.
+
+Two more things land by hand for this amendment, and each has a moment.
+
+**The raw door, between Phases 2 and 3.** `Project::dependency_entries_at`
+lives in `cargo-lid-rs/src/project.rs`, outside every path row this slice's
+phase seats get — `policy::own_table` gives Phases 3 and 4 only
+`module_and(code, &["src/lib.rs"])` in the slice's own crate — so no phase
+agent may add it. It is the main session's commit, in the same slot the
+dependency and `module_of` landed in. Because it implements no claim, it
+needs neither a `todo!()` body nor a second commit to fill one: unlike the
+dependency line above, which only lets Phase 3's skeleton compile, this hand
+commit is done the moment it lands, exactly as `Project::setting_node` was
+before it.
+
+**This amendment's own forced edit.** `Check` gains a tenth variant,
+`ReuseRowDeps`, and *guideline names every check* fails for it until
+`lid-rs/skill/references/lld.md`'s checklist names it too — this slice's own
+gate pointed at this slice's own amendment, exactly as it was for the three
+variants the slice's first cut added. The canonical file is outside every
+phase's path policy, so the edit is the main session's, and it lands with this
+amendment's Phase 2 claims rather than being remembered at the gate, following
+`cargo lid-rs sync` so the project's copy matches — the same moment the
+original three variants landed in it. The checklist's opening sentences move
+with it too, exactly as its counts did for the original three variants: "Nine
+checks … Five are about the document alone, two read something beside it (the
+slice's own source, and the listing of its directory), and two are about the
+artifacts" becomes "Ten … three … (the slice's own source, the listing of its
+directory, and its declared dependencies) …" — the LLD's own Behaviour above
+already reads "ten … three read something beside the document" for the same
+reason, and a hand commit that moved the counts but left these two sentences
+behind would leave the two files disagreeing. It is recorded here rather than
+solved: it is the third case this workspace has of a forced edit no phase
+seat owns, beside the `pub mod spec;` declaration between Phases 2 and 3 and
+the check-14 validator rename, and closing the general shape of that problem
+is not this amendment's to do (see Deferred).
 
 ## Shape
 
@@ -573,7 +670,7 @@ what already exists never fires.
 |---|---|
 | `lld_review::run(args)` | `lld-check` entry: parses `--slice`, locates the LLD, applies the checks, prints every failure |
 | `Lld`, `Lld::read(project, slice) -> Result<Lld, String>` | The document as lines, with the slice and path it came from |
-| `Check` | The closed set, declared in the order the table of checks states them: `DecisionsExist`, `Alternatives`, `ShapeRows`, `ShapeAgrees`, `SkeletonableReturns`, `ReuseRowsLinked`, `DeferredNumbered`, `GuidelineNamesEveryCheck`, `ReaderObservesOnly`. A declaration has no wrong answer a test could catch, so the claim about this order is cited by `check_all`, which runs them in it |
+| `Check` | The closed set, declared in the order the table of checks states them: `DecisionsExist`, `Alternatives`, `ShapeRows`, `ShapeAgrees`, `SkeletonableReturns`, `ReuseRowsLinked`, `ReuseRowDeps`, `DeferredNumbered`, `GuidelineNamesEveryCheck`, `ReaderObservesOnly`. A declaration has no wrong answer a test could catch, so the claim about this order is cited by `check_all`, which runs them in it. The enum is not the only place the set is written down: `guideline_names_every_check` iterates a second, hand-written enumeration of it, `const EVERY_CHECK: [Check; N]`, and that is the item a variant's addition must actually edit — the enum compiles with a stale `EVERY_CHECK` left one short, and the length assertion the tests already carry holds at nine members and at ten alike, so nothing here refuses the omission by itself |
 | `Failure { check, path, line, message }` | One failure: the file it is about, the line it is on, and the skill's sentence for the rule — the path matters because an artifact check's failure is about the guideline or the reader, not the document under check |
 | `check_all(project, lld) -> Result<Vec<Failure>, String>` | Every check in the table's order. The error is reserved for a project whose root cannot be located — an artifact that is absent or unreadable is a `Failure`, and a slice whose crate cannot be located declares nothing and lists nothing, so neither hides the checks after it |
 | `decisions_exist(lld)`, `alternatives(lld)`, `shape_rows(lld)`, `deferred_numbered(lld)` | One document check each |
@@ -591,6 +688,11 @@ what already exists never fires.
 | `siblings(project, slice) -> Vec<String>` | The module names one level inside the slice's directory: a file's stem without its extension, `mod.rs` left out, and a directory's own name — a listing, which resolves nothing. Empty for a slice with no directory to read, whether no crate holds it, its code is one file module, or the directory cannot be read |
 | `is_reuse(fragment, slice, siblings, crates) -> bool` | One decision over one fragment: two or more path segments, a first segment starting with a lowercase letter, and that segment none of the slice's own name in module form, the siblings, or the crate names |
 | `crate_names(project) -> Vec<String>` | The workspace members' names as a path spells them: `Project::member_manifest_dirs` for the members, `Project::package_at` for each one's package name, hyphens read as underscores |
+| `reuse_row_deps(project, lld) -> Vec<Failure>` | The rows whose first cell names a workspace crate, other than the slice's own or its companion, that the slice's own crate does not declare as a normal dependency — the same three doors `shape_agrees` and `reuse_rows_linked` already open: `layout::own_crate` and `phase::policy::companion` for the crate and its companion, each turned into a name here by `Project::package_at` and hyphens read as underscores — the same reading `crate_names` already makes for every member, asked of one directory apiece rather than of all of them, so `dependency_reference` is handed names and never a path — and `crate_names` itself for which segments are crates at all. None where the slice has no crate of its own, the same refusal `declared` answers for the same reason |
+| `Project::dependency_entries_at(dir) -> Vec<(String, Option<String>)>` | The raw door: the manifest's own `dependencies` array for the workspace member whose manifest directory is `dir` — each entry's name exactly as the manifest spells it, no hyphen conversion, paired with its `kind` (`None` for `[dependencies]`, `Some("dev")`, `Some("build")`), no kind filtering — present whether or not `--no-deps` was asked for, so the project already loaded by `lld-check` answers it without a second invocation. `cargo-lid-rs/src/project.rs` lives outside every phase's path policy (below), so this door implements no claim, on the precedent `Project::setting_node` already sets (`project.rs:247-250`): the reading of the entries is the caller's |
+| `dependency_names_at(project, dir) -> Vec<String>` | The interpreting half, in this slice's own module: `Project::dependency_entries_at`'s names, kept only where the kind is `None`, with hyphens read as underscores — the same conversion `crate_names` makes. A crate is a manifest's declared dependency, for this check, only when it is a normal one |
+| `dependency_reference(fragment, own_crate: &str, companion: Option<&str>, crates) -> Option<String>` | One decision over one fragment, beside `is_reuse`'s: the crate it names, if its path has two or more segments, its first segment starts with a lowercase letter, that segment is one of `crates`, and it is neither `own_crate` nor `companion` — both already crate names in module form, as `reuse_row_deps` prepares them, so this decision does no directory-to-name conversion of its own — none for a fragment naming no crate at all, whether because it is not qualified, its qualifier is a type, or its qualifier is a crate outside the workspace `crates` does not list |
+| `undeclared_dependency(lld, row, own_crate, companion, declared, crates) -> Option<Failure>` | The failure one row earns when a fragment of its first cell names, through `dependency_reference`, a crate `declared` does not list — one failure for the row naming every such crate, however many of its fragments name one, in the shape `artifact_failure` already gives the two artifact checks |
 | `skeletonable(returns) -> bool` | One decision over a return fragment: whether a signature written with it and a `todo!()` body compiles — false for an `impl Trait` return and for a bare `dyn Trait` one, true for every type that merely contains them |
 | `shape_returns(lld) -> Vec<Failure>` | The rows whose return fragment cannot be skeletonised, each failing on its own line |
 | `lid-rs/skill/references/lld.md` | The guideline: the checklist and the reader's questions |
@@ -617,6 +719,15 @@ what already exists never fires.
 | Which phase refuses a disagreement | Phase 1's, where the document is committed | Phase 7's, with the gate; every phase's | A document is changed at Phase 1 and at no other phase, so Phase 1 is where a row that stopped describing its item is cheapest to fix and where the human who wrote it is present. A Phase 8 amendment re-runs Phase 1, which is the case this check was measured on. What Phase 1 cannot catch is a signature changed at Phase 4 under a document nobody re-read; catching that is a step in phase 7's plan, which is the phase slice's commit and not this one's — the same boundary this slice's Cascade section already draws. |
 | How a row is tested for skeletonability | The return fragment's outermost form, refused for `impl Trait` and bare `dyn Trait` | The rows emitted as `todo!()` stubs into a scratch crate under the target directory and `cargo check` run over it; the fragment parsed as a `syn` signature; the fragment's return parsed as a `syn::Type` | The stub crate was measured and cannot be built from these tables: 13 of 426 shape-row identifiers parse as a Rust signature, because the grammar the workspace writes is a name, *argument names*, and an optional return — 140 of 159 parenthesised cells have no type on any argument. Emitting stubs would mean either rewriting every table into Rust or inventing types for the arguments, and a stub whose arguments were invented type-checks nothing about the row. It also cannot see what it would be for: at Phase 1 the slice's own types do not exist yet, so the crate would have to declare the table's own types to compile at all, and a scratch crate with a path dependency on the slice's crate reaches only its public items — spiked: a private function is `E0603` from outside. And between Phases 3 and 5 the slice's crate does not compile, so the dependency's own check would fail for reasons that have nothing to do with the table. The `syn` alternatives are cheaper and still unnecessary today: all 106 return fragments in this workspace parse as a `syn::Type` and none is malformed, so parsing would buy a dependency to detect a class that has never occurred, while the two unskeletonable forms are a prefix test over the fragment's first word. Start with the test that needs nothing; the `syn` parse is one call away when a malformed return is ever seen. |
 | When the refusal happens | Phase 1, with the other document checks | Phase 2, when the claims are derived; Phase 3, when the skeleton is written and fails to compile | Phase 3 is where it is found today, and the cost is the whole point: a worker meets a row it cannot write, and the fix is an amendment to a document its phase policy forbids it to edit, so the phase stops and the human is asked. At Phase 1 the same defect is a sentence and the human is already there. Phase 2 is no better than Phase 3 for this, because a claim derived from an unwritable row is a claim about a function that cannot exist. |
+| Where a slice's declared dependencies live | The Shape table's reuse rows — a first cell naming a workspace crate is that crate named as a dependency of the slice's own crate | A new `## Dependencies` heading and list; a manifest lint run outside `lld-check`, over `Cargo.toml` directly | The document already has one place a crate is named — the same first cell `reuse_rows_linked` already reads — and a second heading would be a second place the same fact could drift from the first. `is_reuse` already computes which segment is a crate name, to exclude it; this check reads the same fact for the opposite purpose. Zero new convention. |
+| Where the dependency list comes from | A new raw door, `Project::dependency_entries_at(dir)`, reading the `dependencies` array `cargo metadata` already reports per package, undiscriminated by kind and unconverted; and this slice's own `dependency_names_at(project, dir)`, which reads its answer and converts it | `Project::load_graph`/`load_graph_at`, which resolve the full dependency graph; parsing `Cargo.toml` directly; the hyphen conversion and the kind filter done inside `Project` itself, as one function | Spiked: `cargo metadata --no-deps` — what `Project::load()` already runs for `lld-check` — still reports each package's own `dependencies` array, kind included; only the workspace-wide `resolve` graph is missing under `--no-deps`, and this check needs one package's declared list, not the graph. Escalating to `load_graph` would run a second `cargo metadata` invocation to answer a question the first already can. Parsing `Cargo.toml` would be a second implementation of what cargo's own manifest reader already resolved, including workspace-inherited dependency tables this tool has never had to parse. The single-function form fails for a reason neither alternative above shares: it would live in `cargo-lid-rs/src/project.rs`, outside every path row this slice's phase seats get (`policy::own_table` gives Phases 3 and 4 only `module_and(code, &["src/lib.rs"])`), so a claim attached to its body would be a claim no phase seat could write, and none could ever redden. `Project::setting_node` is the precedent already in that file for exactly this shape of problem (`project.rs:247-250`): "a raw door … this implements no claim." So the door answers the manifest's own spellings, undiscriminated by kind, and carries no `#[implements]`; `dependency_names_at`, in this slice's own module where a phase seat may write it, owns the hyphen conversion and the kind filter, and is what claim 1 below is about. The split also keeps `Project` answering a package's name one way rather than two: the door never converts hyphens, exactly as `package_at` does not, and only the interpreting half spells a name in module form. |
+| Which rows are in scope | A first cell's fragment whose path is two or more segments, first segment lowercase, that segment a workspace crate name, and neither the slice's own crate nor its declared companion | Every crate-qualified path, the slice's own and companion included; only paths `is_reuse` already calls a reuse row (same-crate siblings) | Measured over this workspace's 151 crate-qualified shape-row fragments: 135 name a slice's own crate (a crate cannot fail to depend on itself) and 11 name `lid-rs-macros`'s declared companion, `lid-rs` (a proc-macro's document legitimately names the companion types its macro's tokens will produce, and the proc-macro crate must not depend on the crate its macro expands into, which would be circular) — both are false positives the exclusion prevents, discovered by the measurement and not assumed. `is_reuse`'s own scope is the wrong predicate for this question: it is deliberately about *same-crate* paths, and every fragment this check is about is a *different*-crate path, which `is_reuse` already excludes for the opposite reason (rustdoc cannot link into a crate that is not yet a dependency). The two checks read the same fragments and the same `crate_names`, and split on what each already knows how to tell apart. |
+| What "the slice's crate" is | `layout::own_crate`, as every other check here already asks it | A directory search of this check's own | One door for one fact, already `declared`'s and `shape_agrees`'s; asking a second way would be a second answer to a question `layout` already owns, and a slice with no crate is already `layout::own_crate`'s refusal, so this check holds for it exactly as `shape_agrees` does. |
+| What "the slice's companion" is | `phase::policy::companion`, the resolved door `layout`'s own `Form` calls, with `Err` and `None` both read as none | The raw `Project::package_setting_at(dir, "companion")` string; a fresh read of the manifest | `policy::companion` already turns the raw setting into a validated crate directory or a `Refusal` for a companion that is not a workspace member (`ACompanionThatIsNotAWorkspaceMemberRefusesEveryEdit`, `phase/lld.md`) — reading the raw string here would repeat that validation or skip it. A misconfigured companion is a different check's question: this one only needs to know, for the two proc-macro slices that have a real one, which crate to exclude. |
+| What a missing dependency's failure says | The `artifact_failure` shape — `{crates}: {rule}` — naming every crate the row's fragments pointed at that the slice's crate does not declare | A new fourth failure constructor; naming only the first missing crate, as `disagreement` does for a fragment matching several declarations | `disagreement`'s "choose the first" is a resolution this slice refuses to make between several *candidates* for the same fact; a row naming two different absent crates is not that — both are true and both are useful to a human fixing the row, so nothing is chosen between them. The message shape is the one two checks already use; a fourth shape for a fact that fits the third's format exactly would be the same convention written twice. |
+| One failure per row, or one per fragment | One per row, covering every crate that row's fragments name and the slice does not declare | One failure per unlinked fragment | `unlinked_reuse`'s own precedent: a second failure on the same line saying the same rule would tell a human nothing a first did not. This check's message differs by *which* crates are missing, so the rows are collapsed the same way and the crate names are what varies inside the one message, not the number of failures. |
+| Which dependency kinds count | Normal dependencies only | Any — `[dependencies]`, `[dev-dependencies]` and `[build-dependencies]` alike | Measured over `cargo metadata --no-deps`: there are seven member-to-member edges, every one a normal dependency — `lid-rs` → `lid-rs-macros`; `cargo-lid-rs` → `lid-rs`, `lid-rs-shape`; `lid-rs-pipeline` → `lid-rs`, `cargo-lid-rs`; `lid-rs-shape` → `lid-rs`; `xtask` → `lid-rs` — and the check's scope is workspace crates only, so `lid-rs`'s own `trybuild` dev-dependency, the only dev-dependency anywhere in the workspace, is out of scope by construction. No row in this workspace is backed by a dev- or build-only edge either way, so the check fires on none of these seven under either answer; the two are told apart by what they would refuse, not by what they catch today. A reuse row is a promise that Phase 3's skeleton — the slice's own production code — compiles, and cargo never links a `[dev-dependencies]` or `[build-dependencies]` entry into a library or binary target, only into that crate's own tests, examples and build script. So the row an earlier draft of this decision imagined refusing — one correctly written against a dev-dependency, from production code — cannot occur, and counting every kind buys nothing that reading normal-only gives up. What normal-only catches that counting every kind would not is the same incident this check exists for with one letter changed: a dependency landed in `[dev-dependencies]` or `[build-dependencies]` when the row's item needed `[dependencies]` is the identical mistake — an item unavailable to the skeleton that must compile it — that a dependency missing outright already is. |
+| The red set this amendment adds | Ten claims, one row of the table each: a dependency name is a member's dependency name with hyphens as underscores (`dependency_names_at`); a crate that is only a dev- or build-dependency does not satisfy a row; a slice with no crate holds no dependency to check; a fragment naming a workspace crate is a dependency reference; a fragment naming the slice's own crate or its companion is not one; a fragment naming no workspace crate at all is compared to nothing; a fragment naming an undeclared dependency fails on its row; a fragment naming a declared one holds; one failure covers every undeclared crate a row names; that failure's message names every crate the row's fragments pointed at | Folding some of the ten together, as `is_reuse`'s own three exclusions fold under two claims | Kept at the granularity `shape_agrees` and `reuse_rows_linked` already use: one claim per fact a test can independently falsify, so Phase 2 sums this row rather than re-deriving it. The message-content claim is split from the one-per-row claim on `agreement_failure`'s own precedent (`AnAgreementFailureNamesTheItemsFileAndBothReadings`): the shape of a failure and what its message says are two facts a test can falsify independently of each other. The own-crate-or-companion claim is not split the same way — it folds two independently defeatable conjuncts, as `is_reuse`'s three exclusions already fold under two claims — but it is observable only on a slice whose crate *has* a companion: a fixture whose synthetic metadata carries a `proc-macro` target kind and a `[package.metadata.lid_rs] companion` key, which the existing test builder does not emit today and Phase 5 must add, or the companion half of this claim stays unreddened until Phase 7. |
 
 ## Open Questions & Future Decisions
 
@@ -673,6 +784,50 @@ what already exists never fires.
    mean erasing type arguments from the owner comparison too, which is a
    design change and not a code fix. Impact today is nil: this workspace
    declares only one lifetime-generic `impl` and one blanket `impl`.
+9. The guideline's checklist needs a new row for `ReuseRowDeps`, landed by
+   hand with this amendment's Phase 2 claims exactly as the original three
+   variants were. That single edit is not the problem: this is the third
+   time this workspace has needed a hand commit no phase seat owns — the
+   `pub mod spec;` declaration between Phases 2 and 3, the check-14
+   validator rename, and now this — and no slice has yet designed the
+   general shape of "a forced edit belongs to a file no phase's path
+   policy reaches." Closing that is a future slice's, not this
+   amendment's.
+10. `dependency_names_at` counts a normal dependency alone, so a row about
+    `#[cfg(test)]` code — which cargo does let use a dev-dependency the
+    way production code cannot — would fail this check if this workspace
+    wrote one, for the same reason Deferred item 5 states: the reading
+    carries no `#[cfg(test)]` fact to tell a test-only row from a
+    production one. This is not measured the way item 5's own gap is:
+    whether any Shape row in this workspace names a reuse fragment inside
+    test-support code is an open question this amendment did not ask.
+11. A crate named only in a row's role cell, never its first cell, is
+    invisible to this check — the role cell is never read, exactly as
+    it already is for `reuse_rows_linked`. A dependency the prose
+    mentions but no first cell names is not this check's to find.
+12. A reuse row naming a crate outside the workspace is invisible to this
+    check, because `crate_names` lists only workspace members. The same
+    class of defect — an item from a crate that is not yet a dependency
+    — can occur for a published crate too, and nothing here catches it;
+    doing so would need a second source of crate names this tool has no
+    reading for today.
+13. A proc-macro slice's code lives in two crates — the macro crate and
+    the companion module the slice owns there — and this check asks only
+    the own crate's manifest. A row of such a slice naming a third crate
+    used only by the companion-held half would be judged against
+    `lid-rs-macros`'s dependencies, which are not the ones that must
+    hold. Impact today is nil: no proc-macro slice's first cell names a
+    third crate.
+14. A first cell written with a leading `::` —
+    `::lid_rs_shape::signatures(root)` — is invisible to both
+    `ReuseRowsLinked` and `ReuseRowDeps`: `path_segments` splits on `::`
+    and yields a leading empty segment, and `starts_lowercase("")` is
+    false, so `is_reuse` answers `false` and `dependency_reference` answers
+    `None`. No first cell in this workspace writes one today, so impact is
+    nil — but a leading `::` is the spiked fix for the companion-directory
+    name collision (`layout/lld.md`), and this workspace already writes
+    `::lid_rs::…` in prose and in macro output, so it is a form an author
+    here would reach for.
 
 ## References
 
