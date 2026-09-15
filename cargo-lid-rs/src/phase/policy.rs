@@ -1168,13 +1168,24 @@ pub fn read_declaration(project: &Project, file: &Path) -> Result<Declaration, S
     Ok(Declaration { before, after })
 }
 
-/// The *shape* dispatch, with one step of work ahead of it: both sides split
-/// into lines, then equal counts → [`every_differing_pair_is_a_rename`]; a
-/// declaration file whose `after` is one line longer →
-/// [`a_declaration_inserted_and_the_rest_admitted`]; anything else →
-/// [`line_count_refusal`]. Every arm is one call, so the only work here is the
-/// splitting the branch reads, and the refusal's own wording is a leaf's like
-/// the other two arms' answers.
+/// The *shape* dispatch, with one step of work ahead of it — both sides split
+/// into raw lines — then a three-way branch and no fourth: equal raw counts →
+/// [`every_differing_pair_is_a_rename`] over those raw lines;
+/// `is_declaration_file`, whatever the raw counts →
+/// [`a_declaration_inserted_and_the_rest_admitted`], handed the raw lists
+/// wholesale; anything else → [`line_count_refusal`], naming both raw counts.
+/// Every arm is one call, so the only work here is the splitting the branch
+/// reads, and the refusal's own wording is a leaf's like the other two arms'
+/// answers.
+///
+/// The order of the first two arms is load-bearing, not a matter of style.
+/// Were `is_declaration_file` tested first, a rename-only edit to a `mod.rs`
+/// that already declares `pub mod spec;` — equal raw counts, the declaration
+/// untouched on both sides — would be routed to the declaration leaf, whose
+/// [`insertion_positions`] cannot tell an already-present declaration from a
+/// newly added one: it would name the existing line a candidate, remove it,
+/// and leave a remainder one non-blank line short, refused for an edit that is
+/// a plain admitted rename and nothing else.
 ///
 /// It composes both forms over one file's lines rather than choosing one for
 /// the whole file, because all eight of this crate's module slices declare
@@ -1182,26 +1193,39 @@ pub fn read_declaration(project: &Project, file: &Path) -> Result<Declaration, S
 /// `mod.rs`: a mark-drop changes that one file for both reasons at once, and a
 /// per-file either/or would refuse the mechanism's own central case. A length
 /// difference anywhere but the declaration file is no forced form at all — no
-/// other file may ever gain a line.
-#[implements(spec::ALineCountNeitherArmCoversRefusesNamingBothCounts)]
+/// other file may ever gain or lose a line.
+///
+/// The declaration arm carries no raw-length guard of its own — not because
+/// none is needed, but because [`a_remainders_gaps_and_content_admit_it`]
+/// checks the property in full, length-equality included, and
+/// `after.len() > before.len()` is an arithmetic consequence of that property
+/// rather than an independent fact about the input. A guard here could refuse
+/// no input the leaf would not already refuse, and a clause no input can
+/// distinguish from its own absence is a surviving mutant by construction.
+#[implements(spec::UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts)]
 pub fn admits_forced_edit(before: &str, after: &str, is_declaration_file: bool) -> Result<(), String> {
-    let (before, after): (Vec<&str>, Vec<&str>) = (before.lines().collect(), after.lines().collect());
+    let before: Vec<&str> = before.lines().collect();
+    let after: Vec<&str> = after.lines().collect();
     if before.len() == after.len() {
         every_differing_pair_is_a_rename(&before, &after)
-    } else if is_declaration_file && after.len() == before.len() + 1 {
+    } else if is_declaration_file {
         a_declaration_inserted_and_the_rest_admitted(&before, &after)
     } else {
         Err(line_count_refusal(before.len(), after.len()))
     }
 }
 
-/// The refusal a before and after whose line counts neither arm covers earns,
-/// naming both counts: a length difference anywhere but the declaration file is
-/// no forced form at all, since no other file may ever gain a line, and a
-/// declaration file that gained more than one has gained something besides the
-/// declaration.
-#[implements(spec::ALineCountNeitherArmCoversRefusesNamingBothCounts)]
-fn line_count_refusal(before: usize, after: usize) -> String {
+/// The refusal a before and after whose raw line counts neither arm covers
+/// earns, naming both counts: a length difference anywhere but the declaration
+/// file is no forced form at all, since no other file may ever gain or lose a
+/// line.
+///
+/// Reached only by the dispatch's third arm — a file that is not the
+/// declaration file and whose raw line count changed — never by the
+/// declaration-file arm, whose own refusal names the one line a declaration may
+/// add instead ([`a_declaration_inserted_and_the_rest_admitted`]).
+#[implements(spec::UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts)]
+pub fn line_count_refusal(before: usize, after: usize) -> String {
     format!("{before} lines became {after}, which no forced form covers")
 }
 
@@ -1213,9 +1237,11 @@ fn line_count_refusal(before: usize, after: usize) -> String {
 ///
 /// Precondition this function does not check itself: `before` and `after`
 /// must already be the same length — established by
-/// [`admits_forced_edit`]'s own equal-counts arm, or by
-/// [`a_declaration_inserted_and_the_rest_admitted`] constructing its
-/// `remainder` one line shorter than `after`, to match `before`. `zip` stops
+/// [`admits_forced_edit`]'s own equal-counts arm over raw lines, or by
+/// [`a_remainders_gaps_and_content_admit_it`]'s own call over
+/// [`non_blank_lines`] of `before` and of the remainder, reached only once
+/// that function's own gap test has established the two are equal in
+/// length. `zip` stops
 /// at the shorter slice, so a call made with unequal lengths answers `Ok(())`
 /// having checked only the common prefix, silently passing every line beyond
 /// it unexamined. Both current callers guard this; the guarantee is theirs,
@@ -1226,22 +1252,137 @@ pub fn every_differing_pair_is_a_rename(before: &[&str], after: &[&str]) -> Resu
     })
 }
 
-/// A leaf's own work: for each index [`insertion_positions`] names, the
-/// remainder with that line removed offered to
-/// [`every_differing_pair_is_a_rename`]; `Ok(())` on the first candidate that
-/// succeeds, and the refusal naming the file once every candidate has failed —
-/// including when there is no candidate at all.
-#[implements(spec::OnlyAnExactPubModSpecAtColumnZeroIsTheAdmittedInsertion)]
+/// A leaf's own work: for each index [`insertion_positions`] names over the raw
+/// `after`, the candidate's `remainder` — `after` with that one raw line
+/// removed — offered to [`a_remainders_gaps_and_content_admit_it`]; `Ok(())` on
+/// the first candidate that succeeds, and the refusal naming the one line a
+/// declaration may add once every candidate has failed, including when there is
+/// no candidate at all.
+///
+/// The detail is that one line alone, since two line slices carry no file to
+/// name; the file itself is [`forced_edit_refusal`]'s to add, from its own
+/// `relative`, never this leaf's, which has no parameter that could hold one.
+///
+/// This function makes no decision of its own and so carries no citation:
+/// trying each candidate in turn and returning the first success is a search,
+/// and the decision it searches *for* — does *this* candidate's remainder
+/// qualify — belongs entirely to the leaf beneath it. An uncited function still
+/// falls to the module's own fallback test plan, which is broader than a
+/// citation's would be rather than narrower, so a mutant in the loop is still
+/// planned against.
 pub fn a_declaration_inserted_and_the_rest_admitted(before: &[&str], after: &[&str]) -> Result<(), String> {
     insertion_positions(after)
         .into_iter()
-        .find(|&i| {
-            let mut remainder = after.to_vec();
-            remainder.remove(i);
-            every_differing_pair_is_a_rename(before, &remainder).is_ok()
-        })
-        .map(|_| ())
-        .ok_or_else(|| format!("may only add `{FORCED_DECLARATION}`"))
+        .find_map(|index| a_remainders_gaps_and_content_admit_it(before, &without(after, index)).ok())
+        .ok_or_else(|| format!("no candidate admits inserting `{FORCED_DECLARATION}`, the one line a declaration may add"))
+}
+
+/// `lines` with the entry at `index` removed, the rest in their original
+/// order: [`a_declaration_inserted_and_the_rest_admitted`]'s own way of
+/// turning one of [`insertion_positions`]' raw indices into a candidate
+/// remainder, without reading or judging any of the lines it keeps.
+fn without<'a>(lines: &[&'a str], index: usize) -> Vec<&'a str> {
+    lines.iter().enumerate().filter(|&(i, _)| i != index).map(|(_, &line)| line).collect()
+}
+
+/// The decision [`a_declaration_inserted_and_the_rest_admitted`] delegates to
+/// per candidate: one flow decision built from two named sub-questions in
+/// sequence, taking `before` raw and one candidate's `remainder` — `after` with
+/// that one line already removed.
+///
+/// First, whether [`blank_run_lengths`] of the two are equal in length and,
+/// index by index, the remainder's entry is never less than `before`'s, so a
+/// blank line may be added at any gap and removed at none. Equal length there
+/// is no formality standing in for a content check — it *is* that check: a list
+/// of `n` non-blank lines has exactly `n + 1` gaps by [`blank_run_lengths`]'s
+/// own construction, so the two gap vectors agree in length exactly when
+/// [`non_blank_lines`] of the two do. The one question earns two distinct
+/// refusals, because the two ways of failing it admit no other shared detail:
+/// an unequal length names the two gap counts themselves, which is where a
+/// deleted or appended non-blank line surfaces; a single fallen gap names
+/// *which* gap index fell and its two counts, the overall lengths agreeing in
+/// that case so that naming them would say nothing.
+///
+/// Then, only once both hold — the length-equality half thereby guaranteeing
+/// [`non_blank_lines`] of `before` and of the remainder are equal in length
+/// too — [`every_differing_pair_is_a_rename`] over those two, returned as this
+/// function's own answer. The ordering is load-bearing: it is what discharges
+/// the equal-length precondition that function states but does not check,
+/// whose `zip` would otherwise pass the longer slice's tail over unexamined.
+#[implements(spec::ARemaindersGapsMatchBeforesCountAndNeverFall, spec::ARemaindersNonBlankLinesMustStillEachBeAnAdmittedRename)]
+pub fn a_remainders_gaps_and_content_admit_it(before: &[&str], remainder: &[&str]) -> Result<(), String> {
+    gaps_admit_it(&blank_run_lengths(before), &blank_run_lengths(remainder))?;
+    every_differing_pair_is_a_rename(&non_blank_lines(before), &non_blank_lines(remainder))
+}
+
+/// The gap question itself, in its two named sub-questions: equal in length
+/// ([`equal_gap_counts`]), then, only once that holds, never fallen at any
+/// index ([`no_gap_fell`]). The two are asked in this order because a fallen
+/// gap has nothing to say about vectors that disagree in length to begin
+/// with — [`no_gap_fell`]'s own `zip` would otherwise silently stop at the
+/// shorter vector, exactly the failure [`every_differing_pair_is_a_rename`]'s
+/// own doc comment warns of one layer up.
+fn gaps_admit_it(before: &[usize], remainder: &[usize]) -> Result<(), String> {
+    equal_gap_counts(before, remainder)?;
+    no_gap_fell(before, remainder)
+}
+
+/// Whether two gap vectors are equal in length — the content-parity test a
+/// list of `n` non-blank lines' `n + 1` gaps makes it — or the refusal naming
+/// the two gap counts themselves, in the order the caller gave them.
+fn equal_gap_counts(before: &[usize], remainder: &[usize]) -> Result<(), String> {
+    (before.len() == remainder.len()).then_some(()).ok_or_else(|| format!("{} gaps became {}", before.len(), remainder.len()))
+}
+
+/// Whether no gap in `remainder` is smaller than its counterpart in `before`,
+/// index by index — assuming, as its caller guarantees, that the two are
+/// already equal in length — or the refusal naming the one gap that fell and
+/// its two counts, before and after, in that order.
+fn no_gap_fell(before: &[usize], remainder: &[usize]) -> Result<(), String> {
+    before
+        .iter()
+        .zip(remainder)
+        .enumerate()
+        .try_for_each(|(index, (&b, &r))| (r >= b).then_some(()).ok_or_else(|| format!("gap {index} fell from {b} to {r}")))
+}
+
+/// A leaf's own work, not a decision: `lines` walked once, counting the run of
+/// blank lines before the first non-blank line, between each consecutive pair
+/// of non-blank lines, and after the last, returned in order — one more entry
+/// than [`non_blank_lines`] of the same list has lines.
+///
+/// No branch of its own beyond the counting walk, so like
+/// [`every_differing_pair_is_a_rename`] it carries no citation: it is exercised
+/// end to end by whichever claim calls the function that calls it.
+pub fn blank_run_lengths(lines: &[&str]) -> Vec<usize> {
+    lines.split(|line| !is_blank_line(line)).map(<[&str]>::len).collect()
+}
+
+/// A leaf's own work, not a decision: `lines` filtered to the ones
+/// [`is_blank_line`] does not admit, order preserved, nothing else asked of
+/// them.
+///
+/// The lifetime is written out rather than elided: two elided input lifetimes —
+/// the slice's own and that of the `&str`s it holds — leave the compiler no
+/// single one to give the returned borrows, so eliding it is `E0106` and not a
+/// style choice. One filter and one predicate is no branch, so this carries no
+/// citation either.
+pub fn non_blank_lines<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+    lines.iter().copied().filter(|line| !is_blank_line(line)).collect()
+}
+
+/// The one definition of "blank" this slice has: `line.trim().is_empty()`, true
+/// for an empty line and for one carrying only whitespace, false for a line
+/// holding any other byte however little of it there is.
+///
+/// Consulted only from inside [`non_blank_lines`] and [`blank_run_lengths`]; no
+/// site above either of them calls it directly. It reads a line's bytes and
+/// never the token the line sits inside, so a blank line inside a multi-line
+/// string literal — where a blank line is data, not taste — reads blank here
+/// exactly as one between two items does.
+#[implements(spec::ABlankLineIsEmptyOrWhitespaceOnly)]
+pub fn is_blank_line(line: &str) -> bool {
+    line.trim().is_empty()
 }
 
 /// Every index in `after` whose line reads `pub mod spec;` byte for byte at
@@ -2427,48 +2568,138 @@ mod tests {
         assert!(insertion_positions(&["mod inner {", "    pub mod spec;", "}"]).is_empty());
         assert!(insertion_positions(&["pub mod spec; "]).is_empty());
         assert!(insertion_positions(&["mod spec;", "pub mod  spec;"]).is_empty());
-        // The arm itself: the candidate removed leaves a remainder every
-        // differing pair of which is a rename — one file changing for both
-        // reasons at once being the mechanism's own central case.
-        let inserted = a_declaration_inserted_and_the_rest_admitted(&["//! m", "pub mod leaf;"], &["//! m", "pub mod spec;", "pub mod leaf;"]);
-        let with_a_rename =
-            a_declaration_inserted_and_the_rest_admitted(&["//! m", "fn greets() {}"], &["//! m", "pub mod spec;", "fn greets_warmly() {}"]);
-        assert_eq!((inserted, with_a_rename), (Ok(()), Ok(())));
-        // No candidate at all, and a candidate whose remainder is not
-        // admitted: refused, naming the one line a declaration may add.
+        // The remainder removing a candidate leaves is another claim's
+        // question entirely, and this one asks nothing about it.
+    }
+
+    #[test]
+    #[validates(spec::ARemaindersGapsMatchBeforesCountAndNeverFall)]
+    fn a_remainders_gaps_match_befores_count_and_never_fall() {
+        // `4b036c7` itself, the edit this widening exists to admit, weighed at
+        // the leaf that decides it rather than at the search above it:
+        // `before` is one doc line and nothing else, gaps `(0, 0)`; the
+        // candidate's remainder is that line and the two blank lines the
+        // declaration landed after, gaps `(0, 2)`. Equal in length, and no gap
+        // falls — admitted.
+        let doc = "#![doc = include_str!(\"lld.md\")]";
+        assert_eq!(a_remainders_gaps_and_content_admit_it(&[doc], &[doc, "", ""]), Ok(()), "a gap may grow anywhere");
+        // The moved blank line: `before` carries one between its two non-blank
+        // lines, gaps `(0, 1, 0)`; the remainder carries none there and one at
+        // the end, gaps `(0, 0, 1)`. Index 1 falls from 1 to 0, and the growth
+        // at index 2 does not refund it — the property is per gap, not
+        // aggregate. The refusal names that gap and its two counts in that
+        // order: a refusal reading `0 to 1` describes the edit this rule
+        // admits rather than the one it is refusing.
+        let moved =
+            a_remainders_gaps_and_content_admit_it(&["//! doc", "", "fn a() {}"], &["//! doc", "fn a() {}", ""]).expect_err("a blank line moved");
+        assert!(moved.contains("gap 1") && moved.contains("1 to 0"), "names which gap fell and its two counts: {moved}");
+        // The length half, which neither trace above touches — both have
+        // equal-length gap vectors and exercise monotonicity alone. Three
+        // non-blank lines against one: gaps `(0, 0, 0, 0)` against `(0, 0)`. A
+        // check that walked only the shared prefix admits this, and with it two
+        // whole declarations vanishing inside one admitted edit.
+        let unequal = a_remainders_gaps_and_content_admit_it(&["#![doc]", "pub mod alpha;", "pub mod beta;"], &["#![doc]"])
+            .expect_err("two declarations gone");
+        assert!(unequal.contains("4 gaps became 2"), "names the two gap counts, each as what it is: {unequal}");
+        // The same property through the search above it, which is how the door
+        // is actually closed: every candidate `insertion_positions` names is
+        // offered to the leaf, the first `Ok` is the file's answer, and once
+        // every candidate has failed — or there was never one — the refusal
+        // names the one line a declaration may add.
+        assert_eq!(a_declaration_inserted_and_the_rest_admitted(&[doc], &[doc, "", "", FORCED_DECLARATION]), Ok(()));
+        let inserted = a_declaration_inserted_and_the_rest_admitted(&["//! m", "pub mod leaf;"], &["//! m", FORCED_DECLARATION, "pub mod leaf;"]);
+        assert_eq!(inserted, Ok(()), "a declaration landing with no blank line anywhere");
+        let rewritten = a_declaration_inserted_and_the_rest_admitted(&["#![doc]", "pub mod alpha;", "pub mod beta;"], &["#![doc]", FORCED_DECLARATION]);
+        let moved_through = a_declaration_inserted_and_the_rest_admitted(&["//! doc", "", "fn a() {}"], &["//! doc", "fn a() {}", "", FORCED_DECLARATION]);
         let indented = a_declaration_inserted_and_the_rest_admitted(&["mod inner {", "}"], &["mod inner {", "    pub mod spec;", "}"]);
-        let carried = a_declaration_inserted_and_the_rest_admitted(&["//! m", "fn a(x: u8) {}"], &["//! m", "pub mod spec;", "fn a(x: u16) {}"]);
-        for refusal in [indented.expect_err("indented"), carried.expect_err("the remainder is no rename")] {
+        for refusal in [rewritten.expect_err("a rewrite"), moved_through.expect_err("a blank line moved"), indented.expect_err("no candidate at all")] {
             assert!(refusal.contains(FORCED_DECLARATION), "{refusal}");
         }
     }
 
     #[test]
-    #[validates(spec::ALineCountNeitherArmCoversRefusesNamingBothCounts)]
-    fn a_line_count_neither_arm_covers_refuses_naming_both_counts() {
+    #[validates(spec::ARemaindersNonBlankLinesMustStillEachBeAnAdmittedRename)]
+    fn a_remainders_non_blank_lines_must_still_each_be_an_admitted_rename() {
+        // Neither side holds a blank line, so the gap test passes trivially,
+        // `(0, 0)` against `(0, 0)`, and only the pairwise walk over the
+        // non-blank lines can refuse this: the one line differs by a changed
+        // return type and body, not by its name token. Every other trace this
+        // rule turns on leaves the two non-blank sequences identical, where a
+        // missing walk is indistinguishable from a walk that ran.
+        let carried = a_remainders_gaps_and_content_admit_it(&["fn a() {}"], &["fn a() -> i32 { 1 }"]).expect_err("a changed return type");
+        assert!(carried.contains("which is not a rename"), "the walk's own refusal, naming the pair: {carried}");
+        // The rename it admits, for the same reason and at the same leaf: one
+        // file changing for both reasons at once — a declaration landing while
+        // a validator is renamed — is the mechanism's own central case.
+        let with_a_rename = a_remainders_gaps_and_content_admit_it(&["//! m", "fn greets() {}"], &["//! m", "fn greets_warmly() {}"]);
+        assert_eq!(with_a_rename, Ok(()), "a rename among the remainder's non-blank lines");
+        // The walk is reached only once the gap test holds, so the two slices
+        // it is handed are equal in length by then and its `zip` has no tail to
+        // pass over unexamined. Asked the other way round, the unequal case
+        // below would answer for the prefix alone and call it a rename
+        // question; it is refused before the walk is ever reached.
+        let unequal = a_remainders_gaps_and_content_admit_it(&["#![doc]", "pub mod alpha;", "pub mod beta;"], &["#![doc]"])
+            .expect_err("unequal non-blank counts");
+        assert!(!unequal.contains("which is not a rename"), "the gap test refuses first: {unequal}");
+        // And through the search above it, where the remainder is `after`
+        // minus the one candidate line rather than handed over ready-made.
+        let admitted =
+            a_declaration_inserted_and_the_rest_admitted(&["//! m", "fn greets() {}"], &["//! m", FORCED_DECLARATION, "fn greets_warmly() {}"]);
+        let refused = a_declaration_inserted_and_the_rest_admitted(&["//! m", "fn a(x: u8) {}"], &["//! m", FORCED_DECLARATION, "fn a(x: u16) {}"]);
+        assert_eq!(admitted, Ok(()), "the rename carried through the search");
+        assert!(refused.expect_err("the remainder is no rename").contains(FORCED_DECLARATION), "a changed parameter is no rename");
+    }
+
+    #[test]
+    #[validates(spec::ABlankLineIsEmptyOrWhitespaceOnly)]
+    fn a_blank_line_is_empty_or_whitespace_only() {
+        // `line.trim().is_empty()`: the empty line and the one carrying only
+        // whitespace, of whatever kind and however much of it — a space, a
+        // tab, a carriage return a line list carried through, or a run of
+        // them mixed.
+        for line in ["", " ", "\t", "  \t  ", "\r"] {
+            assert!(is_blank_line(line), "{line:?}");
+        }
+        // And no line holding any other byte, however little of it there is or
+        // however much whitespace surrounds it.
+        for line in ["x", " x ", ";", "\t}", "//", FORCED_DECLARATION] {
+            assert!(!is_blank_line(line), "{line:?}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts)]
+    fn unequal_raw_counts_outside_the_declaration_file_refuse_naming_both_counts() {
         // A file that is not the declaration file may never gain a line, not
-        // even exactly one: the declaration arm is that file's alone.
-        let elsewhere = admits_forced_edit("a\nb\n", "a\nb\nc\n", false).expect_err("no other file may gain a line");
-        // A declaration file that gained more than one line gained something
-        // besides the declaration.
-        let two_more = admits_forced_edit("a\nb\n", "pub mod spec;\na\nb\nc\n", true).expect_err("more than one line");
-        // And one that lost a line: the arm is `before + 1`, not a difference
-        // of one in either direction.
-        let shorter = admits_forced_edit("a\nb\nc\n", "a\nb\n", true).expect_err("a declaration file that shrank");
-        // The rendered phrase and not the two digits loose in it: every case
-        // here carries its counts in both orders across the set, so a refusal
-        // that named them the wrong way round — the count after where the
-        // count before belongs — would satisfy a test that only asked whether
-        // each digit appears.
-        for (refusal, phrase) in [(&elsewhere, "2 lines became 3"), (&two_more, "2 lines became 4"), (&shorter, "3 lines became 2")] {
+        // even exactly one, and may never lose one either: the third arm is
+        // every other file's, and the declaration arm that one file's alone.
+        let gained = admits_forced_edit("a\nb\n", "a\nb\nc\n", false).expect_err("no other file may gain a line");
+        let lost = admits_forced_edit("a\nb\nc\n", "a\nb\n", false).expect_err("nor lose one");
+        // The rendered phrase and not the two digits loose in it: the two cases
+        // carry their counts in opposite orders, so a refusal that named them
+        // the wrong way round — the count after where the count before
+        // belongs — would satisfy a test that only asked whether each digit
+        // appears.
+        for (refusal, phrase) in [(&gained, "2 lines became 3"), (&lost, "3 lines became 2")] {
             assert!(refusal.contains(phrase), "names both counts, each as what it is: {refusal}");
         }
-        // The declaration arm's own case, which the refusal cases above never
-        // drive: a declaration file whose `after` is exactly one line longer
-        // than `before`, the insertion admitted. `+ 1` is not `* 1` — under
-        // that mutant this and the first branch above both read `2 == 2` and
-        // fall through to the very refusal this assertion must not see.
+        // The declaration file's arm, whatever its raw counts: how far apart
+        // they are is that file's leaf to judge and not this dispatch's, so an
+        // `after` three lines longer reaches it exactly as one line longer
+        // does — which is what `4b036c7`, a doc line becoming a doc line, two
+        // blank lines and the declaration, needs of it.
         assert_eq!(admits_forced_edit("a\nb\n", "pub mod spec;\na\nb\n", true), Ok(()), "the declaration arm admits its own insertion");
+        assert_eq!(admits_forced_edit("#![doc]\n", "#![doc]\n\n\npub mod spec;\n", true), Ok(()), "…and one that lands among blank lines");
+        // Arm order, which is load-bearing rather than a matter of style: a
+        // `mod.rs` that already declares `pub mod spec;` and changes by one
+        // rename has equal raw counts and belongs to the rename arm. Were
+        // `is_declaration_file` tested first, `insertion_positions` would name
+        // the declaration already there, the leaf would remove it, and the
+        // remainder would be one non-blank line short — a plain admitted
+        // rename refused.
+        let already = "//! m\npub mod spec;\nfn greets() {}\n";
+        let renamed = "//! m\npub mod spec;\nfn greets_warmly() {}\n";
+        assert_eq!(admits_forced_edit(already, renamed, true), Ok(()), "equal raw counts are the rename arm's, declaration file or not");
     }
 
     #[test]

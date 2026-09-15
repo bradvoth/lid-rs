@@ -1312,7 +1312,11 @@ pub struct SyncMirrorsEveryArtifactTheDependencyShips;
 // admits and refuses the phase on any the two forms do not cover.
 //
 // The eighteen claims below are new, and with the two rewordings above they
-// are this change's whole red set of twenty. Every one is written in the
+// are this change's whole red set of twenty — the declarations-seat change's,
+// as it gated at `a069ba2`. A later widening of the declaration form carries
+// four claims of its own, one of them a rewording of a claim in this block;
+// its three new ones are under their own heading at the end of this file, and
+// none of the four is counted here. Every one of the twenty is written in the
 // controlled language and carries no mark: each gets its own validator, named
 // for it, so nothing here needs check 14's exemption. Three of them are the
 // three rules of `is_forced_rename_line`, kept apart because each is
@@ -1354,12 +1358,28 @@ pub struct TheForcedDeclarationFileIsResolvedByExistenceInThatOrder;
 #[derive(Spec)]
 pub struct TheSeatConvertsTheDeclarationFileIntoTheEntriesOwnDomain;
 
-/// When [`a_declaration_inserted_and_the_rest_admitted`](crate::phase::policy::a_declaration_inserted_and_the_rest_admitted)
-/// judges a declaration file whose `after` carries one line more than its
-/// `before`, the insertion it accepts shall be a line reading `pub mod spec;`
-/// byte for byte at column zero — no leading whitespace, which would name a
-/// different, private item nested inside an inner `mod` block — whose removal
-/// leaves a remainder `every_differing_pair_is_a_rename` accepts.
+// The claim below is corrected in place and keeps its name, by the same rule
+// `PhaseTwoChecksTheClaimsBuild` at the head of this file follows. Its subject
+// is `insertion_positions` — which line a declaration file's insertion may be —
+// and the blank-line widening (this file's last block) leaves that function's
+// body untouched, byte for byte. What the widening moved elsewhere is the
+// *remainder* question, which was never `insertion_positions`' own to answer,
+// so the sentence is trimmed to what that function still decides. Renaming it
+// would enrol a claim whose subject does not change in the widening's red set,
+// where Phase 5 would owe a failing validation no assertion could produce,
+// since `insertion_positions` never goes back to `todo!()`. What is left is
+// Phase 5's: its existing validator's four calls into
+// `a_declaration_inserted_and_the_rest_admitted` exercise the remainder
+// question this claim no longer makes, and move to the two new claims' own
+// validators, where being red between Phases 3 and 6 is expected.
+
+/// When [`insertion_positions`](crate::phase::policy::insertion_positions) is
+/// asked which of a declaration file's `after` lines the forced insertion may
+/// be, the candidates it shall name are every index whose line reads
+/// `pub mod spec;` byte for byte at column zero — no leading whitespace, which
+/// would name a different, private item nested inside an inner `mod` block —
+/// and nothing about the remainder removing one of them leaves, which is
+/// another claim's question entirely.
 #[derive(Spec)]
 pub struct OnlyAnExactPubModSpecAtColumnZeroIsTheAdmittedInsertion;
 
@@ -1389,13 +1409,40 @@ pub struct AForcedRenameLinesTwoNamesAreBothPlainRustIdentifiers;
 #[derive(Spec)]
 pub struct EveryByteAForcedRenameDiffersByLiesInsideTheNameToken;
 
+// The claim below is the twelfth rewording this file records, and the only
+// rewording in the red set of the widening that lets a declaration land among
+// blank lines (this file's last block, where that widening's three new claims
+// are). Its old sentence — neither equal counts nor a declaration file whose
+// `after` is exactly one line longer refuses — is false, not merely narrow:
+// `4b036c7` took `lid-rs-shape/src/lib.rs` from one line to four, the
+// doc-comment line, two blank lines, then the declaration, which is neither
+// shape the old sentence named and is exactly the edit this arm exists to
+// admit. A rename with the retired name kept beside it as a `#[deprecated]`
+// alias, by the rule the earlier eleven follow: the alias registers no claim,
+// so the graph sees only the claim it points at, and every citation of the
+// retired name warns with its replacement — the later phases' work list, not
+// this phase's.
+
 /// When [`admits_forced_edit`](crate::phase::policy::admits_forced_edit) has
-/// split both sides into lines and finds neither equal counts nor a
-/// declaration file whose `after` is exactly one line longer, it shall refuse
-/// naming the two line counts, a length difference anywhere but the
-/// declaration file being no forced form at all.
+/// split both sides into raw lines and finds their counts unequal in a file
+/// that is not the declaration file, it shall refuse naming the two raw line
+/// counts — equal raw counts being the rename arm's, tested first, and the
+/// declaration file whose raw counts are unequal being
+/// [`a_declaration_inserted_and_the_rest_admitted`](crate::phase::policy::a_declaration_inserted_and_the_rest_admitted)'s
+/// own question, three arms and no fourth, so no file but the declaration file
+/// may ever gain or lose a line at all.
 #[derive(Spec)]
-pub struct ALineCountNeitherArmCoversRefusesNamingBothCounts;
+pub struct UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts;
+
+/// The name [`UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts`]
+/// carried while the declaration file's own arm was reached only when `after`
+/// held exactly one line more than `before`. The alias registers no claim, so
+/// the graph sees only the claim it points at; every citation of this name
+/// warns with its replacement, and those citations are the later phases' work
+/// list.
+#[deprecated = "replaced by UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts"]
+pub type ALineCountNeitherArmCoversRefusesNamingBothCounts =
+    UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts;
 
 /// When [`ChangeKind::of`](crate::phase::policy::ChangeKind::of) classifies an
 /// entry's status as `Created` or `Deleted` — `?` or `A` in either column, `D`
@@ -1479,3 +1526,64 @@ pub struct ASeatsCodeComesFromTheCallerAndItsClaimsFromTheSeatBody;
 /// being worse than one that will not run.
 #[derive(Spec)]
 pub struct ADivergedGitRootRefusesThePhaseBeforeAnySeat;
+
+// ---- the declaration may land among blank lines ------------------------------
+//
+// The declaration arm above shipped admitting a declaration file only when
+// `after` held exactly one raw line more than `before`. That refuses this
+// repository's one real instance of the edit: `4b036c7` took
+// `lid-rs-shape/src/lib.rs` from one line to four — the doc-comment line, two
+// blank lines, then `pub mod spec;` — and the commit landed by hand instead,
+// outside any phase. The widened rule is per gap, not per file: for each
+// candidate line `insertion_positions` names, with the remainder being `after`
+// minus that one raw line, the two blank-run vectors must be equal in length
+// and index-wise non-decreasing, and only then do the non-blank sequences face
+// the pairwise rename walk. A blank line may be added at any gap and removed
+// at none, so a blank line that merely *moves* — spent at one gap to pay for
+// one added at another — is refused, which an aggregate count would admit.
+//
+// Three claims below are new. With the rewording of
+// `UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts` above they
+// are this widening's whole red set of four. It is disjoint from the twenty
+// the declarations-seat change spent: those twenty gated at `a069ba2`, under
+// the rule this widening replaces, and no member of this set is one of them.
+//
+// The gap property is two claims and not one conjunction, for the reason
+// `is_forced_rename_line`'s three are three: each half is independently
+// defeatable, and the two traces this rule turns on — `4b036c7` admitted, the
+// moved blank line refused — leave the non-blank sequences identical on both
+// sides, so a conjunctive claim's validator would still pass with the rename
+// half deleted outright. Each new claim gets its own validator, named for it,
+// so none needs check 14's exemption.
+
+/// When [`a_remainders_gaps_and_content_admit_it`](crate::phase::policy::a_remainders_gaps_and_content_admit_it)
+/// weighs one candidate's remainder against the raw `before`, the two vectors
+/// [`blank_run_lengths`](crate::phase::policy::blank_run_lengths) answers for
+/// them shall be equal in length and index-wise non-decreasing from `before`
+/// to the remainder — the equal length being the content-parity test itself
+/// and no formality, a list of `n` non-blank lines having exactly `n + 1`
+/// gaps — refusing an unequal length by naming the two gap counts and a fallen
+/// gap by naming that gap's index and its two counts, so a blank line may be
+/// added at any gap and removed at none.
+#[derive(Spec)]
+pub struct ARemaindersGapsMatchBeforesCountAndNeverFall;
+
+/// When [`a_remainders_gaps_and_content_admit_it`](crate::phase::policy::a_remainders_gaps_and_content_admit_it)
+/// has found the two gap vectors equal in length and never falling, the answer
+/// it gives shall be
+/// [`every_differing_pair_is_a_rename`](crate::phase::policy::every_differing_pair_is_a_rename)'s
+/// over [`non_blank_lines`](crate::phase::policy::non_blank_lines) of `before`
+/// and of the remainder, so a non-blank line differing by more than its own
+/// name token refuses though no gap fell, and that walk — whose `zip` passes
+/// silently over a longer slice's tail — is reached only with the equal-length
+/// inputs the gap test has already established.
+#[derive(Spec)]
+pub struct ARemaindersNonBlankLinesMustStillEachBeAnAdmittedRename;
+
+/// When [`is_blank_line`](crate::phase::policy::is_blank_line) reads a line,
+/// the lines it calls blank shall be the empty one and the one carrying only
+/// whitespace — `line.trim().is_empty()`, the single definition of blank this
+/// slice has — and no line holding any other byte, however little of it there
+/// is.
+#[derive(Spec)]
+pub struct ABlankLineIsEmptyOrWhitespaceOnly;
