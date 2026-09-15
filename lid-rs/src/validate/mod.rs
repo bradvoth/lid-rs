@@ -241,8 +241,10 @@ impl tracing::Subscriber for Capture {
     /// [`Fields`] at all. Where each of those fields then lands is [`Fields`]'s
     /// answer, and the split of `lid.claims` is [`cited_claims`]'s.
     ///
-    /// The [`Id`] it answers with is what [`record`](Capture::record),
-    /// [`enter`](Capture::enter) and [`exit`](Capture::exit) are given back, so
+    /// The [`Id`] it answers with is what
+    /// [`record`](tracing::Subscriber::record),
+    /// [`enter`](tracing::Subscriber::enter) and
+    /// [`exit`](tracing::Subscriber::exit) are given back, so
     /// it has to name the entry this call appended.
     #[implements(
         spec::ASpanAtTheLidTargetEntersTheTrace,
