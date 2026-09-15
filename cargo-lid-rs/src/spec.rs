@@ -153,10 +153,10 @@ pub type TheCoachDeclaresExactlyTheReadDraftAndAskTools = crate::coach::spec::Th
 // name warns with its replacement, and those citations are the later phases'
 // work list.
 
-/// The name [`crate::phase::spec::PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles`] carried while the
+/// The name [`crate::phase::spec::PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits`] carried while the
 /// slice's crate was the only crate a phase could write.
-#[deprecated = "replaced by PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles"]
-pub type PhaseTwoMayWriteOnlyTheSlicesSpecFiles = crate::phase::spec::PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles;
+#[deprecated = "replaced by PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits"]
+pub type PhaseTwoMayWriteOnlyTheSlicesSpecFiles = crate::phase::spec::PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits;
 
 /// The name [`crate::phase::spec::PathsOutsideTheSlicesCratesAreRefusedBeforeThePolicy`] carried
 /// while there was one crate to be outside of.

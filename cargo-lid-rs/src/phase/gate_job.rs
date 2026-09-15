@@ -676,7 +676,8 @@ fn job_step(project: &Project, slice: &str, key: &JobKey, step: &Step) -> Result
         | Step::SyncCheck
         | Step::Extra(_)
         | Step::Red
-        | Step::LldChecks => super::run_step(project, Some(slice), step),
+        | Step::LldChecks
+        | Step::ForcedEdits => super::run_step(project, Some(slice), step),
     }
 }
 

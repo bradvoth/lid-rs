@@ -72,13 +72,41 @@ pub fn changed_within(project: &Project, set: &[PathBuf]) -> Result<Vec<PathBuf>
 
 /// `git status --porcelain` as workspace-relative paths, without the
 /// target directory: the hooks themselves write there (the tally).
+///
+/// The signature is the one this module already gave it, and the reading
+/// beneath it is [`changed_entries`]' — the same flag, the same exclusion, the
+/// same paths in the same order, with the status code dropped. Its callers
+/// ask only which paths changed, so they see no difference; the crate still
+/// holds exactly one `git status --porcelain` reader, and it is the one below.
 fn changed_paths(project: &Project) -> Result<Vec<PathBuf>, String> {
+    Ok(changed_entries(project)?.into_iter().map(|(_, path)| path).collect())
+}
+
+/// Every changed workspace-relative path with the two-letter porcelain status
+/// git reports it under, without the target directory: the hooks themselves
+/// write there (the tally).
+///
+/// `--untracked-files=all` is what makes a brand-new file a changed entry —
+/// the ordinary Phase 2 run writes a `spec.rs` that is untracked until the
+/// stop stages it, and a tracked-only diff would not name it at all.
+///
+/// The status is what the forced-edit rule needs and `changed_paths` does
+/// not: an index-column `R` or `C` names a file with no `before` blob under
+/// its new name, and `ChangeKind::of` reads only that column, so the rule
+/// refuses it by name before any file is read. A worktree-column rename or
+/// copy — porcelain's `" R"`/`" C"` — classifies as `Modified` instead, and
+/// `read_declaration` still runs `git show HEAD:<path>` on it and fails the
+/// same way; that failure is wrapped into a named refusal, not refused by
+/// name up front.
+/// It is `pub(super)` so `super::policy` can read it without the code becoming
+/// a second reader of the same command.
+pub(super) fn changed_entries(project: &Project) -> Result<Vec<(String, PathBuf)>, String> {
     let output = crate::project::capture(project.git()?.args(["status", "--porcelain", "--untracked-files=all"]))?;
     let target = project.target_directory()?.strip_prefix(project.root()?).map(Path::to_path_buf).ok();
     Ok(output
         .lines()
-        .filter_map(status_path)
-        .filter(|path| target.as_deref().is_none_or(|t| !path.starts_with(t)))
+        .filter_map(|line| status_path(line).map(|path| (line[0..2].to_string(), path)))
+        .filter(|(_, path)| target.as_deref().is_none_or(|t| !path.starts_with(t)))
         .collect())
 }
 

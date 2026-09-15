@@ -19,8 +19,28 @@ pub struct PhasesWithoutACommitHaveNoCheck;
 #[lid(free)]
 pub struct PhaseOneChecksTheDocs;
 
-/// When phase 2 is checked, the tool shall run `cargo check --all-targets`
-/// and nothing else.
+// The claim below is corrected in place and keeps its name and its mark. Its
+// old sentence had phase 2's check run `cargo check --all-targets` "and
+// nothing else", which the `Step::ForcedEdits` step now standing beside it on
+// Phase 2's plan makes false — not merely imprecise — whether or not that step
+// ever invokes cargo. Nothing in the corrected sentence is new behaviour:
+// `Step::Check` has always been `["check", "--all-targets", "--locked"]`, and
+// this claim's validator is the only assertion of that anywhere in the
+// workspace, which is why the claim is corrected rather than retired in favour
+// of `PhaseTwosPlanIsTheCheckThenTheForcedEditsStep`; that claim gates the step
+// vector, and `EveryCargoStepIsLocked` gates the new step invoking no cargo, so
+// each of the corrected sentence's clauses is already gated. A text corrected
+// to match behaviour another claim already gates is a documentation defect
+// under tenet 1 and no rename, by the rule the companion-seat claims-file
+// correction below follows: renaming it would put a claim into the red set
+// whose validator is green on arrival, which the red check refuses and no phase
+// could then make red. What is left is Phase 5's — rewriting the validator to
+// assert the fuller sentence, as work on a claim outside the red set that must
+// stay green throughout.
+
+/// When phase 2 is checked, the steps it runs shall invoke cargo exactly
+/// once, as `cargo check --all-targets`, `Step::ForcedEdits` beside it
+/// invoking none.
 #[derive(Spec)]
 #[lid(free)]
 pub struct PhaseTwoChecksTheClaimsBuild;
@@ -271,13 +291,51 @@ pub struct AGreenValidationFailsTheRedCheck;
 #[lid(free)]
 pub struct TheSlicesCrateIsTheOneHoldingItsLld;
 
+// The claim below and its companion-seat twin further down are the tenth and
+// eleventh rewordings this file records, and the two the declarations-seat
+// change's own red set holds. The word "only" in each stopped being true —
+// not merely imprecise — the moment Phase 2's row admitted an edit beyond the
+// spec files: the `pub mod spec;` line the claims file itself forces in the
+// file that declares the slice's modules, and the validator rename a dropped
+// `#[lid(free)]` forces wherever `misnamed`'s assertion then fires. Each is
+// renamed to cover both forced forms rather than the declaration alone, with
+// the retired name kept beside it as a `#[deprecated]` alias, by the rule the
+// earlier nine follow: the alias registers no claim, so the graph sees only
+// the claim it points at, and every citation of the retired name warns with
+// its replacement — the later phases' work list, not this phase's.
+//
+// Both keep `#[lid(free)]`, and not for the reason four of the staged-set
+// rewordings keep it. Today the one validator of each is named *exactly* for
+// the retired name it cites, so `expected_name` reads that literal segment,
+// `admits` answers true, `misnamed` emits nothing, and `FREE` is never read:
+// dropping the mark at this moment would fail nothing. The mark is for the
+// moment after. Phase 5 owns the file those validators live in and repoints
+// each citation to the new name while the function keeps its old one — at
+// that instant `expected_name` answers the new claim's `snake_case`, no cited
+// path matches the identifier, `misnamed`'s assertion fires, and `FREE` is
+// the only thing keeping the file compiling. Repointing a citation is neither
+// of this change's two forced forms, so it is not a rename Phase 2 could have
+// made itself; the LLD hands that half to `cascade-seat`, and the mark is
+// what holds the file together until it lands.
+
 /// When a Phase 2 agent edits or writes under the slice's own crate, the
 /// target shall be the slice's claims file — the layout's answer for the
-/// slice, placed in that crate — or `src/spec/mod.rs`, and nothing else in
-/// that crate.
+/// slice, placed in that crate — `src/spec/mod.rs`, or, content-restricted to
+/// the two forced forms, a Rust source file under the slice's directory and
+/// under no other slice's directory in that crate, the slice's module file,
+/// or `src/lib.rs` in place of the module file for a crate-root slice.
 #[derive(Spec)]
 #[lid(free)]
-pub struct PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles;
+pub struct PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits;
+
+/// The name [`PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits`]
+/// carried while the two spec files were the whole of Phase 2's own-crate
+/// row. The alias registers no claim, so the graph sees only the claim it
+/// points at; every citation of this name warns with its replacement, and
+/// those citations are the later phases' work list.
+#[deprecated = "replaced by PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits"]
+pub type PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles =
+    PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits;
 
 // The four claims below — these two and their companion-seat twins — say what
 // a phase may write under the slice's directory rather than naming the
@@ -384,17 +442,38 @@ pub struct APathUnderTheCompanionIsJudgedByTheCompanionsTable;
 // no rename. The one thing left is Phase 5's: its validator asserts the raw
 // claims path through `allowed_paths`, the own-crate answer this claim
 // refuses, and is rewritten to reach the row through
-// `workspace_paths`/`allowed`, as work on a claim outside the red set that
-// must stay green.
+// `workspace_paths`/`allowed`, the answer the widened row will give, so it
+// is red across the ordinary window between the Phase 3 skeleton and the
+// Phase 6 implementation — the same window `changed_entries` puts
+// twenty-three other validations in — rather than green work on a claim
+// outside the red set.
+
+// The claim below is the companion-seat twin of
+// `PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits`, reworded for the
+// same reason and by the same rule (above). Its widened half is Phase 5's own
+// footprint in the companion *minus* `tests/ui`: a compile-failure fixture and
+// its `.stderr` are neither forced form, so no Phase 2 agent gains a path to
+// one.
 
 /// When a Phase 2 agent edits or writes under the companion, the target
 /// shall be the `spec.rs` in the companion's module directory named for the
 /// slice — the companion seat's claims file, whatever form the slice's own
 /// crate takes, and never the layout's own-crate answer placed under the
-/// companion — or `src/spec/mod.rs` there, and nothing else in the companion.
+/// companion — `src/spec/mod.rs` there, or, content-restricted to the two
+/// forced forms, the slice's module file and directory in the companion,
+/// `tests/ui` excluded.
 #[derive(Spec)]
 #[lid(free)]
-pub struct PhaseTwoMayWriteOnlyTheCompanionsSpecFiles;
+pub struct PhaseTwoMayWriteTheCompanionsSpecFilesAndItsForcedEdits;
+
+/// The name [`PhaseTwoMayWriteTheCompanionsSpecFilesAndItsForcedEdits`]
+/// carried while the two spec files were the whole of Phase 2's companion
+/// row. The alias registers no claim, so the graph sees only the claim it
+/// points at; every citation of this name warns with its replacement, and
+/// those citations are the later phases' work list.
+#[deprecated = "replaced by PhaseTwoMayWriteTheCompanionsSpecFilesAndItsForcedEdits"]
+pub type PhaseTwoMayWriteOnlyTheCompanionsSpecFiles =
+    PhaseTwoMayWriteTheCompanionsSpecFilesAndItsForcedEdits;
 
 /// When [`seat_claims`](crate::phase::policy::seat_claims) is asked for the
 /// companion seat, the claims file it answers with shall be the `spec.rs` in
@@ -1219,3 +1298,184 @@ pub struct ACompileTimeSliceNeedsTheHumansAcceptance;
 #[derive(Spec)]
 #[lid(free)]
 pub struct SyncMirrorsEveryArtifactTheDependencyShips;
+
+// ---- phase-check 2: the forced edits Phase 2's own artifact requires elsewhere ----
+//
+// Phase 2's path row is the one row narrower than "the whole slice," and two
+// of Phase 2's own edits force a second edit outside it: writing the claims
+// file forces `pub mod spec;` in the file that declares the slice's modules,
+// and dropping `#[lid(free)]` from a claim forces renaming every validator
+// misnamed against it, because `misnamed` emits an assertion that every cited
+// claim is free. Both are widened at `PreToolUse` — content-restricted, not
+// location-restricted — and verified at the stop by a second step of phase
+// 2's plan, `Step::ForcedEdits`, which re-reads every changed entry the rule
+// admits and refuses the phase on any the two forms do not cover.
+//
+// The eighteen claims below are new, and with the two rewordings above they
+// are this change's whole red set of twenty. Every one is written in the
+// controlled language and carries no mark: each gets its own validator, named
+// for it, so nothing here needs check 14's exemption. Three of them are the
+// three rules of `is_forced_rename_line`, kept apart because each is
+// independently defeatable and each *is* the security property — a rule that
+// merged them would be satisfied by a line that defeated two of the three.
+//
+// Two things this mechanism leaves open are stated limits and no claim of any
+// of these: a `quote!` block or a string literal whose own physical line reads
+// as a plain-identifier function declaration passes the rename rule
+// unexamined, and a validator every one of whose cited claims is already free
+// compiles under any name at all, so a rename there is checked by neither this
+// rule nor the compiler.
+
+/// When [`forced_edit_scope`](crate::phase::policy::forced_edit_scope) is
+/// asked whether a changed crate-relative path is judged by this rule at all,
+/// the answer it gives shall be `matches_any` against Phase 2's widened row
+/// and not `matches_any` against `spec_files(claims)` — two clauses and no
+/// third, the staging predicate that decides what a commit carries rather than
+/// `verdict_of`, which decides what the agent may write.
+#[derive(Spec)]
+pub struct ForcedEditScopeIsTheStagedWidenedRowLessTheSpecFiles;
+
+/// When [`forced_declaration_file`](crate::phase::policy::forced_declaration_file)
+/// is asked which file a seat's forced declaration belongs in, the path it
+/// answers with shall be `src/lib.rs` for a crate-root seat, else
+/// `code.dir.join("mod.rs")` where that file exists on disk, else
+/// `code.dir.with_extension("rs")` — resolved by existence in that order,
+/// never by `SliceCode::module_file`'s formula alone, which names a file zero
+/// of this crate's eight module slices have.
+#[derive(Spec)]
+pub struct TheForcedDeclarationFileIsResolvedByExistenceInThatOrder;
+
+/// When [`seat_forced_edits`](crate::phase::policy::seat_forced_edits)
+/// resolves the declaration file every call of `judge_changed_entry` is
+/// handed, the path it passes shall be `forced_declaration_file`'s
+/// crate-relative answer joined onto this seat's `crate_prefix` — converted
+/// once per seat, before the loop over entries — so a real `pub mod spec;`
+/// insertion reaches the declaration branch rather than a line-count refusal.
+#[derive(Spec)]
+pub struct TheSeatConvertsTheDeclarationFileIntoTheEntriesOwnDomain;
+
+/// When [`a_declaration_inserted_and_the_rest_admitted`](crate::phase::policy::a_declaration_inserted_and_the_rest_admitted)
+/// judges a declaration file whose `after` carries one line more than its
+/// `before`, the insertion it accepts shall be a line reading `pub mod spec;`
+/// byte for byte at column zero — no leading whitespace, which would name a
+/// different, private item nested inside an inner `mod` block — whose removal
+/// leaves a remainder `every_differing_pair_is_a_rename` accepts.
+#[derive(Spec)]
+pub struct OnlyAnExactPubModSpecAtColumnZeroIsTheAdmittedInsertion;
+
+/// When [`is_forced_rename_line`](crate::phase::policy::is_forced_rename_line)
+/// reads a changed line pair, the lines it admits shall carry `fn` as the
+/// first token of each, modulo leading whitespace and the modifiers `pub`,
+/// `pub(...)`, `async`, `unsafe`, `const` and `extern "..."`, so a template's
+/// `quote!(fn #name(` or `format!("fn {}(",` — whose first token is neither —
+/// is refused outright and the line's own first token is the only candidate a
+/// line with two `fn`s ever offers.
+#[derive(Spec)]
+pub struct AForcedRenameLineCarriesFnAsItsFirstToken;
+
+/// When [`is_forced_rename_line`](crate::phase::policy::is_forced_rename_line)
+/// reads the name token following `fn` on each side, the two names it admits
+/// shall be plain Rust identifiers — a letter or underscore, then letters,
+/// digits or underscores, ending at the first byte that is none of those — so
+/// an interpolation placeholder passes on neither side.
+#[derive(Spec)]
+pub struct AForcedRenameLinesTwoNamesAreBothPlainRustIdentifiers;
+
+/// When [`is_forced_rename_line`](crate::phase::policy::is_forced_rename_line)
+/// compares the bytes of the two lines it has admitted as function
+/// declarations, every byte they differ by shall be inside the name token
+/// itself, so a generic list, an argument list, or anything else following the
+/// name is identical on both sides and the rename is the whole of the change.
+#[derive(Spec)]
+pub struct EveryByteAForcedRenameDiffersByLiesInsideTheNameToken;
+
+/// When [`admits_forced_edit`](crate::phase::policy::admits_forced_edit) has
+/// split both sides into lines and finds neither equal counts nor a
+/// declaration file whose `after` is exactly one line longer, it shall refuse
+/// naming the two line counts, a length difference anywhere but the
+/// declaration file being no forced form at all.
+#[derive(Spec)]
+pub struct ALineCountNeitherArmCoversRefusesNamingBothCounts;
+
+/// When [`ChangeKind::of`](crate::phase::policy::ChangeKind::of) classifies an
+/// entry's status as `Created` or `Deleted` — `?` or `A` in either column, `D`
+/// in either column, or `R` or `C` in the index column — `judge_changed_entry`
+/// shall refuse that entry by name before any line of it is read, a renamed-
+/// or copied-in file having no `before` under its new name to read.
+#[derive(Spec)]
+pub struct ACreatedOrDeletedEntryIsRefusedBeforeAnyLineIsRead;
+
+/// When [`changed_under`](crate::phase::policy::changed_under) names no entry
+/// for a seat, the answer `seat_forced_edits` gives shall be that seat's pass,
+/// reached with no file read at all — every changed path having lain outside
+/// this crate's prefix or been refused by `forced_edit_scope` as the claims
+/// file itself is, which is the ordinary Phase 2 run.
+#[derive(Spec)]
+pub struct ASeatNothingInScopeNamesPassesWithNoFileRead;
+
+/// When a Phase 2 agent's edit reaches
+/// [`hook_pre_tool`](crate::phase::hook_pre_tool) naming a path inside the
+/// widened row, the verdict it answers with shall be the row's own, with no
+/// reading of the file's content, since a tool input is not the file it would
+/// produce and the content rule is the check's to run.
+#[derive(Spec)]
+pub struct ThePreToolPolicyAdmitsTheWidenedRowWithoutJudgingContent;
+
+/// When [`check`](crate::phase::check) runs phase 2 over a tree holding an
+/// in-scope changed entry neither forced form admits, the check shall fail
+/// naming that entry, so what the commit will carry is judged once against the
+/// content rule the widened row was admitted under.
+#[derive(Spec)]
+pub struct PhaseTwosCheckFailsOnAnInScopeEntryNeitherFormAdmits;
+
+/// When [`forced_edit_refusal`](crate::phase::policy::forced_edit_refusal)
+/// builds the refusal a leaf's failure earns, the text it answers with shall
+/// carry that leaf's own detail — the first line pair it could not admit, the
+/// two line counts, or the one line a declaration may add — in
+/// `refusal_reason`'s own shape, the discipline row for the moment beside what
+/// the phase may do instead.
+#[derive(Spec)]
+pub struct AForcedEditRefusalCarriesTheLeafsDetailInRefusalReasonsShape;
+
+/// When [`run_step`](crate::phase::run_step) reaches a step that needs a slice
+/// and has none, the failure `NO_SLICE` carries shall name the branch
+/// convention alone and no phase in particular, one message serving
+/// `Step::ForcedEdits` at phase 2 and `Step::Red` at phase 5 alike.
+#[derive(Spec)]
+pub struct TheMissingSliceFailureNamesTheConventionAndNoPhase;
+
+/// When [`plan`](crate::phase::plan) is asked for phase 2, the vector it
+/// answers with shall be `Step::Check` then `Step::ForcedEdits` in that order,
+/// so a tree that will not compile stops at the first and the agent reads the
+/// compiler's own check-14 message, which names the identifier it expects,
+/// rather than a refusal about a line this rule can only call shaped-right or
+/// not.
+#[derive(Spec)]
+pub struct PhaseTwosPlanIsTheCheckThenTheForcedEditsStep;
+
+/// When [`run_step`](crate::phase::run_step) reaches `Step::ForcedEdits`, it
+/// shall run `policy::forced_edits_account_for` for the slice the step took,
+/// the variant carrying no data of its own and this arm resolving neither
+/// `SliceCrates` nor `SliceCode`, which are that call's own work at run time.
+#[derive(Spec)]
+pub struct TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor;
+
+/// When [`forced_edits_account_for`](crate::phase::policy::forced_edits_account_for)
+/// resolves what one seat is judged by, the pair that reaches
+/// `judge_changed_entry` shall be `seat_code`'s answer for that seat, resolved
+/// by this caller and passed down as `seat_forced_edits`' own `code`
+/// parameter, beside the `claims` `seat_forced_edits` resolves for itself
+/// through `seat_claims` — the division `workspace_paths` and
+/// `seat_workspace_paths` already keep, and never the own seat's answers
+/// reused for the companion, which would judge a proc-macro slice's scope
+/// against the wrong directory and fail open.
+#[derive(Spec)]
+pub struct ASeatsCodeComesFromTheCallerAndItsClaimsFromTheSeatBody;
+
+/// When [`forced_edits_account_for`](crate::phase::policy::forced_edits_account_for)
+/// finds `project.root()` and the git repository's top level disagreeing once
+/// both are canonicalised, it shall refuse naming both canonical paths before
+/// any seat is resolved, a check that reports success having judged nothing
+/// being worse than one that will not run.
+#[derive(Spec)]
+pub struct ADivergedGitRootRefusesThePhaseBeforeAnySeat;

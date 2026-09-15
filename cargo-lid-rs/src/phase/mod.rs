@@ -112,6 +112,10 @@ pub enum Step {
     Extra(Vec<String>),
     /// The phase 5 red run over the slice's validations.
     Red,
+    /// The phase 2 forced-edit check: every changed entry in the rule's scope
+    /// accounted for by one of the two forms Phase 2's own artifact forces
+    /// outside its row (`policy::forced_edits_account_for`).
+    ForcedEdits,
     /// The `lld-review` slice's mechanical checks over the slice's LLD and
     /// the project's synced guideline and reader.
     LldChecks,
@@ -1229,6 +1233,12 @@ pub fn check(project: &Project, phase: Phase, slice: Option<&str>) -> Result<(),
 /// A phase's steps, in order, as data. `publishing` names the packages
 /// `cargo package` runs for at phase 7, and `extra` the workspace's own
 /// steps, which follow the floor there in the order configured.
+///
+/// Phase 2's forced-edit step is appended after its build, not before it: a
+/// tree that will not compile stops at `Step::Check`, where the agent reads
+/// the compiler's own check-14 message naming the identifier it expects —
+/// which is more actionable than anything the forced-edit rule can say about a
+/// line it can only classify as shaped-right or not.
 #[implements(
     spec::PhaseOneChecksTheDocs,
     spec::PhaseTwoChecksTheClaimsBuild,
@@ -1236,11 +1246,12 @@ pub fn check(project: &Project, phase: Phase, slice: Option<&str>) -> Result<(),
     spec::PhasesThreeAndFourCheckTheSkeletonTypeChecks,
     spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce,
     spec::TheExtraStepsFollowTheMutationStepInTheOrderConfigured,
+    spec::PhaseTwosPlanIsTheCheckThenTheForcedEditsStep,
 )]
 pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
     match phase {
         Phase::One => vec![Step::LldChecks, Step::Doc, Step::DocTests],
-        Phase::Two => vec![Step::Check],
+        Phase::Two => vec![Step::Check, Step::ForcedEdits],
         Phase::Three | Phase::Four => vec![Step::Check],
         Phase::Five => vec![Step::Red],
         Phase::Seven => gate(publishing, extra),
@@ -1282,12 +1293,14 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
 }
 
 /// Runs one step: one dispatch over the closed set. The red run needs a
-/// slice; without one it fails naming the branch convention. `Check` denies
-/// no lint, so a workspace that builds with warnings passes it. The mutation
-/// step is the one whose argument is not data: its base is resolved when the
-/// step runs, and it is the gate's — the last gate commit, or the merge base
-/// with `main` — never the trunk. An extra step carries its entry as data
-/// and `extra_step` runs it.
+/// slice; without one it fails naming the branch convention, and so does the
+/// forced-edit check, which takes the slice the same way and resolves its own
+/// crates and code when it runs rather than carrying either on the variant.
+/// `Check` denies no lint, so a workspace that builds with warnings passes it.
+/// The mutation step is the one whose argument is not data: its base is
+/// resolved when the step runs, and it is the gate's — the last gate commit, or
+/// the merge base with `main` — never the trunk. An extra step carries its
+/// entry as data and `extra_step` runs it.
 #[implements(
     spec::PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce,
     spec::WarningsDoNotFailPhaseTwosCheck,
@@ -1295,6 +1308,8 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
     spec::TheGatesMutationStepDiffsAgainstTheGateCommit,
     spec::AnExtraStepRunsItsEntryAsAProgramAtTheWorkspaceRootThroughNoShell,
     spec::AnExtraStepThatExitsNonZeroOrCannotRunFailsTheGateNamingTheEntry,
+    spec::TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor,
+    spec::TheMissingSliceFailureNamesTheConventionAndNoPhase,
 )]
 fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), String> {
     match step {
@@ -1305,6 +1320,7 @@ fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), S
         Step::Extra(entry) => extra_step(project, entry),
         Step::Red => check_red(project, slice.ok_or(NO_SLICE)?),
         Step::LldChecks => lld_checks(project, slice.ok_or(NO_SLICE)?),
+        Step::ForcedEdits => policy::forced_edits_account_for(project, slice.ok_or(NO_SLICE)?),
     }
 }
 
@@ -1367,12 +1383,14 @@ pub fn args_of(step: &Step) -> Vec<String> {
             .chain(names.iter().flat_map(|name| ["-p".to_string(), name.clone()]))
             .chain(["--allow-dirty".to_string(), "--locked".to_string()])
             .collect(),
-        Step::SyncCheck | Step::Mutants | Step::Extra(_) | Step::Red | Step::LldChecks => Vec::new(),
+        Step::SyncCheck | Step::Mutants | Step::Extra(_) | Step::Red | Step::LldChecks | Step::ForcedEdits => Vec::new(),
     }
 }
 
-/// The phase 5 failure when no slice is known.
-const NO_SLICE: &str = "phase 5 needs a slice: the branch is not `lld/<slice>`, and no --slice <name> was given";
+/// The failure when a step needs the slice and none is known: Phase 5's red
+/// run and Phase 2's forced-edits step both resolve the slice this way, so
+/// the message names neither phase.
+const NO_SLICE: &str = "needs a slice: the branch is not `lld/<slice>`, and no --slice <name> was given";
 
 /// The phase 5 red run: the slice's claims, the red set among them — diffed
 /// in the crate that holds the claims — its validations each run alone;
@@ -1984,7 +2002,18 @@ mod tests {
     #[test]
     #[validates(spec::PhaseTwoChecksTheClaimsBuild)]
     fn phase_two_checks_the_claims_build() {
-        assert_eq!(plan(Phase::Two, &[], &[]), [Step::Check]);
+        // The step standing beside the build invokes no cargo, which is what
+        // makes the filter below a reading of the plan's whole cargo rather
+        // than of some of it: every step it drops is a step that invokes none.
+        assert!(args_of(&Step::ForcedEdits).is_empty(), "the forced-edit step invokes no cargo");
+        // Exactly once, and as the build: one surviving argument list, and it
+        // is `check --all-targets`. That the plan *carries* the forced-edit
+        // step beside it is asserted where `plan`'s Phase 2 arm is the subject
+        // — `phase_twos_plan_is_the_check_then_the_forced_edits_step` — and not
+        // here, so this reading of the arm's cargo holds whichever steps the
+        // arm comes to have.
+        let cargo: Vec<Vec<String>> = plan(Phase::Two, &[], &[]).iter().map(args_of).filter(|args| !args.is_empty()).collect();
+        assert_eq!(cargo, [strings(&["check", "--all-targets", "--locked"])]);
     }
 
     /// Writes the fixture's claims module the way a Phase 2 leaves it: the
@@ -2028,12 +2057,84 @@ mod tests {
         // skeleton's unread parameter and for the citation of the retired name.
         let lint = run_step(&project, None, &Step::Clippy).expect_err("the gate's clippy denies warnings");
         assert!(lint.contains("unused variable") && lint.contains("deprecated"), "the todo!() skeleton and the retired name: {lint}");
+        // Committed before the check is asked, so that the phase's other step
+        // judges a tree whose forced edits are accounted for and this test is
+        // about warnings alone.
+        fixture::git(&dir, &["add", "-A"]);
+        fixture::git(&dir, &["commit", "-q", "-m", "phase 2: claims for hello"]);
         // Phase 2's check passes the same tree, so a claim the design turns out
         // to need is committable while the rest of the slice stands.
-        check(&project, Phase::Two, None).expect("warnings do not fail phase 2's check");
-        // An error is not a warning: it still fails.
+        check(&project, Phase::Two, Some("hello")).expect("warnings do not fail phase 2's check");
+        // An error is not a warning: it still fails, at the build step and
+        // carrying the compiler's own message. Named, because "some step
+        // failed" is also what this tree earns from a step that judges the
+        // rewritten module as an edit rather than compiling it.
         std::fs::write(dir.join("src/hello.rs"), BROKEN_MODULE).expect("module");
-        assert!(check(&project, Phase::Two, None).is_err(), "a workspace that does not build fails phase 2's check");
+        let broken = check(&project, Phase::Two, Some("hello")).expect_err("a workspace that does not build fails phase 2's check");
+        assert!(broken.contains("Check failed") && broken.contains("mismatched types"), "the build step, and E0308: {broken}");
+    }
+
+    #[test]
+    #[validates(spec::PhaseTwosPlanIsTheCheckThenTheForcedEditsStep)]
+    fn phase_twos_plan_is_the_check_then_the_forced_edits_step() {
+        // After the build and only after it: a tree that will not compile
+        // stops at the first, where the agent reads the compiler's own
+        // check-14 message naming the identifier it expects, rather than a
+        // refusal about a line this rule can only call shaped-right or not.
+        assert_eq!(plan(Phase::Two, &[], &[]), [Step::Check, Step::ForcedEdits]);
+    }
+
+    #[test]
+    #[validates(spec::TheMissingSliceFailureNamesTheConventionAndNoPhase)]
+    fn the_missing_slice_failure_names_the_convention_and_no_phase() {
+        // One message serves both steps that need a slice: `Step::Red` at
+        // phase 5 and `Step::ForcedEdits` at phase 2.
+        let red = run_step(&this_project(), None, &Step::Red).expect_err("no slice, no red run");
+        let forced = run_step(&this_project(), None, &Step::ForcedEdits).expect_err("no slice, no forced-edit check");
+        assert_eq!(red, forced);
+        assert!(red.contains("lld/<slice>") && red.contains("--slice"), "names the convention: {red}");
+        assert!(!red.contains("phase 5") && !red.contains("phase 2"), "and no phase in particular: {red}");
+    }
+
+    #[test]
+    #[validates(spec::TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor)]
+    fn the_forced_edits_step_takes_the_slice_and_calls_forced_edits_account_for() {
+        let (_dir, project) = fixture::copy("forced-edits-step");
+        // The arm's answer is `policy::forced_edits_account_for`'s own for the
+        // slice the step took — driven into that call, not stopped at the
+        // `ok_or` standing in front of it.
+        let stepped = run_step(&project, Some("hello"), &Step::ForcedEdits);
+        assert_eq!(stepped, policy::forced_edits_account_for(&project, "hello"));
+        assert_eq!(stepped, Ok(()), "a tree whose every forced edit is accounted for");
+        // And the slice is the step's own and not a constant: another name
+        // reaches the same call and is refused by it, naming that name.
+        let named = run_step(&project, Some("no-such-slice"), &Step::ForcedEdits).expect_err("the slice the step took reaches the call");
+        assert!(named.contains("no-such-slice"), "{named}");
+    }
+
+    #[test]
+    #[validates(spec::ThePreToolPolicyAdmitsTheWidenedRowWithoutJudgingContent)]
+    fn the_pre_tool_policy_admits_the_widened_row_without_judging_content() {
+        // A tool input is not the file it would produce, so the widened row
+        // is a location question and the content rule is the check's to run.
+        // The module file is admitted though it holds neither forced form,
+        // and `src/hello/leaf.rs` though the fixture holds no such file at
+        // all — a verdict that judged content could answer for neither.
+        let (dir, project) = fixture::copy("pre-tool-widened-row");
+        let agent = format!("widened-{}", std::process::id());
+        let module = std::fs::read_to_string(dir.join("src/hello.rs")).expect("the slice's module");
+        assert!(!module.contains("pub mod spec;"), "the module file holds neither forced form: {module}");
+        assert!(!dir.join("src/hello/leaf.rs").exists(), "and the second target is on no disk");
+        for relative in ["src/hello.rs", "src/hello/leaf.rs", "src/spec/hello.rs"] {
+            let input = fixture::tool_input(&agent, "Edit", &dir.join(relative));
+            assert_eq!(hook_pre_tool(&project, Phase::Two, &input).expect("hook"), HookVerdict::Allow, "{relative}");
+        }
+        // The widening is a location and no licence: what lies outside the
+        // row is refused as it always was.
+        for relative in ["Cargo.toml", "docs/intent/hello/lld.md", "src/lib.rs"] {
+            let input = fixture::tool_input(&agent, "Edit", &dir.join(relative));
+            assert!(refuses(&hook_pre_tool(&project, Phase::Two, &input).expect("hook"), relative), "{relative}");
+        }
     }
 
     #[test]
@@ -2163,7 +2264,7 @@ mod tests {
         assert!(extra.is_empty(), "the empty list, not a step: {extra:?}");
         let steps = plan(Phase::Seven, &[], &extra);
         assert_eq!(steps.last(), Some(&Step::Mutants), "the floor and only the floor: {steps:?}");
-        check(&project, Phase::Two, None).expect("a workspace that configures nothing runs the floor");
+        check(&project, Phase::Two, Some("hello")).expect("a workspace that configures nothing runs the floor");
     }
 
     /// A metadata document with no manifest behind it — `/w` holds none —
@@ -2204,8 +2305,9 @@ mod tests {
     #[validates(spec::AGateExtraThatIsNotAListFailsTheCheckNamingWhatItFound)]
     fn a_gate_extra_that_is_not_a_list_fails_the_check_naming_what_it_found() {
         // A string where the list should be, in the fixture's own manifest.
-        // Phase 2's one step passes on this tree, so a failure here is the
-        // plan's and not a step's: it names the key and the string found.
+        // The value is read before the plan is built, so whatever steps Phase
+        // 2 has, none of them runs: the failure here is the reading's, naming
+        // the key and the string found.
         let (_, project) = fixture::with_gate_extra("gate-extra-not-a-list", r#""mdbook build book""#);
         let err = check(&project, Phase::Two, None).expect_err("a value that is not a list fails the check");
         assert!(err.contains("gate_extra") && err.contains("mdbook build book"), "{err}");
@@ -2295,8 +2397,13 @@ mod tests {
             let separator = args.iter().position(|a| a == "--").unwrap_or(args.len());
             assert!(locked.is_some_and(|at| at < separator), "{step:?}: {args:?}");
         }
-        // A step that invokes no cargo has nothing to lock.
-        for step in [Step::SyncCheck, Step::Mutants, Step::Red, Step::LldChecks] {
+        // A step that invokes no cargo has nothing to lock. `Step::ForcedEdits`
+        // belongs here and nowhere else: it reads git and the working tree, and
+        // its empty answer is what lets Phase 2's plan be read for its cargo by
+        // dropping the steps that answer with nothing. (`Step::Extra` answers
+        // with nothing too, and is not one of these: its entry is its own
+        // argument list, and a workspace may configure one that invokes cargo.)
+        for step in [Step::SyncCheck, Step::Mutants, Step::Red, Step::LldChecks, Step::ForcedEdits] {
             assert!(args_of(&step).is_empty(), "{step:?}");
         }
     }

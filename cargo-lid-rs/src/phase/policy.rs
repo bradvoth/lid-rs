@@ -2,6 +2,7 @@
 //! which files a phase agent may write, where the slice's crate and its
 //! companion are, and what kind of execution editing it entails.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use lid_rs::implements;
@@ -481,14 +482,15 @@ fn seat_code(seat: Seat, slice: &str, own: &SliceCode) -> SliceCode {
 /// The LLD's first path table — what a phase may write in the slice's own
 /// crate — one row per phase. Phase 1 is the human's: no agent writes in it.
 #[implements(
-    spec::PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles,
+    spec::PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits,
+    spec::ThePreToolPolicyAdmitsTheWidenedRowWithoutJudgingContent,
     spec::PhasesThreeAndFourMayWriteTheOwnCratesSliceCodeAndLibraryRootNotItsIntentNorAnotherSlices,
     spec::PhasesFiveAndSevenMayWriteOnlyTheOwnCratesSliceCodeNotItsIntentNorAnotherSlices,
 )]
 fn own_table(phase: Phase, claims: &Path, code: &SliceCode) -> Vec<PathBuf> {
     match phase {
         Phase::One => Vec::new(),
-        Phase::Two => spec_files(claims),
+        Phase::Two => spec_files(claims).into_iter().chain(module_and(code, &[])).collect(),
         Phase::Three | Phase::Four => module_and(code, &["src/lib.rs"]),
         Phase::Five | Phase::Seven => module_and(code, &[]),
     }
@@ -498,14 +500,15 @@ fn own_table(phase: Phase, claims: &Path, code: &SliceCode) -> Vec<PathBuf> {
 /// — one row per phase: the first table's rows, and at Phases 5 and 7 the
 /// `tests/ui` fixtures too. Phase 1 is the human's here as well.
 #[implements(
-    spec::PhaseTwoMayWriteOnlyTheCompanionsSpecFiles,
+    spec::PhaseTwoMayWriteTheCompanionsSpecFilesAndItsForcedEdits,
+    spec::ThePreToolPolicyAdmitsTheWidenedRowWithoutJudgingContent,
     spec::PhasesThreeAndFourMayWriteTheCompanionsSliceCodeAndLibraryRootNotItsClaims,
     spec::PhasesFiveAndSevenMayWriteTheCompanionsSliceCodeAndUiFixturesNotItsClaims,
 )]
 fn companion_table(phase: Phase, claims: &Path, code: &SliceCode) -> Vec<PathBuf> {
     match phase {
         Phase::One => Vec::new(),
-        Phase::Two => spec_files(claims),
+        Phase::Two => spec_files(claims).into_iter().chain(module_and(code, &[])).collect(),
         Phase::Three | Phase::Four => module_and(code, &["src/lib.rs"]),
         Phase::Five | Phase::Seven => module_and(code, &["tests/ui"]),
     }
@@ -525,7 +528,7 @@ fn companion_table(phase: Phase, claims: &Path, code: &SliceCode) -> Vec<PathBuf
 /// `src/spec/mod.rs` stays because a crate that still holds retired names
 /// keeps them there, and a rename's alias belongs where the old path
 /// resolved.
-#[implements(spec::PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles, spec::PhaseTwoMayWriteOnlyTheCompanionsSpecFiles)]
+#[implements(spec::PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits, spec::PhaseTwoMayWriteTheCompanionsSpecFilesAndItsForcedEdits)]
 fn spec_files(claims: &Path) -> Vec<PathBuf> {
     vec![claims.to_path_buf(), PathBuf::from("src/spec/mod.rs")]
 }
@@ -735,8 +738,8 @@ fn this_slices_file(relative: &Path, code: &SliceCode, claims: &Path, allowed: &
 /// later phase that gains the claims file is admitted by saying so in its row
 /// and no second place has to agree.
 #[implements(
-    spec::PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles,
-    spec::PhaseTwoMayWriteOnlyTheCompanionsSpecFiles,
+    spec::PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits,
+    spec::PhaseTwoMayWriteTheCompanionsSpecFilesAndItsForcedEdits,
     spec::PhasesThreeAndFourMayWriteTheOwnCratesSliceCodeAndLibraryRootNotItsIntentNorAnotherSlices,
     spec::PhasesFiveAndSevenMayWriteOnlyTheOwnCratesSliceCodeNotItsIntentNorAnotherSlices,
     spec::PhasesThreeAndFourMayWriteTheCompanionsSliceCodeAndLibraryRootNotItsClaims,
@@ -890,6 +893,569 @@ pub(crate) const ACCEPTANCE_FILE: &str = "compile-time-accepted";
 #[implements(spec::ACompileTimeSliceNeedsTheHumansAcceptance)]
 pub fn compile_time_accepted(project: &Project, slice: &str) -> Result<bool, String> {
     Ok(layout::intent_file(project, slice, ACCEPTANCE_FILE)?.exists())
+}
+
+// The forced-edit rule (`lld.md` § Forced edits). Phase 2's row is the one row
+// narrower than "the whole slice," so two of Phase 2's own edits force a
+// second edit outside it: the `pub mod spec;` that compiles the claims file it
+// just wrote, and the rename of a validator misnamed against a claim whose
+// `#[lid(free)]` mark it just dropped. The row is widened at `PreToolUse` — a
+// location question, answered by the two tables above — and what the commit
+// will carry is judged here, once, at the phase's own stop. Nothing below
+// reads the registry or asks what a claim is called: whether a *new* name is
+// the right one is `cargo check --all-targets` and check 14's alone, and this
+// rule only asks whether a changed line is shaped like one of the two forced
+// forms and nothing else.
+
+/// `Step::ForcedEdits`' own work: every changed entry of every seat this
+/// slice has accounted for by one of the two forced forms, or the first
+/// refusal, named.
+///
+/// The fourth path domain is checked before any seat — `git status
+/// --porcelain` reports against the git repository's top level, and
+/// `crate_prefix` strips a prefix computed against Cargo's workspace root, so
+/// two roots that have diverged would have every entry dropped as "another
+/// crate's" and the phase pass having judged nothing. A check that reports
+/// success having verified nothing is worse than one that will not run, so
+/// [`git_root_matches_workspace`] refuses first.
+///
+/// Each seat's own `code` is resolved here, by the caller, exactly as
+/// [`workspace_paths`] resolves it for [`seat_workspace_paths`]; each seat's
+/// own `claims` is resolved inside [`seat_forced_edits`] in turn. Reusing the
+/// own seat's answers for the companion would judge a proc-macro slice's scope
+/// against the wrong directory, and would fail *open* for precisely the case
+/// the companion row is widened for.
+#[implements(
+    spec::ADivergedGitRootRefusesThePhaseBeforeAnySeat,
+    spec::ASeatsCodeComesFromTheCallerAndItsClaimsFromTheSeatBody,
+    spec::PhaseTwosCheckFailsOnAnInScopeEntryNeitherFormAdmits,
+)]
+pub fn forced_edits_account_for(project: &Project, slice: &str) -> Result<(), String> {
+    git_root_matches_workspace(project)?;
+    let root = project.root()?;
+    let claims = layout::spec_file(project, slice)?;
+    let crates = SliceCrates::resolve(project, slice)?.map_err(|refusal| refusal.reason)?;
+    let own = SliceCode::of_own_crate(project, &crates)?;
+    crates
+        .seats()
+        .into_iter()
+        .try_for_each(|(seat, crate_root)| seat_forced_edits(project, &root, seat, crate_root, &claims, &seat_code(seat, &crates.slice, &own)))
+}
+
+/// That Cargo's workspace root and the git repository's top level are the same
+/// directory, both put through [`std::fs::canonicalize`] first; otherwise the
+/// refusal naming both canonical paths, or the one that would not canonicalise.
+///
+/// Canonicalised rather than compared as raw strings: a symlinked checkout or
+/// a `/private`-prefix normalisation is not a divergence, and this refusal
+/// runs unconditionally on every Phase 2 this tool ever checks, not only where
+/// the two roots happen to coincide textually.
+#[implements(spec::ADivergedGitRootRefusesThePhaseBeforeAnySeat)]
+pub fn git_root_matches_workspace(project: &Project) -> Result<(), String> {
+    let workspace = canonical(&project.root()?)?;
+    let repository = canonical(&git_top_level(project)?)?;
+    (workspace == repository).then_some(()).ok_or_else(|| {
+        format!(
+            "the cargo workspace root `{}` and the git repository's top level `{}` are not the same directory, \
+             so a path git reports cannot be made relative to the crate it belongs to and this check would pass having judged nothing",
+            workspace.display(),
+            repository.display()
+        )
+    })
+}
+
+/// The git repository's top level, as `git rev-parse --show-toplevel` answers
+/// it for the project's own root — the fourth path domain, git's own, which
+/// `git status --porcelain` reports every entry against.
+#[implements(spec::ADivergedGitRootRefusesThePhaseBeforeAnySeat)]
+fn git_top_level(project: &Project) -> Result<PathBuf, String> {
+    crate::project::capture(project.git()?.args(["rev-parse", "--show-toplevel"])).map(|out| PathBuf::from(out.trim()))
+}
+
+/// A path with every symlink and normalisation resolved, or the failure naming
+/// it: what both roots are put through before they are compared, so a symlinked
+/// checkout or a `/private` prefix is not read as a divergence.
+#[implements(spec::ADivergedGitRootRefusesThePhaseBeforeAnySeat)]
+fn canonical(path: &Path) -> Result<PathBuf, String> {
+    std::fs::canonicalize(path).map_err(|e| format!("canonicalising `{}`: {e}", path.display()))
+}
+
+/// One seat's changed entries, each judged: the per-seat body
+/// `forced_edits_account_for` no longer carries itself, factored out exactly as
+/// [`seat_workspace_paths`] factors [`workspace_paths`]'.
+///
+/// It resolves this seat's own `claims` ([`seat_claims`]) and its
+/// `crate_prefix`, and converts [`forced_declaration_file`]'s *crate*-relative
+/// answer into the workspace-relative domain [`changed_under`]'s entries carry
+/// — once per seat, before the loop — because [`judge_changed_entry`] compares
+/// the two directly and a crate-relative `src/lib.rs` would never equal a
+/// workspace-relative `cargo-lid-rs/src/lib.rs`, leaving the declaration
+/// branch unreachable and a real insertion refused as a line-count mismatch.
+///
+/// A seat [`changed_under`] names nothing for is that seat's pass, reached with
+/// no file read at all — the ordinary Phase 2 run, which touches only the
+/// claims file [`forced_edit_scope`] excludes by construction. Any `Err` a
+/// judgment returns is framed by [`forced_edit_refusal`] before it propagates,
+/// so the leaf's bare detail reaches the agent inside [`refusal_reason`]'s own
+/// shape.
+#[implements(
+    spec::TheSeatConvertsTheDeclarationFileIntoTheEntriesOwnDomain,
+    spec::ASeatNothingInScopeNamesPassesWithNoFileRead,
+    spec::ASeatsCodeComesFromTheCallerAndItsClaimsFromTheSeatBody,
+    spec::PhaseTwosCheckFailsOnAnInScopeEntryNeitherFormAdmits,
+)]
+pub fn seat_forced_edits(project: &Project, root: &Path, seat: Seat, crate_root: &Path, claims: &Path, code: &SliceCode) -> Result<(), String> {
+    let claims = seat_claims(seat, claims, code);
+    let prefix = crate_prefix(root, crate_root)?;
+    let declaration_file = prefix.join(forced_declaration_file(crate_root, code));
+    let allowed = allowed_paths(Phase::Two, seat, &claims, code);
+    changed_under(project, &prefix, seat, &claims, code)?
+        .iter()
+        .try_for_each(|(entry, kind)| {
+            judge_changed_entry(project, entry, *kind, &declaration_file).map_err(|detail| forced_edit_refusal(project, Phase::Two, entry, &allowed, &detail))
+        })
+}
+
+/// The changed entries this seat's forced-edit rule judges: what
+/// [`super::integrity::changed_entries`] names, less every entry outside this
+/// crate (another crate's, dropped) and every entry [`forced_edit_scope`] does
+/// not admit, each survivor classified by [`ChangeKind::of`].
+///
+/// `prefix` is [`crate_prefix`]'s answer, the same conversion
+/// [`workspace_paths`] already applies to reach the crate-relative terms
+/// [`forced_edit_scope`] is written in. Dropping an entry outside it is sound
+/// only because [`git_root_matches_workspace`] has already refused a tree where
+/// "outside the prefix" could instead mean "computed against the wrong root".
+/// The path kept in the answer is the workspace-relative one, which is the form
+/// [`read_declaration`] needs.
+#[implements(spec::ASeatNothingInScopeNamesPassesWithNoFileRead)]
+pub fn changed_under(project: &Project, prefix: &Path, seat: Seat, claims: &Path, code: &SliceCode) -> Result<Vec<(PathBuf, ChangeKind)>, String> {
+    Ok(super::integrity::changed_entries(project)?
+        .into_iter()
+        .filter(|(_, path)| in_this_seats_scope(path, prefix, seat, claims, code))
+        .map(|(status, path)| (path, ChangeKind::of(&status)))
+        .collect())
+}
+
+/// Whether one changed, workspace-relative path is this seat's to judge: under
+/// this crate's `prefix` — an entry outside it is another crate's, dropped —
+/// and, in the crate-relative terms the rule is written in,
+/// [`forced_edit_scope`]'s to admit.
+///
+/// The prefix is stripped here and nowhere else in this rule, which is what
+/// keeps the two domains from meeting: git's answer goes in, and what comes out
+/// is the question [`forced_edit_scope`] asks.
+#[implements(spec::ASeatNothingInScopeNamesPassesWithNoFileRead)]
+fn in_this_seats_scope(path: &Path, prefix: &Path, seat: Seat, claims: &Path, code: &SliceCode) -> bool {
+    path.strip_prefix(prefix).is_ok_and(|relative| forced_edit_scope(relative, seat, claims, code))
+}
+
+/// What one changed entry's porcelain status classifies into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeKind {
+    /// The file `HEAD` already holds and the working tree still does: the one
+    /// kind either forced form has a shape for.
+    Modified,
+    /// A file coming into being under this name, with no `before` to read.
+    Created,
+    /// A file going out of being.
+    Deleted,
+}
+
+impl ChangeKind {
+    /// One entry's kind, read from the two-letter porcelain status
+    /// [`super::integrity::changed_entries`] carries beside its path: `?` or
+    /// `A` in either column is `Created`; `D` in either column is `Deleted`;
+    /// `R` or `C` in the index column is `Created` too; anything else this rule
+    /// names at all is `Modified`.
+    ///
+    /// A renamed- or copied-in file is `Created` and not `Modified` because it
+    /// has no `before` blob under its *new* name: reading it as `Modified`
+    /// would have `git show HEAD:<new path>` fail with a raw git error, where
+    /// `Created` gives the same refusal by name every other new file gets.
+    #[implements(spec::ACreatedOrDeletedEntryIsRefusedBeforeAnyLineIsRead)]
+    pub fn of(status: &str) -> Self {
+        let mut chars = status.chars();
+        let (index, worktree) = (chars.next().unwrap_or(' '), chars.next().unwrap_or(' '));
+        if index == '?' || worktree == '?' || index == 'A' || worktree == 'A' || index == 'R' || index == 'C' {
+            ChangeKind::Created
+        } else if index == 'D' || worktree == 'D' {
+            ChangeKind::Deleted
+        } else {
+            ChangeKind::Modified
+        }
+    }
+}
+
+/// The *status* dispatch, not to be confused with [`admits_forced_edit`]'s
+/// *shape* dispatch: `Created` or `Deleted` refuses by name before any line of
+/// the entry is read, no forced form covering a file coming into being or going
+/// out of it; `Modified` is [`modified_entry_admitted`]'s, which reads the entry
+/// once and asks what its two texts are.
+///
+/// Each arm is one call and nothing else, so this function decides and does no
+/// work of its own — the refusal's own wording is [`no_forced_form_for`]'s, and
+/// the reading and the declaration comparison are [`modified_entry_admitted`]'s.
+///
+/// `entry` and `declaration_file` are both workspace-relative — the caller's
+/// obligation, discharged once per seat by [`seat_forced_edits`], never
+/// resolved here. Nothing on this path decides which file the declaration
+/// belongs in; it is compared, never resolved.
+#[implements(spec::ACreatedOrDeletedEntryIsRefusedBeforeAnyLineIsRead)]
+pub fn judge_changed_entry(project: &Project, entry: &Path, kind: ChangeKind, declaration_file: &Path) -> Result<(), String> {
+    match kind {
+        ChangeKind::Created | ChangeKind::Deleted => Err(no_forced_form_for(entry, kind)),
+        ChangeKind::Modified => modified_entry_admitted(project, entry, declaration_file),
+    }
+}
+
+/// The refusal an entry coming into being or going out of it earns, naming the
+/// entry and what became of it: neither forced form is a shape a file can take
+/// on or lose, only one a file that already existed at `HEAD` can change by.
+///
+/// It is the whole of that arm's work, so the dispatch above decides and does
+/// nothing else. The detail is bare — no discipline row, no permitted paths —
+/// which [`forced_edit_refusal`] frames once the seat propagates it.
+#[implements(spec::ACreatedOrDeletedEntryIsRefusedBeforeAnyLineIsRead)]
+fn no_forced_form_for(entry: &Path, kind: ChangeKind) -> String {
+    format!("`{}` is {kind:?}, which no forced form covers", entry.display())
+}
+
+/// A modified entry's own judgment: the entry read once ([`read_declaration`])
+/// and its two texts asked of [`admits_forced_edit`].
+///
+/// The declaration flag is the plain equality this entry's path bears to the
+/// seat's `declaration_file` — both workspace-relative, the seat having already
+/// converted the one that was not.
+#[implements(spec::TheSeatConvertsTheDeclarationFileIntoTheEntriesOwnDomain, spec::PhaseTwosCheckFailsOnAnInScopeEntryNeitherFormAdmits)]
+fn modified_entry_admitted(project: &Project, entry: &Path, declaration_file: &Path) -> Result<(), String> {
+    let Declaration { before, after } = read_declaration(project, entry)?;
+    admits_forced_edit(&before, &after, entry == declaration_file)
+}
+
+/// What one modified entry reads as: the file at `HEAD` and the file as it
+/// stands now.
+///
+/// There is no absent-`before` value inside this struct: [`read_declaration`]
+/// fails before constructing one rather than filling `before` with a
+/// placeholder when there is nothing to read. [`ChangeKind::of`]'s
+/// `Created`/`Deleted` classification, from the *index* column alone, runs
+/// first, so an index-column rename or copy never reaches here. A
+/// worktree-column rename or copy still classifies `Modified` and does reach
+/// here even when `HEAD` holds no blob under this entry's new name —
+/// [`read_declaration`]'s `git show` then fails on it, and no `Declaration`
+/// is built for that entry at all, the error propagating instead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declaration {
+    /// The file's content at `HEAD`.
+    pub before: String,
+    /// The file's content in the working tree now.
+    pub after: String,
+}
+
+/// One entry's before/after pair, read once: `git show HEAD:<file>` for the
+/// first and the working file for the second, `file` already workspace-relative
+/// ([`changed_under`]'s own domain).
+///
+/// On a Phase 2 rework this runs after `undo_tip`'s `git reset --soft HEAD~1`,
+/// so `HEAD` is the commit *below* the replaced attempt and `after` carries
+/// both rounds' edits together. That is the right base: the replacement commit
+/// is what lands, and it is judged as one edit against the commit it will sit
+/// on.
+pub fn read_declaration(project: &Project, file: &Path) -> Result<Declaration, String> {
+    let before = crate::project::capture(project.git()?.args(["show", &format!("HEAD:./{}", file.display())]))?;
+    let after = std::fs::read_to_string(project.root()?.join(file)).map_err(|e| format!("reading {}: {e}", file.display()))?;
+    Ok(Declaration { before, after })
+}
+
+/// The *shape* dispatch, with one step of work ahead of it: both sides split
+/// into lines, then equal counts → [`every_differing_pair_is_a_rename`]; a
+/// declaration file whose `after` is one line longer →
+/// [`a_declaration_inserted_and_the_rest_admitted`]; anything else →
+/// [`line_count_refusal`]. Every arm is one call, so the only work here is the
+/// splitting the branch reads, and the refusal's own wording is a leaf's like
+/// the other two arms' answers.
+///
+/// It composes both forms over one file's lines rather than choosing one for
+/// the whole file, because all eight of this crate's module slices declare
+/// `pub mod spec;` and hold their `#[cfg(test)]` validators in the same
+/// `mod.rs`: a mark-drop changes that one file for both reasons at once, and a
+/// per-file either/or would refuse the mechanism's own central case. A length
+/// difference anywhere but the declaration file is no forced form at all — no
+/// other file may ever gain a line.
+#[implements(spec::ALineCountNeitherArmCoversRefusesNamingBothCounts)]
+pub fn admits_forced_edit(before: &str, after: &str, is_declaration_file: bool) -> Result<(), String> {
+    let (before, after): (Vec<&str>, Vec<&str>) = (before.lines().collect(), after.lines().collect());
+    if before.len() == after.len() {
+        every_differing_pair_is_a_rename(&before, &after)
+    } else if is_declaration_file && after.len() == before.len() + 1 {
+        a_declaration_inserted_and_the_rest_admitted(&before, &after)
+    } else {
+        Err(line_count_refusal(before.len(), after.len()))
+    }
+}
+
+/// The refusal a before and after whose line counts neither arm covers earns,
+/// naming both counts: a length difference anywhere but the declaration file is
+/// no forced form at all, since no other file may ever gain a line, and a
+/// declaration file that gained more than one has gained something besides the
+/// declaration.
+#[implements(spec::ALineCountNeitherArmCoversRefusesNamingBothCounts)]
+fn line_count_refusal(before: usize, after: usize) -> String {
+    format!("{before} lines became {after}, which no forced form covers")
+}
+
+/// A leaf's own work, not a decision: the two line slices walked in lock step,
+/// refusing at the first pair neither identical nor admitted by
+/// [`is_forced_rename_line`] and naming it; `Ok(())` once every pair has been
+/// checked. Unbounded in how many pairs may differ — one reword can drop the
+/// mark from several claims whose validators share a file.
+///
+/// Precondition this function does not check itself: `before` and `after`
+/// must already be the same length — established by
+/// [`admits_forced_edit`]'s own equal-counts arm, or by
+/// [`a_declaration_inserted_and_the_rest_admitted`] constructing its
+/// `remainder` one line shorter than `after`, to match `before`. `zip` stops
+/// at the shorter slice, so a call made with unequal lengths answers `Ok(())`
+/// having checked only the common prefix, silently passing every line beyond
+/// it unexamined. Both current callers guard this; the guarantee is theirs,
+/// not this function's own.
+pub fn every_differing_pair_is_a_rename(before: &[&str], after: &[&str]) -> Result<(), String> {
+    before.iter().zip(after.iter()).try_for_each(|(&b, &a)| {
+        (b == a || is_forced_rename_line(b, a)).then_some(()).ok_or_else(|| format!("`{b}` became `{a}`, which is not a rename"))
+    })
+}
+
+/// A leaf's own work: for each index [`insertion_positions`] names, the
+/// remainder with that line removed offered to
+/// [`every_differing_pair_is_a_rename`]; `Ok(())` on the first candidate that
+/// succeeds, and the refusal naming the file once every candidate has failed —
+/// including when there is no candidate at all.
+#[implements(spec::OnlyAnExactPubModSpecAtColumnZeroIsTheAdmittedInsertion)]
+pub fn a_declaration_inserted_and_the_rest_admitted(before: &[&str], after: &[&str]) -> Result<(), String> {
+    insertion_positions(after)
+        .into_iter()
+        .find(|&i| {
+            let mut remainder = after.to_vec();
+            remainder.remove(i);
+            every_differing_pair_is_a_rename(before, &remainder).is_ok()
+        })
+        .map(|_| ())
+        .ok_or_else(|| format!("may only add `{FORCED_DECLARATION}`"))
+}
+
+/// Every index in `after` whose line reads `pub mod spec;` byte for byte at
+/// column zero.
+///
+/// No leading whitespace is tolerated: an indented `mod spec;` declares a
+/// different, private item nested inside an inner `mod` block, which is not the
+/// forced form at all. Several candidates are possible, so the search answers
+/// them all and its caller tries each in turn.
+#[implements(spec::OnlyAnExactPubModSpecAtColumnZeroIsTheAdmittedInsertion)]
+pub fn insertion_positions(after: &[&str]) -> Vec<usize> {
+    after.iter().enumerate().filter(|(_, line)| **line == FORCED_DECLARATION).map(|(i, _)| i).collect()
+}
+
+/// The line the forced declaration is, byte for byte at column zero.
+const FORCED_DECLARATION: &str = "pub mod spec;";
+
+/// Whether one changed line pair is a validator rename and nothing else: `fn`
+/// the first token of each line — modulo leading whitespace and the modifiers
+/// `pub`, `pub(...)`, `async`, `unsafe`, `const` and `extern "..."` — a plain
+/// Rust identifier, `[A-Za-z_][A-Za-z0-9_]*`, after it on both sides, and every
+/// byte the two lines differ by inside that name token.
+///
+/// The first-token rule is what settles "which `fn` on a line with two": there
+/// is only ever one candidate, and a template's `quote!(fn #name(` or
+/// `format!("fn {}(",` begins with neither `fn` nor a modifier and is refused
+/// outright. The name token ends at the first non-identifier byte, so a generic
+/// list may follow — `fn foo<T: Clone>(` is admitted — and those generics, like
+/// the argument list after them, must be identical on both sides.
+///
+/// It asks nothing about *what* the new name is: no registry, no claim path, no
+/// citation. Judging whether a name is the right one belongs to `cargo check
+/// --all-targets` and check 14, the only place in this design a claim name is
+/// ever asked about. Residual, stated rather than hidden: a `quote!` block or a
+/// string literal whose own physical line reads as a plain-identifier function
+/// declaration passes this unexamined.
+///
+/// The three rules live in three items beneath this one — [`name_start`],
+/// [`identifier_length`] and [`differs_only_within`], composed through
+/// [`name_span`] — because each is independently defeatable and each is a claim
+/// of its own: a single body holding all three would let a mutant that defeats
+/// one of them be killed by a test written for another.
+#[implements(
+    spec::AForcedRenameLineCarriesFnAsItsFirstToken,
+    spec::AForcedRenameLinesTwoNamesAreBothPlainRustIdentifiers,
+    spec::EveryByteAForcedRenameDiffersByLiesInsideTheNameToken,
+)]
+pub fn is_forced_rename_line(before: &str, after: &str) -> bool {
+    name_span(before).zip(name_span(after)).is_some_and(|(before_name, after_name)| differs_only_within(before, after, &before_name, &after_name))
+}
+
+/// The byte range a function declaration's own name occupies on a line, or none
+/// when the line is not shaped as one: [`name_start`] answers where the name
+/// begins and [`identifier_length`] how far it runs, which is nothing at all
+/// when what follows `fn` is not a plain Rust identifier.
+///
+/// The two rules are separate items because each is independently defeatable
+/// and each *is* the security property: a rule that merged them would be
+/// satisfied by a line defeating either one. `str::get` rather than an index,
+/// so a start inside a multi-byte character answers none here rather than
+/// panicking in a check that runs at every Phase 2 stop.
+#[implements(spec::AForcedRenameLineCarriesFnAsItsFirstToken, spec::AForcedRenameLinesTwoNamesAreBothPlainRustIdentifiers)]
+fn name_span(line: &str) -> Option<Range<usize>> {
+    let start = name_start(line)?;
+    Some(start..start + identifier_length(line.get(start..)?)?)
+}
+
+/// Where a function declaration's own name begins on a line, in bytes: `fn`
+/// must be the line's first token, modulo leading whitespace and the modifiers
+/// `pub`, `pub(...)`, `async`, `unsafe`, `const` and `extern "..."`, and the
+/// answer is the first byte after the whitespace following it.
+///
+/// None for a line whose first token is anything else — `quote!(fn #name(` and
+/// `format!("fn {}(",` begin with neither `fn` nor a modifier — which is also
+/// what settles "which `fn` on a line with two": the line's own first token is
+/// the only candidate there ever is.
+///
+/// The loop carries `rest`, a `&str` rebound to a strictly shorter suffix of
+/// `line` on every pass — never a `usize` index advanced by arithmetic — so
+/// termination is structural rather than incidental: each arm that loops again
+/// consumes at least the matched word's own bytes before rebinding `rest`,
+/// and a mutation that skipped that consumption would fail to compile the
+/// slice it rebinds to, not spin. Only the `fn` arm still turns a suffix back
+/// into a byte offset, once, by subtracting its remaining length from
+/// `line`'s own. It is not the only arithmetic here: the `pub` and `extern`
+/// arms each advance past a matched closing delimiter with `close + 1`, an
+/// index computed from `str::find`, safe because `find` on an ASCII
+/// delimiter always returns a char boundary.
+#[implements(spec::AForcedRenameLineCarriesFnAsItsFirstToken)]
+fn name_start(line: &str) -> Option<usize> {
+    let mut rest = line;
+    loop {
+        rest = rest.trim_start();
+        let len = identifier_length(rest)?;
+        let word = &rest[..len];
+        let after_word = &rest[len..];
+        match word {
+            "fn" => {
+                let after_space = after_word.trim_start();
+                return Some(line.len() - after_space.len());
+            }
+            "pub" => {
+                let mut next = after_word;
+                if let Some(after_paren) = next.strip_prefix('(') {
+                    let close = after_paren.find(')')?;
+                    next = &after_paren[close + 1..];
+                }
+                rest = next;
+            }
+            "async" | "unsafe" | "const" => rest = after_word,
+            "extern" => {
+                let after_space = after_word.trim_start();
+                let quoted = after_space.strip_prefix('"')?;
+                let close = quoted.find('"')?;
+                rest = &quoted[close + 1..];
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// How far a plain Rust identifier runs at the start of `rest`, in bytes: a
+/// letter or underscore, then letters, digits or underscores, ending at the
+/// first byte that is none of those — so a generic list may follow the name,
+/// and `foo<T: Clone>(` answers three.
+///
+/// None when the first byte is neither a letter nor an underscore, which is
+/// what refuses an interpolation placeholder (`#name`) or a format hole (`{}`)
+/// as a name on either side.
+#[implements(spec::AForcedRenameLinesTwoNamesAreBothPlainRustIdentifiers)]
+fn identifier_length(rest: &str) -> Option<usize> {
+    let mut chars = rest.char_indices();
+    let (_, first) = chars.next()?;
+    (first.is_ascii_alphabetic() || first == '_').then_some(())?;
+    Some(chars.find(|(_, c)| !(c.is_ascii_alphanumeric() || *c == '_')).map_or(rest.len(), |(i, _)| i))
+}
+
+/// Whether two lines already shaped as function declarations differ only inside
+/// their own name tokens: the bytes before each name are identical and so are
+/// the bytes after it, so the generics, the argument list and everything else
+/// the line carries are unchanged and the rename is the whole of the change.
+#[implements(spec::EveryByteAForcedRenameDiffersByLiesInsideTheNameToken)]
+fn differs_only_within(before: &str, after: &str, before_name: &Range<usize>, after_name: &Range<usize>) -> bool {
+    before[..before_name.start] == after[..after_name.start] && before[before_name.end..] == after[after_name.end..]
+}
+
+/// Whether a changed, crate-relative path is judged by the forced-edit rule at
+/// all: admitted by the **staging** predicate for Phase 2's widened row, and
+/// not admitted by that same predicate for the claims file alone.
+///
+/// Two clauses, and no third. It asks [`matches_any`] — what
+/// [`staged_paths`]/`integrity::outside_policy_clean` already judge a commit's
+/// contents by — and never [`verdict_of`], which answers whether the agent may
+/// *write* a file: the risk this rule controls is what a commit carries. The
+/// two predicates differ exactly on the files `admits_file` refuses that
+/// `matches_any` does not — a colocated `lld.md` foremost — and widening the
+/// row without switching to `matches_any` would let one through unjudged.
+/// "In scope" here means read and judged, so a sibling slice's file, swept in
+/// for a crate-root seat by the bare `src` prefix, is in scope and refused by
+/// name; subtracting it would exempt it from the one check compensating for
+/// `git add`'s inability to express a subtraction. The claims file and
+/// `src/spec/mod.rs` are excluded by the second clause alone, never read.
+#[implements(spec::ForcedEditScopeIsTheStagedWidenedRowLessTheSpecFiles)]
+pub fn forced_edit_scope(relative: &Path, seat: Seat, claims: &Path, code: &SliceCode) -> bool {
+    let widened_row = allowed_paths(Phase::Two, seat, claims, code);
+    matches_any(relative, &widened_row) && !matches_any(relative, &spec_files(claims))
+}
+
+/// The one file consequence (1) targets for one seat, crate-relative:
+/// `src/lib.rs` for a crate-root seat, whose `code.dir` *is* its crate's `src`;
+/// else the `mod.rs` under the slice's directory where that file is on disk;
+/// else the sibling `<dir>.rs` [`SliceCode::module_file`]'s own formula names.
+///
+/// Resolved by existence rather than by that formula, and in that order.
+/// `src/<slice>.rs` exists for **zero** of the eight module slices this crate
+/// holds; every one declares its children in `src/<slice>/mod.rs`. The formula
+/// has never been wrong in a way anything could observe, because
+/// [`allowed_paths`] chains it with the bare directory entry, which
+/// prefix-matches the real `mod.rs` whatever the sibling formula names — sound
+/// as a member of a union, unsound as the file *identity* this rule compares
+/// each changed entry against, which is what makes this the first place its
+/// narrowness is load-bearing. The order matters: the existence test has no
+/// antecedent condition and so always matches once tried, so the structural
+/// crate-root test is asked first or `src/lib.rs` is never reached at all.
+#[implements(spec::TheForcedDeclarationFileIsResolvedByExistenceInThatOrder)]
+pub fn forced_declaration_file(crate_root: &Path, code: &SliceCode) -> PathBuf {
+    if code.dir == Path::new(CRATE_SRC) {
+        return PathBuf::from("src/lib.rs");
+    }
+    let mod_rs = code.dir.join("mod.rs");
+    if crate_root.join(&mod_rs).exists() { mod_rs } else { code.dir.with_extension("rs") }
+}
+
+/// The refusal a failed forced-edit judgment earns: [`refusal_reason`]'s own
+/// shape — the discipline row tagged for the phase, what the phase may still
+/// write, and what to do instead — with `detail`, the leaf's own bare string,
+/// standing in for the generic "is not Phase N's to write" opening.
+///
+/// A sibling of [`refusal_reason`] rather than a widened version of it: the
+/// `lld-review` shape check holds a row describing that function to the four
+/// arguments the source already declares, so widening it could never agree with
+/// its own Shape row. No item before this one joined those four arguments to
+/// the line pair or the line counts the leaves compute.
+#[implements(spec::AForcedEditRefusalCarriesTheLeafsDetailInRefusalReasonsShape)]
+pub fn forced_edit_refusal(project: &Project, phase: Phase, relative: &Path, allowed: &[PathBuf], detail: &str) -> String {
+    let rows = discipline_rows(project, phase).unwrap_or_default();
+    let permitted: Vec<String> = allowed.iter().map(|p| format!("`{}`", p.display())).collect();
+    format!(
+        "`{}`: {detail}\n\nThe skill's rule for this moment:\n{}\n\nIn this phase you may write only {}. \
+         Proceed within those paths, or end with a ```stop block naming the decision this needs.",
+        relative.display(),
+        rows.join("\n"),
+        permitted.join(", ")
+    )
 }
 
 #[cfg(test)]
@@ -1113,13 +1679,24 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles)]
+    #[validates(spec::PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits)]
     fn phase_two_may_write_only_the_own_crates_spec_files() {
+        // The two spec files, and after them the location the two forced
+        // forms need: the slice's module file, where the `pub mod spec;` the
+        // claims file compels goes, and the slice's directory, where a
+        // validator a dropped mark compels renaming may be in any file.
         assert_eq!(
             allowed_paths(Phase::Two, Seat::Own, Path::new(NOTIONAL_CLAIMS), &module_code("hello")),
-            paths(&["src/spec/hello.rs", "src/spec/mod.rs"])
+            paths(&["src/spec/hello.rs", "src/spec/mod.rs", "src/hello.rs", "src/hello"])
         );
-        check_refusals(&own_only(), Phase::Two, &[("/w/app/src/spec/hello.rs", false), ("/w/app/src/hello.rs", true)]);
+        check_refusals(&own_only(), Phase::Two, &[
+            ("/w/app/src/spec/hello.rs", false),
+            ("/w/app/src/hello.rs", false),
+            ("/w/app/src/hello/part.rs", false),
+            ("/w/app/src/hello/fixture.json", true),
+            ("/w/app/docs/intent/hello/lld.md", true),
+            ("/w/app/tests/ui/fail.rs", true),
+        ]);
         // With a companion, the own crate is still judged by its own row.
         check_refusals(&with_companion(), Phase::Two, &[("/w/mac/src/spec/mod.rs", false), ("/w/mac/src/lib.rs", true)]);
         // Colocated, the row is the layout's answer and not the slice's name
@@ -1136,16 +1713,32 @@ mod tests {
                 &layout::spec_file(&project, "m").expect("the slice's claims file"),
                 &module_code(&crates.slice)
             ),
-            paths(&["src/m/spec.rs", "src/spec/mod.rs"])
+            paths(&["src/m/spec.rs", "src/spec/mod.rs", "src/m.rs", "src/m"])
         );
-        check_refusals_under(&project, &crates, Phase::Two, &[("owner/src/m/spec.rs", false), ("owner/src/m/mod.rs", true)]);
-        // The companion holds the same file at the same place, and it is
-        // Phase 2's there too.
-        check_refusals_under(&project, &crates, Phase::Two, &[("app/src/m/spec.rs", false), ("app/src/m/leaf.rs", true)]);
+        // The declaration file and a validator's file are both Rust source
+        // under the slice's directory, and both are this row's; the intent
+        // colocation puts beside them is nobody's, whatever the entry admits.
+        check_refusals_under(&project, &crates, Phase::Two, &[
+            ("owner/src/m/spec.rs", false),
+            ("owner/src/m/mod.rs", false),
+            ("owner/src/m/leaf.rs", false),
+            ("owner/src/m/lld.md", true),
+            ("owner/src/m/compile-time-accepted", true),
+        ]);
         // And the exclusion still holds where the row does not name the file:
         // Phases 3 to 7 reach it through the directory entry and are refused.
         check_refusals_under(&project, &crates, Phase::Three, &[("owner/src/m/spec.rs", true)]);
         check_refusals_under(&project, &crates, Phase::Five, &[("owner/src/m/spec.rs", true)]);
+        // A crate-root seat's widened half is its crate's `src`, and the
+        // module slice that crate holds under it is still that slice's:
+        // widening Phase 2's row hands it no other slice's code.
+        let (rooted_project, rooted_crates) = rooted("phase_two_crate_root");
+        check_refusals_resolved(&rooted_project, &rooted_crates, &[Phase::Two], &[
+            ("owner/src/spec.rs", false),
+            ("owner/src/lib.rs", false),
+            ("owner/src/inner/mod.rs", true),
+            ("owner/src/lld.md", true),
+        ]);
     }
 
     #[test]
@@ -1314,8 +1907,9 @@ mod tests {
         check_refusals(&crates, Phase::Five, &[("/w/app/tests/ui/fail.rs", false), ("/w/mac/tests/ui/fail.rs", true)]);
         // Each row is relative to its own crate: the union, not one set. The
         // companion's Phase 2 row names its module directory's `spec.rs`
-        // (`seat_claims`), whatever the own crate's claims file is.
-        check_refusals(&crates, Phase::Two, &[("/w/app/src/hello/spec.rs", false), ("/w/app/src/hello.rs", true)]);
+        // (`seat_claims`), whatever the own crate's claims file is, and its
+        // library root is no part of that row.
+        check_refusals(&crates, Phase::Two, &[("/w/app/src/hello/spec.rs", false), ("/w/app/src/lib.rs", true)]);
         assert_ne!(
             allowed_paths(Phase::Five, Seat::Own, Path::new(NOTIONAL_CLAIMS), &module_code("hello")),
             allowed_paths(Phase::Five, Seat::Companion, Path::new(NOTIONAL_CLAIMS), &module_code("hello"))
@@ -1323,7 +1917,7 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::PhaseTwoMayWriteOnlyTheCompanionsSpecFiles)]
+    #[validates(spec::PhaseTwoMayWriteTheCompanionsSpecFilesAndItsForcedEdits)]
     fn phase_two_may_write_only_the_companions_spec_files() {
         // The row is reached through the doors that resolve the seat's
         // claims file — `workspace_paths` for the staged set, `allowed` for
@@ -1335,9 +1929,29 @@ mod tests {
         let (project, crates) = colocated("policy-companion-spec-two");
         assert_eq!(
             workspace_paths(&project, Phase::Two, &crates).expect("both under the root"),
-            paths(&["owner/src/m/spec.rs", "owner/src/spec/mod.rs", "app/src/m/spec.rs", "app/src/spec/mod.rs"])
+            paths(&[
+                "owner/src/m/spec.rs",
+                "owner/src/spec/mod.rs",
+                "owner/src/m.rs",
+                "owner/src/m",
+                "app/src/m/spec.rs",
+                "app/src/spec/mod.rs",
+                "app/src/m.rs",
+                "app/src/m",
+            ])
         );
-        let cases = [("app/src/m/spec.rs", false), ("app/src/spec/mod.rs", false), ("app/src/lib.rs", true), ("app/src/m/mod.rs", true), ("app/tests/ui/fail.rs", true)];
+        // The widened half here is the slice's module file and directory in
+        // the companion, and `tests/ui` is excluded from it: a compile-failure
+        // fixture and its `.stderr` are neither forced form, so no Phase 2
+        // gains a path to one.
+        let cases = [
+            ("app/src/m/spec.rs", false),
+            ("app/src/spec/mod.rs", false),
+            ("app/src/m/mod.rs", false),
+            ("app/src/m/leaf.rs", false),
+            ("app/src/lib.rs", true),
+            ("app/tests/ui/fail.rs", true),
+        ];
         check_refusals_under(&project, &crates, Phase::Two, &cases);
         // A hyphenated slice: the companion's file is its module directory's,
         // spelled in snake_case, and neither the slice's name spelled under
@@ -1432,7 +2046,15 @@ mod tests {
         let crates = SliceCrates { companion: Some(project.root().expect("the fixture's root").join("app")), ..rooted_crates };
         assert_eq!(
             workspace_paths(&project, Phase::Two, &crates).expect("both under the root"),
-            paths(&["owner/src/spec.rs", "owner/src/spec/mod.rs", "app/src/owner/spec.rs", "app/src/spec/mod.rs"]),
+            paths(&[
+                "owner/src/spec.rs",
+                "owner/src/spec/mod.rs",
+                "owner/src",
+                "app/src/owner/spec.rs",
+                "app/src/spec/mod.rs",
+                "app/src/owner.rs",
+                "app/src/owner",
+            ]),
             "the companion's row is its module directory's `spec.rs`, never `app/src/spec.rs`"
         );
         // And the verdict judges by the same file: Phase 2 writes it and no
@@ -1593,5 +2215,423 @@ mod tests {
         let (_dir, project) = fixture::copy("acceptance-unresolved");
         let refusal = compile_time_accepted(&project, "no-such-slice").expect_err("no member holds a document for it");
         assert!(refusal.contains("no-such-slice"), "{refusal}");
+    }
+
+    // ---- the forced-edit rule ------------------------------------------------
+    //
+    // The rule judges what a commit will carry, so every fixture below whose
+    // test reads git commits its tree first: an entry is what changed since
+    // `HEAD`, and a fixture left dirty names entries no test asked about.
+
+    /// The `colocated` fixture with everything it wrote committed, so that a
+    /// test names exactly the entries it goes on to change: its workspace
+    /// root, its project, and the slice's crates.
+    fn committed_colocated(name: &str) -> (PathBuf, Project, SliceCrates) {
+        let (project, crates) = colocated(name);
+        let root = project.root().expect("the fixture's workspace root");
+        fixture::git(&root, &["add", "-A"]);
+        fixture::git(&root, &["commit", "-q", "-m", "phase 2: claims for m"]);
+        (root, project, crates)
+    }
+
+    /// A proc-macro crate that is its own crate-root slice, beside the
+    /// companion holding that slice's presence as a module: `owner` is the
+    /// slice `owner`, whose manifest names `app`, and `app` holds
+    /// `src/owner/`. The two seats' answers differ in every part — the own
+    /// seat's directory is a crate's `src` and the companion's is a module's
+    /// — which is what makes reusing either for the other observable.
+    fn proc_macro_with_companion(name: &str) -> (PathBuf, Project, SliceCrates) {
+        let manifest = format!("{}{}", fixture::PROC_MACRO_LIB, fixture::companion_setting("app"));
+        let (root, project) = fixture::two_member_workspace(name, &manifest, "");
+        std::fs::remove_dir_all(root.join("owner/docs")).expect("the pre-migration document");
+        write_tree(&root, &[
+            ("owner/src/lld.md", "# owner\n"),
+            ("owner/src/lib.rs", "//! The owner crate, which is the slice.\n"),
+            ("owner/src/spec.rs", "//! Claims of owner.\n"),
+            ("app/src/owner/mod.rs", "//! owner's presence in app.\n"),
+            ("app/src/owner/spec.rs", "//! Claims of owner.\n"),
+            ("app/src/owner/leaf.rs", "//! A leaf of owner.\n"),
+            ("app/src/other.rs", "//! Another module of app.\n"),
+        ]);
+        fixture::git(&root, &["add", "-A"]);
+        fixture::git(&root, &["commit", "-q", "-m", "phase 2: claims for owner"]);
+        let crates = SliceCrates::resolve(&project, "owner").expect("the LLD is held").expect("no refusal");
+        (root, project, crates)
+    }
+
+    #[test]
+    #[validates(spec::ForcedEditScopeIsTheStagedWidenedRowLessTheSpecFiles)]
+    fn forced_edit_scope_is_the_staged_widened_row_less_the_spec_files() {
+        let (project, crates) = colocated("forced-edit-scope");
+        let claims = layout::spec_file(&project, &crates.slice).expect("the slice's claims file");
+        let code = module_code(&crates.slice);
+        let judged = |relative: &str| forced_edit_scope(Path::new(relative), Seat::Own, &claims, &code);
+        // Admitted by the widened row and neither spec file: read and judged.
+        assert!(judged("src/m/mod.rs") && judged("src/m/leaf.rs") && judged("src/m.rs"));
+        // The staging predicate and never the editing verdict: a colocated
+        // `lld.md` is admitted by `matches_any` and refused by `admits_file`,
+        // so a rule asking the second would let one into a commit unjudged.
+        assert!(judged("src/m/lld.md"), "the two predicates differ exactly here");
+        // The two spec files, excluded by the second clause and never read.
+        assert!(!judged("src/m/spec.rs") && !judged("src/spec/mod.rs"));
+        // Outside the row: another crate's or another phase's, and no part of
+        // this rule's question.
+        assert!(!judged("Cargo.toml") && !judged("src/lib.rs") && !judged("docs/intent/m/lld.md"));
+        // A crate-root seat's bare `src` sweeps in a sibling slice's file: in
+        // scope, to be refused by name, never subtracted — subtracting it
+        // would exempt it from the one check compensating for `git add`'s
+        // inability to express a subtraction.
+        let (rooted_project, rooted_crates) = rooted("forced-edit-scope-crate-root");
+        let rooted_claims = layout::spec_file(&rooted_project, &rooted_crates.slice).expect("the claims file");
+        let rooted_code = resolved_code(&rooted_project, &rooted_crates);
+        assert!(forced_edit_scope(Path::new("src/inner/mod.rs"), Seat::Own, &rooted_claims, &rooted_code));
+        assert!(!forced_edit_scope(Path::new("src/spec.rs"), Seat::Own, &rooted_claims, &rooted_code));
+    }
+
+    #[test]
+    #[validates(spec::TheForcedDeclarationFileIsResolvedByExistenceInThatOrder)]
+    fn the_forced_declaration_file_is_resolved_by_existence_in_that_order() {
+        // A crate-root seat answers `src/lib.rs`, and the structural test is
+        // asked first: this crate holds no `src/mod.rs`, so an existence test
+        // asked before it would answer the sibling `src.rs` — a path beside
+        // the slice's directory that is no slice's file at all.
+        let (rooted_project, rooted_crates) = rooted("forced-declaration-crate-root");
+        let rooted_code = resolved_code(&rooted_project, &rooted_crates);
+        assert_eq!(forced_declaration_file(&rooted_crates.own, &rooted_code), PathBuf::from("src/lib.rs"));
+        // A module seat whose `mod.rs` is on disk answers that file, and
+        // never the sibling `src/<slice>.rs` the module-file formula names —
+        // which zero of this crate's eight module slices have.
+        let (_project, crates) = colocated("forced-declaration-mod-rs");
+        assert_eq!(forced_declaration_file(&crates.own, &module_code(&crates.slice)), PathBuf::from("src/m/mod.rs"));
+        // A module seat with no such file answers the sibling, which is where
+        // that slice really declares its children. Resolved by existence, so
+        // the same directory answers differently once the file is there.
+        let dir = fixture::scratch("forced-declaration-sibling");
+        std::fs::create_dir_all(dir.join("src/hello")).expect("the slice's directory");
+        assert_eq!(forced_declaration_file(&dir, &module_code("hello")), PathBuf::from("src/hello.rs"));
+        std::fs::write(dir.join("src/hello/mod.rs"), "").expect("the module file");
+        assert_eq!(forced_declaration_file(&dir, &module_code("hello")), PathBuf::from("src/hello/mod.rs"));
+    }
+
+    #[test]
+    #[validates(spec::AForcedRenameLineCarriesFnAsItsFirstToken)]
+    fn a_forced_rename_line_carries_fn_as_its_first_token() {
+        // `fn` as the line's first token, modulo leading whitespace and each
+        // named modifier; the name begins after the whitespace following it.
+        let declarations = [
+            "fn a() {}",
+            "    fn a() {}",
+            "pub fn a() {}",
+            "pub(crate) fn a() {}",
+            "pub(super) fn a() {}",
+            "async fn a() {}",
+            "unsafe fn a() {}",
+            "const fn a() {}",
+            "pub async unsafe fn a() {}",
+            "extern \"C\" fn a() {}",
+        ];
+        for line in declarations {
+            assert_eq!(line.get(name_start(line).expect(line)..), Some("a() {}"), "{line}");
+        }
+        // A line whose own first token is neither `fn` nor a modifier is
+        // refused outright, whatever it carries further along — which is also
+        // what settles which `fn` a line holding two of them offers. `fn` is a
+        // *token* and not a prefix: `fnord` is a different token, before a
+        // modifier as after one, and a rule that only stripped those two
+        // letters would find a name inside every identifier beginning with
+        // them.
+        for line in [
+            "    quote!(fn a() {})", "    format!(\"fn {}(\", name)", "let f: fn(u8) = a;", "// fn a() {}",
+            "fnord() {}", "pub fnord() {}",
+        ] {
+            assert_eq!(name_start(line), None, "{line}");
+        }
+        // `fn(` and bare `fn` end at the same tokenhood boundary as any other
+        // identifier does — `(` and end-of-line both end a token — so `fn` is
+        // still the line's first token in each and rule 1 admits it, stopping
+        // right after it. Whether a name actually follows is rule 2's claim
+        // (`AForcedRenameLinesTwoNamesAreBothPlainRustIdentifiers`), not this
+        // one's.
+        assert_eq!("fn(".get(name_start("fn(").expect("fn(")..), Some("("), "fn(");
+        assert_eq!("fn".get(name_start("fn").expect("fn")..), Some(""), "fn");
+        // Through the rule: a template whose two sides differ by a plain
+        // identifier is refused where a real declaration's is admitted, and so
+        // is the changed *call* a prefix test would have read as one.
+        assert!(is_forced_rename_line("fn greets() {}", "fn greets_warmly() {}"));
+        assert!(!is_forced_rename_line("    quote!(fn greets() {})", "    quote!(fn greets_warmly() {})"));
+        assert!(!is_forced_rename_line("fnord() {}", "fnbar() {}"), "a changed call is no declaration");
+        assert!(is_forced_rename_line("fn outer(f: fn(u8)) {}", "fn renamed(f: fn(u8)) {}"), "the first token is the only candidate");
+    }
+
+    #[test]
+    #[validates(spec::AForcedRenameLinesTwoNamesAreBothPlainRustIdentifiers)]
+    fn a_forced_rename_lines_two_names_are_both_plain_rust_identifiers() {
+        // A letter or underscore, then letters, digits or underscores, ending
+        // at the first byte that is none of those — so a generic list may
+        // follow the name and `foo<T: Clone>(` answers three. `[A-Za-z0-9_]`
+        // and not `char::is_alphanumeric`: `é` is a letter to the second and
+        // to no part of the claim, so `gréets` ends after two bytes rather
+        // than running the seven it occupies.
+        for (rest, length) in
+            [("greets_warmly() {}", Some(13)), ("a() {}", Some(1)), ("_x9(", Some(3)), ("foo<T: Clone>(", Some(3)), ("gréets() {}", Some(2))]
+        {
+            assert_eq!(identifier_length(rest), length, "{rest}");
+        }
+        // Not a plain identifier: an interpolation placeholder, a format
+        // hole, a name beginning with a digit, one beginning with a letter
+        // outside the claim's alphabet, nothing at all.
+        for rest in ["#name(", "{}(", "{name}(", "2fa(", "éclair(", "("] {
+            assert_eq!(identifier_length(rest), None, "{rest}");
+        }
+        // Through the rule: a placeholder passes on neither side, so a pair
+        // differing only by one is no rename.
+        assert!(!is_forced_rename_line("fn #name() {}", "fn #other() {}"));
+        assert!(!is_forced_rename_line("fn greets() {}", "fn #name() {}"));
+        assert!(!is_forced_rename_line("fn 2fa() {}", "fn 3fa() {}"));
+        assert!(!is_forced_rename_line("fn(u8) {}", "fn(u16) {}"), "no name at all is no rename");
+        assert!(is_forced_rename_line("fn foo<T: Clone>(x: T) {}", "fn bar<T: Clone>(x: T) {}"), "a generic list may follow");
+        // And the alphabet is the claim's: the name token stops at `é`, so the
+        // bytes the two lines differ by lie outside it and the pair is no
+        // rename — where a name read with `char::is_alphanumeric` would have
+        // swallowed them and admitted it.
+        assert!(!is_forced_rename_line("fn gréets() {}", "fn gréats() {}"), "a non-ASCII byte is outside the name token");
+    }
+
+    #[test]
+    #[validates(spec::EveryByteAForcedRenameDiffersByLiesInsideTheNameToken)]
+    fn every_byte_a_forced_rename_differs_by_lies_inside_the_name_token() {
+        // The bytes before each name are identical and so are the bytes after
+        // it, so the rename is the whole of the change.
+        assert!(differs_only_within("fn a(x: u8) {}", "fn bb(x: u8) {}", &(3..4), &(3..5)));
+        assert!(differs_only_within("fn a<T: Clone>(x: T)", "fn bb<T: Clone>(x: T)", &(3..4), &(3..5)));
+        // A difference outside the name token — a changed parameter, a
+        // changed return type, a changed modifier — is no rename, though both
+        // names are plain identifiers and both lines are declarations.
+        assert!(!differs_only_within("fn a(x: u8) {}", "fn a(x: u16) {}", &(3..4), &(3..4)));
+        assert!(!differs_only_within("fn a() -> u8 {", "fn bb() -> u16 {", &(3..4), &(3..5)));
+        assert!(!differs_only_within("pub fn a() {}", "fn a() {}", &(7..8), &(3..4)));
+        // Through the rule, where the two spans are the leaves' own answers.
+        assert!(!is_forced_rename_line("fn a(x: u8) {}", "fn a(x: u16) {}"), "a changed parameter is no rename");
+        assert!(!is_forced_rename_line("fn a() -> u8 {", "fn b() -> u16 {"), "a changed return type is no rename");
+        assert!(is_forced_rename_line("fn a(x: u8) {}", "fn bb(x: u8) {}"));
+    }
+
+    #[test]
+    #[validates(spec::OnlyAnExactPubModSpecAtColumnZeroIsTheAdmittedInsertion)]
+    fn only_an_exact_pub_mod_spec_at_column_zero_is_the_admitted_insertion() {
+        assert_eq!(insertion_positions(&["//! m", "pub mod spec;", "pub mod leaf;"]), vec![1]);
+        assert_eq!(insertion_positions(&["pub mod spec;", "pub mod spec;"]), vec![0, 1], "every candidate, for the caller to try in turn");
+        // Byte for byte at column zero: an indented `pub mod spec;` declares a
+        // different, private item nested inside an inner `mod` block, and a
+        // line with a trailing space is not that line either.
+        assert!(insertion_positions(&["mod inner {", "    pub mod spec;", "}"]).is_empty());
+        assert!(insertion_positions(&["pub mod spec; "]).is_empty());
+        assert!(insertion_positions(&["mod spec;", "pub mod  spec;"]).is_empty());
+        // The arm itself: the candidate removed leaves a remainder every
+        // differing pair of which is a rename — one file changing for both
+        // reasons at once being the mechanism's own central case.
+        let inserted = a_declaration_inserted_and_the_rest_admitted(&["//! m", "pub mod leaf;"], &["//! m", "pub mod spec;", "pub mod leaf;"]);
+        let with_a_rename =
+            a_declaration_inserted_and_the_rest_admitted(&["//! m", "fn greets() {}"], &["//! m", "pub mod spec;", "fn greets_warmly() {}"]);
+        assert_eq!((inserted, with_a_rename), (Ok(()), Ok(())));
+        // No candidate at all, and a candidate whose remainder is not
+        // admitted: refused, naming the one line a declaration may add.
+        let indented = a_declaration_inserted_and_the_rest_admitted(&["mod inner {", "}"], &["mod inner {", "    pub mod spec;", "}"]);
+        let carried = a_declaration_inserted_and_the_rest_admitted(&["//! m", "fn a(x: u8) {}"], &["//! m", "pub mod spec;", "fn a(x: u16) {}"]);
+        for refusal in [indented.expect_err("indented"), carried.expect_err("the remainder is no rename")] {
+            assert!(refusal.contains(FORCED_DECLARATION), "{refusal}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::ALineCountNeitherArmCoversRefusesNamingBothCounts)]
+    fn a_line_count_neither_arm_covers_refuses_naming_both_counts() {
+        // A file that is not the declaration file may never gain a line, not
+        // even exactly one: the declaration arm is that file's alone.
+        let elsewhere = admits_forced_edit("a\nb\n", "a\nb\nc\n", false).expect_err("no other file may gain a line");
+        // A declaration file that gained more than one line gained something
+        // besides the declaration.
+        let two_more = admits_forced_edit("a\nb\n", "pub mod spec;\na\nb\nc\n", true).expect_err("more than one line");
+        // And one that lost a line: the arm is `before + 1`, not a difference
+        // of one in either direction.
+        let shorter = admits_forced_edit("a\nb\nc\n", "a\nb\n", true).expect_err("a declaration file that shrank");
+        // The rendered phrase and not the two digits loose in it: every case
+        // here carries its counts in both orders across the set, so a refusal
+        // that named them the wrong way round — the count after where the
+        // count before belongs — would satisfy a test that only asked whether
+        // each digit appears.
+        for (refusal, phrase) in [(&elsewhere, "2 lines became 3"), (&two_more, "2 lines became 4"), (&shorter, "3 lines became 2")] {
+            assert!(refusal.contains(phrase), "names both counts, each as what it is: {refusal}");
+        }
+        // The declaration arm's own case, which the refusal cases above never
+        // drive: a declaration file whose `after` is exactly one line longer
+        // than `before`, the insertion admitted. `+ 1` is not `* 1` — under
+        // that mutant this and the first branch above both read `2 == 2` and
+        // fall through to the very refusal this assertion must not see.
+        assert_eq!(admits_forced_edit("a\nb\n", "pub mod spec;\na\nb\n", true), Ok(()), "the declaration arm admits its own insertion");
+    }
+
+    #[test]
+    #[validates(spec::ACreatedOrDeletedEntryIsRefusedBeforeAnyLineIsRead)]
+    fn a_created_or_deleted_entry_is_refused_before_any_line_is_read() {
+        let statuses = [
+            ("??", ChangeKind::Created),
+            ("A ", ChangeKind::Created),
+            (" A", ChangeKind::Created),
+            ("R ", ChangeKind::Created),
+            ("C ", ChangeKind::Created),
+            ("D ", ChangeKind::Deleted),
+            (" D", ChangeKind::Deleted),
+            ("M ", ChangeKind::Modified),
+            (" M", ChangeKind::Modified),
+            ("MM", ChangeKind::Modified),
+            (" R", ChangeKind::Modified),
+        ];
+        for (status, kind) in statuses {
+            assert_eq!(ChangeKind::of(status), kind, "{status:?}");
+        }
+        // Refused by name before any line is read: the entry named here is on
+        // no disk and in no commit, so a judgment that read it would answer
+        // as git or as I/O rather than as this refusal.
+        let (_, project) = fixture::two_member_workspace("created-or-deleted", "", "");
+        let absent = Path::new("owner/src/m/never-existed.rs");
+        for kind in [ChangeKind::Created, ChangeKind::Deleted] {
+            let err = judge_changed_entry(&project, absent, kind, Path::new("owner/src/m/mod.rs")).expect_err("no forced form covers it");
+            assert!(err.contains("never-existed.rs") && err.contains(&format!("{kind:?}")), "{kind:?}: {err}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::ASeatNothingInScopeNamesPassesWithNoFileRead)]
+    fn a_seat_nothing_in_scope_names_passes_with_no_file_read() {
+        let (root, project, crates) = committed_colocated("seat-nothing-in-scope");
+        let claims = layout::spec_file(&project, &crates.slice).expect("the slice's claims file");
+        let code = module_code(&crates.slice);
+        // The ordinary Phase 2 run: the claims file is written and nothing
+        // else of this crate's has changed. `forced_edit_scope` excludes that
+        // file by construction, and a file of another crate's is dropped for
+        // lying outside this seat's prefix, so the seat names no entry.
+        std::fs::write(root.join("owner/src/m/spec.rs"), "//! Claims of m.\n\n/// A claim.\npub struct C;\n").expect("the claims file");
+        std::fs::write(root.join("app/src/lib.rs"), "// another crate's\n").expect("another crate's file");
+        let own_claims = seat_claims(Seat::Own, &claims, &code);
+        let named = changed_under(&project, Path::new("owner"), Seat::Own, &own_claims, &code).expect("the seat's entries");
+        assert!(named.is_empty(), "nothing in scope: {named:?}");
+        assert_eq!(seat_forced_edits(&project, &root, Seat::Own, &root.join("owner"), &claims, &code), Ok(()), "that seat's pass");
+        // The positive direction: an entry that *is* in this seat's scope is
+        // named, with the change kind its status carries, while the claims
+        // file (excluded by `forced_edit_scope`) and the other crate's file
+        // (outside the prefix) — both already changed above — stay unnamed.
+        // A stub `changed_under` returning `Ok(vec![])`, or a stub
+        // `in_this_seats_scope` returning `false`, would satisfy the empty
+        // case above and still satisfy it here; only a real scope computation
+        // finds this one entry.
+        std::fs::write(root.join("owner/src/m/leaf.rs"), "//! A leaf of m, changed.\n").expect("a leaf, modified");
+        let named = changed_under(&project, Path::new("owner"), Seat::Own, &own_claims, &code).expect("the seat's entries");
+        assert_eq!(
+            named,
+            vec![(PathBuf::from("owner/src/m/leaf.rs"), ChangeKind::Modified)],
+            "the in-scope leaf is named with its kind, and nothing else is: {named:?}"
+        );
+    }
+
+    #[test]
+    #[validates(spec::TheSeatConvertsTheDeclarationFileIntoTheEntriesOwnDomain)]
+    fn the_seat_converts_the_declaration_file_into_the_entries_own_domain() {
+        let (root, project, crates) = committed_colocated("seat-declaration-domain");
+        let claims = layout::spec_file(&project, &crates.slice).expect("the slice's claims file");
+        let code = module_code(&crates.slice);
+        let owner = root.join("owner");
+        // A real insertion, in the file `forced_declaration_file` names. The
+        // entry `changed_under` carries is `owner/src/m/mod.rs` and that
+        // answer is `src/m/mod.rs`, so unless the seat joins this crate's
+        // prefix onto it the two never compare equal, the declaration branch
+        // is unreachable, and this is refused as a line-count mismatch.
+        std::fs::write(owner.join("src/m/mod.rs"), "//! The m slice.\npub mod spec;\n").expect("the declaration");
+        assert_eq!(seat_forced_edits(&project, &root, Seat::Own, &owner, &claims, &code), Ok(()));
+        // And the conversion is an identity for no other file: a leaf of the
+        // same slice that gained the same line is refused by name.
+        std::fs::write(owner.join("src/m/leaf.rs"), "//! A leaf of m.\npub mod spec;\n").expect("a leaf");
+        let err = seat_forced_edits(&project, &root, Seat::Own, &owner, &claims, &code).expect_err("only the declaration file may gain a line");
+        assert!(err.contains("leaf.rs"), "{err}");
+    }
+
+    #[test]
+    #[validates(spec::ASeatsCodeComesFromTheCallerAndItsClaimsFromTheSeatBody)]
+    fn a_seats_code_comes_from_the_caller_and_its_claims_from_the_seat_body() {
+        let (root, project, _crates) = proc_macro_with_companion("seat-code-and-claims");
+        let app = root.join("app");
+        // The companion seat's `claims` is its own — the `spec.rs` in its
+        // module directory — resolved inside the seat body. The caller's
+        // own-crate answer is `src/spec.rs`; reused here it would leave this
+        // file admitted by the row, in scope, read, and refused.
+        std::fs::write(app.join("src/owner/spec.rs"), "//! Claims of owner.\n\n/// A claim.\npub struct C;\n").expect("the claims file");
+        // The companion seat's `code` is `seat_code`'s answer for that seat,
+        // resolved by the caller: a module directory, where the own seat's is
+        // that crate's whole `src`. Reused here it would sweep every module
+        // of the companion into scope — failing open for exactly the
+        // proc-macro case the companion row is widened for.
+        std::fs::write(app.join("src/other.rs"), "//! Another module of app.\n// changed\n").expect("another module");
+        assert_eq!(forced_edits_account_for(&project, "owner"), Ok(()));
+        // What that seat's own directory holds is in scope all the same, and
+        // a change neither forced form admits there is refused by name.
+        std::fs::write(app.join("src/owner/leaf.rs"), "//! A leaf of owner.\n// changed\n").expect("a leaf");
+        let err = forced_edits_account_for(&project, "owner").expect_err("in the companion's own directory");
+        assert!(err.contains("leaf.rs"), "{err}");
+    }
+
+    #[test]
+    #[validates(spec::ADivergedGitRootRefusesThePhaseBeforeAnySeat)]
+    fn a_diverged_git_root_refuses_the_phase_before_any_seat() {
+        // A cargo workspace nested inside a git repository whose top level is
+        // above it. `git status --porcelain` reports against the repository
+        // and `crate_prefix` strips a prefix computed against Cargo's root,
+        // so every entry would be dropped as another crate's and the phase
+        // would pass having judged nothing.
+        let outer = fixture::scratch("diverged-git-root").canonicalize().expect("the scratch directory");
+        fixture::git(&outer, &["init", "-q", "-b", "lld/m"]);
+        let nested = outer.join("inner");
+        std::fs::create_dir_all(nested.join("src")).expect("the nested workspace");
+        let manifest = "[workspace]\nresolver = \"2\"\n\n[package]\nname = \"inner\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+        std::fs::write(nested.join("Cargo.toml"), manifest).expect("manifest");
+        std::fs::write(nested.join("src/lib.rs"), "").expect("lib");
+        let inner = Project::load_at(&nested.join("Cargo.toml")).expect("cargo metadata");
+        let err = git_root_matches_workspace(&inner).expect_err("the two roots disagree");
+        assert!(err.contains(&nested.display().to_string()) && err.contains(&outer.display().to_string()), "names both: {err}");
+        // Before any seat is resolved: this workspace holds no slice `m` at
+        // all, so a check that resolved seats first would answer with the
+        // layout's refusal rather than with this one.
+        assert_eq!(forced_edits_account_for(&inner, "m"), Err(err));
+        // And a workspace whose two roots agree passes the question.
+        let (_, project) = fixture::two_member_workspace("git-root-agrees", "", "");
+        assert_eq!(git_root_matches_workspace(&project), Ok(()));
+    }
+
+    #[test]
+    #[validates(spec::AForcedEditRefusalCarriesTheLeafsDetailInRefusalReasonsShape)]
+    fn a_forced_edit_refusal_carries_the_leafs_detail_in_refusal_reasons_shape() {
+        let workspace = fixture::workspace();
+        let allowed = paths(&["src/phase/spec.rs", "src/spec/mod.rs", "src/phase.rs", "src/phase"]);
+        let detail = "3 lines became 5, which no forced form covers";
+        let reason = forced_edit_refusal(&workspace, Phase::Two, Path::new("src/phase/mod.rs"), &allowed, detail);
+        // `refusal_reason`'s own shape: the `discipline.md` rows tagged for
+        // the phase, what the phase may still write, and what to do instead.
+        let expected = ["A slice cites its own claims", "src/phase/spec.rs", "```stop", detail, "src/phase/mod.rs"];
+        assert!(expected.iter().all(|part| reason.contains(part)), "{reason}");
+        // The detail stands in for the generic opening rather than being
+        // appended to it, so the agent reads what the leaf found first.
+        assert!(!reason.contains("is not Phase 2's to write"), "the leaf's detail is the opening: {reason}");
+    }
+
+    #[test]
+    #[validates(spec::PhaseTwosCheckFailsOnAnInScopeEntryNeitherFormAdmits)]
+    fn phase_twos_check_fails_on_an_in_scope_entry_neither_form_admits() {
+        // Driven through `check` and not through a leaf: what the commit will
+        // carry is judged once, by the step the phase's plan gained, against
+        // the content rule the widened row was admitted under.
+        let (dir, project) = fixture::copy("phase-two-forced-edits");
+        let module = std::fs::read_to_string(dir.join("src/hello.rs")).expect("the slice's module");
+        std::fs::write(dir.join("src/hello.rs"), format!("{module}\n// a line no forced form admits\n")).expect("module");
+        let err = crate::phase::check(&project, Phase::Two, Some("hello")).expect_err("an in-scope entry neither form admits");
+        assert!(err.contains("src/hello.rs"), "{err}");
     }
 }

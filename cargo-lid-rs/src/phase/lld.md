@@ -60,12 +60,17 @@ metadata`, from any directory inside it. Exit status is the verdict; output
 names what failed. Phase 6 has no commit of its own (skill, working state),
 so `phase-check 6` is an error naming Phase 7. This is the check the stop
 hook runs; it also exists on its own for a human, CI, or the Phase 1 commit
-the human makes.
+the human makes. From this section onward a bare `phase-check 2` needs a
+slice the same way `phase-check 5` and `phase-check 7` already do (Forced
+edits, below): off an `lld/<slice>` branch and with no `--slice` given, it
+fails naming no slice rather than running the check at all — the human
+fallback this paragraph describes is unchanged for every other phase, and
+narrowed for this one.
 
 | Phase | Check | What it proves |
 |---|---|---|
 | 1 | `cargo doc --no-deps --document-private-items` with broken intra-doc links denied; `cargo test --doc` | The LLD's links resolve and its code blocks compile — it is wired into its module from the first commit |
-| 2 | `cargo check --all-targets` | The claims are documented items that build: `missing_docs` is denied for the workspace by rustc, so an undocumented claim fails without clippy's help, and a claim is a unit struct no configured clippy lint has an opinion about. A reworded claim's old name may still be cited, and those citations are the next phase's work list, not this phase's failure |
+| 2 | `cargo check --all-targets`; every file in the forced-edit rule's scope that this phase actually changed, entirely accounted for by a forced edit (Forced edits, below) | The claims are documented items that build: `missing_docs` is denied for the workspace by rustc, so an undocumented claim fails without clippy's help, and a claim is a unit struct no configured clippy lint has an opinion about. A reworded claim's old name may still be cited, and those citations are the next phase's work list, not this phase's failure. A file in scope is checked only when this phase's own edit changed it; a file left as `HEAD` had it forces nothing this check must find, and a file Phase 2's own row already admitted today (the claims file itself, foremost) is never in scope at all |
 | 3, 4 | `cargo check --all-targets` | The skeleton, at this layer, type-checks (check 4) |
 | 5 | Every claim in the red set has at least one `#[validates]` test, and every such test **fails** | The validations are red against `todo!()` before implementation exists |
 | 7 | README §4.5, in order, first failure named | The slice passes the gate |
@@ -444,7 +449,7 @@ The allowed sets, relative to that crate:
 
 | Phase | May write |
 |---|---|
-| 2 | the slice's claims file (`layout::spec_file`), `src/spec/mod.rs` |
+| 2 | the slice's claims file (`layout::spec_file`), `src/spec/mod.rs`, and — content-restricted to forced edits (below) — the slice's directory and module file (`layout::slice_dir`), or `src/lib.rs` in place of the module file for a crate-root slice |
 | 3, 4 | the slice's directory and module file (`layout::slice_dir`), `src/lib.rs` |
 | 5 | the slice's directory and module file (`layout::slice_dir`) |
 | 7 (with 6) | the slice's directory and module file (`layout::slice_dir`) |
@@ -492,7 +497,7 @@ relative to the companion:
 
 | Phase | May write, in the companion |
 |---|---|
-| 2 | `src/<slice>/spec.rs` — the companion directory's claims file — and `src/spec/mod.rs` |
+| 2 | `src/<slice>/spec.rs` — the companion directory's claims file — and `src/spec/mod.rs`, and — content-restricted to forced edits (below) — `src/<slice>.rs`, `src/<slice>/**` |
 | 3, 4 | `src/<slice>.rs`, `src/<slice>/**`, `src/lib.rs` |
 | 5 | `src/<slice>.rs`, `src/<slice>/**`, `tests/ui/**` |
 | 7 (with 6) | `src/<slice>.rs`, `src/<slice>/**`, `tests/ui/**` |
@@ -552,6 +557,605 @@ commands (`Bash`,
 which the tool list makes impossible and the tally makes visible if a
 definition ever drifts), and refusals. `post-edit` and `stop` add their
 checks and refusals to it.
+
+### Forced edits — what Phase 2's own artifact requires elsewhere
+
+The path tables above are a **location** rule: where a phase may write.
+Two of Phase 2's own edits force a second edit outside the location its own
+row allows, in a form the first edit already determines completely — a
+**content** question, not a location one. This section draws the boundary
+between what it answers and what it leaves for the next slice.
+
+**(1) The declaration.** Phase 2 writes the slice's claims file
+(`layout::spec_file`'s answer, or the companion directory's `spec.rs`).
+Nothing compiles it as part of the slice until the file that declares the
+slice's modules carries `pub mod spec;` — resolved by existence, not by
+`SliceCode::module_file`'s formula (Decisions: "Which file the forced
+declaration goes in" — that formula names a sibling `<dir>.rs` file that
+exists for zero of the eight module slices under `cargo-lid-rs` today,
+every one of which uses `<dir>/mod.rs` instead). Until that line lands,
+check 13 (every claim cited) is dormant and the registry the mutation
+subcommand reads is missing the slice's claims outright. Today the line is
+landed by hand, between Phase 2 and Phase 3 — the same slot
+`Project::setting_node` uses (`gate_extra`, above) — which is exactly the
+moment this section closes.
+
+A brand-new slice's *own* registration — `pub mod <slice>;` in its parent's
+module file — is not this section's to solve. Phase 1 is unconstrained by
+this hook ("Phase 1 is the human's," above; `own_table`'s Phase 1 row is
+empty), and Phase 1 already writes the slice's `lld.md` beside a module file
+that must exist for the doc-comment inclusion to compile at all — so by the
+time Phase 2 ever runs, the slice's own module file already exists and is
+already reachable, whether by `init`'s scaffold for a fresh crate-root slice
+(`cargo-lid-rs/src/init/mod.rs`'s `wire_library` already writes `pub mod
+spec;` into a new `lib.rs`, at Phase 0, for that crate's own claims) or by
+whoever commits Phase 1 for a slice added to an existing one. What Phase 2
+forces is narrower: that *this* already-reachable file also declares the
+claims file Phase 2 itself just wrote.
+
+**(2) The rename — and what actually forces it.** A bare rename does not,
+by itself, force anything: check 14
+(`lid-rs-macros/src/claim/mod.rs:320-346`, `validator_name`/`expected_name`)
+compares a `#[validates]` test's identifier with the `snake_case` of the
+*last path segment as the citation writes it* — never a name the compiler
+resolves the path to. A validator citing `spec::<Old>` and named for `<Old>`
+keeps compiling once Phase 2 adds `#[deprecated] pub type <Old> = <New>;`
+beside the renamed struct: the citation still reads `<Old>`, and the segment
+check 14 reads is unchanged. This document's own first draft stopped there
+and concluded no seat needed widening (Decisions, "a rename alone fires
+check 14 instantly" is recorded there as the rejected reading, with why).
+
+What actually forces the edit is `misnamed` (the same file, lines 362-368),
+which a citation reaches whenever its validator's name admits none of its
+cited paths:
+
+```text
+quote!(const _: () = assert!(#(<#paths as ::lid_rs::Spec>::FREE)&&*, #message);)
+```
+
+A misnamed validator does not fail outright — it compiles for exactly as
+long as *every* claim it cites carries `#[lid(free)]`, the mark that exempts
+a claim from the language's naming rule. This workspace carries such
+validators by the dozen, precisely because the mark exists to let them
+compile: 52 free marks in `cargo-lid-rs/src/phase/spec.rs` alone, 91 in
+`coach/spec.rs`, 82 in `headless_canopy_agent/spec.rs`, 49 in
+`lld_review/spec.rs`. The burn-down plan's Stage 3.5 removes them, slice by
+slice, as ordinary Phase 8 rewords to a claim's `spec.rs` — Phase 2's own
+edit, and nobody else's. The instant a mark comes off, every validator
+misnamed against that claim fails the const assertion above, under `cargo
+check --all-targets` — Phase 2's own check — and such a validator usually,
+but not always, lives in the slice's own module file or another `.rs` file
+under its directory, outside Phase 2's row. Phase 2 cannot make its own
+check pass. This is not hypothetical: the project's own ledger records it
+already observed once, at `init`'s Phase 2 on 2026-09-12.
+
+Not always: `SyncMirrorsEveryArtifactTheDependencyShips`, a `phase`-slice
+claim, is validated entirely inside `sync/mod.rs` — a different slice's
+module, which Phase 2 does not own and this section does not widen — and an
+`init`-slice claim is validated inside `project.rs`, a file this document
+already treats as the human's own (above). A claim whose only validators
+sit outside the seats this section widens has no path through this
+mechanism at all; it is Deferred item 14, not solved here.
+
+So consequence (2) is real, and this section does widen a seat for it — for
+the trigger check 14's own source actually names, not the one this
+document first reached for.
+
+**No claim-name check — the rule is purely syntactic.** `lid-rs-macros` is a
+proc-macro crate with no workspace dependencies (a proc-macro crate cannot
+depend on the crate whose code it expands into); `cargo-lid-rs` has no path
+to `admits` or `snake_case` and cannot ask "is this identifier one check 14
+would accept" without reimplementing that rule from scratch — exactly the
+duplicated-logic pattern this project's own ledger already records against,
+and a second, independent implementation of a naming rule the compiler
+already owns is not a syntactic read of one item's own tokens (the shape
+pass's carve-out); it is a second copy of check 14. So the content rule
+asks nothing about *which* name is correct: a changed line pair is a forced
+validator rename when the line is shaped as a function declaration and
+every byte outside that function's own name is identical between before and
+after — `policy::is_forced_rename_line`, below. It has no name to check the
+new one against, and it does not need one: it only needs to recognise the
+one shape an admitted rename ever takes.
+
+**The residual this leaves, stated rather than hidden.** A line
+`is_forced_rename_line` admits can still go wrong four ways, and only one of
+them is this check's to catch:
+
+- A rename that breaks a caller fails `cargo check` itself, the same as any
+  hand-written rename would.
+- A rename to a name no cited claim admits fails check 14's own const
+  assertion (`misnamed`, above), naming the identifier it expected.
+- A rename of a function no claim cites at all is admitted and harmless,
+  exactly as a hand-written rename of dead-to-the-registry code would be.
+- `misnamed`'s guard fires only while *some* cited claim is not free — a
+  validator whose every cited claim is already free compiles under any name
+  at all, so a rename there is admitted by this check and never checked by
+  the compiler either. Nothing in this design closes that gap; it is the
+  same gap the free mark always left open, unrelated to Stage 3.5.
+
+**One file, two forced edits, judged line by line — not one form per
+file.** `forced_form_of`'s per-file either/or dispatch — one changed file is
+wholly a declaration or wholly a rename — is deleted outright: it assumed
+what is false for exactly the case this section exists to handle, since
+**all eight** of `cargo-lid-rs`'s module slices — `phase`, `catalog`,
+`init`, `layout`, `lld_review`, `sync`, `coach`, `headless_canopy_agent` —
+declare `pub mod spec;` and hold their `#[cfg(test)]` validators in the very
+same `mod.rs` (`cargo-lid-rs/src/phase/mod.rs:3500` and its 82 validators,
+one file — the `#[validates]` grep the previous count came from double-counts
+a string literal at `mod.rs:1674` that merely names the attribute in a
+refusal message). A Stage 3.5 mark-drop there changes one file that is both the
+declaration file and a validator file at once, and the deleted dispatch
+would send it to `is_forced_declaration`, which refuses because the diff is
+not *only* the added line — the mechanism refusing its own central use
+case. `policy::admits_forced_edit(before: &str, after: &str,
+is_declaration_file: bool) -> Result<(), String>` replaces the whole dispatch, composing
+both forms over one file's lines instead of choosing one for the file:
+split both sides into lines. Equal counts — every differing pair must
+satisfy `is_forced_rename_line`, with no bound on how many may change in one
+file, since one reword can drop the mark from several claims whose
+validators share it. `is_declaration_file` and `after` one line longer —
+some position must hold `pub mod spec;` whose removal leaves the same count
+as `before`, with every remaining pair either identical or admitted by
+`is_forced_rename_line`. Any other relationship — including a length
+difference where `is_declaration_file` is false, since no other file may
+ever gain a line — refuses outright. A rename-only file never reaches the
+insertion branch; a declaration-only file reaches it and finds no differing
+pairs beyond the one line; `mod.rs` holding both is the ordinary case this
+fixes, not a special one.
+
+**The size of the widened row, and why the content rule now carries all the
+weight.** A validator can live in the slice's module file or in any other
+`.rs` file under the slice's directory, so consequence (2)'s admitted
+location is not one file: Phase 2's own row for each seat becomes
+`spec_files(claims)` — today's row, unchanged — unioned with `module_and(code,
+&[])`. For the own seat that `module_and(code, &[])` half is exactly Phase
+5's own footprint (`own_table`'s Phase 5 row is the same call); for the
+companion it is Phase 5's footprint *minus* `tests/ui`
+(`companion_table`'s Phase 5 row adds that extra, Phase 2's does not) — a
+Phase 2 agent gains no path to a compile-failure fixture, which this
+section has no form for and does not need one for. Widened at `PreToolUse`,
+that is no longer a modest addition: it is Phase 2 gaining most of Phase
+5's whole footprint.
+
+**Two mechanisms, each doing only what it can do.** A reviewer's first
+objection will be that this admits renaming the *wrong* validator, or
+renaming something that is not a validator at all. It does, and that is by
+design: the content rule's job is to keep *arbitrary* edits out of a file
+Phase 2 does not own, and it does that completely — no edit that is not a
+`pub mod spec;` line, in the one file it belongs in, or a bare
+function-name substitution on an otherwise-untouched line, can pass it. It
+has no opinion on whether the new name is *right* — it holds no claim names
+to check it against, and the residual above is what that leaves open. The
+job of judging whether a name is the *right* one belongs entirely to `cargo
+check --all-targets` and check 14, the only place in this design a claim
+name is ever asked about — because naming who cites what is the registry's
+alone to answer (constraint 2), and the content rule asks about names not
+at all any more. Neither mechanism does the other's work: the content rule keeps
+*arbitrary* edits out of a file Phase 2 does not own, and `cargo check`
+keeps *wrong* renames from compiling.
+
+**The line this draws.** Both of this section's forced edits are verified
+with no second tool run, no name resolution, and no registry read at all:
+the declaration's form is read from the claims file's mere existence and
+one file's before/after text; the validator rename's form is read from the
+same before/after text, one line pair at a time, needing no correlation
+with *which* claim lost its mark and no parse of the file it is found in.
+That is the boundary the next slice, `cascade-seat`, stacks on rather than
+contradicts: its own forced edits — repointing an `#[implements]` list a
+rename left pointing at a retired name, deleting a `#[deprecated]` alias no
+citation names any more — are facts only `cargo check`'s own diagnostics,
+or a citation count read after them, can enumerate; neither is answerable
+from two lines of text the way this section's two are. Nothing here widens
+a seat for that half, and nothing here should.
+
+**Step order — kept, on a narrower reason.** `Step::ForcedEdits` needs no
+compiled registry at all — nothing in `admits_forced_edit` or
+`is_forced_rename_line` reads one — so the chicken-and-egg this section once
+worried about (a registry dump that cannot run until the misnamed
+validators are already renamed) no longer applies. `Step::ForcedEdits` is
+still appended to Phase 2's plan *after* `Step::Check` (`plan`'s Phase 2 arm
+becomes `vec![Step::Check, Step::ForcedEdits]`), resolving its own
+`SliceCrates` and `SliceCode` at run time exactly as `Step::Mutants` already
+resolves `mutation_base` and `Step::Red` already resolves `check_red`'s
+slice — never data carried on the variant. The reason now is narrower but
+still real: `execute_with`'s existing first-failure semantics gives the
+right behaviour for free — a tree that does not compile stops at
+`Step::Check`, and the agent reads the compiler's own check-14 message,
+naming the identifier it expects, which is more actionable than anything
+`policy::admits_forced_edit` could say about a line it can only classify as
+shaped-right or not, never right-or-wrong by name. Running the two steps in
+the other order would occasionally have the forced-edit check refuse a line
+first, on a diff the compiler was about to explain better; folding them
+into one step would still have to decide an internal order for no benefit.
+
+**What is judged: the difference of two admissions, not a hand-written
+list.** All three review rounds on this document found a fatal error, and
+all three were the same error wearing a different face: this section, three
+times, built the set of files the forced-edit rule judges by *enumerating a
+location* or by reaching for a predicate that answers a nearby but different
+question. Twice the hand-written enumeration turned out to already contain
+a file that was the phase's to write before this section existed at all:
+first the declaration file doubling as a validator file, now the claims
+file itself, which colocation puts *inside* `module_and(code, &[])`'s own
+directory entry — so every changed byte of `spec.rs` was being read as a
+candidate declaration or rename, and a Stage 3.5 mark-drop, which edits
+nothing but `spec.rs`, was refused by the very mechanism built to admit it.
+The fix for that — asking `verdict_of`, the **editing** predicate, "may the
+agent write this file," twice rather than enumerating — was still wrong,
+in a way the first two fatal findings did not reveal: it answers the wrong
+question for what this check exists to control. The risk is what a
+**commit carries**, and what a commit carries is governed by the
+**staging** predicate, `matches_any` — a bare prefix match, with none of
+`admits_file`'s further refinement. The two predicates differ exactly on
+the files `admits_file` refuses that `matches_any` does not: a non-Rust
+file under the slice's directory, `lld.md` foremost among them. Today,
+before this section widens anything, Phase 2's row is two bare files —
+`spec_files(claims)` — and `lld.md` is under neither, so `outside_policy_clean`
+refuses it and Phase 2 is the one phase immune to the standing gap "Staging
+is the open half of this" (above). Widening the *admitted* row with
+`module_and(code, &[])` also widens the *staged* row `matches_any` reads
+from (`staged_paths`, built from `workspace_paths`, itself built from
+`allowed_paths`) to include the bare directory — so once the widening
+lands, `lld.md` is inside it by prefix, `outside_policy_clean` no longer
+refuses it, and a `verdict_of`-based scope, which *does* refuse `lld.md`
+(`is_rust_source` fails it), never sees it either, because `verdict_of` was
+never asked. The regression is silent: the very widening this section
+makes reopens, for Phase 2 alone, the gap every other phase already lives
+with — and the previous draft claimed the opposite, in the very prose a
+few paragraphs below this one.
+
+So the set is not enumerated, and it is not read from the editing
+predicate. A changed, crate-relative path is in the forced-edit rule's
+scope when it is admitted by the **staging** predicate for Phase 2's
+widened row and not admitted by the staging predicate for the claims file
+alone — two clauses, not three (Decisions: "What the forced-edit rule's
+scope is, exactly," which records and rejects a third):
+
+```text
+policy::forced_edit_scope(relative, seat, claims, code) :=
+    matches_any(relative, &widened_row)
+        && !matches_any(relative, &spec_files(claims))
+```
+
+— `widened_row` being `own_table`/`companion_table`'s Phase 2 answer as this
+section leaves it (`spec_files(claims)` unioned with `module_and(code,
+&[])`), and `spec_files(claims)` alone standing for the row as it reads
+today, fixed rather than read back through `allowed_paths` — once Phase 6
+lands the widened value there, asking `allowed_paths` for "today's row"
+would ask a row that already *is* the widened one, and the test would
+compare a set against itself. `matches_any` (`policy.rs:793-795`) is the
+one predicate `staged_paths`/`outside_policy_clean` already judge a commit's
+contents by; this asks it, not `verdict_of`, because the question is what
+the commit carries, and that is `matches_any`'s question, not
+`admits_file`'s. Traced: the claims file matches `widened_row` (it is one
+of `spec_files`' own entries) and also matches `spec_files(claims)`, so the
+second clause excludes it — never read, scanned, or judged by this rule at
+all, the same for the legacy `src/spec/mod.rs` alias. `lld.md` matches
+`widened_row` (by prefix, under the directory entry) and does not match
+`spec_files(claims)` — **in scope** — where it is read, found to satisfy
+neither forced form, and refused by name: the regression above is closed
+by the same rule that excludes the claims file, not by a second one. For a
+crate-root seat, a sibling slice's file traces the identical way:
+`code.dir` is the crate's `src`, so `widened_row` admits it by that same
+bare prefix, and it is not one of `spec_files`' two entries — **in
+scope**, read, found to satisfy neither forced form, and refused by name,
+exactly the compensating control "Staging is the open half of this"
+(above) needs for a pathspec that cannot express its own exclusion.
+
+There is no third clause. An earlier draft of this section added one,
+`!code.under_another_slices_dir(relative)` — `SliceCode::under_another_slices_dir`
+(`policy.rs:384-386`), the same test `admits_file` already applies for the
+editing question — reasoning that since no phase of this slice's may
+*write* another slice's file, that file should not be judged by this
+check either. That conflates two different meanings of "in scope." For
+the seat (`allowed_paths`/`admits_file`), in scope means the agent may
+*edit* this file, and a sibling's file is rightly never admitted there —
+nothing this check does changes that. For this check, in scope means
+this file is *read and judged* once it is staged, and a sibling's file
+being read here grants no permission at all: it is read, found to
+satisfy neither forced form, and refused by name, exactly as `lld.md` is
+traced above. For a crate-root seat, `widened_row` is the bare `src`
+prefix (`module_and` has no module file to add to it for a crate-root
+`code`, only the directory) — the same directory entry `staged_paths`
+carries into `changed_within` (`mod.rs:769-776`, `after_undo`), where
+`integrity::under_any` (`integrity.rs:93-95`) prefix-matches every
+changed path against it, siblings included, before `stage_and_commit`'s
+`git add -A -- <paths>` (`ending.rs:213,217`) ever runs — `stage_and_commit`
+receives that already-computed file list, never a directory pathspec, so
+the sweep is `under_any`'s prefix match, not `git add`'s inability to
+subtract from one. `under_any` and `matches_any` are the same prefix
+semantics over the same `git status --porcelain` read, so the set this
+check judges and the set that ends up staged are not merely both wide —
+they are the same set, modulo the two spec files this check alone
+excludes. The third clause removed every sibling file from the one check
+meant to compensate for exactly that gap: today, before this section
+exists, such a file is refused, since Phase 2's row is two bare files
+and `outside_policy_clean` names anything else; the third clause would
+have made this section's own widening the reason that refusal stopped
+firing, on a crate-root slice's own commit, silently. Rejected for that
+reason (Decisions: "What the
+forced-edit rule's scope is, exactly").
+
+**How a seat's changed entries reach `forced_edit_scope`.** `PreToolUse`
+sees a proposed tool input, not the file it would produce, so it cannot
+soundly judge "this diff is exactly a forced edit" from arguments alone —
+so the widened row is admitted the ordinary way (`own_table`/
+`companion_table`'s Phase 2 arm, above). `Step::ForcedEdits`
+(`policy::forced_edits_account_for`) resolves this slice's crates, then
+judges each seat in turn by handing it to `policy::seat_forced_edits` —
+the per-seat body factored out the same way `seat_workspace_paths`
+already factors `workspace_paths`' own (`policy.rs:617-644`) — where
+`claims` and `code` for that seat come from `seat_claims(seat, ...)` and
+`seat_code(seat, ...)`, exactly as `seat_verdict` already resolves them,
+never the own seat's answers reused across both: getting this wrong
+would compute the companion seat's scope against the own crate's
+directory, failing *open* for precisely the proc-macro case this section
+widens the companion row for (Decisions: "Whether the two path tables'
+Phase 2 rows widen alike").
+
+A seat's changed entries are read from `git status --porcelain`, not `git
+diff --name-only HEAD`, for the reason `gate_job::fingerprint` already
+chose a filesystem read over a tracked-only diff (Decisions: "The
+fingerprint's form"): a brand-new `spec.rs` a Phase 2 agent just `Write`s is
+untracked until `stage_and_commit` adds it moments later, and `git diff
+--name-only HEAD` would not see it at all. That read already exists
+(`integrity::changed_paths`), but its signature answers only the path,
+never the status code, `R` and `C` (rename, copy) among them, that this
+section needs — and `changed_paths`' signature is not this section's to
+change: `shape_agrees` holds a Shape row naming a function the source
+already declares to that source's own arity and return type, so a row
+describing `changed_paths` widened would never agree with the source until
+Phase 3 had already made the edit the Phase 1 check runs before. So a
+sibling is added instead, `integrity::changed_entries`, `pub(super)`,
+answering each workspace-relative path *and* its two-letter status: the
+actual `git status --porcelain --untracked-files=all` call and the
+exclusion of the target directory the hooks themselves write to (the
+tally) both move here, unchanged in form, from `changed_paths`.
+`changed_paths` keeps exactly the signature the source already gives it
+and becomes a thin map over `changed_entries` that drops the code (Shape:
+`integrity::changed_entries`, below) — the same flag, the same exclusion,
+the same paths in the same order, so `outside_policy_clean` and
+`changed_within`, its own pre-existing callers, see no difference at all
+— a real change to a file this slice already owns, not a second `git
+status --porcelain` reader alongside the first, since this same section
+refuses a design that reads `git status` twice two paragraphs above;
+there is still exactly one.
+
+**Failing closed on the fourth domain.** The path-domain row above records
+that the git repository's top level and `project.root()` coincide in this
+workspace only by layout, not by any rule git or Cargo enforce between
+them — and nothing before this paragraph holds that coincidence to
+account. If the two ever diverge (a cargo workspace nested inside a larger
+git repository — a vendored checkout, `cargo lid-rs init` run inside an
+existing repository), `crate_prefix(root, crate_root)` computes a prefix
+relative to the *wrong* root, stripping it from every git-reported path
+fails, `changed_under` would drop every entry as "another crate's," and
+`Step::ForcedEdits` would pass having judged nothing — a silent, total
+loss of exactly the check this section exists to run, on a tree the
+widened row still admits writing to. Silent failure is unacceptable for a
+security control, so `forced_edits_account_for` calls
+`policy::git_root_matches_workspace(project)` first, before resolving any
+seat: it canonicalises both `project.root()` and `git rev-parse
+--show-toplevel`'s answer (`std::fs::canonicalize`) and refuses, naming
+both canonical paths, on any difference between them or on either path
+failing to canonicalise. A raw string comparison would refuse a symlinked
+checkout or a bare `/private`-prefix normalisation difference alone —
+this workspace's own two roots are settled to be textually identical
+today (Decisions: "Naming every path domain this section touches"), but
+this refusal runs unconditionally, before any seat, on every Phase 2 this
+tool ever checks, not only this workspace, so it must not depend on a
+fact true only here. `changed_under` itself keeps dropping an entry outside its
+crate's prefix — that is still the right answer for an entry that
+genuinely belongs to a different crate under the same root — but it does
+so only once the one check that could make "outside the prefix" mean "the
+domains have diverged" has already passed.
+
+`policy::changed_under` takes each entry `changed_entries` names, strips
+this crate's prefix (`crate_prefix(root, crate_root)`'s answer, the
+conversion `workspace_paths` already applies for exactly this
+workspace-relative-to-crate-relative step, reused rather than
+reimplemented — an entry outside the prefix is some other crate's and is
+dropped here, sound only because the paragraph above already refused a
+tree where "outside the prefix" could instead mean a computed-wrong one),
+classifies its status (`policy::ChangeKind`, below), and keeps only the
+ones `policy::forced_edit_scope` admits (Decisions: "What the
+forced-edit rule's scope is, exactly"). A seat named by nothing is skipped
+entirely — no file is read — the ordinary case, since most Phase 2 runs
+touch only the claims file, which `forced_edit_scope` excludes by
+construction rather than by a second rule about which files to skip.
+
+`ChangeKind::of(status: &str) -> ChangeKind` reads the status code
+`changed_entries` carries: `?` or `A` in either column is `Created`; `D`
+in either column is `Deleted`; **`R` or `C` in the index column is also
+`Created`**, never `Modified` — a renamed-in or copied-in file has no
+`before` under its new name, which `git show HEAD:<new path>` would fail to
+read with a raw git error rather than a refusal by name, exactly the
+invariant `Declaration` depends on (`read_declaration` is only ever called
+for `Modified`, and only `Modified` is guaranteed a `HEAD` blob to read);
+anything else this check names at all is `Modified`.
+
+Each entry is judged by `policy::judge_changed_entry` — the *status*
+dispatch, one of two decisions in this mechanism and not to be confused
+with the other (below): `Created` or `Deleted` refuses outright, by name —
+no forced form covers a file coming into being or going out of it, only a
+change to one that already existed at `HEAD`. `Modified` reads the entry
+once (`policy::read_declaration`: `git show HEAD:<file>` for `before`, the
+working file for `after`, both already workspace-relative) and asks
+`policy::admits_forced_edit(before, after, is_declaration_file)`,
+`is_declaration_file` being whether this entry equals `declaration_file`,
+a parameter `judge_changed_entry` itself takes rather than a value it
+resolves — `entry` is workspace-relative (`changed_under`'s own domain),
+so the equality is sound only if `declaration_file` is too, and
+`forced_declaration_file` answers a *crate*-relative path
+(`"src/lib.rs"`, say, never `"cargo-lid-rs/src/lib.rs"`): comparing the
+two directly, as written, is never true, and the declaration branch below
+is never taken. It is `seat_forced_edits`, not `judge_changed_entry`,
+that resolves the identity: `prefix.join(forced_declaration_file(crate_root,
+code))` converts the crate-relative answer into the same workspace-relative
+domain `changed_under`'s entries already carry, once per seat, before the
+loop over entries begins, and that converted path is what every call
+passes as `declaration_file` — the domain conversion this section's own
+Decisions row ("Naming every path domain this section touches") must name
+alongside `crate_prefix`'s existing one.
+
+`policy::admits_forced_edit` is the *shape* dispatch, the mechanism's other
+decision: split both sides into lines, then — equal counts,
+`every_differing_pair_is_a_rename`; `is_declaration_file` and `after` one
+line longer, `a_declaration_inserted_and_the_rest_admitted`; anything
+else, refuse by name, stating the two line counts. Each arm's own work is a
+leaf beneath the dispatch, not inside it: `every_differing_pair_is_a_rename`
+walks the pairs and refuses at the first one neither identical nor admitted
+by `is_forced_rename_line`, naming it;
+`a_declaration_inserted_and_the_rest_admitted` calls
+`insertion_positions(after)` for the candidate lines that
+read, byte for byte, `pub mod spec;` at column zero — no leading whitespace,
+which would admit a `mod spec;` nested inside an inner `mod` block and is
+not the forced form at all — and, for each candidate in turn, tests whether
+removing it leaves a remainder `every_differing_pair_is_a_rename` accepts
+against `before`, refusing only once every candidate has failed.
+
+Every leaf above returns its own bare detail on failure — the file's name
+plus, for a declaration, the one line it may add, or for a rename the
+first differing line pair it could not admit, or the two line counts for
+anything else — and nothing about what to do next, since none of them
+take a `Project`. `refusal_reason` (above) already builds that "what to
+do next": the discipline row and the permitted-paths sentence — but it is
+fixed to `(project, phase, relative, allowed)`, with no parameter for a
+line pair or a line count, and widening it is not this section's to do:
+`shape_agrees` holds any row describing it to the source's own
+four-argument signature, the same trap this section already named for
+`changed_paths`. So a new sibling, not a widened `refusal_reason`, carries
+both: `policy::forced_edit_refusal(project, phase, relative, allowed,
+detail) -> String` builds the identical discipline-row-and-permitted-paths
+shape, with `detail` — the leaf's own bare string — standing in for the
+generic "is not Phase N's to write" opening `refusal_reason` uses
+instead. `seat_forced_edits` is the one call site: it already holds
+`project`, `Phase::Two`, and this seat's own widened row (`allowed_paths`,
+resolved once it has `claims` and `code`), so on any `Err(detail)`
+`judge_changed_entry` returns it calls `forced_edit_refusal(project,
+Phase::Two, entry, &widened_row, &detail)` before propagating — the
+discipline row tagged for Phase 2 — new rows this document does not add,
+left to the documentation cascade (Deferred item 3) — and what to do
+instead, framing the leaf's own detail rather than replacing it.
+
+**The template hole, named rather than claimed away.** `is_forced_rename_line`
+is tightened on two axes the second review named, because the untightened
+form is dangerous in exactly the place this section leans hardest: the own
+seat for a proc-macro slice is that slice's own directory in its own
+crate — for the `claim` slice, `lid-rs-macros/src/claim/**`, the very code
+holding `misnamed` and `expected_name`, the guards this whole section's
+reasoning stands on. First, `fn` must be the line's first token, modulo
+leading whitespace and the modifiers `pub`, `pub(...)`, `async`, `unsafe`,
+`const`, and `extern "..."` — a `quote!(fn #name(` or `format!("fn {}(",
+...)` line does not start with `fn` and is refused outright, which is also
+what settles "which `fn` on a line with two": there is only ever one
+candidate, the line's own first token. Second, both names must be plain
+Rust identifiers, `[A-Za-z_][A-Za-z0-9_]*` — `#name` and `{}` are not, and
+neither passes. The name token ends at the first non-identifier byte, so a
+generic list may follow it before the `(` — `fn foo<T: Clone>(` is admitted,
+and the differing bytes must lie within the name token itself, never
+spilling into the generics that follow it.
+
+Tightened, not closed: any context a line-level read cannot see into still
+passes a plain-identifier `fn` line unexamined — a `quote!` block whose
+*own* line literally reads `fn helper(`, or a string literal whose own line
+does, no interpolation or escaping involved in either case. This shape is
+possible, not merely a construction the tightened rule happens to admit
+in the abstract, but it is not currently present in this workspace's own
+tree: `cargo-lid-rs/src/phase/mod.rs:3302` writes `"fn main() {}\n"` to a
+fixture file, but that call, `std::fs::write(dir.join("build.rs"), "fn
+main() {}\n").expect("build.rs");`, is one line whose first token is
+`std`, not `fn` — `is_forced_rename_line` refuses it outright on the
+first-token test, the same as any other line that is not itself a
+function declaration, so this is not an instance of the residual, only a
+line that happens to contain the string `fn main`. A raw string literal
+whose *own physical line* reads `fn helper(` with nothing else on it
+would be the real instance, and none exists here yet; the hazard is
+recorded because the rule cannot rule it out, not because this codebase
+demonstrates it. Nothing about being inside a macro invocation or a
+string is visible to a line-level read that resolves nothing, and this
+document does not claim otherwise. It is a narrower hole
+than the untightened rule left (a real identifier, not a template
+placeholder, and the emitted code must still compile at every use site
+once check 14 sees it, which is a real constraint even if this rule does
+not enforce it), and it is one the phase's own review already looks at, at
+exactly the site sensitive enough to matter — but the sentence "no edit
+that is not [a forced form] can pass it" (Two mechanisms, above) is honest
+only with this residual named beside
+it, not silent about it.
+
+A third residual, of a different shape, sits in `admits_forced_edit` itself
+rather than in `is_forced_rename_line`: both sides are split with
+`str::lines()`, which drops a file's own final newline and strips a `\r`
+immediately before a `\n`. So a before/after pair that differs only by the
+file's trailing newline — added, removed — or only by the file's own line
+ending — the whole file LF→CRLF, CRLF→LF, or any mix of the two — produces
+two identical line vectors: `admits_forced_edit` sees `before.len() ==
+after.len()` and every pair equal, and passes it with no rename in sight,
+not even a residual `is_forced_rename_line` had to admit. It is harmless in
+*content*: nothing about what a line says has changed, only the bytes
+`lines()` was already defined to treat as outside every line's content, so
+this is not a second door into the rename residual above — no function
+name can travel through it. What it nonetheless permits is a Phase 2
+commit carrying a rewrite of every line ending in `mod.rs`, alongside
+whatever forced edit the phase is actually making, examined by nothing
+this section states. The fix is available and not taken here: splitting
+both sides with `str::split_inclusive('\n')` instead keeps each line's own
+terminator inside the compared string, so a changed ending shows up as a
+difference on every pair rather than none, and Modified would refuse it
+the ordinary way `is_forced_rename_line` refuses anything unrecognised.
+That is a behaviour change to `admits_forced_edit`'s own comparison,
+outside this pass's no-behaviour-change scope, and is left for a later
+change to take up rather than taken here.
+
+**What `changed_under` reads is what the commit will carry.** `git status
+--porcelain` reads the working tree against the index and `HEAD` together
+*before* anything this hook stages, reported relative to the git
+repository's top level — a fourth path domain, distinct from
+`project.root()`'s cargo `workspace_root` (Decisions: "Naming every path
+domain this section touches"; the two coincide in this workspace only
+because the git root and the cargo workspace root are the same directory,
+not because git resolves against `project.root()`). `hook stop` runs every
+phase's check ahead of `stage_and_commit`, and nothing else touches the
+tree between this check and that call in the same hook invocation, so the
+set this check reads is exactly the set `changed_within(project,
+staged_paths(...))` reads moments later (`mod.rs:769-776`, `after_undo`),
+over the same seats' rows, filtered by the same prefix match. On a Phase 2
+*rework*, this check runs inside `after_undo`, which runs only after
+`undo_tip`'s `git reset --soft HEAD~1` (`gate_commit`, `mod.rs:631-645`,
+`undo_tip`, `mod.rs:975-978`) has already moved `HEAD` back one commit —
+so `read_declaration`'s `git show HEAD:<file>` reads the commit *below*
+the replaced attempt, not the attempt itself, and `after` — the working
+file, read fresh — carries both rounds' edits together. That is the
+correct base, not an artifact of the ordering: the replacement commit is
+what actually lands, and it must be judged as one edit against the
+commit it will sit on, not against a round of it that will no longer
+exist once the stop returns. On the same prefix match:
+`integrity::under_any` (`integrity.rs:93-95`) and `policy::matches_any`
+share one semantics over one `git status --porcelain` read
+(`changed_entries`), so the set this check judges and the set that ends
+up in `stage_and_commit`'s already-computed file list — never a
+directory pathspec `git add` receives and could fail to subtract from —
+are the same set, modulo the two spec files this check alone excludes.
+That is stronger than the standing gap "Staging is the open half of
+this" (above) leaves open for Phases 3, 4, 5 and 7: those phases have no
+check-time re-verification of the accumulated diff at all, so a file
+`under_any` sweeps in because `staged_paths`' own pathspec cannot express
+a subtraction reaches their commit unnoticed unless a human reads the
+diff by hand. `Step::ForcedEdits` re-reads every entry `forced_edit_scope` admits
+and refuses the whole phase if even one was created or deleted outright, or
+if even one line pair is neither a declaration insertion nor an admitted
+rename — so a colocated `lld.md` dirtied by a concurrent human edit, which
+is not Rust source and satisfies neither forced form, is refused by name
+here rather than silently staged alongside the claims file — and, for a
+crate-root seat, a sibling slice's file swept in by the bare `src` prefix
+is refused the same way, since nothing about "reads the whole diff"
+carves siblings back out (Decisions: "What the forced-edit rule's scope
+is, exactly," rejects the clause that once did). The standing gap itself
+is not closed by this section — only Phase 2's own widened admission is,
+and only because a check that reads the whole diff now exists there;
+Phases 3, 4, 5 and 7 still stage the bare directory with nothing to
+re-check it against.
 
 ### `hook post-edit <n>` — the compiler after every edit
 
@@ -1916,9 +2520,15 @@ its two validators, unchanged in body, are renamed alongside it rather
 than kept — each cites this claim alone, and check 14 holds a test to
 being named for a claim it cites, so nothing needs to redden for either
 to land under the new name. A reader counting every rewording in this
-document finds nine,
-in two red sets that never share a claim, plus this one that belongs to no
-red set at all.
+document finds eleven,
+in three red sets that never share a claim, plus this one that belongs to no
+red set at all — the third being the declarations-seat change's own two
+*rewordings* (Decisions, below), disjoint from the other two. This tally
+counts rewordings alone, not a change's whole red set: `check_red` reddens
+every claim added since the last gate, not only renamed ones, and the
+declarations-seat change's actual red set — its two rewordings plus its
+eighteen new claims, twenty in total — is collected in one place at
+"The red set for this change" (Decisions, below).
 
 ### The trusted binary
 
@@ -2151,12 +2761,13 @@ document does not imply it.
 | `Phase` | Closed set `One`–`Five`, `Seven`; `TryFrom<u8>` refuses 0, 6, 8+ |
 | `Step` | Closed set: the gate's steps, the LLD checks, the red run, and one `Extra` per configured `gate_extra` entry |
 | `check(project, phase, slice) -> Result<(), String>` | One phase's check: the plan, built as `plan(phase, publishing, policy::gate_extra(project)?)`, executed in order. The one place `gate_extra` is read, so a value the tool cannot read fails here — at whichever phase is running, not only at phase 7 |
-| `plan(phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<Step>` | A phase's steps as data; `publishing` names what one `cargo package` runs for and `extra` the workspace's own steps, which follow the floor in the order configured |
+| `plan(phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<Step>` | A phase's steps as data; `publishing` names what one `cargo package` runs for and `extra` the workspace's own steps, which follow the floor in the order configured. Phase 2's answer is `[Step::Check, Step::ForcedEdits]`, in that order (Decisions: step order) |
 | `execute`, `execute_with`, `run_step` | Runs steps in order; the first failure is the result |
 | `args_of(step: &Step) -> Vec<String>` | One step's cargo arguments as data — `--locked` on every one, `--document-private-items` on the doc step, `package`'s member list and `--allow-dirty` — so what a step invokes is assertable without invoking it; a step that invokes no cargo, an extra step included, answers with nothing |
 | `cargo_step(project, args, env)` | One cargo invocation of `args_of`'s list, its output captured into the failure |
 | `Step::Mutants` | The one step whose argument is not data. Never itself the thing a poll waits on — the *whole* plan is what runs detached (The gate runs detached, below), not this step alone. `run_step`'s own arm is unchanged by detachment: it always calls `mutants::run(&["--diff-base", mutation_base(project)?])` with the fixed default paths and blocks — a human's or CI's own bare `phase-check 7` reaches only this arm. The keyed paths belong to `gate_job::run_job` alone (below), which diverts this one step to `mutants::run_at` with `gate_job::prepared_paths(project, key)?`'s paths instead of calling `run_step` for it |
 | `Step::Extra(Vec<String>)` | One entry of the workspace's `gate_extra`: the program and its arguments, carried as data on the variant. `args_of` answers nothing for it, so no rule about a cargo invocation is asserted of a step that invokes no cargo |
+| `Step::ForcedEdits` | Phase 2's second step, after `Step::Check`. Carries no data: `run_step`'s arm takes the slice the same way `Step::Red`'s already does (`slice.ok_or(NO_SLICE)?`) and calls `policy::forced_edits_account_for(project, slice)`, which resolves `SliceCrates` and `SliceCode` itself at run time — exactly as `Step::Mutants` resolves `mutation_base` and `Step::Red` resolves `check_red`'s own inputs. `args_of` answers nothing for it, the same reason it answers nothing for `Step::Extra` — and belongs beside `Step::SyncCheck`, `Step::Mutants`, `Step::Red` and `Step::LldChecks` on `mod.rs:2386`'s own enumeration of the steps that invoke no cargo, which does not yet name it |
 | `extra_step(project, entry: &[String]) -> Result<(), String>` | One extra entry run: the entry's first word as a program, the rest as its arguments, at the workspace root and through no shell; a non-zero exit or a program that cannot be run is the failure, naming the entry and carrying its output. A malformed entry never reaches it: `policy::gate_extra` fails the check naming `gate_extra` and the entry it could not read before any step runs |
 | `mutation_base(project) -> Result<String, String>` | The gate's diff base: one decision between the gate commit and the merge base |
 | `merge_base_with_main(project) -> Result<String, String>` | `git merge-base main HEAD` — where the branch was cut from; a failure names the ref when there is no common ancestor |
@@ -2246,6 +2857,34 @@ document does not imply it.
 | [`sync::artifacts()`](crate::sync::artifacts) | The mirror table: `skill/`, `workflow/`, `agent/` |
 | `lid-rs/agent/lid-rs-phase-{2,3,4,5,7}.md`, `lid-rs-review.md` | The agent definitions: `tools:` and the three hooks with the phase literal |
 | `lid-rs/workflow/lid-rs.js` | The unattended build |
+| `policy::forced_declaration_file(crate_root: &Path, code: &SliceCode) -> PathBuf` | The one file consequence (1) targets, resolved by existence: `src/lib.rs` for a crate-root seat (`code.dir` is `CRATE_SRC`); else `code.dir.join("mod.rs")` when that file exists on disk under `crate_root`; else `code.dir.with_extension("rs")` — the fallback, and `SliceCode::module_file`'s own formula, for a slice whose module file exists in neither form yet |
+| `policy::Declaration { before, after }` | What one modified entry reads as: `before` — `HEAD`'s content — and `after`, the file as it stands now, both plain `String`s. There is no absent-`before` value inside this struct — `read_declaration` fails before constructing one. `ChangeKind::of`'s `Created`/`Deleted` classification, from the index column alone, runs first, so an index-column rename or copy never reaches here; a worktree-column rename or copy still classifies `Modified` and does reach here even with no `HEAD` blob under the entry's new name — `read_declaration`'s `git show` then fails on it, and no `Declaration` is built for that entry at all |
+| `policy::read_declaration(project: &Project, file: &Path) -> Result<Declaration, String>` | One entry's before/after pair, read once, `file` already workspace-relative (`changed_under`'s own domain): `git show HEAD:<file>` for `before`, the file's current content for `after` |
+| `policy::forced_edit_scope(relative: &Path, seat: Seat, claims: &Path, code: &SliceCode) -> bool` | The most important definition in this section: whether a crate-relative path is judged at all — `matches_any(relative, &widened_row)` and not `matches_any(relative, &spec_files(claims))`, `widened_row` being `allowed_paths(Phase::Two, seat, claims, code)`'s answer. Two clauses, not three: asks `matches_any` — the **staging** predicate `staged_paths`/`outside_policy_clean` already judge a commit's contents by — never `verdict_of`, the editing predicate, because what a commit carries is `matches_any`'s question, and "in scope" here means read and judged, not permitted to be written; a sibling slice's file is never excluded, since excluding it would exempt it from the one check compensating for `git add`'s inability to express a subtraction (Decisions: "What the forced-edit rule's scope is, exactly," which rejects a third, sibling-excluding clause). The claims file and `src/spec/mod.rs` are excluded by the second clause alone |
+| `policy::is_forced_rename_line(before: &str, after: &str) -> bool` | The leaf every rename is judged by: `fn` must be the line's first token (modulo leading whitespace and `pub`/`pub(...)`/`async`/`unsafe`/`const`/`extern "..."`), followed by a plain identifier, `[A-Za-z_][A-Za-z0-9_]*`, in both `before` and `after` — a `quote!`/`format!` template's `fn #name(` or `"fn {}("` does not start with `fn` and is refused. The name token ends at the first non-identifier byte, so `fn foo<T: Clone>(` is admitted with a generic list after the name; every byte outside the name token, including any generics, must be identical between `before` and `after`. Asks nothing about what the name is: no registry, no claim path, no citation. Residual, stated rather than hidden: a `quote!` block whose own line reads `fn helper(` with a real, non-interpolated identifier still passes (Behaviour, "The template hole," above) |
+| `policy::name_span(line: &str) -> Option<Range<usize>>` | The byte range a function declaration's own name occupies on a line, or none when the line is not shaped as one: composes `name_start` (where the name would begin) and `identifier_length` (how far it runs from there), answering none the moment either leaf does |
+| `policy::name_start(line: &str) -> Option<usize>` | The tokenhood boundary and nothing more: `fn` must be the line's first token — modulo leading whitespace and the modifiers `pub`, `pub(...)`, `async`, `unsafe`, `const`, `extern "..."` — a token, not a prefix, so `fnord` is a different token and is refused, before a modifier exactly as after one. Answers only where a name would start if one follows; whether a name actually does is `identifier_length`'s question, not this one — a bare `fn` and `fn(` both answer a starting byte here and are refused only when `identifier_length` finds no identifier there |
+| `policy::identifier_length(rest: &str) -> Option<usize>` | How far a plain Rust identifier runs at the start of `rest`, in bytes: a letter or underscore, then letters, digits or underscores, ending at the first byte that is none of those — so a generic list may follow the name, and `foo<T: Clone>(` answers three. None when the first byte is neither a letter nor an underscore, which refuses an interpolation placeholder (`#name`) or a format hole (`{}`) as a name on either side, and is exactly what refuses the bare `fn` and `fn(` cases `name_start` answered a position for but named no identifier |
+| `policy::differs_only_within(before: &str, after: &str, before_name: &Range<usize>, after_name: &Range<usize>) -> bool` | Whether two lines already shaped as function declarations differ only inside their own name tokens: the bytes before each name are identical and so are the bytes after it, so the generics, the argument list and everything else the line carries are unchanged and the rename is the whole of the change |
+| `policy::insertion_positions(after: &[&str]) -> Vec<usize>` | The search `a_declaration_inserted_and_the_rest_admitted` needs: every index in `after` whose line equals `pub mod spec;` byte for byte, at column zero — no leading whitespace, which would admit a declaration nested inside an inner `mod` block |
+| `policy::every_differing_pair_is_a_rename(before: &[&str], after: &[&str]) -> Result<(), String>` | A leaf's own work, not a decision: walks both slices in lock step and refuses, naming the pair, at the first line neither identical nor admitted by `is_forced_rename_line`; `Ok(())` once every pair has been checked, unbounded in how many may differ. Requires equal-length inputs — the caller's own obligation, discharged by `admits_forced_edit`'s equal-counts arm or by the insertion arm's constructed `remainder`; called with unequal lengths, `zip` stops at the shorter and this answers `Ok(())` having checked only the common prefix |
+| `policy::a_declaration_inserted_and_the_rest_admitted(before: &[&str], after: &[&str]) -> Result<(), String>` | A leaf's own work: for each index `insertion_positions(after)` names, removes that line from `after` and asks `every_differing_pair_is_a_rename(before, &remainder)`; `Ok(())` on the first candidate that succeeds, or `Err` naming the one line a declaration may add, once every candidate has failed (including when `insertion_positions` names none at all) — its own detail alone, since two line slices carry no file to name; the file itself is `forced_edit_refusal`'s to add, from its own `relative`, never this leaf's, which has no parameter that could hold one |
+| `policy::admits_forced_edit(before: &str, after: &str, is_declaration_file: bool) -> Result<(), String>` | Dispatch with one step of work ahead of it, not pure — splitting both sides into lines (`str::lines().collect()`, no branch of its own) before the three-way branch this project's dispatch/work rule would otherwise call two things at once: equal counts → `every_differing_pair_is_a_rename(&before, &after)`; `is_declaration_file` and `after` one line longer → `a_declaration_inserted_and_the_rest_admitted(&before, &after)`; anything else → `Err`, naming the two line counts. Every branch's own work is a leaf beneath it, replacing `forced_form_of`'s deleted per-file dispatch. A file that is both the declaration file and a validator file is judged by composing both leaves over its own lines, never by choosing one for the whole file |
+| `policy::line_count_refusal(before: usize, after: usize) -> String` | The refusal a before/after pair whose line counts neither arm covers earns, naming both counts: renders `"{before} lines became {after}, which no forced form covers"` — a length difference anywhere but the declaration file is no forced form at all, and a declaration file that gained more than one line has gained something besides the declaration |
+| `policy::ChangeKind::{Modified, Created, Deleted}` | The three kinds one entry's status classifies into |
+| `ChangeKind::of(status: &str) -> ChangeKind` | The classification itself, and the item the `Created`/`Deleted` claims cite (a data-implemented enum has no item of its own to cite otherwise): `?` or `A` in either column, or **`R` or `C` in the index column**, is `Created`; `D` in either column is `Deleted`; anything else `status` names at all is `Modified`. This function only classifies — `status: &str` is all it reads, and it returns the enum, never a refusal: it has no file to name and no `Result` to refuse with. An index-column renamed- or copied-in file has no `before` under its new name, which is exactly why `judge_changed_entry` — which does hold the entry's own path — refuses a `Created` entry outright by name rather than letting `read_declaration` fail on a raw git error, the invariant `Declaration` depends on. A worktree-column rename or copy is not caught by this classification at all: it reads `Modified`, and `read_declaration` does meet that same `git show` failure on it, wrapped as a named refusal by `forced_edit_refusal` rather than surfacing raw (Decisions: "How a changed entry's shape is judged, once it is in scope"). `changed_under` calls `ChangeKind::of` once per entry (from `integrity::changed_entries`'s answer, below); only `Modified` reaches `read_declaration` |
+| `integrity::changed_entries(project: &Project) -> Result<Vec<(String, PathBuf)>, String>` | **New**, `pub(super)` so `policy` can read it: runs `git status --porcelain --untracked-files=all` and excludes the target directory — both moved here from `changed_paths`, unchanged in form — returning the two-letter porcelain status beside each workspace-relative path that survives. `changed_paths` keeps the signature the source already declares (`Result<Vec<PathBuf>, String>`, private) and becomes a thin map over this that drops the code, so its own observable behaviour — same flag, same exclusion, same paths in the same order — is unchanged for `outside_policy_clean` and `changed_within`, its own pre-existing callers; the crate still holds exactly one `git status --porcelain` reader |
+| `policy::changed_under(project: &Project, prefix: &Path, seat: Seat, claims: &Path, code: &SliceCode) -> Result<Vec<(PathBuf, ChangeKind)>, String>` | Reads `integrity::changed_entries`, keeps only the entries `in_this_seats_scope` admits, and classifies each survivor by delegating to `ChangeKind::of` — the workspace-relative path is kept in the answer, since `read_declaration` needs it in that form |
+| `policy::in_this_seats_scope(path: &Path, prefix: &Path, seat: Seat, claims: &Path, code: &SliceCode) -> bool` | Where the workspace-relative → crate-relative conversion `changed_under` needs actually happens: strips `prefix` (`crate_prefix(root, crate_root)`'s answer, reused from `workspace_paths`) from `path`, dropping an entry outside it (another crate's, since `strip_prefix` fails) before the crate-relative remainder is `forced_edit_scope`'s to admit |
+| `policy::judge_changed_entry(project: &Project, entry: &Path, kind: ChangeKind, declaration_file: &Path) -> Result<(), String>` | The *status* dispatch, distinct from `admits_forced_edit`'s *shape* dispatch: `Created` or `Deleted` refuses by name; `Modified` delegates to `modified_entry_admitted`, propagating whatever it returns. Both `entry` and `declaration_file` are workspace-relative — the caller's obligation, not this function's own logic; this function does not resolve `declaration_file`, only compares it |
+| `policy::modified_entry_admitted(project: &Project, entry: &Path, declaration_file: &Path) -> Result<(), String>` | The `Modified` arm's own work: reads the entry once (`read_declaration`) and asks `admits_forced_edit(before, after, entry == declaration_file)` — the declaration flag is the plain equality `entry` bears to `declaration_file`, both already workspace-relative |
+| `policy::no_forced_form_for(entry: &Path, kind: ChangeKind) -> String` | The refusal a created or deleted entry earns, naming the entry and what became of it: renders `` "`{}` is {kind:?}, which no forced form covers" `` — neither forced form is a shape a file can take on or lose, only one a file that already existed at `HEAD` can change by |
+| `policy::forced_edit_refusal(project: &Project, phase: Phase, relative: &Path, allowed: &[PathBuf], detail: &str) -> String` | **New**, a sibling of `refusal_reason` rather than a widened version of it (`shape_agrees` holds `refusal_reason` to the source's own four-argument signature): the identical discipline-row-and-permitted-paths shape, with `detail` — a leaf's own bare error string — standing in for the generic "is not Phase N's to write" opening. The only call site is `seat_forced_edits`, which holds `project`, `Phase::Two`, and this seat's own widened row already |
+| `policy::git_root_matches_workspace(project: &Project) -> Result<(), String>` | Canonicalises both `project.root()` and `git_top_level`'s answer via `canonical` before comparing them, refusing, naming both canonical paths, on any difference or on either failing to canonicalise; `Ok(())` when they agree. A raw string comparison would refuse a symlinked checkout or a `/private`-prefix difference that is not an actual divergence, and this runs unconditionally, before any seat, on every Phase 2. Called once, before any seat is resolved, so a diverged fourth domain (Decisions: "Naming every path domain this section touches") fails the phase closed rather than having every entry silently dropped as "another crate's" |
+| `policy::git_top_level(project: &Project) -> Result<PathBuf, String>` | The git repository's own top level, `git rev-parse --show-toplevel`'s trimmed answer — the fourth path domain's root, read once for `git_root_matches_workspace` to compare against `project.root()` |
+| `policy::canonical(path: &Path) -> Result<PathBuf, String>` | `std::fs::canonicalize`, or the failure naming `path`: what both roots are put through before `git_root_matches_workspace` compares them, so a symlinked checkout or a `/private` prefix is not read as a divergence |
+| `policy::seat_forced_edits(project: &Project, root: &Path, seat: Seat, crate_root: &Path, claims: &Path, code: &SliceCode) -> Result<(), String>` | **New**, the per-seat body `forced_edits_account_for` no longer carries itself — the same factoring `seat_workspace_paths` already does for `workspace_paths`' own per-seat body (`policy.rs:617-644`): resolves this seat's own `claims` (`seat_claims`) and `crate_prefix(root, crate_root)`, converts `forced_declaration_file(crate_root, code)`'s crate-relative answer into the workspace-relative `declaration_file` this seat's calls share (`prefix.join(...)`) — the domain conversion `judge_changed_entry` itself does not do — calls `changed_under(project, &prefix, seat, &claims, code)`, and hands every entry it names, with that same `declaration_file`, to `judge_changed_entry` in turn, wrapping any `Err(detail)` it returns through `forced_edit_refusal(project, Phase::Two, entry, &allowed_paths(Phase::Two, seat, &claims, code), &detail)` before stopping at the first refusal. A seat `changed_under` names nothing for returns `Ok(())` having read no file, the ordinary case, since most Phase 2 runs touch only the claims file itself |
+| `policy::forced_edits_account_for(project: &Project, slice: &str) -> Result<(), String>` | `Step::ForcedEdits`'s own work, run only once `Step::Check` has already passed: calls `git_root_matches_workspace` first, then resolves `project.root()`, the unresolved `claims` (`layout::spec_file(project, slice)`), this slice's `SliceCrates`, and its own-crate `SliceCode` — the same four `workspace_paths` resolves before its own per-seat loop — then for each seat (`crates.seats()`, the same iteration `workspace_paths` already runs) resolves `seat_code(seat, &crates.slice, &own)` and hands `(project, root, seat, crate_root, claims, code)` to `seat_forced_edits`, stopping at the first refusal it returns |
 
 ## Decisions & Alternatives
 
@@ -2272,7 +2911,7 @@ The subject-check reorder in this section breaks the same two tests a **second**
 | Check 12's diff base under the gate | The newest `phase 7:` commit reachable from `HEAD`; `git merge-base main HEAD` when the history holds none | Keep `main`; a `[workspace.metadata.lid_rs] mutation_base` setting; hand the gate to a detached runner and refuse until it reports | Measured here 2026-09-11: `main` as the base offered 1,390 mutants and about seventeen minutes, past the 600 s a subagent is allowed between stream events, so Phase 7 was committed by hand; the newest gate commit offered six. `main` also answers the wrong question — it is what the *branch* changed, and a phase is judged on what the phase changed. A configured base is a value whose wrong setting is a vacuous gate, and it reaches the hook from a file a phase could be argued into rewriting. A detached runner keeps the seventeen minutes, adds a process whose failure the hook cannot see, and leaves the commit waiting on it; making the run proportionate removes the reason for it. The `mutants` subcommand and CI keep their own bases, because a human and a release ask different questions. (This row's objection to a detached runner is answered, not reversed, by "The gate runs detached" below: what made that alternative unworkable here was a result the hook could not observe and a commit that still waited on it in the same call: a job record the next poll reads answers the first, and a commit decided on a later call rather than the same one answers the second. Narrowing the base is what bought time before either was designed; it stopped being enough once the narrowed base itself reached the cost measured at that section's opening.) **Claims:** one new claim gives the gate's mutation step a `--diff-base` of `gate_base`'s commit — a *sibling* of `TheBaseIsTheNewestGateCommitReachableFromHead`, not a sharer of it: that claim is the red run's rule about which commit `gate_base` answers with, and this one is the gate's rule about what the mutation step does with the answer, so either could change without the other. One new claim makes the base `git merge-base main HEAD` when the history holds no gate commit, and one more fails the step naming the ref when no merge base exists. |
 | The version bump at Phase 7 | The stop hook raises `[workspace.package] version` one patch level from the manifest at `HEAD`, by a line patch, and regenerates `Cargo.lock`; every cargo step is `--locked` | The `toml` crate; `cargo set-version` from cargo-edit; leave the bump to the human, as it was | Eight hand commits on the record branch were version or lock repairs, and two of them were the same publish trap twice: a `phase 7:` commit that keeps the released version packages a version a registry already holds, and the gate that would have said so is the gate the commit claims to have passed. A TOML dependency is the one the `cargo-lid-rs` slice already rejected ("JSON / metadata parsing"), and one line of one file is not the evidence that overturns it. `cargo set-version` is a third-party binary the hook would have to require installed in every consumer, to edit the same line. Leaving it to the human is what was measured, and it is what failed. **Claims:** one new claim has `bump_workspace_version` write a version one patch level above the workspace `version` the root manifest holds as committed at `HEAD`, which is also its idempotence — where in a stop's order the bump runs is `gate_job::start`'s and no claim's; one for the line patch's target — the first `version = "` line between `[workspace.package]` and the next line beginning `[`, the rule that keeps a later table's `version` safe; one for its failures, naming what was looked for when the header, the line, or three numbers are missing; one for the lock being brought into agreement with `cargo update --workspace --offline`; one for `args_of` putting `--locked` on every cargo step; and one for the subject-version refusal, which is a sibling of `ACommitSubjectMustCarryThisPhasesTag` — that claim is about the tag and says nothing about a version. |
 | The gate's doc step | `cargo doc --no-deps --document-private-items` | Keep the weaker `cargo doc --no-deps` | Without the flag rustdoc never visits a private item, so a broken link there is not an error but an item rustdoc did not read — and a LID slice is mostly private items. The weaker form hid a real rustdoc error until it was found by hand (record branch `d3f9040`). README §4.5, CLAUDE.md and the catalog's `doc` command carried the flag; the skill's `references/phase-7.md` and `.github/workflows/gate.yml` did not, and neither did this copy — all three were corrected together when the hook's copy was fixed, which is the drift §4.5's "every copy of the list a project keeps must match" forbids. **Claims:** one new claim gives `args_of`'s doc step `--document-private-items`. `PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce` and `PhaseOneChecksTheDocs` say only "doc" and "rustdoc" — they name the step's place in the order, not its arguments — so neither is reworded, and the flag is a claim of its own that both orders' doc step satisfies. |
-| The companion seat's claims file | `seat_claims`: the layout's answer for the own seat, the companion module directory's `spec.rs` for the companion seat | Give `layout` a companion door (`companion_spec_file`) and ask it; move a crate-root proc-macro slice's claims to the companion's `src/spec.rs`; leave the own crate's relative answer in place | Measured 2026-09-12 on `lid-rs-macros`, the first crate-root proc-macro slice under a companion: Phase 2 was admitted only `lid-rs/src/spec.rs`, while the LLD, the six existing claims and their `macro_edge!` lines all live in `lid-rs/src/lid_rs_macros/spec.rs`, so the phase could not commit. Which directory a companion is, the layout already answers (`Form::Companion` is `module_dir`); which file in it holds claims is the colocation rule (`spec.rs` beside the module), not a second reading — so the policy joins the two answers it already holds rather than opening a door for a fact with one possible value. Moving the claims would split a slice's claims across the companion's crate root and its module against README §11.1. **Claims:** add `TheCompanionSeatsClaimsFileIsItsModuleDirectorysSpec`, and correct `PhaseTwoMayWriteOnlyTheCompanionsSpecFiles` in place, whose "the same answer the layout gives for the slice, placed in the companion" is the reading this row replaces and now contradicts the new claim. In place, not by the rename-and-alias rule this document states for a reworded claim: that rule exists so a changed behaviour is a new `struct` line the red run diffs and Phase 5 reddens, and here the behaviour is already delivered and gated under the new claim — a renamed claim would enter the red set with a validator that is green on arrival, which the red check refuses and no phase could make red. A claim whose text is corrected to match behaviour another claim already gates is a documentation defect (tenet 1) and keeps its name. Corrected, Phase 2's companion row is the companion's module directory's `spec.rs`, and its validator reaches that row through `workspace_paths`/`allowed`, which resolve the seat's claims file, rather than by calling `allowed_paths` with a raw claims path of the validation's own choosing — a validation that chose the path would assert the layout's own-crate answer the claim exists to refuse; rewriting that validator is Phase 5's, as work on a claim outside the red set that must stay green. |
+| The companion seat's claims file | `seat_claims`: the layout's answer for the own seat, the companion module directory's `spec.rs` for the companion seat | Give `layout` a companion door (`companion_spec_file`) and ask it; move a crate-root proc-macro slice's claims to the companion's `src/spec.rs`; leave the own crate's relative answer in place | Measured 2026-09-12 on `lid-rs-macros`, the first crate-root proc-macro slice under a companion: Phase 2 was admitted only `lid-rs/src/spec.rs`, while the LLD, the six existing claims and their `macro_edge!` lines all live in `lid-rs/src/lid_rs_macros/spec.rs`, so the phase could not commit. Which directory a companion is, the layout already answers (`Form::Companion` is `module_dir`); which file in it holds claims is the colocation rule (`spec.rs` beside the module), not a second reading — so the policy joins the two answers it already holds rather than opening a door for a fact with one possible value. Moving the claims would split a slice's claims across the companion's crate root and its module against README §11.1. **Claims:** add `TheCompanionSeatsClaimsFileIsItsModuleDirectorysSpec`, and correct `PhaseTwoMayWriteOnlyTheCompanionsSpecFiles` in place, whose "the same answer the layout gives for the slice, placed in the companion" is the reading this row replaces and now contradicts the new claim. In place, not by the rename-and-alias rule this document states for a reworded claim: that rule exists so a changed behaviour is a new `struct` line the red run diffs and Phase 5 reddens, and here the behaviour is already delivered and gated under the new claim — a renamed claim would enter the red set with a validator that is green on arrival, which the red check refuses and no phase could make red. A claim whose text is corrected to match behaviour another claim already gates is a documentation defect (tenet 1) and keeps its name. Corrected, Phase 2's companion row is the companion's module directory's `spec.rs`, and its validator reaches that row through `workspace_paths`/`allowed`, which resolve the seat's claims file, rather than by calling `allowed_paths` with a raw claims path of the validation's own choosing — a validation that chose the path would assert the layout's own-crate answer the claim exists to refuse; rewriting that validator is Phase 5's, as work on a claim outside the red set — red from Phase 5 until Phase 6 widens the row, not green throughout, the correction “How the three data edits needing a wrong-but-compiling answer are skeletoned” (below) makes in full. |
 | Stop-refusal budget | Refuse while the check fails, up to Claude Code's cap of eight | One refusal then allow (the first design); refuse forever | A failing check is not a reason to let the phase end; eight rounds of clippy output is more than a fixable phase needs, and the cap leaves a dirty, uncommitted tree the next precondition refuses. A `stop` block is always allowed, so an honest stop is never blocked. |
 | Trusted binary in the tool's own workspace | Hooks name the installed `cargo-lid-rs` directly, refreshed from `main` after merge; no synced script | A synced `hooks/run` script preferring `cargo run -p cargo-lid-rs` here (the first design); a separate worktree build | A worker in this repository edits the hook's own source; running it from the tree means the policy is whatever the worker last wrote. Enforcing only landed policy is the price of the tool being its own consumer. |
 | Instrumentation | A per-agent tally kept by the hooks, written as commit trailers | Parse `agent_transcript_path`; no instrumentation until the design settles | The hooks see every call and refusal; the transcript format is undocumented. Trailers put the measurement where the review already happens, from the first phase this design runs. |
@@ -2311,6 +2950,34 @@ The subject-check reorder in this section breaks the same two tests a **second**
 | Which halves are green at Phase 3, and what makes each claim red anyway | Every claim's validation carries the case `Ok(None)` gets wrong, beside the case it gets right | One validation per half; accepting that some claims arrive green and stating it at Phase 5 | The precedent is the `policy::gate_extra` row above: a skeleton that answers the common case leaves each claim half-green, and the claim is red only if its validation also drives the case the skeleton answers wrongly. Here the negative halves are all green against `Ok(None)` — a tip whose tag is another phase's, a tip with no `Lid-Rs-Phase` trailer, a tip already on `main` — because "the stop commits on top of it" is exactly what never replacing does. So each of those three validations asserts the *contrast*: the negative case leaving two commits, and beside it the positive case — tag, trailer, and off `main` — leaving one. The restore claim's validation asserts that after a refused stop the tip's hash has changed while its subject and trailers have not, which `Ok(None)` leaves untouched, so it is red on its own. The mutation-base claim is not driven through a stop at all: it is observed at leaf level, over a fixture whose history carries two `phase 7:` commits — `mutation_base` answers the newer, `undo_tip` runs, `mutation_base` answers the older — and it is red the ordinary way, because `undo_tip` is a `todo!()`. The two agent-count claims part the same way: `tally::merged` answering this agent's tally is already right for a resumed agent, which Phase 5 states as green early, and wrong for a fresh one, which is where its validation drives it; `tally::agents` answering `[this]` is right for a first attempt and wrong for a replacement by a second agent. And `TheTallyIsWrittenAsTrailers`, reworded, is red through the sixth line, but only because its validation is **stop-driven**: the renderer is written whole at Phase 3 and would satisfy any assertion made of it directly, so the validation drives a stop that replaces a tip and reads `Lid-Rs-Reworks: 1` off the commit that comes out, which `next_reworks` answering `0` cannot produce. A validation of the renderer alone would be green on arrival and the claim would enter the red set unreddenable. |
 | What the replacement's trailers count | The agent's own tally when the replaced commit already names that agent; the replaced commit's counts added to this agent's when it does not | Always the agent's tally (restart); always the sum (accumulate); summing the on-disk tallies of every named agent | The two cases are both real and they differ: an interactive session resumes the worker, which keeps its `agent_id` and whose tally already counts the rejected attempt — measured on this slice's own branch, where a Phase 4 rework's trailers read 8 edits where the replaced commit read 5 — while the unattended workflow spawns a fresh worker for the rework, whose tally starts at zero. Restarting always loses the first agent's work; summing always double-counts the resumed one. Summing the on-disk tallies would be simpler, but they live under the target directory, which is scratch and may be cleaned between attempts, so a cleaned tree would silently undercount; the commit is the durable record and its own trailers are what the replacement reads back. **Claims:** one new claim keeps a resumed agent's counts from being added to a commit that already covers them; one adds a new agent's counts to the replaced commit's; one has `Lid-Rs-Agent` name every agent whose work the commit carries, in order and none twice. And one more for the reading itself, since the commit is the durable record only if a record it cannot read is a failure and not a zero: a trailer line the renderer could not have written — an absent `Lid-Rs-Agent` or count line, a count that is not a number — fails naming that line, cited by `tally::from_trailers`. Silently defaulting there would file the replaced commit's work under counts nobody kept. |
 | Whether the attempt count survives the replacement | `Lid-Rs-Reworks`, the number of commits this one replaced | No new trailer — the agent list is the only record; a line in the commit body | The attempt count is a quality signal stacking made visible by accident, and a design that replaces commits loses it unless it is written down: a phase that took four tries would read exactly like one that took one. The agent list carries it only when the reworks were done by different agents, which is the workflow's case and not the interactive one. A body line is prose a reader must parse; a trailer is what `git log --format=%(trailers:key=…)` already answers with. **Claims:** one new claim makes the trailer one more than the value the replaced commit carries, and zero when that commit carries none or when nothing is replaced — the two zeroes are one rule, because a phase commit made before the rework change carries no such line and reading its absence as anything else would refuse to rework it. Cited by `Replaced::next_reworks`, which is the whole of that arithmetic, and by `Replaced::of`, which is where the absent line becomes the zero; the renderer is handed a number and decides nothing. And `TheTallyIsWrittenAsTrailers` is **reworded**, the sixth rewording this document records: it names five trailers where the block now has six, and says "the agent being the id the tally was kept under" where a replacement's `Lid-Rs-Agent` may name two. A rename with the retired name kept beside it as a `#[deprecated]` alias, by the rule this document states for a reworded claim; its one validator is named for it, so no mark is needed. The rewording is what puts it in the rework change's red set, which is therefore **fourteen** claims — the thirteen added here and this one renamed. |
+| Where a phase's own artifact forces an edit outside its row is enforced | `PreToolUse` admits the file, in the phase's ordinary allowed-set shape; the phase's own check (`phase-check 2`) verifies the staged diff of that file is exactly the forced form | Judge the diff from the tool call's own input, wholly at `PreToolUse`; refuse the file outright at `PreToolUse`, with no widening at all; widen the seat to the whole file with no content rule; keep landing the line by hand, as today | `PreToolUse` sees a proposed tool input, not the file it would produce, so it cannot soundly tell "this edit adds only a `pub mod spec;` line" from arguments alone — the check that can is the one already reading the file after the edit, at the phase's own stop. Refusing outright leaves the agent no legitimate path for an edit the methodology requires, which is worse than today's hand commit: today a human lands one line; a hard refusal here leaves nobody able to. Widening with no content rule reopens exactly the confused-deputy door the colocation correction (above) narrowed once already — Phase 2 could rewrite the module file or `src/lib.rs` outright, and nothing would fail. A hand commit is the thing a gate that exists must stop needing (tenet 2). **Claims:** one new claim has `PreToolUse` admit each seat's widened row with no content judgment of its own; one has `phase-check 2` refuse the phase when any entry in the forced-edit rule's scope is neither a declaration insertion nor an admitted rename. |
+| Which file the forced declaration goes in | Resolved by existence, not by formula, in this order: `src/lib.rs` for the own seat's crate-root case first (`code.dir` is `CRATE_SRC`, a structural test, not an existence one, so it does not compete with the next); else `code.dir.join("mod.rs")` when that file exists on disk; else `code.dir.with_extension("rs")` as the fallback | Reuse `SliceCode::module_file` (`dir.with_extension("rs")`) as the identity `is_declaration_file` is compared against | Verified on disk: `src/<slice>.rs` exists for **zero of the eight** module slices under `cargo-lid-rs` — `phase`, `catalog`, `init`, `layout`, `lld_review`, `sync`, `coach`, `headless_canopy_agent` all declare their children in `src/<slice>/mod.rs` instead. `module_file`'s formula has never been wrong in a way anything could observe, because `allowed_paths` (`policy.rs:349`) chains it with the bare directory entry, and the directory prefix-matches the real `mod.rs` regardless of what the sibling formula names — sound as a member of a union, unsound as a file identity. This section is the first design to want the identity, compared against each changed entry to decide `admits_forced_edit`'s `is_declaration_file` flag, so it is the first place the formula's narrowness is load-bearing, and `module_file` itself is not touched: both Rust module forms are legal, the union is correct for what it does today, and changing it would move path admission for the seats that already rely on it, for no gain. Resolving by existence also means a slice that genuinely uses the sibling form works without a second rule, which the formula alone would get right only by accident. The order matters, and this cell now matches the Shape row (`policy::forced_declaration_file`, below) rather than disagreeing with it: an existence test with no antecedent condition, tried before the structural crate-root check, always matches once tried, so a formula that tried `code.dir.join("mod.rs")` before asking whether `code` is a crate-root seat's would never reach `src/lib.rs` at all — and on the one reachable input where a crate-root seat's `src/mod.rs` happens to exist on disk, the two orders name two different files for the same declaration, exactly the disagreement Phase 2 deriving claims from this row and Phase 6 implementing from the Shape row must not be left holding. |
+| What the forced declaration (consequence (1)) is, exactly | One added line, matching `pub mod spec;` byte for byte at column zero — no leading whitespace — in the one file `forced_declaration_file` names (the seat's module file, or `src/lib.rs` for the own seat's crate-root case); every other line that differs there is judged independently by the rename rule, not required to be absent | `mod spec;` with no `pub` also admitted; a trimmed match, admitting the line nested inside an inner `mod` block; a diff that also removes a line; requiring the declaration file's diff to contain *nothing but* the added line (this document's own first reading, corrected by the fatal finding below); treating every file under the widened location as a candidate declaration site rather than naming the one it belongs in | Every existing slice's own declaration in this workspace is `pub` (grepped for this decision); nothing here found a case where a private `mod spec;` still lets a citation outside the slice's own descendant modules see it, and precedent, not a re-derivation of Rust's privacy rules, is what this decision rests on — recorded as open rather than settled (Deferred item 13). A trimmed match would admit an indented `mod spec;` nested inside some inner `mod` block, which declares a *different*, private item and is not the forced form at all — the exact-bytes-at-column-zero rule is one sentence and it closes the question rather than leaving Phase 6 to guess it. Admitting a removed line as well as an added one would admit an edit that also deletes an unrelated declaration, exactly the kind of edit the whole mechanism exists to keep out of Phase 2's hands. Requiring nothing else in the file to change was the design's own fatal flaw: all eight of `cargo-lid-rs`'s module slices hold `pub mod spec;` and their `#[cfg(test)]` validators in the same `mod.rs`, so a Stage 3.5 mark-drop changes that file for both reasons at once, and a rule demanding the diff be *only* the added line refuses its own central case. Naming the one file this form's insertion belongs in, rather than treating the whole widened location as candidates for it, is what lets `admits_forced_edit` compare `is_declaration_file` by a plain equality test — the other lines under the location, in this file or any other, are consequence (2)'s alone (the row below). |
+| Whether the forced-edit seat is a mechanism every phase gets, or Phase 2's alone | Phase 2's alone | A general forced-edit mechanism, parameterised over which phase and which file | Phase 3, 4, 5 and 7 already own the whole slice directory and `src/lib.rs` (`module_and`, above); nothing about any of their own artifacts is ever forced into a file outside that set, because there is no file left outside it to be forced into. Phase 2's row is the one row narrower than "the whole slice," which is the entire reason both of this section's gaps exist. A mechanism built for a second caller that does not yet exist is a mechanism with no evidence for its own shape; the next forcing phase, if one is ever found, is this document's `cascade-seat` reservation to design against, not a parameter added here on spec. |
+| Whether the validator-rename consequence needs a widened seat, and what actually triggers it | Yes — triggered by removing `#[lid(free)]` from a claim (the burn-down plan's Stage 3.5, done as an ordinary Phase 8 reword to `spec.rs`), not by a rename on its own. `misnamed`'s guard (`lid-rs-macros/src/claim/mod.rs:362-368`) compiles a misnamed validator only while every claim it cites is free; the mark's removal is Phase 2's own edit, and the failure it exposes is in a validator outside Phase 2's row, under Phase 2's own `cargo check --all-targets` | No widening: a bare rename-plus-alias, with every existing citation unchanged, does not fail check 14 at Phase 2's own check (verified against the source: `admits`/`expected_name` compare the *literal* last segment a citation writes, never a resolved name) | **The rejected alternative here is this document's own first reading, corrected rather than erased.** It is true as far as it goes — a rename alone forces nothing — and it is the wrong trigger: this workspace carries free-marked validators by the dozen for exactly the reason the mark exists (52 in `cargo-lid-rs/src/phase/spec.rs`, 91 in `coach/spec.rs`, 82 in `headless_canopy_agent/spec.rs`, 49 in `lld_review/spec.rs`), the burn-down plan removes those marks slice by slice as Phase 2 edits, and the project's own ledger records the resulting break already observed once, at `init`'s Phase 2 on 2026-09-12. A seat that stayed unwidened on the rename-alone reading would have missed the real trigger entirely. |
+| What the forced-edit rule's scope is, exactly | The **staging** predicate, not the editing one, applied twice, nothing more: a changed, crate-relative path is in scope iff `matches_any(relative, &widened_row)` and `!matches_any(relative, &spec_files(claims))`, `widened_row` being `allowed_paths(Phase::Two, seat, claims, code)`'s answer once this section lands (`policy::forced_edit_scope`) | Enumerating the widened location by hand as "the directory and the module file" (this document's first fatal finding); `verdict_of(relative, &widened_row, code, claims) == Allowed` and `verdict_of(relative, &spec_files(claims), code, claims) != Allowed` (this document's *second* fatal finding), which asks whether the agent may *write* the file, not what a *commit carries*, and answers `false` for `lld.md`; and a third clause, `!code.under_another_slices_dir(relative)`, subtracting a sibling slice's directory the same way `admits_file` does for the editing question (this document's *third* fatal finding) — sound-looking, and wrong, because "in scope" here means *read and judged*, not *permitted to write*: excluding a sibling's file grants the seat nothing it did not already refuse, and for a crate-root seat, whose `widened_row` is the bare `src` prefix, it silently exempted every sibling directory from the one check compensating for the pathspec `staged_paths` builds being unable to express a subtraction, reopening exactly the regression this section otherwise closes, one clause over | Review has now found this same error three times, in three shapes: a hand-written enumeration of "where the forced edits can land" always turns out to already contain a file that was the phase's before this section existed — first the declaration file doubling as a validator file, then the claims file itself, since colocation puts it inside the very directory `module_and` names (both counted as the first shape: an enumeration by hand). Fixing the second of those by asking `verdict_of` twice *reads*, but the check this section guards is what a **commit** carries, decided by `matches_any` (`staged_paths`, built from the same `allowed_paths` this section widens), not by `admits_file`'s further-refined editing answer — `lld.md`, under the slice's directory but not Rust source, is exactly the file the two predicates disagree on, admitted by `matches_any` and refused by `verdict_of` (the second shape). Before this section, Phase 2's row is `spec_files(claims)` alone, two bare files, so `lld.md` is under neither and `outside_policy_clean` refuses it — Phase 2 is the one phase immune to "Staging is the open half of this" (above) — and widening the row without switching to `matches_any` would have reopened that immunity silently. The third and newest shape is subtler still, and it is this document's own author's: a third clause, subtracting a sibling slice's directory, read as a safety measure — since no phase of this slice's may *write* a sibling's file, why let this check see it — but "in scope" carries two different meanings here. For the **seat** (`allowed_paths`/`admits_file`), in scope means the agent may *edit* this file. For **this check**, in scope means the file is *read and judged* once staged. The third clause narrowed the second meaning while reasoning from the first: it read as narrowing what the agent could reach, when what it actually narrowed was what this check would ever look at, on a set `integrity::under_any` (`integrity.rs:93-95`) already prefix-matches into `staged_paths`' own directory entry regardless of sibling, before `stage_and_commit`'s `git add -A -- <paths>` (`ending.rs:213,217`) ever runs on that already-computed file list — the pathspec `staged_paths` builds cannot express "this directory except those" (Staging is the open half of this, above), and `under_any` inherits that inability rather than closing it, the very gap this check exists to compensate for. `under_any` and `matches_any` share one prefix semantics over one `git status --porcelain` read (`changed_entries`), so the set this check judges and the set that ends up staged are not merely both wide: they are, provably, the same set, modulo the two spec files this check alone excludes. Removing the third clause is a no-op for a module slice, whose `other_slices` is always empty (`under_another_slices_dir` never excluded anything there), so the regression was confined to crate-root seats, exactly where the widened row is the whole crate's `src`. **Claims:** one new claim gives `forced_edit_scope`'s definition — `matches_any` against the widened row, and not against `spec_files(claims)`, two clauses and no more — as the whole of what determines whether a changed entry is judged by this section at all. |
+| How a changed entry's shape is judged, once it is in scope | Purely syntactically, with no registry and no claim name: `integrity::changed_entries`, a new sibling beside `changed_paths` carrying each entry's status alongside its path, feeds `ChangeKind` (`R`/`C`/`?`/`A` → `Created`, `D` → `Deleted`, else `Modified`); a `Modified` entry's before/after text goes to `admits_forced_edit`'s pure dispatch, whose two leaves ask only whether a changed line is a function declaration whose plain-identifier name alone differs (`is_forced_rename_line`) — never whether the new name is one some claim admits | Against the registry: `slice_claim_names` (`phase::slice_claims` over the registry dump) gives this slice's claim names and a leaf checks a changed identifier against that list (this document's own earlier reading, corrected here); per changed item, resolving each item's own `#[validates(...)]` citation list; enumerate which validators a given claim's mark-removal affects, by resolving the claim path against the registry or the source; `git diff --name-only HEAD` in place of `git status --porcelain`, missing a brand-new untracked file entirely; a second, independent `git status` read rather than adding `changed_entries`; widening `changed_paths`' own signature to carry the status code; classifying an index-column `R`/`C` as `Modified` and letting `read_declaration` fail on a raw git error instead of a named refusal | `lid-rs-macros` is a proc-macro crate with no workspace dependencies, so `cargo-lid-rs` has no path to `admits` or `snake_case` at all — a registry-based reading would have to reimplement check 14's naming rule from scratch to use it, which is a second copy of what the compiler already checks, not the syntactic read the shape-pass carve-out permits. Every claim-path-resolving alternative is a second implementation of what only the registry may do (constraint 2), and none is needed: the question this design asks is never "is this the right name," only "is this line shaped like a rename and nothing else," which a registry has no bearing on either way. `git diff --name-only HEAD` reads only tracked modifications, and the ordinary Phase 2 run writes a brand-new `spec.rs` that is untracked until `stage_and_commit` runs — exactly the file `gate_job::fingerprint` already had to stop missing the same way (Decisions: "The fingerprint's form"). A second `git status` read is the duplicated-reading pattern this same row's own reasoning refuses two paragraphs up, so a sibling function is added rather than a second reader. Widening `changed_paths`' own signature — this document's first attempt — cannot work at all: `shape_agrees` (`lld_review`, checked at `phase-check 1`) holds a Shape row naming a function the source already declares to that source's own arity and return type, and the source will not gain the widened signature until Phase 3, after the Phase 1 check that refused it — a row can never agree with a signature that does not exist yet. `changed_entries` is new, so `shape_agrees` has nothing in the source to compare it against; `changed_paths` keeps exactly the signature it already has and becomes a thin map over `changed_entries`, so the crate still gains no second `git status --porcelain` reader. `R` and `C` in the index column are real porcelain codes for a renamed- or copied-in file, which has no `before` blob under its new name at all: reading the index column's `R`/`C` as `Modified` would have `git show HEAD:<new path>` fail with a raw git error the agent cannot act on, where `Created` gives the same refusal by name every other new file already gets. A worktree-column rename or copy (`" R"`, `" C"`) is not this alternative's case and is not rejected by it: `ChangeKind::of` tests the index column alone, so a worktree-column `R`/`C` already falls through to `Modified` today, and `read_declaration` does then meet `git show HEAD:<new path>`'s failure on it — but not raw: `judge_changed_entry` propagates it as `modified_entry_admitted`'s own `Err`, and `seat_forced_edits` frames every `Err` through `forced_edit_refusal` before it reaches the agent, so the phase still refuses, naming the file, though not the kind of change that produced the refusal. It fails closed, not silently. |
+| The size of the widened set for consequence (2) | The slice's directory and module file — `module_and(code, &[])`, the same location Phase 5 already writes for the own seat; Phase 5's own footprint *minus* `tests/ui` for the companion — because a validator can live in any `.rs` file under it, not only the one the declaration names | A narrower set, such as only files already containing `#[cfg(test)]`; the one declaration file, on the theory that validators are usually kept beside it; the companion's full Phase 5 footprint, `tests/ui` included | Which files hold a `#[cfg(test)]` block is exactly the kind of fact only a syntactic read can answer, and computing it to *narrow the admitted location* would move that read to `PreToolUse`, which this document's own enforcement-point decision (above) already refuses: `PreToolUse` judges tool inputs, not file contents. The widened *location* is deliberately generous — it is the *content* rule that must do the real work here (Forced edits, above), and it is stated as doing so rather than left to read as a modest addition; keeping the wrong-validator, wrong-name half of that job with `cargo check --all-targets` and check 14 (Forced edits, "Two mechanisms," above) is what keeps the location's generosity from being a breach. The companion's `tests/ui` is excluded, not merely absent by oversight: it holds a compile-failure fixture and its `.stderr`, neither of which either forced form has any shape for, and gaining a path to one is not a consequence-(2) fact — the exclusion is what makes "the same footprint Phase 5 already writes" true for the own seat and false, by exactly `tests/ui`, for the companion. |
+| Naming every path domain this section touches | Four, named rather than conflated: crate-relative (`SliceCode.dir`, `spec_files`, `module_and`, `forced_declaration_file`, what `forced_edit_scope`/`matches_any` read); workspace-relative to `project.root()` (Cargo's own `workspace_root`, what `crate_prefix` converts crate-relative paths into — `seat_forced_edits` reuses the same conversion for `forced_declaration_file`'s answer, `prefix.join(...)`, so it can be compared against `changed_under`'s workspace-relative entries in `judge_changed_entry` rather than never matching them); absolute (`layout::slice_dir`, a crate root itself); and the git repository's top level — `git status --porcelain` emits paths relative to the repository's top level by git's own definition, regardless of the invocation's working directory (measured: run from `cargo-lid-rs/src/phase/`, it names a file there byte-identically to the same command run from the repository root), never resolved against Cargo's `workspace_root` | Treating `project.root()` and the git repository's top level as one domain, since in this workspace they name the same directory | The first three are this section's own; the fourth predates it — `integrity::changed_paths` already read `git status --porcelain` this way before this section existed — and this document's own standard, naming every domain rather than conflating any pair (`phase::slice_claims`'s doc comment sets that precedent), is not met while the fourth goes unnamed. `project.root()` is Cargo's answer to where the workspace manifest lives; the git repository's top level is a fact about the repository itself, independent of the invoking process's working directory or of what `cargo metadata` reports — the two are settled to coincide in this workspace only because its single cargo workspace and its single git repository happen to share a root directory, a fact about this project's layout, not a rule git or Cargo enforces between them. |
+| Whether a diverged fourth domain fails open or closed | Closed: `forced_edits_account_for` calls `git_root_matches_workspace` first and refuses, naming both canonicalised paths, on any disagreement between `project.root()` and `git rev-parse --show-toplevel`, both put through `std::fs::canonicalize` first | Fail open — let `changed_under` drop every entry it cannot strip a prefix from, as it already does for a genuinely foreign crate's file, and let the phase pass having judged nothing; comparing the two paths as raw strings, without canonicalising either | `crate_prefix(root, crate_root)` computes a prefix relative to `project.root()`; `changed_entries` reports paths relative to the git repository's top level. The existing reader `integrity::changed_paths`/`outside_policy_clean` fails closed on this same possible divergence today, by construction, since a path it cannot match against `staged_paths` is named as outside the policy rather than silently ignored — inverting that on the one path this section adds, which is a security control on what a commit carries, would make the widened admission unenforced exactly when the assumption it depends on breaks, and unenforced silently, which is worse than refusing a phase that could otherwise have run: a workspace where the two domains diverge is rare and the refusal is cheap, while a check that reports success having verified nothing is a false green no later step catches. A raw string comparison would itself produce a false positive — refusing every Phase 2 over a symlinked checkout or a `/private`-prefix difference that is not a real divergence — and this refusal runs unconditionally, before any seat, on every Phase 2 this tool ever checks, not only a workspace where the two roots happen to coincide textually; canonicalising both sides first is what keeps the refusal answering the question it is asked, divergence, rather than a normalisation artifact. **Claims:** one new claim has `forced_edits_account_for` refuse the phase, naming both canonicalised paths, before resolving any seat, when `project.root()` and the git repository's top level disagree once both are canonicalised. |
+| Where `Step::ForcedEdits` runs, relative to `Step::Check` | After it, and only after it: Phase 2's plan is `[Step::Check, Step::ForcedEdits]` | Before `Step::Check`; the two folded into one step; run unconditionally regardless of order | Neither `admits_forced_edit` nor `is_forced_rename_line` reads a registry, so the ordering no longer guards a compile dependency — it guards a message. A tree that fails to compile stops at `Step::Check`, and the agent sees the compiler's own check-14 message, naming the identifier it expects, before the forced-edit check could say anything about a line it can only classify as shaped-right or not, never right-or-wrong by name. Running the forced-edit check first would occasionally have it refuse a line the compiler was about to explain better. Folding the two into one step would still have to decide an internal order, for no benefit — `execute_with`'s existing first-failure-stops semantics already gives the right behaviour to two ordered steps for free. **Claims:** one new claim gives `plan`'s Phase 2 answer as `[Step::Check, Step::ForcedEdits]`, in that order; one has `run_step`'s `Step::ForcedEdits` arm take the slice (`slice.ok_or(NO_SLICE)?`) and call `forced_edits_account_for`, taking no data on the variant itself, the same shape `Step::Mutants` and `Step::Red` already have — `SliceCrates`/`SliceCode` are `forced_edits_account_for`'s own resolution, not this arm's, and deliberately unclaimed: it is plumbing with no wrong answer of its own that the red set's twenty claims do not already observe end-to-end (a wrong `SliceCrates` or `SliceCode` breaks every claim downstream of it, and check 12 already reaches this body through two of them), not a decision this document owes its own claim, the way `forced_edit_scope`'s definition or `git_root_matches_workspace`'s comparison are. |
+| How the three data edits needing a wrong-but-compiling answer are skeletoned | All three land together, at Phase 6, not before: `plan`'s Phase 2 arm stays `vec![Step::Check]` and `own_table`/`companion_table`'s Phase 2 arm stays `spec_files(claims)` alone, both through Phase 5, unchanged from today; `run_step`'s new `Step::ForcedEdits` arm is wired to a `todo!()`-bodied `forced_edits_account_for` from Phase 3 onward, so `Step`'s match stays exhaustive though nothing reaches the arm while `plan` never emits the variant; `NO_SLICE`'s text is left exactly as it reads today, needing no placeholder at all. Phase 6 changes all three at once: `plan` to `[Step::Check, Step::ForcedEdits]`, the two tables' Phase 2 arm to the union with `module_and(code, &[])`, and `NO_SLICE` to its phase-neutral wording | Writing any of the three real answers at Phase 3; leaving `run_step`'s new arm unwired until Phase 7; giving `NO_SLICE` a placeholder value as if it needed one, the way a function body needs `todo!()`; hand-counting the validations affected outside this change's own red set from the call graph, rather than measuring `cargo test --lib`'s own report — tried twice in this row and wrong both times, in the same direction: once naming “two existing, green validations” as the whole of the class, missing `the_companion_seats_claims_file_is_its_module_directorys_spec`, which is red now for an unrelated reason and is no member of that class at all; and once naming “four existing, pre-dating-this-section validations in `integrity.rs`” as the whole of the window `changed_entries` opens, missing sixteen more of the measured twenty-three, `gate_commit` chief among the uncounted callers. Both undercounts share one cause: a `todo!()` on a path several callers share reddens every one of them transitively, and a hand reading of the call graph stops at the callers it happens to name, not the callers that exist | Three existing validations sit outside this change's own red set, though only two of them are green and must not be made to fail for a reason that is not theirs: `phase_two_checks_the_claims_build` asserts `plan(Phase::Two, &[], &[]) == [Step::Check]` exactly, and `warnings_do_not_fail_phase_twos_check` calls `check(&project, Phase::Two, None)` twice, with no slice. The third, `the_companion_seats_claims_file_is_its_module_directorys_spec` (`policy.rs:1944`, validating `TheCompanionSeatsClaimsFileIsItsModuleDirectorysSpec`, a delivered-and-gated claim outside the twenty), is not a member of this green-too-early class at all: its Phase 5 rewrite asserts the post-widening seven-path answer from `workspace_paths`, so it is red from Phase 5 until Phase 6 widens the row, and green once the widening lands — the ordinary window between a Phase 3 skeleton and a Phase 6 implementation, the same class `changed_entries` falls into below, verified by running it: it fails today. The `spec.rs` comment on that same rewrite (`spec.rs:441-446`) calls it “work on a claim outside the red set that must stay green,” which carries the identical error; it is corrected together with this row, so a later reader does not recover the wrong version from the surviving copy. Writing `plan`'s new answer at Phase 3 turns the first red outright; and once `run_step` truly reaches `Step::ForcedEdits` with no slice, `.ok_or(NO_SLICE)?` fails the second before its own body runs — neither failure is Phase 3's own claim to redden, and Phase 3's own check could not pass with either broken. Writing `own_table`/`companion_table`'s widened row at Phase 3 has the mirror problem one layer up: the two renamed claims' own validators, written at Phase 5, would find the widened admission already in place and pass on arrival — green before Phase 5 ever reddens them, which fails Phase 5's own check the same way an unskeletoned claim always does (Decisions: the two precedent rows above, `gate_extra` and `replaced_tip`/the tally). Both arms therefore keep today's wrong-but-compiling answer until Phase 5's validators exist to redden against the right one, exactly as those two precedents already do; Phase 5 rewrites `phase_two_checks_the_claims_build` to filter `Step::ForcedEdits`'s own empty `args_of` out and assert exactly one cargo invocation survives — not `plan`'s two-step vector directly, which is `PhaseTwosPlanIsTheCheckThenTheForcedEditsStep`'s own claim to assert, and did, as landed — and rewrites `warnings_do_not_fail_phase_twos_check` to pass a slice rather than `None` — green work, in the sense "Shared leaves on a Phase 8 edit" (above) already gives that name to. `PhaseTwoChecksTheClaimsBuild`'s own correction (Decisions: "Whether adding `Step::ForcedEdits` to Phase 2's plan falsifies an existing claim," above) is no fourth member of this row's concern: it is fixed in place under tenet 1, not reworded under the renaming policy, adds no `struct` line, and stays green throughout — nothing about it is reachable green early, since there is nothing for it to reach early. `NO_SLICE` is the one member of the three that needs no such treatment: it is a `const &str`, not a function, so there is no wrong-but-compiling placeholder for it to hold — its validator asserts the *new* message against the constant, and while the constant still reads its old text that assertion is red by itself, with no exemption to design. Leaving `run_step`'s arm unwired until Phase 7 would make `Step`'s own match non-exhaustive from the moment the `Step::ForcedEdits` variant exists, at Phase 3, which does not compile — `Step::Mutants` and `Step::Extra` already show every variant needs a `run_step` arm as soon as it is declared. **Claims:** one new claim rewords `NO_SLICE`'s text to name no specific phase — the only claim this row's own skeletoning concerns touch directly; the widened-row and step-order claims are recorded where the reworded and new claims themselves are (Decisions: "The red set for this change," below). This row names the data edits that need a *wrong-but-compiling* answer, not every edit this section makes that a skeleton must account for: `changed_paths` delegating to a `todo!()`-bodied `changed_entries` (Ruling 26/33, above) reddens part of the ordinary Phase-3-to-Phase-6 window, from Phase 3, when the delegation is wired, until Phase 6, when `changed_entries` is implemented — and that window is measured, not counted. Hand-counting `outside_policy_clean`'s and `changed_within`'s own callers as “four existing, pre-dating-this-section validations in `integrity.rs`” was tried and was wrong: `cargo test -p cargo-lid-rs --lib` at tip `354de12` reports `495 passed; 43 failed; 1 ignored`. Twenty of the 43 are this change's red set; the other twenty-three are the ordinary Phase-3-to-Phase-6 window, distributed three in `integrity.rs`, one in `ending.rs`, one in `tally.rs`, sixteen across `phase::policy` and `phase`, and — the part no reading of the call graph would have predicted — two in `headless_canopy_agent`, a different slice entirely (measured by diffing `cargo test --lib`'s failing names against the twenty red-set validators `spec.rs`'s own added structs name). The hand count missed all of this because `changed_within`'s other caller is `gate_commit`, reached by every stop carrying a commit block, and a `todo!()` on a path that shared runs red transitively through every caller, not only the two named. That is the ordinary window between a Phase 3 skeleton and a Phase 6 implementation, present on every slice this methodology builds and not particular to this one, not a fourth instance of the green-too-early trap the three above guard against: nothing here is reachable *green*, only red early, which is what a `todo!()` body is supposed to do and needs no wrong-but-compiling answer to prevent. **Phase 6's exit check is that `cargo test --lib` reports zero failures — not that a counted subset goes green.** The 43 names measured at `354de12` are the baseline; a forty-fourth failure appearing at Phase 6 is the signal that matters most, and it is invisible against a moving baseline. |
+| Whether the two path tables' Phase 2 rows widen alike | Yes — the own seat's and the companion seat's, by the same rule: the widened location is `layout::slice_dir`'s answer and its module file (or `src/lib.rs` in the crate-root case) for the own seat, and the companion directory and `src/<slice>.rs` for the companion | Widen only the own crate's row | A proc-macro slice's claims file lives in the companion (`seat_claims`, above), so the companion is exactly where both this section's gaps are — the module declaration and any validator it needs renamed. Narrowing to the own crate's row alone would fix the case this document already has direct evidence for (the module slices under `cargo-lid-rs`) and leave the proc-macro case exactly as it is today. **Claims:** `PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles` and `PhaseTwoMayWriteOnlyTheCompanionsSpecFiles` are each reworded — the word "only" in both is now false, not merely imprecise, by the test this document already states for telling the two apart — to `PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits` and `PhaseTwoMayWriteTheCompanionsSpecFilesAndItsForcedEdits`, each keeping the retired name beside it as a `#[deprecated]` alias, and each now covering both forced forms rather than the declaration alone. The new claims this widening also needs are collected with the rest of this change's own, in one place, in the row below rather than repeated here. |
+| Whether adding `Step::ForcedEdits` to Phase 2's plan falsifies an existing claim | Yes, and it is corrected in place, keeping its name — the test "The companion seat's claims file" (above) already states: a claim whose text is corrected to match behaviour another claim already gates is a documentation defect under tenet 1, not new behaviour, and keeps its name. `PhaseTwoChecksTheClaimsBuild`'s doc comment — "the tool shall run `cargo check --all-targets` and nothing else" — is false the moment `Step::ForcedEdits` exists on Phase 2's own plan, whether or not that step ever invokes cargo, so it is corrected in place to: "the steps it runs shall invoke cargo exactly once, as `cargo check --all-targets`, `Step::ForcedEdits` beside it invoking none." Applying the test clause by clause: "invokes cargo exactly once, as `cargo check --all-targets`" is not new behaviour — `Step::Check` has always been `["check", "--all-targets", "--locked"]`, and this claim's own validator at `mod.rs:2006` already gates it; "`Step::ForcedEdits` beside it invoking none" is gated by `EveryCargoStepIsLocked` the moment `Step::ForcedEdits` joins `mod.rs:2386`'s enumeration (Shape: `Step::ForcedEdits`, above, records that it must); the step *vector* is gated by `PhaseTwosPlanIsTheCheckThenTheForcedEditsStep`, this change's own claim. Nothing in the corrected sentence needs a red run | Retiring it in favour of `PhaseTwosPlanIsTheCheckThenTheForcedEditsStep` — verified to leave a hole: that claim asserts the step vector's shape and the compiler-explains-it-better ordering rationale, nothing about which cargo invocation `Step::Check` is, and `mod.rs:2006`'s `phase_two_checks_the_claims_build` is the only assertion anywhere in the workspace that `args_of(&Step::Check)` is `["check", "--all-targets", "--locked"]` — retiring the claim leaves a body answering, say, `["build", "--locked"]` for `Step::Check` asserted by nothing at all; deferring the correction to Phase 8 — rejected on tenet 1 alone, a spec sentence the design's own code already makes false must not ship, and there is no phase-timing reason to wait, since a documentation defect corrected in place needs no red run to land; rename-and-alias, the ordinary policy for a reworded claim (Decisions: "A reworded claim under the policy," above) — rejected because the renamed claim would enter the red set with a validator that is green on arrival the moment Phase 6 lands the two-step plan, which `phase-check 5` refuses and no phase could make red — the same trap the companion-claims-file row above already names, worth naming twice in one document since this row fell into it for one round before rereading that precedent | Phase 5's own review found this, not a check: the claims table is Phase 2's file, so Phase 5 could not correct `PhaseTwoChecksTheClaimsBuild` itself and instead weakened its validator, `phase_two_checks_the_claims_build`, to filter `Step::ForcedEdits`'s own empty `args_of` out before comparing (`mod.rs:2001-2007`) — a test that still passes while the doc comment it validates now reads a sentence that is false, which is tenet 1 inverted and the reason this is a rejection rather than an ordinary Phase 6 finding. The validator stays green throughout, as an out-of-red-set claim's must: Phase 5's job here is to rewrite it to assert the fuller corrected sentence — still one cargo invocation, still `Step::ForcedEdits` invoking none — not to redden anything, since nothing in the correction is behaviour this validator or any other does not already gate. Splitting the claim's business rather than collapsing it into `PhaseTwosPlanIsTheCheckThenTheForcedEditsStep` keeps each validator answerable to only what its own name promises: the step-order claim's test need not touch `args_of` at all, and this one's test need not touch the vector's length or order — both knowing `Step::ForcedEdits` exists on the plan is the deliberate overlap, not a redundancy, since each asserts a different fact about the same step. **Claims:** none — a documentation defect corrected in place adds no `struct` line for `check_red`'s `added_structs` to find, so it is outside this change's red set, the reason "The red set for this change" (below) still counts twenty. |
+| The red set for this change, collected in one place | Twenty claims: the two rewordings just above, plus eighteen new — `forced_edit_scope`'s definition (`matches_any` against the widened row, not against `spec_files(claims)`, two clauses and no more); `forced_declaration_file`'s formula for each seat; `seat_forced_edits` converting `forced_declaration_file`'s crate-relative answer into the workspace-relative domain `judge_changed_entry` compares against (`prefix.join(...)`), so a real `pub mod spec;` insertion is recognized as the declaration branch rather than refused as a line-count mismatch — a wiring the next claim's own validator, which calls `admits_forced_edit` directly, does not itself exercise; a declaration-file diff refusal (one exact-bytes `pub mod spec;` insertion at column zero, every other differing line an admitted rename); three for `is_forced_rename_line`, each independently defeatable and each its own validator — `fn` must be the line's first token (modulo leading whitespace and the named modifiers), both names must be plain Rust identifiers, and every byte the two lines differ by must lie within the name token; a refusal for any other in-scope entry whose before and after do not split into the same number of lines at all, and for the declaration file when they differ by anything other than exactly one added line; a `Created`/`Deleted` refusal, `R`/`C` included, before any line is read, citing `ChangeKind::of`'s classification as its formula; a pass-through for an entry `forced_edit_scope` does not admit or `changed_under` does not name, its own validator calling `judge_changed_entry` (or `changed_under`) directly rather than driving through `check(project, Phase::Two, ..)`, which would stay green regardless while `plan`'s Phase 2 arm is still `[Step::Check]`; `PreToolUse` admitting the widened row with no content judgment; `phase-check 2` refusing the phase on any in-scope entry the rule does not admit; a forced-edit refusal, built by `forced_edit_refusal`, naming the file and, for a rename, the first differing line pair, in `refusal_reason`'s own shape; `NO_SLICE`'s phase-neutral reword; `plan`'s Phase 2 answer as `[Step::Check, Step::ForcedEdits]`, in that order; `run_step`'s `Step::ForcedEdits` arm taking the slice and calling `forced_edits_account_for` — nothing about `SliceCrates`/`SliceCode` or `seat_claims`/`seat_code` is this arm's own work to do; `forced_edits_account_for` resolving each seat's own `code` via `seat_code` before calling `seat_forced_edits` — the caller's job, exactly as `workspace_paths` resolves it for `seat_workspace_paths` (`policy.rs:624`) — and `seat_forced_edits` resolving that same seat's own `claims` via `seat_claims` in turn, exactly as `seat_workspace_paths` does (`policy.rs:633-644`); never the own seat's answers reused for the companion in either resolution, a fail-open risk for the proc-macro case if gotten wrong; and `forced_edits_account_for` refusing, naming both canonicalised paths, when `project.root()` disagrees with the git repository's top level once both are canonicalised, before resolving any seat | Leaving the count implicit — one Decisions row's "two," scattered new claims across several more — for Phase 2 to reconstruct by reading the whole table before deriving its own claims; carrying forward a count from an earlier draft rather than resumming after each ruling | `check_red` (`phase::red_set`) diffs the spec file against the last gate and its red set is every claim *added* since then, not only claims renamed: the "own two" this document's own tally paragraphs name (above, and again near the References) count *rewordings* alone, a narrower category that document's running total was already tracking before this section existed, and reading those paragraphs as this change's whole red set would be wrong by eighteen. This row's own count has moved several times already as the design under it changed — thirteen, then an omission found fifteen, then splitting one claim into three and a round of fixes reached eighteen, and a round found two more: the declaration-file domain-conversion wiring no planned validator exercised, and a seat-resolution claim wrongly attributed to `run_step`, split in two — reaching twenty; a further round changed no count at all, only which item two of the twenty cite, once the per-seat body itself was factored out as `seat_forced_edits` (Shape, above): the domain-conversion claim moved to it entirely, and the seat-resolution claim split across the caller and the seat body exactly as the Shape rows' own signatures already did — `code` resolved by `forced_edits_account_for` before the call, `claims` resolved by `seat_forced_edits` after it — rather than staying, wrongly, as one resolution both functions were said to do; a Phase 5 review then found a claim this section's own step addition falsifies (Decisions: "Whether adding `Step::ForcedEdits` to Phase 2's plan falsifies an existing claim," above) — corrected in place, keeping its name, so the count stayed twenty rather than becoming twenty-one, a distinction this row itself got wrong for one round before rereading its own precedent (the companion-claims-file row, above) closely enough. Recomputing from the tables each time, rather than restating a number a prior round already carried forward, is the only version of this row's own count worth trusting. Collecting the full twenty in one row, rather than trusting a reader to sum many separate `**Claims:**` notes correctly across rows scattered through this section, is what a Phase 2 agent deriving this change's actual claims needs without reconstructing the table by hand. |
+| What a forced-edit refusal says | Built by a new sibling, `policy::forced_edit_refusal`, not by widening `refusal_reason` itself (which `shape_agrees` holds to the source's own four-argument signature): the same shape `refusal_reason` already has — the discipline row tagged for Phase 2, what the file may still change to, and what to do instead — proceed within it, or end with the numbered decision — with the leaf's own bare detail (the line pair, the line counts, or the one line a declaration may add) standing in for the generic opening sentence | A bespoke wording with no discipline-row citation; widening `refusal_reason` to take the detail directly | Every other refusal in this design quotes the skill's own sentence for the moment (`ARefusedEditQuotesTheDisciplineRow`); a second wording convention for one refusal would read as a different tool answering, not the same policy. `references/discipline.md` needs new rows tagged `2`, one for each forced form, which this document does not add — the documentation cascade does (Deferred item 12), the same seam Deferred item 3 already names for README, CLAUDE.md and the skill. No item previously joined `refusal_reason`'s own four arguments to the line-pair or line-count detail the leaves already compute — a gap `forced_edit_refusal` closes as a sibling rather than a widened `refusal_reason`, for the reason `changed_paths` was left alone rather than widened, above. **Claims:** one new claim asserts a forced-edit refusal, built by `forced_edit_refusal`, names the file and, for a declaration, the one line it may add, or, for a rename, the first differing line pair it could not admit — `refusal_reason`'s own shape, not a bespoke one. |
+
+This section adds two more reworded claims, in a red set of its own,
+disjoint from every other: `PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles` →
+`PhaseTwoMayWriteTheOwnCratesSpecFilesAndItsForcedEdits`, and
+`PhaseTwoMayWriteOnlyTheCompanionsSpecFiles` →
+`PhaseTwoMayWriteTheCompanionsSpecFilesAndItsForcedEdits`, each for
+the same reason: "only" is false now, not merely imprecise — each name now
+covering both this section's forced forms, the declaration and the
+validator rename, rather than the declaration alone. A reader counting
+every reworded claim in the whole document now finds **eleven**, split
+across three red sets that never share a member, plus the one member of
+neither.
 
 **How to read the claim notes.** Each Decisions row above ends with the claims
 its decision costs: those to be added, and those whose text no longer matches
@@ -2356,8 +3023,13 @@ sixth tally and that section's fourteen both stand unchanged. A ninth,
 above), belongs to neither red set: the leaves it names predate this
 section and are already validated against the order its corrected sentence
 states, so nothing here needs to redden for it to land. A reader counting
-every reworded claim in the whole document finds nine, split across two
-red sets that never share a member, plus this one member of neither.
+every reworded claim in the whole document finds **eleven**, split across
+three red sets that never share a member, plus this one member of neither —
+the third red set's *rewordings* being the declarations-seat change's own
+two, recorded at the end of the Decisions table below. That change's whole
+red set is larger than its rewordings — twenty, with the eighteen new
+claims `check_red` also reddens — collected in one place at "The red set
+for this change" (Decisions, below).
 
 ## Open Questions & Future Decisions
 
@@ -2477,6 +3149,86 @@ The defect blocks **two** of the remaining slices, not one: slice 18
     the newly surviving mutants alone, the specific denied lint's own block —
     rather than a fixed byte window is undesigned, and this section does not
     build it.
+12. `references/discipline.md` rows tagged Phase 2 for the two forced-edit
+    refusals — the declaration and the validator rename — so
+    `refusal_reason`'s existing mechanism has a row to quote for each.
+    Today's refusal text (Forced edits, above) states what each should say
+    without adding either — the documentation cascade does, the same seam
+    Deferred item 3 already names.
+13. Whether a private `mod spec;` (no `pub`) would still let the crate's
+    other modules cite the slice's claims. This document treats `pub` as
+    the whole of the forced form on precedent alone — every existing
+    declaration in this workspace is `pub` (grepped for `^pub mod spec;$`
+    and, separately, for a bare `^mod spec;$`, which finds none): twenty
+    non-template declarations, one per slice, with no exception, plus one
+    more in `cargo-lid-rs/templates/lib_footer.rs`, a template `init`
+    writes into a new slice rather than a slice's own declaration — and
+    does not derive it from Rust's own visibility rules or
+    from how the registry actually discovers a claim. Settling it is
+    unlikely to change the forced form; it would turn a precedent into a
+    reason.
+14. A claim whose only validators live outside the seats Forced edits
+    widens has no path through that section's mechanism at all —
+    `SyncMirrorsEveryArtifactTheDependencyShips`, a `phase`-slice claim
+    validated entirely in `sync/mod.rs`, and an `init`-slice claim validated
+    in `project.rs` (already the human's file, above) are both real cases,
+    not hypothetical ones. This is not merely observed but structural, and
+    the reason is the **seat**, not this section's staging check: `allowed_paths`/
+    `admits_file` never admits a foreign slice's directory for editing, for
+    either table, own or companion — `SliceCode::under_another_slices_dir`
+    (`policy.rs:384-386`) is the test that refuses it, for the editing
+    question, exactly as it always has. `forced_edit_scope` reading a
+    foreign file (it now does, for exactly the reason the Decisions row
+    "What the forced-edit rule's scope is, exactly" rejects a third
+    clause that once excluded it) grants that file no path to repair: the
+    write itself is refused before this section's own rename rule is ever
+    asked to admit anything. Widening a phase's seat to include another
+    slice's module is exactly the confused-deputy door this document
+    already keeps shut (`allowed_paths`, above), so this is not a gap the
+    staging check could close by reading less — reading a foreign file
+    grants it nothing either way — it is a gap only a wider **seat** could
+    close, and a wider seat is the door this document keeps shut for good
+    reason. A Stage 3.5 mark-drop for such a claim remains a hand
+    commit, same as today, until `cascade-seat` or a later slice designs a
+    mechanism that does not require guessing which other slice's files
+    might hold the validator — naming which files cite a claim is exactly
+    the resolution constraint 2 reserves to the registry, which is why
+    Forced edits does not attempt it here.
+15. A rename whose old name survives in a doc comment or an intra-doc
+    link. `is_forced_rename_line` and `cargo check --all-targets` both pass
+    such a rename — the old name in prose is not a function declaration and
+    resolves nothing check 14 or the borrow checker cares about — but the
+    gate's own `-D rustdoc::broken_intra_doc_links` (Phase 7, README §4.5)
+    fails on it, and by then the line that would fix it is a doc comment,
+    not a function declaration, so it is not a line this section's rule
+    admits at all. An agent mid-Stage-3.5 is left holding a gate failure it
+    has no forced-edit path to repair, on a file outside Phase 2's row it
+    cannot otherwise touch. Not solved here: closing it needs either a
+    third forced form (a doc-comment-line edit, judged by some rule this
+    section does not have) or `cascade-seat`'s own diagnostics-driven
+    mechanism, since `cargo doc`'s own broken-link report is exactly the
+    kind of fact only a second tool run can enumerate.
+16. A confirmed defect in `lld_review::matches`
+    (`cargo-lid-rs/src/lld_review/mod.rs:1053`), found while drafting this
+    amendment and not to be fixed here — `lld_review` is outside Phase 1's
+    row. `matches` takes a Shape row's type qualifier from
+    `fragment.path.first()`; its own doc comment (`:1043-1045`) states the
+    reasoning that makes this wrong: "A lowercase first segment is a
+    module, which the reading carries no function under, so it narrows
+    nothing and the fragment is matched by name alone." For a three-segment
+    path `module::Type::function` — this section's own first draft of the
+    Shape row below named `policy::ChangeKind::of` — the first segment is
+    the lowercase module name, not the type, so the type the row actually
+    names (`ChangeKind`) is never consulted and the row is matched by
+    function name alone. That is both a missed check (the row is never
+    agreed against the function it names) and a false binding (it bound
+    instead to the unrelated `Replaced::of(Tip) -> Result<Self, String>`,
+    which happens to share the name `of`). The row below is written as
+    `ChangeKind::of`, without the module prefix, which takes `matches`'s
+    other branch (`owner_is(declared, "ChangeKind")`) and agrees correctly.
+    The fix belongs to `lld_review`, not to this slice: take the last
+    segment before the name, not the first, when a path has three or more
+    segments.
 
 ## References
 
