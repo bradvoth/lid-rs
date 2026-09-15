@@ -16,6 +16,9 @@ mod tests {
     //! green across the swap to macro forms
     //! (`lid-rs-macros/src/lld.md § Equivalence`).
 
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
     use crate::{Edge, IMPLEMENTATIONS, SPECS, Spec, VALIDATIONS, validates};
 
     /// True if `slice` holds an edge joining `spec` to `item`.
@@ -121,5 +124,175 @@ mod tests {
         let t = trybuild::TestCases::new();
         t.compile_fail("tests/ui/fail/*.rs");
         t.pass("tests/ui/pass/*.rs");
+    }
+
+    // ---- Doc-line spans -----------------------------------------------------
+    //
+    // `AppendedDocLinesStayCheckedForBrokenLinks` can only be witnessed by a
+    // real proc-macro invocation compiled by rustc, followed by rustdoc's own
+    // link-resolution pass: under `cargo test`, `expand.rs`'s functions run as
+    // ordinary Rust and `proc_macro2` falls back to a zero-sized `Span` where
+    // a call-site span and an identifier's span are the same value, and
+    // neither `trybuild` (reads rustc's diagnostics, never runs rustdoc) nor
+    // `cargo test --doc` (the gate never pairs `RUSTDOCFLAGS` with a test
+    // step) can stand in (`lid-rs-macros/src/lld.md`, "Validating the fix").
+    // So this test compiles a scratch package for real and runs the gate's
+    // own `cargo doc` over it.
+
+    /// The unresolvable intra-doc link the fixture's own doc comment
+    /// carries — a name nothing in the fixture defines, distinctive enough
+    /// that finding it in `cargo doc`'s output can only mean rustdoc's own
+    /// diagnostic named it.
+    const FIXTURE_LINK: &str = "TotallyUnresolvableFixtureLink";
+
+    /// A scratch directory this test alone uses. Nothing else in the
+    /// workspace shares `lid-rs-macros-doclink-fixture`, so a concurrent
+    /// `cargo test` process recreating a same-named shared fixture directory
+    /// cannot corrupt this one.
+    fn doclink_fixture_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join("lid-rs-macros-doclink-fixture");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).expect("scratch dir");
+        dir
+    }
+
+    /// Writes the fixture package to `dir`: its own `[workspace]` table so
+    /// this checkout does not adopt it, a path dependency on this checkout's
+    /// `lid-rs`, and a `src/lib.rs` shaped like the trybuild `pass/`
+    /// fixtures — a local `mod spec` holding one `#[derive(Spec)]` claim and
+    /// one fn carrying `#[implements(...)]` whose own doc comment carries
+    /// [`FIXTURE_LINK`], which nothing in the fixture defines.
+    fn write_doclink_fixture(dir: &Path) {
+        let lid_rs = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let manifest = format!(
+            "[workspace]\n\n[package]\nname = \"doclink-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nlid-rs = {{ path = \"{}\" }}\n",
+            lid_rs.display()
+        );
+        std::fs::write(dir.join("Cargo.toml"), manifest).expect("fixture manifest");
+        let lib = format!(
+            "mod spec {{\n    use lid_rs::Spec;\n\n    /// When probed, the fixture shall compile.\n    #[derive(Spec)]\n    #[lid(free)]\n    pub struct FixtureClaim;\n}}\n\n/// See [`{FIXTURE_LINK}`] for details — a link nothing in this crate defines.\n#[lid_rs::implements(spec::FixtureClaim)]\npub fn traced() {{}}\n"
+        );
+        std::fs::write(dir.join("src/lib.rs"), lib).expect("fixture lib.rs");
+    }
+
+    /// The `cargo` binary this test binary was itself invoked through, never
+    /// a different `cargo` that happens to be on `PATH`
+    /// (`cargo-lid-rs/src/project.rs`'s `cargo_command`, the same pattern).
+    fn fixture_cargo() -> Command {
+        Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string()))
+    }
+
+    /// One `cargo` invocation's outcome: whether it exited successfully, and
+    /// its combined stdout and stderr. A named struct rather than a `(bool,
+    /// String)` tuple so no function here takes a bare `bool` parameter
+    /// (`clippy.toml`'s `max-fn-params-bools = 0`).
+    struct Ran {
+        /// Whether the command exited successfully.
+        ok: bool,
+        /// Combined stdout and stderr, interleaved in capture order.
+        output: String,
+    }
+
+    /// Runs `cargo <args>` inside the fixture at `dir`, isolated from
+    /// whatever this test binary itself inherited: a dedicated target
+    /// directory so the nested build can never collide with or be
+    /// redirected by this workspace's own, `RUSTFLAGS`/`RUSTDOCFLAGS`
+    /// cleared so an ambient value meant for a different build cannot leak
+    /// in before `envs` sets what this one call actually wants, and
+    /// `--offline` so the fixture can never silently reach the network — the
+    /// already-populated local registry cache is what resolves `lid-rs`'s
+    /// own dependencies here.
+    fn cargo_in_fixture(dir: &Path, args: &[&str], envs: &[(&str, &str)]) -> Ran {
+        let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/doclink-fixture-target");
+        let mut command = fixture_cargo();
+        command
+            .current_dir(dir)
+            .args(args)
+            .arg("--offline")
+            .env("CARGO_TARGET_DIR", &target)
+            .env_remove("RUSTFLAGS")
+            .env_remove("RUSTDOCFLAGS");
+        for (key, value) in envs {
+            command.env(key, value);
+        }
+        let output = command.output().expect("cargo runs");
+        let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        Ran { ok: output.status.success(), output: text }
+    }
+
+    /// What the fixture's `cargo doc` run showed — the three-way split the
+    /// test needs to fail for the right reason (`lid-rs-macros/src/lld.md`,
+    /// "Validating the fix"): the link was reported, rustdoc ran and stayed
+    /// silent about it, or the build never reached rustdoc's broken-link
+    /// pass at all.
+    enum DocOutcome {
+        /// `cargo doc` failed, naming [`FIXTURE_LINK`] as unresolved: the fix
+        /// is present.
+        LinkReported,
+        /// `cargo doc` succeeded: rustdoc's pass ran but the appended doc
+        /// line's own span is still switching the check off for the whole
+        /// item — today's bug.
+        RanSilently,
+        /// `cargo doc` failed, but never by naming [`FIXTURE_LINK`]: the
+        /// build never reached rustdoc's broken-link pass at all.
+        NeverReachedRustdoc,
+    }
+
+    /// Classifies a fixture `cargo doc` run into a [`DocOutcome`] — one flow
+    /// decision, no work of its own.
+    fn classify_doc_run(run: &Ran) -> DocOutcome {
+        let names_the_link = run.output.contains(FIXTURE_LINK) && run.output.contains("unresolved link");
+        match (run.ok, names_the_link) {
+            (false, true) => DocOutcome::LinkReported,
+            (true, _) => DocOutcome::RanSilently,
+            (false, false) => DocOutcome::NeverReachedRustdoc,
+        }
+    }
+
+    /// The fixture's own doc comment carries an unresolvable link;
+    /// `#[implements]`'s appended doc line must not switch rustdoc's
+    /// broken-link check off for the item it decorates. A real package is
+    /// compiled and `cargo doc` is run over it with the gate's own
+    /// `RUSTDOCFLAGS` — the only witness that can tell a real macro
+    /// invocation's span from `proc_macro2`'s fallback, which a unit test
+    /// cannot (`lid-rs-macros/src/lld.md`, "Validating the fix"). A
+    /// preceding plain `cargo build` separates an environment or dependency
+    /// failure from the property under test, so a red run here is red for
+    /// the fix's absence and not for the sandbox.
+    #[test]
+    #[validates(crate::lid_rs_macros::spec::AppendedDocLinesStayCheckedForBrokenLinks)]
+    fn appended_doc_lines_stay_checked_for_broken_links() {
+        let dir = doclink_fixture_dir();
+        write_doclink_fixture(&dir);
+
+        let build = cargo_in_fixture(&dir, &["build"], &[]);
+        assert!(
+            build.ok,
+            "fixture never reached rustdoc: `cargo build` itself failed \
+             (an environment or dependency problem, not the property under test):\n{}",
+            build.output
+        );
+
+        let doc = cargo_in_fixture(
+            &dir,
+            &["doc", "--no-deps", "--document-private-items"],
+            &[("RUSTDOCFLAGS", "-D rustdoc::broken_intra_doc_links")],
+        );
+        match classify_doc_run(&doc) {
+            DocOutcome::LinkReported => {}
+            DocOutcome::RanSilently => panic!(
+                "rustdoc ran and stayed silent about `{FIXTURE_LINK}`: the appended doc line's \
+                 call-site span is still switching off the broken-link check for the whole item \
+                 (the bug `AppendedDocLinesStayCheckedForBrokenLinks` names; fixed by respanning \
+                 `doc_attrs` at Phase 7):\n{}",
+                doc.output
+            ),
+            DocOutcome::NeverReachedRustdoc => panic!(
+                "the fixture's `cargo doc` failed, but never by naming `{FIXTURE_LINK}`: the build \
+                 never reached rustdoc's broken-link pass (an environment or dependency problem, \
+                 not the property under test):\n{}",
+                doc.output
+            ),
+        }
     }
 }

@@ -8,7 +8,7 @@ use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 use syn::{
     Attribute, Block, Data, DataEnum, DeriveInput, Fields, Ident, ItemEnum, ItemFn, ItemStruct,
-    LitStr, Path, Token, parse_quote,
+    LitStr, Path, Token, parse_quote, parse_quote_spanned,
 };
 
 use crate::claim::Unwanted;
@@ -269,7 +269,7 @@ fn cite_fn(mut f: ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<TokenStrea
         let registration = edge_registration(verb, path, &item_expr);
         f.block.stmts.insert(0, parse_quote!(#registration));
     }
-    f.attrs.extend(doc_attrs(verb, paths));
+    f.attrs.extend(doc_attrs(&f.sig.ident, verb, paths));
     Ok(f.into_token_stream())
 }
 
@@ -351,7 +351,7 @@ fn capture_around(paths: &[Path], body: &Block) -> Block {
 /// Cites a struct: doc lines on the item, sibling registrations after it,
 /// which is legal at the module scope where struct items live.
 fn cite_struct(mut s: ItemStruct, paths: &[Path], verb: &Verb) -> TokenStream {
-    s.attrs.extend(doc_attrs(verb, paths));
+    s.attrs.extend(doc_attrs(&s.ident, verb, paths));
     let registrations = sibling_registrations(&s.ident, paths, verb);
     let item = s.into_token_stream();
     quote!(#item #(#registrations)*)
@@ -359,7 +359,7 @@ fn cite_struct(mut s: ItemStruct, paths: &[Path], verb: &Verb) -> TokenStream {
 
 /// Cites an enum: doc lines on the item, sibling registrations after it.
 fn cite_enum(mut e: ItemEnum, paths: &[Path], verb: &Verb) -> TokenStream {
-    e.attrs.extend(doc_attrs(verb, paths));
+    e.attrs.extend(doc_attrs(&e.ident, verb, paths));
     let registrations = sibling_registrations(&e.ident, paths, verb);
     let item = e.into_token_stream();
     quote!(#item #(#registrations)*)
@@ -456,11 +456,18 @@ fn render_path(path: &Path) -> String {
 }
 
 /// Builds the appended doc lines: one paragraph break, then one line per spec.
-fn doc_attrs(verb: &Verb, paths: &[Path]) -> Vec<Attribute> {
-    let mut attrs: Vec<Attribute> = vec![parse_quote!(#[doc = ""])];
+///
+/// Spanned on the decorated item's own identifier rather than the macro's call
+/// site: a doc attribute spanned at the call site (what `parse_quote!` would
+/// produce) turns rustdoc's broken-link check off for the whole item it
+/// decorates, hand-written prose included (`lid-rs-macros/src/lld.md`,
+/// "Doc-line spans").
+fn doc_attrs(ident: &Ident, verb: &Verb, paths: &[Path]) -> Vec<Attribute> {
+    let span = ident.span();
+    let mut attrs: Vec<Attribute> = vec![parse_quote_spanned!(span=> #[doc = ""])];
     for path in paths {
         let line = format!("{} [`{}`].", verb.doc_word(), render_path(path));
-        attrs.push(parse_quote!(#[doc = #line]));
+        attrs.push(parse_quote_spanned!(span=> #[doc = #line]));
     }
     attrs
 }

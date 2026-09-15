@@ -7,9 +7,15 @@ of macros so a citation is one attribute, not eleven lines of ceremony. The
 macros are syntax sugar over an already-proven expansion — they must reproduce
 the hand-expanded form from `lid-rs/src/registry/lld.md` exactly, and they
 add no semantics of their own. Everything they emit is checked by machinery
-that already exists: path resolution by the compiler, doc links by rustdoc,
-registration by the linker, graph coverage by the (slice 3) intent-graph
-tests.
+that already exists: path resolution by the compiler, registration by the
+linker, graph coverage by the (slice 3) intent-graph tests — and doc links
+by rustdoc, but only once the doc line rustdoc reads carries a span of its
+own. A doc attribute spanned at the macro's own call site, which is what
+`parse_quote!` produces unless told otherwise, turns rustdoc's broken-link
+check off for the whole item it decorates, hand-written prose above it
+included; emitting the doc line is what disabled the check it was meant to
+ride for free ("Doc-line spans", below). The reuse still holds — the fix is
+in how the line is spanned, not in adding a check of our own.
 
 `lid-rs-macros` is a proc-macro crate: it executes at compile time on the host,
 links into no target binary, and therefore can neither carry citations nor
@@ -61,6 +67,92 @@ spec, or remove the attribute"), non-path arguments, paths with generic
 arguments. Path rendering for doc lines joins segments with `::` from the
 parsed `syn::Path`, never from token-stream stringification (which inserts
 spaces).
+
+### Doc-line spans
+
+`doc_attrs` (`expand.rs`) builds the appended doc lines with `parse_quote!`,
+which spans every token it produces at the macro's own call site. Measured
+against a purpose-built no-op attribute that injects a synthesized
+`#[doc = "..."]` at that same span — prepended or appended, both silent the
+same way — rustdoc stops reporting *any* unresolved intra-doc link on the
+item it decorates, not only the injected line: the item's own hand-written
+doc comment goes unchecked too. The identical injection, respanned onto the
+item's own span, reports normally again, at item granularity (the item's
+line, not the exact column of the link inside the comment).
+
+Applying that respan to this workspace surfaces exactly 4 pre-existing
+broken links and nothing else: three `Capture::record`/`Capture::enter`/
+`Capture::exit` links in `lid-rs/src/validate/mod.rs`, written as
+`Type::method` for methods that exist only through a foreign trait impl,
+which rustdoc will not resolve that way; and one `` [`matches`] `` in
+`cargo-lid-rs/src/lld_review/mod.rs`, genuinely ambiguous between the
+function and the `matches!` macro. None is a respan artefact — for the three
+in `validate/mod.rs` this was checked by planting an undecorated probe
+carrying the identical link text in the same file and seeing the same
+failures; the fourth's ambiguity does not depend on any span at all. 707 lib
+tests stay green (the trybuild harness among them), clippy stays clean, and
+the registry-content pin tests (README §5.2) are unaffected, since they key
+off `file!()`/`line!()` at the registration call site, never a doc
+attribute's span.
+
+So `doc_attrs` takes the decorated item's own identifier as an added
+argument and builds each attribute with `quote_spanned!(ident.span()=> ...)`
+in place of `parse_quote!`, at all three call sites — `cite_fn`,
+`cite_struct`, `cite_enum` — each of which already holds that identifier
+(`f.sig.ident`, `s.ident`, `e.ident`) for `item_path_expr`. This is prose,
+not a new Shape row: the Shape section's own preamble already holds the
+general citation path out of that table in favour of description by
+behaviour, reserving rows for the named sub-behaviours — the async refusal,
+the pins — that carry their own claim and validator. `doc_attrs` runs on
+every citation, not a sub-behaviour of one; it stays here, beside the
+rendering rule ("Argument validation") it is built next to.
+
+### Validating the fix
+
+The property is real but its only honest witness is rustdoc's own
+resolution pass over a real compilation, not a unit test. Under `cargo
+test`, `lid-rs-macros`'s own tests call `expand.rs`'s functions directly, as
+ordinary Rust, never through a real proc-macro invocation; `proc_macro2`
+then runs its fallback `Span`, and this workspace requests the
+`span-locations` feature nowhere in its graph (`cargo tree -e features -p
+proc-macro2` names no crate that turns it on). Without that feature,
+fallback `Span` is a zero-sized type whose `Debug` prints the literal string
+`"Span"` for every value, `call_site()` included. There is no way, from
+inside such a test, to tell a call-site span from an identifier's span; in
+that mode they are not different values, only the same value twice. No unit
+test — however it inspects the emitted attributes — can see this fix.
+
+A real invocation is the only place the two spans differ, because only a
+real `#[proc_macro_attribute]` call, made by rustc compiling something else,
+gets `proc_macro2`'s bridge to the compiler's own spans. Reaching one means
+compiling a fixture crate for real and running rustdoc over it — the same
+instrument `cargo-lid-rs/src/init/mod.rs` already uses for its own
+whole-gate assertion
+(`new_creates_a_library_package_then_initialises_it_and_passes_its_own_gate`),
+ported to a scratch crate here. `trybuild`, already a dev-dependency here,
+cannot stand in: it compiles fixtures and reads `rustc`'s diagnostics, and
+broken-link resolution is a separate `rustdoc` pass it never invokes. Nor
+can `cargo test --doc`: the gate pairs `RUSTDOCFLAGS=-D
+rustdoc::broken_intra_doc_links` with the `Doc` step alone
+(`cargo-lid-rs/src/phase/mod.rs`, `Step::Doc`), never with a test step, so a
+doctest run would prove nothing about the invocation that actually gates.
+
+The new claim, `AppendedDocLinesStayCheckedForBrokenLinks`, is validated by
+a test built like the fixture crates in `cargo-lid-rs/src/init/mod.rs`: a
+scratch package outside this workspace (its own `[workspace]` table, a path
+dependency on this checkout's `lid-rs`), whose `src/lib.rs` is shaped like
+the trybuild `pass/` fixtures — a local `mod spec` holding one
+`#[derive(Spec)]` claim — except one cited fn's doc comment carries a link
+the fixture's own module cannot resolve. The test shells `cargo doc
+--no-deps --document-private-items` in that package with the same
+`RUSTDOCFLAGS` the gate uses, and asserts the command fails naming the
+unresolved link. Today, before the fix, it does not: `doc_attrs`'s
+call-site-spanned line silences the whole item, the broken link goes
+unreported, and the assertion is false — red, with no `todo!()` to arrange
+first, because `doc_attrs` is a working leaf being corrected, not a new one
+being skeletoned. Phase 7's one-line change, respanning the attribute, is
+what turns the fixture's `cargo doc` red for the right reason and the
+assertion green.
 
 ### Citing an `async fn` is refused
 
@@ -212,6 +304,19 @@ whose citation list Phase 5 extends with `AsyncCitationsFailToCompile`,
 over the two globs is the whole proof; a second harness would compile every
 fixture twice and prove nothing the first did not.
 
+A third hand commit belongs to this change and precedes its Phase 7: the two
+doc-link bugs the respan measurement surfaces are in
+`lid-rs/src/validate/mod.rs` (the three `Capture::record`/`Capture::enter`/
+`Capture::exit` links) and `cargo-lid-rs/src/lld_review/mod.rs` (the
+ambiguous `` [`matches`] ``) — both outside this slice and outside its
+companion's write scope, since companion writes here stop at
+`lid-rs/src/lib.rs` (below) and these two files belong to the `validate` and
+`lld_review` slices. The respan is what makes the gate's doc step see them
+for the first time; every commit on main must build and pass on its own, so
+both fixes land as their own hand commits, in their owning slices, before
+this change's Phase 7 respans `doc_attrs` — not bundled into it, and not
+left for after.
+
 ## What Phase 3 writes in the companion
 
 The companion's Phase 3 and 4 rows admit `lid-rs/src/lib.rs`
@@ -250,6 +355,16 @@ Phase 7 implements the three leaves; `refuse_async`'s body is the refusal
 spanned on `sig.asyncness`, and nothing else changes shape. `expand.rs` is
 this slice's own row at every phase.
 
+This change adds a fourth sequence, independent of the three above:
+`doc_attrs`'s span source is a leaf correction, not a new skeleton, so
+Phase 3 changes nothing about it. Phase 5's new fixture test
+(`AppendedDocLinesStayCheckedForBrokenLinks`, "Validating the fix" above) is
+already red against today's `parse_quote!`-spanned implementation, with no
+`todo!()` to arrange first. Phase 7 turns it green with the one change
+described in "Doc-line spans" — threading the decorated item's identifier
+into `doc_attrs` and building its attributes with `quote_spanned!` in place
+of `parse_quote!`. Nothing else in this file changes shape.
+
 ## Decisions & Alternatives
 
 | Decision | Chosen | Alternatives Considered | Rationale |
@@ -265,6 +380,8 @@ this slice's own row at every phase.
 | How `refuse_async` is skeletoned | Wired into `cite_fn` at Phase 3 with a body answering `Ok(())`, so the fail fixture is red on a refusal that refuses nothing | Declared unwired with a `todo!()` body and wired at Phase 7; wired with a `todo!()` body; `#[allow(dead_code)]` until it is wired | An unwired function in the private `expand` module is dead code, which the post-edit lint denies, so Phase 3 could not land it. A wired `todo!()` panics every citation in the workspace, so Phase 3's own check could not pass. An `#[allow]` is the suppression this workspace never writes. A wrong answer that compiles is what a skeleton is for: Phase 5's `fail/async_implements.rs` fails to fail against it, and Phase 7 writes the one body. The cost is one layer-0 item whose skeleton is a value rather than a panic, recorded here so the exception is the document's and not the phase's. |
 | Where `#[flow]` and `#[leaf]` live | Attribute macros exported by `lid-rs-macros` and re-exported from `lid-rs`'s crate root, each a pass-through over `passthrough_pin` that accepts no arguments and emits its item unchanged. Claims Phase 2 adds to `lid-rs/src/lid_rs_macros/spec.rs`: `PinsExpandToTheirItemUnchanged`, `PinsRefuseArguments`. | Define the pins in `lid-rs` as `macro_rules!`; make `#[leaf]` a `#[cfg_attr(any(), …)]` no-op or a bare `#[doc]` convention; wait for rule P and land the pins with the check that reads them | A `macro_rules!` macro cannot be written in attribute position, so that alternative does not exist in the language. A `cfg_attr` no-op is not a name the compiler resolves, so `#[laef]` is silent — and a pin whose misspelling is silent inverts its own purpose, which is that check 17 fails on what the mark names. Waiting for rule P inverts the dependency instead: `lid-rs-shape` reads `leaf` today (`verdict.rs`, `marked_leaf`) against an attribute nothing exports, so the mark is unwritable until the pins exist, and rule B's escape has no escape. A pass-through is the least that makes the mark legal Rust, keeps it in the source the shape pass parses, and leaves no expansion for a later check to reason around. |
 | Item-kind dispatch | Sequential parse-attempts (`ItemFn`, `ItemStruct`, `ItemEnum`) | `match` over `syn::Item` | `syn::Item` is foreign and `#[non_exhaustive]`, so it cannot be matched without the wildcard arm check 6 denies; caught by our own gate. Reject-by-default for unknown item kinds is the wanted behaviour, and parse-attempts express it without a wildcard. |
+| Doc-attribute span (the appended doc line's span decides whether rustdoc's broken-link check runs on the whole item) | Respan the injected `#[doc = "..."]` attributes onto the decorated item's own identifier, via `quote_spanned!(ident.span()=> ...)` in `doc_attrs` | Stop emitting the doc lines at all, which also restores the check by removing what triggers it | Measured against a purpose-built no-op attribute: an item under a macro that injects a doc attribute spanned at `Span::call_site()` (what `parse_quote!` produces) loses broken-link reporting entirely, prepended or appended alike; respanning the identical injection onto the item's own span restores it. Applying the respan here surfaces exactly 4 pre-existing broken links and nothing else — three in `lid-rs/src/validate/mod.rs`, one in `cargo-lid-rs/src/lld_review/mod.rs` — none a respan artefact (checked with an undecorated probe carrying the same link text). 707 lib tests stay green, clippy stays clean, and the registry-content pin tests are unaffected. Not emitting the doc lines is simpler and would also restore the check, but it deletes the documented feature at line 28 (the appended `Implements`/`Validates` doc line) that `lid-rs`'s registry-content tests pin as part of the expansion contract — a change to what the macros are for, not to how they emit it. |
+| Validating the span fix | A scratch fixture crate — its own `[workspace]`, a path dependency on this checkout's `lid-rs`, a local `mod spec` claim shaped like the trybuild `pass/` fixtures, one cited fn whose doc comment carries an unresolvable link — whose `cargo doc` (run with the same `RUSTDOCFLAGS` as the gate's `Doc` step) is asserted to fail, built like `cargo-lid-rs/src/init/mod.rs`'s `new_creates_a_library_package_then_initialises_it_and_passes_its_own_gate` | A direct unit test on `doc_attrs`'s or `cite_fn`'s output; a `trybuild` fixture; a `cargo test --doc` assertion | `lid-rs-macros`'s own tests call `expand.rs` as ordinary Rust, never through a real proc-macro invocation, so `proc_macro2` runs its fallback `Span`; this workspace requests the `span-locations` feature nowhere (`cargo tree -e features -p proc-macro2` shows no such feature anywhere in the graph), so that fallback `Span` is zero-sized and its `Debug` prints the literal string `"Span"` for every value, `call_site()` included — a unit test cannot tell the two spans apart because, in that mode, they are not different values. `trybuild` compiles fixtures and reads `rustc`'s diagnostics; broken-link resolution is a separate `rustdoc` pass it never invokes. The gate pairs `RUSTDOCFLAGS=-D rustdoc::broken_intra_doc_links` with the `Doc` step alone (`cargo-lid-rs/src/phase/mod.rs`, `Step::Doc`), never a test step, so `cargo test --doc` would prove nothing about the invocation that actually gates. A real compilation is the only place the two spans differ, because only a real `#[proc_macro_attribute]` call gets `proc_macro2`'s bridge to the compiler's own spans. |
 
 ## Open Questions & Future Decisions
 
@@ -290,6 +407,11 @@ this slice's own row at every phase.
    claim with an emitted validator — a fixture function pinned `#[flow]` whose
    body fails an F-rule, which the check must report, beside a pinned flow body
    that it must not.
+3. `rustdoc::private_intra_doc_links` warnings for `cargo-lid-rs` were
+   measured to rise from 37 to 73 once the respan restored resolution on
+   private items too. That lint is not denied by the gate — `RUSTDOCFLAGS`
+   above names only `broken_intra_doc_links` — so this is counted, not
+   fixed, by this change.
 
 ## References
 

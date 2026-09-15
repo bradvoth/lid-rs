@@ -98,3 +98,12 @@ pub struct PinsExpandToTheirItemUnchanged;
 /// arguments.
 #[derive(Spec)]
 pub struct PinsRefuseArguments;
+
+// ---- Doc-line spans -----------------------------------------------------
+
+/// When [`implements`](crate::implements) or [`validates`](crate::validates)
+/// appends its doc line to an item, an unresolvable intra-doc link already
+/// present in that item's own doc comment shall be reported by rustdoc's
+/// broken-link check.
+#[derive(Spec)]
+pub struct AppendedDocLinesStayCheckedForBrokenLinks;

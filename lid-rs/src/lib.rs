@@ -69,7 +69,8 @@ pub use ::lid_rs_macros::{flow, leaf};
 [`crate::lid_rs_macros::spec::MalformedCitationsFailToCompile`], \
 [`crate::lid_rs_macros::spec::AsyncCitationsFailToCompile`], \
 [`crate::lid_rs_macros::spec::PinsExpandToTheirItemUnchanged`], \
-[`crate::lid_rs_macros::spec::PinsRefuseArguments`]."]
+[`crate::lid_rs_macros::spec::PinsRefuseArguments`], \
+[`crate::lid_rs_macros::spec::AppendedDocLinesStayCheckedForBrokenLinks`]."]
 const _: () = {
     /// One hand edge per (claim, macro item) pair.
     macro_rules! macro_edge {
@@ -100,6 +101,11 @@ const _: () = {
     macro_edge!(crate::lid_rs_macros::spec::AsyncCitationsFailToCompile, "lid_rs_macros::expand");
     macro_edge!(crate::lid_rs_macros::spec::PinsExpandToTheirItemUnchanged, "lid_rs_macros::expand");
     macro_edge!(crate::lid_rs_macros::spec::PinsRefuseArguments, "lid_rs_macros::expand");
+    // Doc-line spans: kept by `doc_attrs` in `lid_rs_macros::expand`, the
+    // module these edges name — the same hand-edge granularity as the
+    // rows above (`lid-rs-macros/src/lld.md`, "What Phase 3 writes in the
+    // companion").
+    macro_edge!(crate::lid_rs_macros::spec::AppendedDocLinesStayCheckedForBrokenLinks, "lid_rs_macros::expand");
 };
 
 // The same exception, for the controlled-language slice: the language is
