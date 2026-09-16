@@ -3811,11 +3811,14 @@ a claim to that effect belongs beside `bounded_output`'s own. `refusal_for`
 itself changes nothing about how it composes a message — only what it is
 handed does. A synchronous check's own failure, at every phase but this
 poll, still hands `refusal_for` its output whole, exactly as it always
-has: a tighter bound that scopes every refusal to the failing diff rather
-than to a fixed-size tail is not built here (Deferred 11), and this
-passage decides only what the detached path forces — that a poll's own
-failing answer must not reproduce the 1.3 MB refusal it stands in for,
-while still naming the check that fired.
+has — no bound of any size stands between it and `refusal_for`, which is
+a different gap than the one Deferred 11 names and is left open here too
+(Deferred 22). Deferred 11 is the narrower concern, and only for the path
+this passage does bound: tightening the detached refusal's own
+fixed-size tail so it scopes to the failing diff instead is not built
+here. This passage decides only what the detached path forces — that a
+poll's own failing answer must not reproduce the 1.3 MB refusal it
+stands in for, while still naming the check that fired.
 
 Whether `" failed: "` is matched at its first occurrence: yes, and that is
 safe. The format string `"{step:?} failed: {e}"` always places the literal
@@ -5060,6 +5063,69 @@ The defect blocks **two** of the remaining slices, not one: slice 18
     check — every slice's LLD checked at once, needing no branch-derived
     slice — is what closing that gap would need; nobody has designed or
     costed it, and this change does not attempt to.
+22. The synchronous check path hands `refusal_for` its output whole,
+    unbounded by anything like `gate_job::bounded_output` — only Phase 7's
+    detached poll, `poll_refusal` (`mod.rs:739`), routes through that
+    bound. The only other `refusal_for` caller is `checked`
+    (`mod.rs:1146-1155`), which still runs `phase-check <n>` as a
+    subprocess, concatenates its whole stdout and stderr at line 1154,
+    and hands that text to `refusal_for` unbounded at line 1155 — one
+    call site, named exactly, not "every synchronous call site." Measured
+    on this tree, not assumed: `phase-check 3`, run after changing
+    `Project::root`'s signature to `root(&self, _extra: bool)` — 47 call
+    sites, 45 rustc errors — produced a 29,389-byte (~29 KB) capture, the
+    worst case found; a narrower break, changing
+    `Project::library_members`'s return type from `Vec<String>` to
+    `Result<Vec<String>, String>` (3 call sites, 7 errors), gave 5,212
+    bytes; `phase-check 5` on the same 47-call-site break gave 29,457
+    bytes, because its own registry-dump subprocess inherits the same
+    untruncated compile-error dump — so the size tracks how many call
+    sites a broken signature touches, not which phase is running, and
+    carries no bound tied to the phase number. The other Phase 5 failure
+    shape does not inflate it at all: a `todo!()` that reddens roughly two
+    dozen tests through one shared fixture produced zero bytes and an
+    exit-0 pass, since the red check reports only pass/fail by name for
+    the red set's own claims and discards whatever the test binary wrote.
+
+    The 1.3 MB capture that killed a Phase 7 worker (Crossing the process
+    boundary, above) is not a contrast to this gap but an instance of it:
+    at the time, Phase 7's own check still ran through this same
+    `checked`, unbounded exactly as it remains for Phases 1-5 today, and
+    this section is what moved Phase 7 off it. So the shape is proven
+    harmful, not merely feared — what is unproven is whether the
+    remaining phases' own payloads, compile-error dumps rather than a
+    whole gate's output including the mutation step, can still reach that
+    magnitude; the measured 29 KB is a margin for those phases
+    specifically, against the one case actually measured, not evidence
+    the shape is safe in general. It has no hard ceiling of its own,
+    because call-site count has none; what should reopen it is a change
+    to an item with hundreds of call sites, or one cascading into a trait
+    or derive with many implementations.
+
+    Closing it is not a routing change. `bounded_output(project, key,
+    output)`'s closing line names `result_path(project, key)?` for
+    whatever the tail cut off, and only the detached child's `run_plan`
+    ever writes that path, through `write_outcome` — a synchronous
+    `checked` has no `JobKey` and nothing written anywhere its own
+    capture could be recovered from, so handing it straight to
+    `bounded_output` would produce a refusal whose closing line names a
+    file that was never written, pointing a reader at nothing. Closing
+    this gap needs a decision `bounded_output` does not supply — where,
+    if anywhere, a synchronous check's whole capture would live: a file
+    the hook itself writes before truncating, a bound with no closing
+    line at all and an accepted loss of the remainder, or some other
+    stand-in — and only the tail-and-header *technique* carries over, not
+    the mechanism whole. That makes this item more expensive than its one
+    call site suggests, which is part of why it is deferred rather than
+    fixed alongside this change.
+
+    Out of scope, named rather than left unmentioned: `clippy_output`
+    (`mod.rs:1190-1201`) captures a whole-workspace `cargo clippy
+    --all-targets -- -D warnings`, and `hook_post_edit` hands its result
+    to the agent as `additionalContext` on every edit, not once at a
+    stop — a different, already-unbounded channel, at a much higher
+    frequency than any refusal, and a separate item from this one;
+    closing it is not attempted here.
 
 ## References
 
