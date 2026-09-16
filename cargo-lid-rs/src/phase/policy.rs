@@ -687,7 +687,8 @@ fn crate_prefix(root: &Path, crate_root: &Path) -> Result<PathBuf, String> {
 }
 
 /// The staged set: `workspace_paths` — the phase's allowed paths of both
-/// seats, workspace-relative — plus `hook_written_paths`, and nothing else.
+/// seats, workspace-relative — plus `hook_written_paths` and
+/// [`regenerated_document_paths`], and nothing else.
 /// What the stop stages and the integrity check filters against; never what
 /// the editing verdict, the permitted moves a refusal quotes, or the
 /// nothing-to-commit test consults, all of which stay `workspace_paths`.
@@ -696,9 +697,14 @@ fn crate_prefix(root: &Path, crate_root: &Path) -> Result<PathBuf, String> {
     spec::TheBumpsRootFilesJoinTheStagedSetAtPhaseSevenOnly,
     spec::TheStopStagesExactlyTheStagedSet,
     spec::IntegrityFiltersAgainstBothCratesStagedPaths,
+    spec::TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly,
 )]
 pub fn staged_paths(project: &Project, phase: Phase, crates: &SliceCrates) -> Result<Vec<PathBuf>, String> {
-    Ok(workspace_paths(project, phase, crates)?.into_iter().chain(hook_written_paths(phase)).collect())
+    Ok(workspace_paths(project, phase, crates)?
+        .into_iter()
+        .chain(hook_written_paths(phase))
+        .chain(regenerated_document_paths(project, phase)?)
+        .collect())
 }
 
 /// What the hook itself writes, workspace-relative: the root `Cargo.toml` and
@@ -709,6 +715,68 @@ pub fn hook_written_paths(phase: Phase) -> Vec<PathBuf> {
         Phase::Seven => ["Cargo.toml", "Cargo.lock"].map(PathBuf::from).to_vec(),
         Phase::One | Phase::Two | Phase::Three | Phase::Four | Phase::Five => Vec::new(),
     }
+}
+
+/// What the workspace-wide trace regen may write, workspace-relative: at Phase
+/// 7, [`library_member_trace_documents`]'s answer; at every other phase, none.
+///
+/// One decision and nothing else — which phase's stop is the one the regen runs
+/// under. Unlike [`hook_written_paths`] beside it, whose arms are two literal
+/// names and therefore data, the Phase 7 arm here is real work: a member list
+/// read from the metadata document, each name resolved to a directory, each
+/// directory made relative to the workspace root. That work is a fact about the
+/// workspace's members and not about a phase, so it lives in its own leaf and
+/// this one only chooses the phase that asks for it.
+///
+/// It takes no `SliceCrates` because what the regen writes is not scoped to the
+/// slice — a set narrowed to the slice's own crate would leave every other
+/// member's freshly written document outside the integrity check's filter,
+/// refusing the very stop that wrote it.
+#[implements(spec::TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly)]
+pub fn regenerated_document_paths(project: &Project, phase: Phase) -> Result<Vec<PathBuf>, String> {
+    match phase {
+        Phase::Seven => library_member_trace_documents(project),
+        Phase::One | Phase::Two | Phase::Three | Phase::Four | Phase::Five => Ok(Vec::new()),
+    }
+}
+
+/// Every library member's trace document, workspace-relative: the manifest
+/// directory `Project::member_dir_named` answers with for each of
+/// `project.library_members()`'s names, made relative to `project.root()` the
+/// way every other staged path is (`crate_prefix`), with
+/// `lid_rs::trace::DOCUMENT` — `docs/intent/trace.md` — joined under it.
+///
+/// The tightest set `Project` already answers without hard-listing a crate or
+/// scanning source for `intent_graph!()`: a member with no library target
+/// cannot hold the macro at all, and one that never expands it simply has no
+/// document for the regen to write, which `changed_within` closes by
+/// intersecting this answer against `git status --porcelain` rather than this
+/// leaf closing it by narrowing.
+///
+/// No phase reaches it and it names none: what the workspace-wide invocation
+/// may write is the same list whenever it is asked, and
+/// [`regenerated_document_paths`] alone decides when that list is the staged
+/// set's third term. Fallible for the two reasons every path this module
+/// stages is: the workspace root is a lookup in the metadata document that can
+/// fail, and a member directory that does not lie under that root has no
+/// relative form to stage — a member name the same document just answered with
+/// that resolves to no directory at all is the third, and names itself in the
+/// failure rather than being dropped from the set, since a document dropped
+/// here is one `outside_policy_clean` later refuses the stop over.
+#[implements(spec::TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly)]
+pub fn library_member_trace_documents(project: &Project) -> Result<Vec<PathBuf>, String> {
+    let root = project.root()?;
+    project
+        .library_members()
+        .iter()
+        .map(|name| {
+            project
+                .member_dir_named(name)
+                .ok_or_else(|| format!("`{name}` is a workspace member with a library target and no manifest directory, so its `{}` has no path to stage", lid_rs::trace::DOCUMENT))
+                .and_then(|dir| crate_prefix(&root, &dir))
+                .map(|prefix| prefix.join(lid_rs::trace::DOCUMENT))
+        })
+        .collect()
 }
 
 /// Whether a crate-relative path is in the phase's set: an entry admits it,
@@ -2324,10 +2392,31 @@ mod tests {
         let both = paths(&["owner/src/m.rs", "owner/src/m", "app/src/m.rs", "app/src/m", "app/tests/ui"]);
         assert_eq!(workspace_paths(&project, Phase::Five, &crates).expect("both under the root"), both);
         // The staged set is both crates' allowed paths beside what the hook
-        // wrote — nothing at Phase 5, the two root files at Phase 7 — and nothing else.
+        // wrote — nothing at Phase 5, the two root files and every library
+        // member's regenerated trace document at Phase 7 — and nothing else.
         assert_eq!(staged_paths(&project, Phase::Five, &crates).expect("both under the root"), both);
-        let at_seven: Vec<PathBuf> = both.iter().cloned().chain(paths(&["Cargo.toml", "Cargo.lock"])).collect();
-        assert_eq!(staged_paths(&project, Phase::Seven, &crates).expect("both under the root"), at_seven);
+        // Enumerated whole, the two regenerated documents included, rather than
+        // relaxed to a containment check: an expectation that names every
+        // member of the set is what made this term visible when the staging
+        // pipeline gained it, and is worth the edit it costs the next one.
+        //
+        // Both sides are sorted before the comparison, and the sort is load
+        // bearing — not a tidying artefact for a later reader to remove. The
+        // order the metadata answers a workspace's members in is fixed by no
+        // claim, so an order-dependent comparison here would assert something
+        // the design does not decide; sorting asserts the set and nothing
+        // about its order. Every path is still written here as a literal, and
+        // none is taken from the leaf under test, which would make the
+        // document half of this assertion answer itself.
+        let mut at_seven: Vec<PathBuf> = both
+            .iter()
+            .cloned()
+            .chain(paths(&["Cargo.toml", "Cargo.lock", "owner/docs/intent/trace.md", "app/docs/intent/trace.md"]))
+            .collect();
+        at_seven.sort();
+        let mut staged = staged_paths(&project, Phase::Seven, &crates).expect("both under the root");
+        staged.sort();
+        assert_eq!(staged, at_seven);
         // What the commit stages is the changes within that set, and nothing else.
         std::fs::create_dir_all(dir.join("app/tests/ui")).expect("dir");
         std::fs::write(dir.join("app/tests/ui/fail.rs"), "").expect("write");
@@ -2352,9 +2441,69 @@ mod tests {
         let (dir, project) = fixture::copy("staged-root-files");
         let crates = SliceCrates { slice: "hello".to_string(), own: dir, companion: None };
         let allowed = paths(&["src/hello.rs", "src/hello"]);
-        assert_eq!(staged_paths(&project, Phase::Seven, &crates).expect("under the root"), paths(&["src/hello.rs", "src/hello", "Cargo.toml", "Cargo.lock"]));
+        // The whole set, spelled out: the phase's allowed paths, the bump's two
+        // root files, and the regen's documents — of which this fixture's one
+        // library member, the root crate itself, has the only one. Named rather
+        // than relaxed to a containment check, so a term the staging pipeline
+        // gains cannot join the set unremarked. Compared in order, unlike the
+        // two-member assertion above: one member answers one document, so no
+        // order the metadata happens to choose is being asserted here.
+        assert_eq!(
+            staged_paths(&project, Phase::Seven, &crates).expect("under the root"),
+            paths(&["src/hello.rs", "src/hello", "Cargo.toml", "Cargo.lock", "docs/intent/trace.md"])
+        );
         assert_eq!(staged_paths(&project, Phase::Five, &crates).expect("under the root"), allowed);
         assert_eq!(workspace_paths(&project, Phase::Seven, &crates).expect("under the root"), allowed, "the editing set carries neither, at Phase 7 as at any other");
+    }
+
+    #[test]
+    #[validates(spec::TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly)]
+    fn the_regenerated_trace_documents_join_the_staged_set_at_phase_seven_only() {
+        // Two members, each with a library target, so each is a member the
+        // workspace-wide invocation may write a document for — and two of
+        // them, so a set that carried only the slice's own crate's document
+        // would come out one short.
+        let (dir, project) = fixture::two_member_workspace("staged-regen-documents", "", "");
+        let mut members = project.library_members();
+        members.sort();
+        assert_eq!(members, ["app", "owner"], "both members hold a library target");
+        // The work leaf: each member's own `docs/intent/trace.md`, under that
+        // member's manifest directory, workspace-relative. Sorted for the
+        // comparison because the order the metadata answers members in is no
+        // part of what is claimed.
+        let documents = library_member_trace_documents(&project).expect("both members lie under the workspace root");
+        let mut sorted = documents.clone();
+        sorted.sort();
+        assert_eq!(sorted, paths(&["app/docs/intent/trace.md", "owner/docs/intent/trace.md"]), "each member's own document, under that member's manifest directory");
+        assert!(documents.iter().all(|document| document.is_relative()), "workspace-relative, as every staged path is, and never a host path: {documents:?}");
+        // Phase 7 is asked for that list, and every other phase for none.
+        assert_eq!(regenerated_document_paths(&project, Phase::Seven).expect("both members lie under the root"), documents, "Phase 7's answer is the work leaf's, entire");
+        for phase in [Phase::One, Phase::Two, Phase::Three, Phase::Four, Phase::Five] {
+            let none = regenerated_document_paths(&project, phase).expect("both members lie under the root");
+            assert!(none.is_empty(), "{phase:?}: no stop but Phase 7's runs the regen, so none of those documents is that stop's to stage: {none:?}");
+        }
+        // Through the set the stop actually stages, on the slice `m` in
+        // `owner`: the documents join it at Phase 7 beside the phase's allowed
+        // paths and the bump's root files, and join no other phase's at all.
+        // The module is written first because the own seat's row is the
+        // layout's answer for where the slice's code is.
+        std::fs::write(dir.join("owner/src/m.rs"), "//! m\n").expect("the module that makes `m` a module of `owner`");
+        let crates = SliceCrates { slice: "m".to_string(), own: dir.join("owner"), companion: None };
+        let allowed = workspace_paths(&project, Phase::Seven, &crates).expect("under the root");
+        let at_seven: Vec<PathBuf> = allowed.iter().cloned().chain(paths(&["Cargo.toml", "Cargo.lock"])).chain(documents.iter().cloned()).collect();
+        assert_eq!(staged_paths(&project, Phase::Seven, &crates).expect("under the root"), at_seven, "the allowed paths, the bump's root files, and the regen's documents");
+        let at_five = staged_paths(&project, Phase::Five, &crates).expect("under the root");
+        assert!(!at_five.iter().any(|path| path.ends_with("docs/intent/trace.md")), "and no regenerated document is in a Phase 5 stop's staged set: {at_five:?}");
+        assert_eq!(at_five, workspace_paths(&project, Phase::Five, &crates).expect("under the root"), "which there carries the phase's allowed paths and nothing else");
+        // A member the metadata names and no manifest directory answers for
+        // is named in the failure, never quietly dropped: a document left out
+        // of the staged set is one `outside_policy_clean` refuses the stop
+        // over later.
+        let ghost = Project::from_json(r#"{"workspace_root":"/w","target_directory":"/w/target","packages":[{"name":"ghost","targets":[{"kind":["lib"]}]}]}"#)
+            .expect("parses");
+        assert_eq!(ghost.library_members(), ["ghost"], "a member with a library target and no manifest directory to resolve to");
+        let err = library_member_trace_documents(&ghost).expect_err("a member that resolves to no directory has no document to stage");
+        assert!(err.contains("ghost"), "naming the member it could not place: {err}");
     }
 
     #[test]

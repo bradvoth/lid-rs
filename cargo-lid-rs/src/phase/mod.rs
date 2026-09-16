@@ -96,6 +96,14 @@ pub enum Step {
     Doc,
     /// `cargo test --doc --locked`.
     DocTests,
+    /// The trace regen: `cargo test --lib --locked -- --ignored regen`, one
+    /// invocation at the workspace root that writes every member's
+    /// `docs/intent/trace.md` afresh. An ordinary cargo step carrying no data
+    /// — `args_of` answers its list and `run_step` runs it through the same
+    /// `cargo_step` path every other cargo step takes — placed in the phase 7
+    /// floor immediately before `LibTests`, so the lib tests read a tree the
+    /// regen has just written.
+    Regen,
     /// `cargo test --lib --locked`.
     LibTests,
     /// One `cargo package -p <a> -p <b> … --allow-dirty --locked` naming
@@ -1354,6 +1362,7 @@ pub fn check(project: &Project, phase: Phase, slice: Option<&str>) -> Result<(),
     spec::PhasesThreeAndFourCheckTheSkeletonTypeChecks,
     spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish,
     spec::TheExtraStepsFollowTheMutationStepInTheOrderConfigured,
+    spec::TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor,
     spec::PhaseTwosPlanIsTheCheckThenTheForcedEditsStep,
 )]
 pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
@@ -1381,9 +1390,10 @@ pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<S
     spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish,
     spec::AGateWithNothingToPackageNamesNoPackageStep,
     spec::TheExtraStepsFollowTheMutationStepInTheOrderConfigured,
+    spec::TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor,
 )]
 fn gate(publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
-    let floor = [Step::LldChecks, Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::LibTests]
+    let floor = [Step::LldChecks, Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::Regen, Step::LibTests]
         .into_iter()
         .chain((!publishing.is_empty()).then_some(Step::Package(publishing.to_vec())))
         .chain([Step::SyncCheck, Step::Mutants]);
@@ -1424,7 +1434,7 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
 )]
 fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), String> {
     match step {
-        Step::Check | Step::Clippy | Step::DocTests | Step::LibTests | Step::Package(_) => cargo_step(project, &args_of(step), &[]),
+        Step::Check | Step::Clippy | Step::DocTests | Step::Regen | Step::LibTests | Step::Package(_) => cargo_step(project, &args_of(step), &[]),
         Step::Doc => cargo_step(project, &args_of(step), &[("RUSTDOCFLAGS", "-D rustdoc::broken_intra_doc_links")]),
         Step::SyncCheck => sync::check(project),
         Step::Mutants => mutants::run(&["--diff-base".to_string(), mutation_base(project)?]),
@@ -1466,11 +1476,15 @@ fn extra_step(project: &Project, entry: &[String]) -> Result<(), String> {
 }
 
 /// One step's cargo arguments as data, so what a step invokes is assertable
-/// without invoking it: the six cargo steps' lists, each carrying `--locked`
-/// where cargo reads it — before the `--` that hands clippy its own flags —
-/// so the check builds from the lock the commit carries; the doc step's
+/// without invoking it: the seven cargo steps' lists, each carrying `--locked`
+/// where cargo reads it — before the `--` that hands clippy, or the regen's own
+/// test binary, its arguments — so the check builds from the lock the commit
+/// carries; the doc step's
 /// `--document-private-items`, so rustdoc reads the private items a slice's
-/// claims mostly cite; and the one `cargo package` naming every member as a
+/// claims mostly cite; the regen's, which is the lib-test step's own list with
+/// `--`, `--ignored` and `regen` appended, so one invocation at the workspace
+/// root writes every member's `docs/intent/trace.md` afresh; and the one `cargo
+/// package` naming every member as a
 /// `-p <name>` pair in a single argument vector — so the members resolve
 /// against each other rather than each against a registry that holds no
 /// unreleased sibling — with `--allow-dirty`. A step that invokes no cargo —
@@ -1488,6 +1502,7 @@ pub fn args_of(step: &Step) -> Vec<String> {
         Step::Clippy => ["clippy", "--all-targets", "--locked", "--", "-D", "warnings"].map(String::from).to_vec(),
         Step::Doc => ["doc", "--no-deps", "--document-private-items", "--locked"].map(String::from).to_vec(),
         Step::DocTests => ["test", "--doc", "--locked"].map(String::from).to_vec(),
+        Step::Regen => ["test", "--lib", "--locked", "--", "--ignored", "regen"].map(String::from).to_vec(),
         Step::LibTests => ["test", "--lib", "--locked"].map(String::from).to_vec(),
         Step::Package(names) => ["package".to_string()]
             .into_iter()
@@ -2345,6 +2360,7 @@ mod tests {
             Step::Clippy,
             Step::Doc,
             Step::DocTests,
+            Step::Regen,
             Step::LibTests,
             Step::Package(strings(&["a", "b"])),
             Step::SyncCheck,
@@ -2394,19 +2410,65 @@ mod tests {
         // And nothing else is omitted with it: the rest of the floor is intact,
         // in README §4.5's order, ending at the mutation step exactly as the
         // publishing shape's floor does.
-        let floor = vec![Step::LldChecks, Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::LibTests, Step::SyncCheck, Step::Mutants];
+        let floor =
+            vec![Step::LldChecks, Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::Regen, Step::LibTests, Step::SyncCheck, Step::Mutants];
         assert_eq!(nothing, floor, "the floor minus the package step, in order");
         // The regression guard, so the fix cannot be to drop the step: given
         // publishers, the one step naming all of them is still there, in its
-        // own place between the lib tests and `sync --check`.
+        // own place between the lib tests and `sync --check`. Its place is read
+        // as the steps either side of it and never as an ordinal: every step the
+        // floor gains renumbers everything behind it, and the regen ahead of the
+        // lib tests has already moved this one once. A step that is absent
+        // altogether answers `None` here rather than an index to read neighbours
+        // from, so the whole comparison is one `Option`.
         let publishing = strings(&["a", "b"]);
         let some = plan(Phase::Seven, &publishing, &[]);
         let at = some.iter().position(|step| *step == Step::Package(publishing.clone()));
+        let neighbours = at.map(|at| (some.get(at.wrapping_sub(1)), some.get(at + 1)));
         assert_eq!(
-            (at, some.get(5), some.get(7)),
-            (Some(6), Some(&Step::LibTests), Some(&Step::SyncCheck)),
-            "a workspace with publishers keeps its one package step, naming all of them: {some:?}"
+            neighbours,
+            Some((Some(&Step::LibTests), Some(&Step::SyncCheck))),
+            "a workspace with publishers keeps its one package step, naming all of them, between the lib tests and `sync --check`: {some:?}"
         );
+    }
+
+    #[test]
+    #[validates(spec::TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor)]
+    fn the_regen_step_runs_immediately_before_lib_tests_in_the_phase_seven_floor() {
+        // Position read as adjacency and as "behind", never as an ordinal. The
+        // floor renumbers every time it gains a step — the package step already
+        // moves `Step::SyncCheck` by one, and the regen moves everything behind
+        // it — so a position written as a number asserts the length of the floor
+        // ahead of it rather than anything the claim says.
+        //
+        // The four steps the regen runs behind are read as a set, by index, and
+        // never as a contiguous window: their order among themselves is
+        // `PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish`'s
+        // to assert, and it does, so a legitimate reorder of two of them must
+        // not fail a validator named for the regen's own position. A validator
+        // fails for the reason it names.
+        //
+        // Under both shapes the floor takes: with publishers and configured
+        // steps, and with neither. The regen sits ahead of the package step and
+        // the extra steps in either, so neither can move it.
+        for seven in [plan(Phase::Seven, &strings(&["a"]), &[strings(&["mdbook", "build", "book"])]), plan(Phase::Seven, &[], &[])] {
+            // One regen, and only one: a plan carrying a second one elsewhere
+            // would satisfy the adjacency below while running the regen where
+            // the claim does not put it.
+            let regens: Vec<usize> = seven.iter().enumerate().filter(|(_, step)| **step == Step::Regen).map(|(at, _)| at).collect();
+            assert_eq!(regens.len(), 1, "one regen step in the phase 7 plan, and only one, at {regens:?}: {seven:?}");
+            // Immediately before the lib tests, which is the heart of it: the
+            // tests read a tree the regen has just written.
+            let at = regens[0];
+            assert_eq!(seven.get(at + 1), Some(&Step::LibTests), "the step immediately after the regen is the lib tests: {seven:?}");
+            // And behind each of the four that must precede it, as a set: a
+            // workspace that does not compile is refused by the check step
+            // before the regen's own build ever runs.
+            for ahead in [Step::Check, Step::Clippy, Step::Doc, Step::DocTests] {
+                let position = seven.iter().position(|step| *step == ahead).unwrap_or_else(|| panic!("the phase 7 plan runs {ahead:?} at all: {seven:?}"));
+                assert!(position < at, "the regen runs behind {ahead:?}, which is at {position} against the regen's {at}: {seven:?}");
+            }
+        }
     }
 
     #[test]
@@ -2555,9 +2617,12 @@ mod tests {
         assert!(err.contains("definitely-not-a-program"), "names the entry: {err}");
     }
 
-    /// The six steps that invoke cargo, the one `cargo package` naming a member.
-    fn cargo_steps() -> [Step; 6] {
-        [Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::LibTests, Step::Package(strings(&["a"]))]
+    /// The seven steps that invoke cargo, the one `cargo package` naming a
+    /// member. The regen is one of them: its list is the lib tests' own with
+    /// the test binary's arguments appended, so what cargo reads of it — the
+    /// lock the commit carries included — is read before the `--`.
+    fn cargo_steps() -> [Step; 7] {
+        [Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::Regen, Step::LibTests, Step::Package(strings(&["a"]))]
     }
 
     #[test]

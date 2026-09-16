@@ -137,6 +137,52 @@ pub type PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce =
 #[derive(Spec)]
 pub struct AGateWithNothingToPackageNamesNoPackageStep;
 
+// The claim below is new, and no rewording of the gate-order claim above it.
+// That sentence enumerates README §4.5's own steps and the order they run in,
+// and every ordering it asserts stays true with a regen step inserted between
+// the doctests and the lib tests: no step it names moves, none is dropped, and
+// the package step's condition is untouched. So it is not renamed a third time.
+// The precedent that looks like one is `Step::LldChecks` joining the floor,
+// which falsified that sentence's own first clause — the gate no longer began
+// with `Step::Check` — where this insertion falsifies no clause of it. What the
+// sentence does not say, this claim says, which is what a new claim is for, and
+// the two are siblings the way that one and
+// `AGateWithNothingToPackageNamesNoPackageStep` already are.
+//
+// It is no rewording of the retired
+// `AJobRunsTheTraceRegenAfterTheBumpAndBeforeTheChild` either, though it
+// replaces it: that sentence names an ordering among `gate_job::start`'s own
+// moves, and this one an ordering in a vector `plan` answers with, so no
+// citation of the retired name can be repointed here — neither leaf that cited
+// it survives the reversal. A rename would carry the old name's citations onto
+// a claim about a different function.
+//
+// Stated over `plan` and implemented by `gate`, for the reason
+// `TheExtraStepsFollowTheMutationStepInTheOrderConfigured` and the claim above
+// are: `gate` takes no phase, so `plan`'s `Phase::Seven` arm is the surface a
+// validation drives, while `gate` is where the floor is written and what
+// `#[implements]` names.
+//
+// Asserted of data, so it reddens without running cargo: `plan` answers a
+// `Vec<Step>`, and the position of one variant in that vector is read from the
+// returned value. Phase 3 lands the `Step::Regen` variant and the arms the
+// three exhaustive matches over `Step` then owe it, and leaves `gate`'s floor
+// literal as it is — so a validator asserting this position is red against a
+// plan that does not carry the step, and the one-link insertion at Phase 6 is
+// what turns it green.
+//
+// Written in the controlled language and carrying no mark; its validator is
+// named for it from the first commit.
+
+/// When [`plan`](crate::phase::plan) is asked for phase 7, the vector it
+/// answers with shall carry [`Step::Regen`](crate::phase::Step::Regen)
+/// immediately before [`Step::LibTests`](crate::phase::Step::LibTests), behind
+/// the check, clippy, doc and doctest steps, so the lib tests read a tree the
+/// regen has just written and a workspace that does not compile is refused by
+/// the check step before the regen's own build runs.
+#[derive(Spec)]
+pub struct TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor;
+
 /// When a step of a phase's sequence fails, the check shall stop there and
 /// fail naming that step, running no later step.
 #[derive(Spec)]
@@ -150,11 +196,27 @@ pub struct ACheckStopsAtTheFirstFailingStep;
 // of a returned list, which a validation asserts without running cargo. The
 // two below are written in the controlled language and carry no mark.
 
+// The first claim below is corrected in place and keeps its name. It states the
+// universal and enumerates nothing: a count of the cargo steps sits inside a
+// sentence that quantifies over them, so every step the gate gains falsifies
+// the count without touching a word of what the sentence asserts — a second
+// correction waiting on the next step, for a number no reader of the claim
+// needs. Nothing in the corrected sentence is new behaviour: what it asserts is
+// that every step invoking cargo carries `--locked`, which is unchanged, and
+// the regen's own invocation reaches cargo only through `args_of`, so this
+// claim covers it without widening. A text corrected to match behaviour the
+// same sentence already gates is a documentation defect under tenet 1 and no
+// rename, by the rule `PhaseTwoChecksTheClaimsBuild` above follows: renaming it
+// would put a claim into the red set whose validator cannot be made red, since
+// the validator enumerates whatever variants `Step` has and passes on every one
+// of them from the moment the new arm exists. What is left is Phase 6's —
+// extending that enumeration to the new variant, as work on a claim outside the
+// red set that must stay green throughout.
+
 /// When [`args_of`](crate::phase::args_of) is asked for a step that invokes
 /// cargo, the argument list it answers with shall carry `--locked`, whichever
-/// of the six cargo steps it is, so the check proves the workspace builds from
-/// the lock file the commit carries rather than from one cargo rewrote on the
-/// way past.
+/// step it is, so the check proves the workspace builds from the lock file the
+/// commit carries rather than from one cargo rewrote on the way past.
 #[derive(Spec)]
 pub struct EveryCargoStepIsLocked;
 
@@ -847,6 +909,40 @@ pub type NothingToCommitIsARefusal = NothingChangedInTheEditingSetIsARefusalAtEv
 /// every other phase the allowed paths alone.
 #[derive(Spec)]
 pub struct TheBumpsRootFilesJoinTheStagedSetAtPhaseSevenOnly;
+
+// The claim below is a sibling of the one above and no widening of it. That one
+// is about the two workspace-root files the bump writes, fixed by name and
+// needing no member list — which is why `hook_written_paths(phase)` takes no
+// `Project` and gains none here. This one is about the documents the
+// workspace-wide regen writes — the regen `Step::Regen` runs, in the Phase 7
+// floor immediately before its lib tests — which sit under the manifest
+// directories `project.library_members()` answers with, read afresh every call.
+// `staged_paths` chains `regenerated_document_paths` as a third term rather than
+// one function growing a second reason to change, and the two facts stay
+// separable.
+//
+// The member set is every library member and not the slice's own crates,
+// because `staged_paths` has a second reader: `outside_policy_clean` filters
+// every changed path against this same set, and `changed_paths` counts an
+// untracked file as changed. One workspace-wide regen invocation writes every
+// member's document at once, so a set narrowed to the slice's own crate would
+// refuse the very stop that had just written the others. Nothing needs to
+// filter for a document that does not exist: `changed_within` intersects this
+// set against `git status --porcelain` before anything is staged, so a
+// document that was never written is never a changed path, and a member whose
+// own document did not change is never carried.
+//
+// Written in the controlled language and carrying no mark: its validator is
+// named for it from the first commit.
+
+/// When [`staged_paths`](crate::phase::policy::staged_paths) is asked for Phase
+/// 7, the set it answers with shall carry each of `project.library_members()`'s
+/// own `docs/intent/trace.md`, under that member's manifest directory, beside
+/// the phase's allowed paths and the bump's root files, and at every other phase
+/// none of those documents — so the stop stages what a workspace-wide regen
+/// wrote wherever in the workspace it wrote it.
+#[derive(Spec)]
+pub struct TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly;
 
 /// When [`bumped_files_untouched`](crate::phase::integrity::bumped_files_untouched)
 /// finds `Cargo.toml` or `Cargo.lock` at the workspace root differing after

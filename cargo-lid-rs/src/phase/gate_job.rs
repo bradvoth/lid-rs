@@ -407,7 +407,7 @@ pub fn write_record(project: &Project, slice: &str, record: &JobRecord) -> Resul
 /// child's pid, handed to [`write_record`] before returning.
 ///
 /// Spawning a line, and leaving it running, are facts about a process — which
-/// is why the two halves that are not are asked of leaves that need none.
+/// is why the halves that are not are asked of leaves that need none.
 #[implements(spec::AJobBeginsWithOneBumpAnUnwaitedChildAndTheRunningRecord)]
 pub fn start(project: &Project, phase: Phase, slice: &str, key: &JobKey) -> Result<(), String> {
     bump_workspace_version(project)?;
@@ -706,7 +706,8 @@ fn job_step(project: &Project, slice: &str, key: &JobKey, step: &Step) -> Result
         | Step::Extra(_)
         | Step::Red
         | Step::LldChecks
-        | Step::ForcedEdits => super::run_step(project, Some(slice), step),
+        | Step::ForcedEdits
+        | Step::Regen => super::run_step(project, Some(slice), step),
     }
 }
 
