@@ -4891,7 +4891,7 @@ The defect blocks **two** of the remaining slices, not one: slice 18
    since a red-set claim with a green validation fails the check. The
    check has two independent failure branches, not one (`red_verdict`,
    `phase/mod.rs:1688-1695`): a claim in the red set with no `#[validates]`
-   test at all ("claim {c} has no #[validates] test"), and a validated test
+   test at all ("claim {c} has no `#[validates]` test"), and a validated test
    that passes before implementation exists ("test {} passes before
    implementation exists"). Every real case measured below trips the second
    branch — the test existed and was green — so a mechanism for this item
