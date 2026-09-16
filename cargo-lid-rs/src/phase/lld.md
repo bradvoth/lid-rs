@@ -170,6 +170,389 @@ git admits no `lld/phase/companion` beside an `lld/phase`. A detached `HEAD`
 or a branch not of that form names no slice, which fails phase 5 naming the
 convention and is irrelevant to the other phases.
 
+**`check_red` resolved the wrong claims file for a companion-held
+crate-root slice, and blocked a live change on 2026-09-15.** Measured
+against `bbe2ece`: `check_red` (`mod.rs:1401-1409`) computes
+`layout::spec_file(project, slice)?` and `SliceCrates::resolve(...)?`, and
+hands both to `red_set`. `layout::spec_file`'s `CrateRoot` arm
+(`layout/mod.rs:237-243`) answers the **crate-relative** `src/spec.rs`,
+naming no crate — deliberately: its own doc (`layout/mod.rs:340-365`) states
+the answer is "under no crate," and which crate it is joined onto "the phase
+policy's companion rule decides and not this module." `spec_diff`
+(`mod.rs:1608-1610`) does `crate_root.join(spec_file)` where `crate_root =
+crates.claims_crate()` (`policy.rs:92-94`, which already answers the
+companion correctly). For a companion-held crate-root slice — `lid_rs_macros`,
+whose companion is `lid-rs` — that join is `lid-rs/src/spec.rs`, a file that
+exists in no revision; the real claims live at
+`lid-rs/src/lid_rs_macros/spec.rs`. An empty diff means no `+ pub struct`
+lines, so the red set looks empty. Worse — and not confined to the
+companion case — `slice_claims`'s suffix branch (`mod.rs:1526-1535`,
+matching `s.file == file || s.file.ends_with("/{file}")`) turns the wrong,
+crate-relative `src/spec.rs` into a **non-empty but wrong** claim list for
+*every* crate-root slice, own seat included: `layout::spec_file` answers
+the same crate-relative `src/spec.rs` for `cargo-lid-rs`, `lid-rs-shape`,
+`lid-rs-pipeline` and `xtask` alike, and the suffix matches every one of
+their registered claims at once — `cargo-lid-rs/src/spec.rs` (sixteen
+specs), `lid-rs-shape/src/spec.rs` (twenty-five), `lid-rs-pipeline/src/spec.rs`
+(seventeen), `xtask/src/spec.rs` (one), fifty-nine in all — since a
+crate-root slice's crate-relative claims path carries no crate name to tell
+one from another. **Every crate-root slice today, own seat included, is
+judged against all fifty-nine claims instead of its own**; the
+companion-held case this section opened with is the one where the resolved
+*file* is also wrong and the *diff* against it is also empty, not the only
+case where the claim list itself is wrong. `require_claims`
+(`mod.rs:1540-1546`), which refuses only an *empty* list, lets all of this
+through. `policy::seat_claims`
+(`policy.rs:463-468`) already answers this correctly for the companion seat
+— `code.dir.join("spec.rs")`, giving `src/lid_rs_macros/spec.rs` — and is
+already validated for exactly this crate-root-form input
+(`policy.rs:2180-2182`, driving it with `Path::new("src/spec.rs")`, the
+crate-root layout answer, through `Seat::Companion`). `check_red` never
+called it.
+
+**The fix routes `check_red` through that existing rule, as a second
+caller of the same decision, not a second copy of it.** Replicating the
+companion-aware join inside `check_red` was rejected: a defect in a step
+definition lives in every copy of it — measured twice in the week before
+this one, when the gate's package step and the catalog's own copy of the
+same rule turned out to carry the identical bug and had to be fixed as two
+separate changes (Behaviour, "The phase-check 7 passage," above; catalog
+slice, `catalog::package_invocation`). A third copy of the claims-file rule
+would be the third instance of that same failure mode. `seat_claims` takes
+`Seat` and `SliceCode`, neither of which `check_red` holds, so the adaptation
+is one new function, `policy::claims_file(project, crates) ->
+Result<PathBuf, String>`, and one new accessor, `SliceCrates::claims_seat(&self)
+-> Seat`, both in `policy.rs` beside `seat_claims` and `claims_crate`:
+
+```text
+impl SliceCrates {
+    pub fn claims_seat(&self) -> Seat {
+        match self.companion {
+            Some(_) => Seat::Companion,
+            None => Seat::Own,
+        }
+    }
+}
+
+pub fn claims_file(project: &Project, crates: &SliceCrates) -> Result<PathBuf, String> {
+    let own = SliceCode::of_own_crate(project, crates)?;
+    let seat = crates.claims_seat();
+    let code = seat_code(seat, &crates.slice, &own);
+    let claims = seat_claims(seat, &layout::spec_file(project, &crates.slice)?, &code);
+    let prefix = crate_prefix(&project.root()?, crates.claims_crate())?;
+    Ok(prefix.join(claims))
+}
+```
+
+`claims_seat` makes the one decision `claims_file` needs and no more — the
+same has-a-companion test `claims_crate` already answers as a path, answered
+here as the `Seat` `seat_claims`/`seat_code` key on, so the two are one
+decision with two implementers rather than two decisions that could drift
+apart, the same relationship `TheCompanionSeatsClaimsFileIsItsModuleDirectorysSpec`
+already has across `seat_claims`, `seat_verdict` and `seat_workspace_paths`
+(Shape, above). `claims_file` itself makes no decision of its own — every
+branch it needs is already made, by `claims_seat`, by `seat_code`, by
+`seat_claims`; it composes their answers into one workspace-relative path,
+which is a leaf's own work, not a decision bundled with one (the
+dispatch/work rule). `check_red`'s own body becomes:
+
+```text
+pub fn check_red(project: &Project, slice: &str) -> Result<(), String> {
+    let registries = package_registries(project)?;
+    let crates = SliceCrates::resolve(project, slice)?.map_err(|refusal| refusal.reason)?;
+    let spec_file = policy::claims_file(project, &crates)?;
+    let claims = require_claims(all_slice_claims(&registries, &spec_file), slice, &spec_file)?;
+    let red = red_set(project, &spec_file, claims)?;
+    let outcomes = run_validations(project, &registries, &red)?;
+    red_verdict(&unvalidated(&red, &outcomes), &outcomes)
+}
+```
+
+`SliceCrates::resolve` moves ahead of `layout::spec_file` because
+`claims_file` needs it; nothing else about `check_red`'s order changes.
+
+**One workspace-relative path, resolved once — not a crate-relative path
+kept alongside a second, corrected join.** `claims_file` answers a path
+already relative to the workspace root, via `crate_prefix`, the same
+conversion `seat_workspace_paths` already applies to `seat_claims`'s own
+answer (`policy.rs:644-646`). `spec_diff` (renamed parameter list, same
+body) diffs that path directly — `git diff <base> -- <spec_file>`, with no
+`crate_root.join` left to get wrong a second time — and `red_set` and
+`added_since` drop the `crate_root` parameter along with it: `git` already
+runs at the workspace root (its own doc already says so,
+`mod.rs:1604-1606`), so a workspace-relative path needs no crate to be
+joined onto at the point it is diffed. Keeping the crate-relative path and
+fixing only the join inside `spec_diff` was rejected: it leaves two path
+conventions inside one small call chain — a path relative to a crate the
+caller must still resolve correctly for every future caller, and a path
+relative to nothing in particular for `git` to consume — for no reader's
+benefit, since nothing downstream of `claims_file` ever needs the
+crate-relative form again.
+
+**The suffix branch in `slice_claims` goes, and `require_claims` does not
+gain a second guard.** With `spec_file` now the one, correct,
+workspace-relative path, `slice_claims`'s match narrows from `s.file ==
+file || s.file.ends_with(&nested)` to `s.file == file` alone — equality, the
+same test the claim's own sentence already states ("whose source file is
+the slice's claims file"). A wrong path now answers an *empty* list, which
+`require_claims` already refuses, naming the file — so the wrong-but-non-empty
+hazard is closed as a consequence of the resolution being correct, not by a
+second check watching for it. Keeping the suffix branch as a fallback, or
+adding a narrower guard beside `require_claims` for the crate-root case
+specifically, were both rejected: either leaves the same silent-collision
+shape standing for the next caller who passes a bare crate-relative path,
+which is exactly the shape that produced this defect.
+
+**`gate_base`'s short-circuit and `layout::spec_file` are both examined
+and both untouched.** `gate_base`'s "no gate commit found ⇒ every claim is
+red" (Behaviour, "The red set," above) is correct on a fresh slice — every
+claim genuinely is new — and nothing in this defect touches it; it is
+recorded here so a later reader does not re-raise it having seen this
+section. `layout::spec_file`'s crate-relative answer is not a bug this
+change corrects: its own doc already states the join is deliberately the
+caller's to make, "the phase policy's companion rule decides and not this
+module" (`layout/mod.rs:343-344`), and this change is exactly that
+caller finally doing so. Changing `layout::spec_file` instead would push a
+decision into a slice that already, correctly, declined to make it, and
+would change the answer for `slice_dir`'s and `own_document`'s siblings too,
+to fix a caller that never asked either of them. `layout/lld.md` is not
+amended.
+
+**The claim-by-claim calculus.** Six existing claims sit near this defect;
+none is renamed. The test for a rename is whether a claim's *subject*
+changed, not whether its sentence was false — and here it was false:
+`ASlicesClaimsAreTheSpecsInItsSpecFile` is presently false for every
+crate-root slice, own seat included (the widened finding, above), so this
+fix makes the code finally say what that sentence always asserted, which
+is a code fix and not a claim change. Renaming it regardless would enrol
+it in this change's own red set though its subject — what a slice's claims
+*are* — never moved. Each of the six already says exactly what this
+change still does, and the bug was in code that had not yet been made
+to say it back:
+
+- `ASlicesClaimsAreTheSpecsInItsSpecFile` (`slice_claims`) — "the registered
+  specs whose source file **is** the slice's claims file" is already
+  equality, not suffix; the suffix branch was an implementation
+  approximation for a caller that could not yet supply a fully-qualified
+  path, never a clause the sentence itself asserted. Unchanged, no wording
+  edit. Its existing test (`mod.rs:2476-2506`) drives crate-relative,
+  multi-crate suffix scenarios that no longer describe `slice_claims`'s
+  contract once its input is workspace-relative; Phase 5 replaces it with
+  workspace-relative cases — green work on a claim outside this change's own
+  red set, the same shape "Shared leaves on a Phase 8 edit" (Decisions,
+  above) already gives that name to.
+- `TheRedSetIsTheClaimsAddedSinceTheBase` (`spec_diff`/`added_since`/`red_set`)
+  — "diffed... over the slice's claims file, wherever the layout puts that
+  file" never mandated a `crate_root` parameter; dropping it is a signature
+  simplification once the file handed in is already workspace-relative, not
+  a behaviour change. Unchanged, no wording edit. Dropping `crate_root`
+  from `spec_diff`, `added_since` and `red_set` touches nine call sites in
+  `cargo-lid-rs/src/phase/mod.rs`, not four: three production (`check_red`'s
+  own call into `red_set`; `red_set`'s own call into `added_since`;
+  `added_since`'s own call into `spec_diff`) and six test, across four test
+  functions. This claim's *own* existing test,
+  `the_red_set_comes_from_the_spec_files_diff_since_the_base`
+  (`mod.rs:2783,2785`), calls the four-argument forms and must be updated
+  to the three-argument ones — green work, since the claim's own sentence
+  does not change. The other four test call sites belong to three *other*
+  claims' own validators — `AProcMacroSlicesClaimsAreHeldByItsCompanion`'s
+  (retargeted, not merely updated, below), `AFreshSliceHasEveryClaimInTheRedSet`'s
+  and `AnEmptyRedSetAfterAGateFailsTheRedCheck`'s (both below) — and are
+  corrected under their own names, not this one's.
+- `AFreshSliceHasEveryClaimInTheRedSet` (`red_set`'s no-base branch) —
+  unaffected in sentence: "the red set shall be every claim of the slice"
+  when no gate commit is reachable names no `crate_root` either. Its
+  existing test, `a_fresh_slice_has_every_claim_in_the_red_set`
+  (`mod.rs:2818`), calls the four-argument `red_set` and must be updated to
+  the three-argument one — unchanged sentence, rewritten validator, green
+  work.
+- `AnEmptyRedSetAfterAGateFailsTheRedCheck` (`require_red_set`'s empty-list
+  refusal) — likewise unaffected in sentence. Of its two existing tests,
+  `an_empty_red_set_after_a_gate_fails_the_red_check` calls
+  `require_red_set` directly and needs no change; the other,
+  `a_phase_eight_edit_that_adds_no_claim_has_nothing_to_be_red_about`
+  (`mod.rs:2840`), calls the four-argument `red_set` and must be updated to
+  the three-argument one — unchanged sentence, rewritten validator, green
+  work.
+- `AProcMacroSlicesClaimsAreHeldByItsCompanion` (`claims_crate`) — "the
+  package that holds the slice's claims... shall be the companion" is
+  exactly what `claims_seat` also answers, as a `Seat` rather than a `Path`.
+  Unchanged, no wording edit; gains a second implementer, `claims_seat`,
+  the same way `TheCompanionSeatsClaimsFileIsItsModuleDirectorysSpec`
+  already has three (`policy.rs:462,610,635`). The bug was never here:
+  `claims_crate()` already named the right crate; `check_red` simply never
+  asked which *file* inside it. It has two existing validators:
+  `a_proc_macro_slices_claims_are_held_by_its_companion`
+  (`policy.rs:2208-2214`, driving `with_companion()` and an inline
+  `SliceCrates { companion: None, .. }`), which tests `claims_crate`
+  directly and needs no change; and the end-to-end test at
+  `mod.rs:2789-2807`,
+  `the_red_run_diffs_the_spec_file_in_the_crate_that_holds_the_claims`,
+  which hands `red_set` the *wrong* crate (`&crates.own`, `mod.rs:2805`) to
+  show that the wrong crate gives the wrong answer — the only place this
+  claim is demonstrated against a wrong answer rather than merely
+  restated. Once `red_set` takes no crate at all, there is no wrong crate
+  left to hand it, and rewriting the test to the three-argument form the
+  way the other call sites are updated would leave it exercising the claim
+  not at all. **The validator is retargeted, not updated:** it moves to
+  `policy::claims_file` itself, which still takes `crates` — one
+  `SliceCrates` built with a companion and one without
+  (`SliceCrates { companion: None, .. }`), over the same fixture,
+  `claims_file` answering the companion's module spec file for the first
+  and the own crate's for the second. That is a direct observation of the
+  rule the decision itself makes — strictly better than observing it
+  through `red_set`'s downstream effect, which is what the retired test
+  did — and remains green work outside this change's own red set, since
+  the claim's sentence does not change.
+- `TheCompanionSeatsClaimsFileIsItsModuleDirectorysSpec` (`seat_claims`) —
+  not touched at all, not even a wording check: `seat_claims` is already
+  correct and already validated against exactly this crate-root-form input
+  (`policy.rs:2180-2182`). Gains a fourth citer, `claims_file`, which relies
+  on the same fact `seat_verdict` and `seat_workspace_paths` already cite it
+  for.
+- `ASliceWithNoClaimsFailsTheRedCheck` (`require_claims`) — unaffected;
+  this is the arbitration recorded above under "the suffix branch goes":
+  the claim already covers the empty-list case this fix now reaches instead
+  of the wrong-but-non-empty one. No change, no new citer.
+- `TheBaseIsTheNewestGateCommitReachableFromHead` (`gate_base`) — examined
+  and untouched, per the row above.
+
+No claim in this change is renamed; nothing here enters the existing
+tallies of reworded claims elsewhere in this document (Decisions, "The red
+set for this change," and the closing paragraphs below it).
+
+**One of the two new claims is new work `check_red`'s own mutants must
+also be checked against, not only `claims_file`'s.** cargo-mutants
+replaces a function's return value wholesale — a whole-body mutant, never
+a call argument and never an individual match arm — so no mutant exists at
+`check_red`'s own call site that reverts to a hand join or swaps which of
+`crates.own`/`crates.claims_crate()` is handed to `crate_prefix`; the
+mutant that *is* generated there is `check_red`'s own whole-body
+replacement, `Ok(())`, already caught end-to-end by the existing validator
+at `mod.rs:2930-2940`. A citation on `claims_file` alone would leave that
+mutant checked against `claims_file`'s own validators but not this new
+claim's, since check 12's plan for a mutated function is exactly the
+validators of the specs that function cites ("A narrow citation narrows
+the mutant plan"); so
+`ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec`
+is cited on `claims_file` and on `check_red` alike. The second new claim
+carries no such citation — `check_red` implements no matching rule of its
+own, only calls what does, so citing it there would widen check 14's
+naming and check 12's plan on a false basis; it is `slice_claims`'s own
+rule and is cited there alone:
+
+> **`ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec`.**
+> When the red run resolves a companion-held crate-root slice's claims
+> file, the answer shall be the workspace-relative path under the
+> companion's module directory — never the own crate's crate-root-form
+> `src/spec.rs` joined onto the companion, which names a file no claim
+> lives in.
+
+> **`ASlicesClaimsAreNeverAnotherCratesClaimsFile`.** When a registered
+> spec is matched against the slice's claims file, a spec whose own file
+> merely *ends with* that path — lying deeper, under another crate — shall
+> not be among the slice's claims: the match shall be exact equality
+> against the workspace-relative path, never a suffix comparison, and two
+> crate-root slices in different packages shall never share a claim.
+
+Both follow this section's own convention and carry `#[lid(free)]`, the
+mark every neighbouring red-run claim already carries (`ASlicesClaimsAreTheSpecsInItsSpecFile`
+through `AGreenValidationFailsTheRedCheck`, `spec.rs:261-342`) rather than
+the controlled single-trigger grammar. The first is cited on `claims_file`
+and on `check_red`; `ASlicesClaimsAreNeverAnotherCratesClaimsFile` is
+cited on `slice_claims` alone — no citation on `check_red` or
+`all_slice_claims` is needed for it, because neither implements the match
+rule itself, only calls what does, and a mutant in either's own body is
+not a mutant of the matching logic this claim is about.
+
+**Why a second claim, and why it is not a restatement of the first.**
+Dropping this second claim and carrying the whole fix on
+`ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec`
+alone was rejected. `slice_claims`'s own change — from a suffix match to
+exact equality — is the *larger* of this defect's two fixes by blast
+radius (the widened finding, above: it is what makes every crate-root
+slice's own-seat resolution wrong today, not only the companion-held one),
+and `ASlicesClaimsAreTheSpecsInItsSpecFile`, the claim `slice_claims`
+already carries, is not in this change's red set — its `struct` line is
+untouched, so Phase 5 has nothing there to reread. With no second new
+claim, nothing would ever demonstrate the matching fix failing at all: the
+first new claim reddens through `claims_file`, never through
+`slice_claims`'s own exact-match body. `ASlicesClaimsAreNeverAnotherCratesClaimsFile`
+is answerable as its own sentence, not a restatement of
+`ASlicesClaimsAreTheSpecsInItsSpecFile`, despite naming the same function:
+the existing claim says what a slice's claims *are*; this one says what
+they are *not*, and the two differ observably only where two registered
+files stand in a suffix relationship with each other — a configuration
+`ASlicesClaimsAreTheSpecsInItsSpecFile`'s own validator (`mod.rs:2476-2506`)
+never constructs, since every case there names one file with no other
+file suffixing it.
+
+**How Phase 5 makes each new claim red.** Both are functions with an
+observable wrong answer, not data — neither needs the "an item to cite"
+workaround (Behaviour precedent, "Data-implemented claims," referenced in
+this workspace's own memory of past slices).
+
+`ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec`
+reddens through `claims_file` itself, driven with a fixture this workspace
+already knows how to build: a two-member workspace (the `two_member_workspace`
+or `fixture::workspace` shape already used at `mod.rs:1829-1848` and
+`layout/mod.rs:882`) whose *own* crate is the slice — a crate-root member
+holding no `src/<slice>/` of its own, so `Form::of_slice` resolves it
+`CrateRoot`, via `form_in` (`layout/mod.rs:462-467`) — and whose manifest
+names a companion, which holds `src/<slice>/spec.rs`. Against `todo!()`
+the call panics, which is red; against the old, unrouted logic it would
+have answered `<companion>/src/spec.rs`, a file the fixture never creates,
+which is red for the reason that matters — a wrong answer, not an absent
+one. Asserting `claims_file(&project, &crates) == Ok(companion.join("src")
+.join(slice).join("spec.rs"))` is the whole test. `check_red`'s own
+citation is exercised the same way indirectly, once `all_slice_claims` and
+`require_claims` are wired to the same fixture's registry.
+
+`ASlicesClaimsAreNeverAnotherCratesClaimsFile` reddens by driving
+`slice_claims` directly, with no project or filesystem needed: two records
+whose workspace-relative files are `"vendor/mac/src/spec.rs"` and
+`"mac/src/spec.rs"`, queried with `Path::new("mac/src/spec.rs")`. The
+old, suffix-matching body answers both — `"vendor/mac/src/spec.rs"` ends
+with `"/mac/src/spec.rs"` — which is red; the exact-match body answers only
+the second. The realistic case this guards — a crate-root slice's
+`src/spec.rs` matching every other crate-root slice's own — needs a
+workspace-relative *caller* to no longer expose it at all once `claims_file`
+is the one building the input, which is why this test constructs the
+collision directly against `slice_claims` rather than trying to reproduce
+it through `check_red`: the leaf's own invariant must hold regardless of
+what its current caller happens to pass.
+
+**Hazards specific to this change's own phases.** This is a change to the
+`phase` slice, which is the phase agents' own machinery (Decisions,
+"Trusted binary in the tool's own workspace," above): the hooks run the
+*installed* `cargo-lid-rs`, not this change's own working tree, so a
+`todo!()` in `check_red` or `claims_file` between this change's own Phase 3
+and Phase 6 does not disable the hooks mid-slice — but the binary must not
+be reinstalled in that window, or the hooks acquire a `todo!()` on their
+own path and every subsequent phase's stop fails closed for a reason no
+worker on this slice caused. And `phase-check 5` for *this* change runs
+against the `phase` slice itself, which is a module slice and not
+companion-held (`Form::Module`, its document at `cargo-lid-rs/src/phase/lld.md`),
+so the defect this change fixes does not affect this change's own Phase 5
+check — the red run for this branch resolves its claims file the ordinary,
+already-correct way regardless of whether `claims_file` yet exists.
+
+**A third hazard: the Shape table's own `red_set` row is knowingly false
+for one window this change cannot avoid.** No phase agent may write
+`lld.md` — `admits_file` refuses it at every phase, regardless of which
+directory a phase otherwise writes in — so the row recording `red_set`'s
+(and `added_since`'s and `spec_diff`'s) corrected signature cannot be
+landed by the phase that changes those signatures; it is a main-session
+hand commit, made immediately after that phase and before the next
+`phase-check 1` (Shape, above). Nor would a later phase's own gate catch
+the row going stale in the meantime: `ShapeAgrees`, the check that would
+disagree with a row still naming the old four-argument signature once the
+code reads three, runs only under `Step::LldChecks`, which `plan` gives to
+`Phase::One` alone — Phase 7's own plan (`gate`, above) carries no such
+step. Between the phase that lands the signature change and the hand
+commit that corrects the row, the Shape table is knowingly false and no
+gate step in that window will say so.
+
 Phase 7 is README §4.5 as the tool runs it: the same commands in the same
 order, **one** `cargo package` naming every workspace package whose metadata
 does not say `publish = false` — when the workspace has one to name — `sync
@@ -3686,8 +4069,10 @@ document does not imply it.
 | `cargo lid-rs gate-status [--slice <name>]` | The CLI door onto `gate_job::status` (always asked of Phase 7, the only phase with jobs): `status_flag` reads the optional `--slice <name>`, `gate_status` resolves the slice and asks `gate_job::status`, and `report_status` (below) turns the answer into what the process prints and exits with; never spawns a job and never blocks |
 | `report_status(status: &GateStatus) -> Result<(), String>` | Work, not decision, over what `gate_status` already read: `status_line(status)?`'s line handed to `announce`, so its own `Err` is exactly `status_line`'s — a finished failure exits non-zero without this call inspecting which variant produced it |
 | `status_line(status: &GateStatus) -> Result<String, String>` | One decision, five-way, over what a `GateStatus` prints and whether it fails: `NoJob` answers `no job`, `Running` answers `running`, `Foreign(other)` answers `blocked by another attempt (<other>)`, `Done(Ok(()))` answers `done: the gate passed`, and `Done(Err(output))` answers this call's own `Err`, carrying `output` unchanged — pure, so a validation calls it directly and asserts the string or the error, with no process to run and no stdout to capture |
-| `check_red`, `slice_claims`, `claim_validations`, `run_test`, `unvalidated`, `red_verdict` | The phase 5 red run over the registry dump |
-| `gate_base(project) -> Result<Option<String>, String>`, `red_set(project, crate_root, spec_file, claims) -> Result<Vec<String>, String>` | The newest `phase 7:` commit reachable from `HEAD` — the red set's base, and check 12's through `mutation_base`; the slice's claims whose `struct <Name>` line the diff since it added |
+| `check_red`, `slice_claims`, `claim_validations`, `run_test`, `unvalidated`, `red_verdict` | The phase 5 red run over the registry dump. `check_red` resolves its claims file through `policy::claims_file`, never through `layout::spec_file` joined by hand; `slice_claims` matches a registry record's workspace-relative `file` by exact equality against the path it is given, never by suffix |
+| `policy::claims_file(project, crates: &SliceCrates) -> Result<PathBuf, String>` | The slice's claims file as one workspace-relative path — what `check_red` diffs, matches, and reports on: the seat that holds the claims (`crates.claims_seat()`), that seat's own claims file (`seat_claims`, keyed off `layout::spec_file`'s crate-relative answer and that seat's `SliceCode`), made workspace-relative under that seat's crate (`crates.claims_crate()`, `crate_prefix`). Composes answers already resolved elsewhere; decides nothing of its own |
+| `SliceCrates::claims_seat(&self) -> Seat` | The seat that holds the slice's claims: `Seat::Companion` when there is one, else `Seat::Own` — the same has-a-companion decision `claims_crate` already answers as a `Path`, answered here as the `Seat` `seat_claims`/`seat_code` key on, so `policy::claims_file` needs no second reading of it |
+| `gate_base(project) -> Result<Option<String>, String>`, `red_set(project, spec_file, claims) -> Result<Vec<String>, String>` | The newest `phase 7:` commit reachable from `HEAD` — the red set's base, and check 12's through `mutation_base`; the slice's claims whose `struct <Name>` line the diff since it added. `red_set`, `added_since` and `spec_diff` take no `crate_root`: `policy::claims_file` hands `check_red` an already workspace-relative path, so there is no crate for them to join one onto. This row's signature was corrected by a main-session hand commit made immediately after the phase that landed the new signature — not by that phase itself, since no phase agent may write `lld.md` (`admits_file` refuses it at every phase, "Hazards specific to this change's own phases," below), and no gate step would have caught the row going stale in between: `ShapeAgrees` runs only under `Step::LldChecks`, which `plan` gives to `Phase::One` alone, and Phase 7's own plan carries no such step |
 | `slice_of_branch`, `resolve_slice`, `current_branch` | The slice from `lld/<slice>` or `lld/<slice>--<change>`; a detached `HEAD` names none |
 | `HookInput` | The boundary type over the hook JSON: `agent_id`, `tool_name`, `tool_input` path, `last_assistant_message`, `stop_hook_active` |
 | `policy::allowed(phase, crates, claims, own, target) -> Verdict` | The path tables, over the slice's crate and its companion if any; `Verdict::Refused(reason)` carries the discipline row. `claims` and `code` are the layout's answers, resolved by the caller because the policy holds no `Project` where it judges a path |
@@ -3712,7 +4097,7 @@ document does not imply it.
 | `policy::extra_entry(value: &serde_json::Value) -> Result<Vec<String>, String>` | One entry read, `gate_extra`'s descent: a list of one or more strings is the entry's words; anything else — not a list, an empty list, a non-string among the words — fails naming `gate_extra` and the entry as its JSON, never the whole configured value. The first entry that cannot be read is the failure, since the entries are collected in order |
 | `Project::package_setting_at(dir, key)`, `Project::member_dir_named(name)` | What `companion` reads: a package's `[package.metadata.lid_rs]` setting, and a member's manifest directory by package name — both from the metadata document `Project` already holds, in `src/project.rs`, which this slice's phases may not write and the human adds by hand |
 | `Project::setting_node(key) -> Option<serde_json::Value>` | One `metadata.lid_rs` key's raw JSON node from the metadata document `Project` already holds: the `[workspace.metadata.lid_rs]` table's, falling back to that of the package whose manifest is the workspace root's, as `configured_scope` reads `mutation_scope` through `setting_in`. It implements no claim — a raw node has no wrong answer — and it lives in `src/project.rs`, which this slice's phases may not write and the human adds by hand between Phases 2 and 3 |
-| `SliceCrates { slice, own, companion }`, `SliceCrates::resolve`, `claims_crate()` | The crates a phase may write, resolved once per hook call; the crate that holds the slice's claims, where the red run diffs and tests |
+| `SliceCrates { slice, own, companion }`, `SliceCrates::resolve`, `claims_crate()`, `claims_seat()` | The crates a phase may write, resolved once per hook call; the crate that holds the slice's claims, where the red run diffs and tests, as a `Path` (`claims_crate`) or as a `Seat` (`claims_seat`) — one decision, two answers |
 | `Tally`, `tally::record(project, agent_id, event)`, `tally::trailers(tally, phase, agents, reworks)` | Counts per agent under `<target>/lid-rs/agents/`; rendered as commit trailers, `Lid-Rs-Agent` naming every agent whose work the commit carries and `Lid-Rs-Reworks` the number `Replaced::next_reworks` answers. The renderer is handed the agents and the number, so neither the agent list's order nor the reworks' arithmetic is decided here |
 | `Tip { hash, subject, body }`, `tip(project) -> Result<Option<Tip>, String>` | The branch tip as it reads, from one `git log -1`: the hash, the subject line, and the body the trailers are in; none in a repository with no commit. The one read of the commit, so the decision below re-reads none of it — `on_the_trunk` asks git one further question, about the hash and not about the commit's content |
 | `Replaced { commit, agents, tally, reworks }`, `Replaced::of(tip) -> Result<Replaced, String>` | What a stop replacing the branch tip needs from it: the `Tip` itself — the hash to parent the restore on and the subject and body to re-commit, since the commit is read once and `restore_tip` is handed nothing else — the agents its `Lid-Rs-Agent` names split on `", "`, the counts its trailers carry, and how many commits it already replaced — built from one `Tip` through `trailer_of` and `tally::from_trailers`, whose failure is this one's. An absent `Lid-Rs-Reworks` is zero, because every commit made before the rework change carries none; an absent `Lid-Rs-Agent` or count line is not, and fails naming the line, since a commit the hook wrote carried the five lines of its day |
@@ -3939,6 +4324,20 @@ no-publisher-no-package-step change's own single reworded claim (Decisions:
 "Whether the phase-7 order claim is still true once a no-publisher
 workspace is supported," above), whose own red set is two claims — the
 reworded one and the new `AGateWithNothingToPackageNamesNoPackageStep`.
+
+The companion-held crate-root claims-file fix (Behaviour, above) adds its
+own decisions, unconnected to any red set or tally above: no existing claim
+is renamed by it, so it moves none of the counts the paragraphs above give;
+its own red set is exactly the two new claims named in the table below.
+
+| Decision | Chosen | Alternatives Considered | Rationale |
+|---|---|---|---|
+| Where the fix for a companion-held crate-root slice's claims-file resolution lives | One new function, `policy::claims_file`, adapting `seat_claims`/`seat_code` — the rule that already exists — via a new accessor, `SliceCrates::claims_seat`, rather than a third reading of "does this slice have a companion" | Replicating the companion-aware join inside `check_red` itself; widening `layout::spec_file` to take the companion into account | A defect in a step definition lives in every copy of it — measured twice the week before this one, when the gate's package step and the catalog's own copy of the identical rule both carried the same bug and had to be fixed as two separate changes. A third copy of the claims-file rule would be the third instance. `layout::spec_file`'s own doc already declines this decision by name — "the phase policy's companion rule decides and not this module" — so widening it there would undo that division of labour to fix a caller that never asked it to. **Claims:** none of its own; this row is the shape the two new claims below are cited under. |
+| The shape of the claims-file path `check_red` diffs and matches against | One workspace-relative path, computed once by `claims_file`; `spec_diff`/`added_since`/`red_set` diff it directly, with no `crate_root` parameter left to join it onto; `slice_claims` compares it by equality | Keep `layout::spec_file`'s crate-relative answer and fix only the join inside `spec_diff`, leaving `slice_claims`'s suffix match in place | Keeping the crate-relative form would leave two path conventions inside one small call chain for no reader's benefit, since nothing downstream of `claims_file` needs the crate-relative form again, and it would leave the suffix match standing as a second, independent way for the same class of bug to recur. **Claims:** none directly reworded; `TheRedSetIsTheClaimsAddedSinceTheBase` is unchanged (Behaviour, "The claim-by-claim calculus," above) since its sentence never mandated a `crate_root` parameter. |
+| The suffix branch in `slice_claims` | Removed; an exact, workspace-relative equality match. A wrong path now answers an empty list, which `require_claims` already refuses by name — no second guard is added | Keep the suffix branch as a fallback for a caller that might still pass a crate-relative path; add a narrower guard beside `require_claims` for the crate-root case specifically | Either alternative leaves the exact shape that produced this defect standing for the next caller. `require_claims` already fails naming the file the moment the list is empty, which is what a wrong resolution now produces; a second guard would duplicate a check the fix already makes true. **Claims:** new, `ASlicesClaimsAreNeverAnotherCratesClaimsFile`, cited on `slice_claims`. |
+| `SliceCrates::claims_seat`, versus a second inline test of `self.companion` | A new accessor beside `claims_crate`, citing the same claim, so `claims_file` asks the decision once through a name rather than matching `self.companion` itself | An inline `match &crates.companion { .. }` inside `claims_file` | The has-a-companion test is one decision, already made once for `claims_crate`; a second `match` over the same field inside `claims_file` would be a second implementation of it, and `claims_file` would then be doing a decision and a unit of work in the same function body, which the dispatch/work rule refuses. `TheCompanionSeatsClaimsFileIsItsModuleDirectorysSpec` already carries three implementers on the same principle (`seat_claims`, `seat_verdict`, `seat_workspace_paths`); this is the fourth instance of that pattern in this document, not a new one. **Claims:** none new; `claims_seat` is a second implementer of the existing `AProcMacroSlicesClaimsAreHeldByItsCompanion`, which has two existing validators, not one — `policy.rs:2208-2214`, testing `claims_crate` over `with_companion()` and an inline `SliceCrates { companion: None, .. }` (never `own_only()`, which no line of that test calls), and the end-to-end test at `mod.rs:2789-2807` (retargeted to `claims_file`, Behaviour above). `claims_seat` gains two assertions over the `policy.rs` one's own two arms — green work on a claim outside this change's own red set, not a red-set member. |
+| Where the two new claims are cited | `ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec` on `claims_file` *and* `check_red`; `ASlicesClaimsAreNeverAnotherCratesClaimsFile` on `slice_claims` alone | The first on the helper alone; the second also on `check_red` or `all_slice_claims` | Check 12's plan for a mutated function is exactly the validators of the specs that function itself cites. cargo-mutants replaces a function's return value wholesale, never a call argument and never an individual match arm, so the mutant at stake for `check_red` is its own whole-body replacement, `Ok(())` — already caught end-to-end by the existing validator at `mod.rs:2930-2940`, but only for the claims `check_red` already cites, not for the new resolution claim unless `check_red` also carries its citation ("A narrow citation narrows the mutant plan"). `check_red` implements no matching rule of its own, so citing the second claim there, or on `all_slice_claims`, would widen check 14's naming and check 12's plan on a false basis; that claim is `slice_claims`'s alone. **Claims:** as chosen. |
+| `gate_base`'s no-gate-commit short-circuit, and `layout::spec_file`'s crate-relative answer | Both examined, both untouched | Folding a companion adjustment into either | `gate_base` answering "every claim is red" when the history holds no gate commit is correct on a fresh slice regardless of this defect, and this change gives it no reason to change. `layout::spec_file`'s crate-relative answer is exactly what its own doc says it is — the caller's job to place — and this change is that placement finally happening, not a reason to move it. **Claims:** none; recorded so a later reader does not re-raise either. |
 
 ## Open Questions & Future Decisions
 

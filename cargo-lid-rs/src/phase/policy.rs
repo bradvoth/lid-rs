@@ -93,6 +93,19 @@ impl SliceCrates {
         self.companion.as_deref().unwrap_or(&self.own)
     }
 
+    /// The seat that holds the slice's claims: `Seat::Companion` when there is
+    /// one, else `Seat::Own` — the same has-a-companion decision `claims_crate`
+    /// already answers as a `Path`, answered here as the `Seat`
+    /// `seat_claims`/`seat_code` key on, so `policy::claims_file` needs no
+    /// second reading of it.
+    #[implements(spec::AProcMacroSlicesClaimsAreHeldByItsCompanion)]
+    pub fn claims_seat(&self) -> Seat {
+        match self.companion {
+            Some(_) => Seat::Companion,
+            None => Seat::Own,
+        }
+    }
+
     /// The seats a phase writes in, each with its crate: the slice's own,
     /// then the companion when there is one — the order the stop stages and
     /// the integrity check filters in.
@@ -465,6 +478,23 @@ pub fn seat_claims(seat: Seat, claims: &Path, code: &SliceCode) -> PathBuf {
         Seat::Own => claims.to_path_buf(),
         Seat::Companion => code.dir.join("spec.rs"),
     }
+}
+
+/// The slice's claims file as one workspace-relative path — what `check_red`
+/// diffs, matches, and reports on: the seat that holds the claims
+/// (`crates.claims_seat()`), that seat's own claims file (`seat_claims`,
+/// keyed off `layout::spec_file`'s crate-relative answer and that seat's
+/// `SliceCode`), made workspace-relative under that seat's crate
+/// (`crates.claims_crate()`, `crate_prefix`). Composes answers already
+/// resolved elsewhere; decides nothing of its own.
+#[implements(spec::ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec)]
+pub fn claims_file(project: &Project, crates: &SliceCrates) -> Result<PathBuf, String> {
+    let own = SliceCode::of_own_crate(project, crates)?;
+    let seat = crates.claims_seat();
+    let code = seat_code(seat, &crates.slice, &own);
+    let claims = seat_claims(seat, &layout::spec_file(project, &crates.slice)?, &code);
+    let prefix = crate_prefix(&project.root()?, crates.claims_crate())?;
+    Ok(prefix.join(claims))
 }
 
 /// One seat's answer to where the slice's code is: for the slice's own crate
@@ -2203,6 +2233,49 @@ mod tests {
         // companion is no row's there.
         check_refusals_resolved(&project, &crates, &[Phase::Two], &[("app/src/owner/spec.rs", false), ("app/src/spec.rs", true)]);
         check_refusals_resolved(&project, &crates, &[Phase::Three, Phase::Five, Phase::Seven], &[("app/src/owner/spec.rs", true), ("app/src/owner/leaf.rs", false)]);
+    }
+
+    #[test]
+    #[validates(spec::ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec)]
+    fn a_crate_root_slices_companion_held_claims_file_is_the_companions_module_spec_not_its_own_crate_root_spec() {
+        // `rooted()` cannot stand in here: it hardcodes both member
+        // directories and their package names to `owner`/`app`
+        // (`fixture::two_member_workspace`), and a crate-root slice's name
+        // *is* its package name — so its slice is always `owner`, with no
+        // hyphen to convert. The one real instance of this defect,
+        // `lid-rs-macros`, is hyphenated, and its claims live under the
+        // underscored `lid_rs_macros` — a conversion `module_dir` performs
+        // and a direct `companion.join("src").join(slice)` would skip
+        // without a test noticing. Built by hand instead, renaming the
+        // fixture's own package after loading it so the slice is hyphenated
+        // too, `mac-macros`, which tells those two implementations apart.
+        let (root, _project) = fixture::two_member_workspace("policy-claims-file-companion-hyphen", "", "");
+        std::fs::remove_dir_all(root.join("owner/docs")).expect("the pre-migration document");
+        let manifest = std::fs::read_to_string(root.join("owner/Cargo.toml")).expect("manifest");
+        std::fs::write(root.join("owner/Cargo.toml"), manifest.replacen("name = \"owner\"", "name = \"mac-macros\"", 1)).expect("manifest");
+        write_tree(&root, &[
+            ("owner/src/lld.md", "# mac-macros\n"),
+            ("owner/src/lib.rs", "//! The mac-macros crate, which is the slice.\n"),
+            ("owner/src/spec.rs", "//! Claims of mac-macros.\n"),
+        ]);
+        let project = Project::load_at(&root.join("Cargo.toml")).expect("cargo metadata, reloaded for the renamed package");
+        let crates = SliceCrates { slice: "mac-macros".to_string(), own: root.join("owner"), companion: Some(root.join("app")) };
+        let answer = claims_file(&project, &crates);
+        assert_eq!(
+            answer,
+            Ok(PathBuf::from("app/src/mac_macros/spec.rs")),
+            "the companion's module spec, underscored as `module_dir` spells it"
+        );
+        assert_ne!(
+            answer,
+            Ok(PathBuf::from("app/src/mac-macros/spec.rs")),
+            "not the slice's own hyphenated name joined directly, skipping module_dir's conversion"
+        );
+        assert_ne!(
+            answer,
+            Ok(PathBuf::from("app/src/spec.rs")),
+            "not the own crate's crate-root form placed under the companion, which names a file no claim lives in"
+        );
     }
 
     #[test]

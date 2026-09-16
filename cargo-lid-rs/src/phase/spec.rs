@@ -265,6 +265,14 @@ pub struct AnExtraStepThatExitsNonZeroOrCannotRunFailsTheGateNamingTheEntry;
 #[lid(free)]
 pub struct ASlicesClaimsAreTheSpecsInItsSpecFile;
 
+/// When a registered spec is matched against the slice's claims file, a
+/// spec whose own file merely *ends with* that path — lying deeper, under
+/// another crate — shall not be among the slice's claims, and two
+/// crate-root slices in different packages shall never share a claim.
+#[derive(Spec)]
+#[lid(free)]
+pub struct ASlicesClaimsAreNeverAnotherCratesClaimsFile;
+
 /// When `--slice` is absent, the slice shall be the current branch's name
 /// with the `lld/` prefix removed; a detached `HEAD` or a branch not of that
 /// form names no slice, which fails the phase 5 check naming the
@@ -308,6 +316,15 @@ pub struct TheRedSetIsTheClaimsAddedSinceTheBase;
 #[derive(Spec)]
 #[lid(free)]
 pub struct AProcMacroSlicesClaimsAreHeldByItsCompanion;
+
+/// When the red run resolves a companion-held crate-root slice's claims
+/// file, the answer shall be the workspace-relative path under the
+/// companion's module directory — never the own crate's crate-root-form
+/// `src/spec.rs` joined onto the companion, which names a file no claim
+/// lives in.
+#[derive(Spec)]
+#[lid(free)]
+pub struct ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec;
 
 /// When no gate commit is reachable from `HEAD`, the red set shall be every
 /// claim of the slice.

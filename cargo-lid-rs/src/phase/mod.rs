@@ -1397,13 +1397,13 @@ const NO_SLICE: &str = "needs a slice: the branch is not `lld/<slice>`, and no -
 /// The phase 5 red run: the slice's claims, the red set among them — diffed
 /// in the crate that holds the claims — its validations each run alone;
 /// fails naming every unvalidated red-set claim and every green test.
-#[implements(spec::AGreenValidationFailsTheRedCheck)]
+#[implements(spec::AGreenValidationFailsTheRedCheck, spec::ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec)]
 pub fn check_red(project: &Project, slice: &str) -> Result<(), String> {
     let registries = package_registries(project)?;
-    let spec_file = layout::spec_file(project, slice)?;
-    let claims = require_claims(all_slice_claims(&registries, &spec_file), slice, &spec_file)?;
     let crates = SliceCrates::resolve(project, slice)?.map_err(|refusal| refusal.reason)?;
-    let red = red_set(project, crates.claims_crate(), &spec_file, claims)?;
+    let spec_file = policy::claims_file(project, &crates)?;
+    let claims = require_claims(all_slice_claims(&registries, &spec_file), slice, &spec_file)?;
+    let red = red_set(project, &spec_file, claims)?;
     let outcomes = run_validations(project, &registries, &red)?;
     red_verdict(&unvalidated(&red, &outcomes), &outcomes)
 }
@@ -1517,21 +1517,17 @@ fn all_slice_claims(registries: &[PackageRegistry], spec_file: &Path) -> Vec<Str
 
 /// The names of the specs registered from the slice's claims file.
 ///
-/// `spec_file` is crate-relative — `layout::spec_file`'s answer, asked by the
-/// caller that holds the project — because where a slice's claims live is a
-/// layout fact and not a spelling of its name. A registry record's file is
-/// workspace-relative, so the crate-relative answer matches it by suffix; the
-/// leading separator is what keeps `src/a/spec.rs` from matching a slice whose
-/// claims are `src/aa/spec.rs`.
-#[implements(spec::ASlicesClaimsAreTheSpecsInItsSpecFile)]
+/// `spec_file` is workspace-relative — `policy::claims_file`'s answer, asked
+/// by the caller that holds the project — because where a slice's claims live
+/// is a layout fact and not a spelling of its name. A registry record's file
+/// is workspace-relative too, so the two are compared for exact equality:
+/// nothing short of the whole path tells one crate's claims from another's,
+/// which a suffix match cannot, being blind to everything before the match it
+/// finds.
+#[implements(spec::ASlicesClaimsAreTheSpecsInItsSpecFile, spec::ASlicesClaimsAreNeverAnotherCratesClaimsFile)]
 pub fn slice_claims(specs: &[SpecRecord], spec_file: &Path) -> Vec<String> {
     let file = spec_file.to_string_lossy().replace('\\', "/");
-    let nested = format!("/{file}");
-    specs
-        .iter()
-        .filter(|s| s.file == file || s.file.ends_with(&nested))
-        .map(|s| s.name.clone())
-        .collect()
+    specs.iter().filter(|s| s.file == file).map(|s| s.name.clone()).collect()
 }
 
 /// The claims, or the failure for a slice that registers none, naming the
@@ -1549,10 +1545,10 @@ fn require_claims(claims: Vec<String>, slice: &str, spec_file: &Path) -> Result<
 /// a fresh slice; after a gate, the claims the branch added since it, which
 /// must not be empty.
 #[implements(spec::AFreshSliceHasEveryClaimInTheRedSet, spec::TheRedSetIsTheClaimsAddedSinceTheBase)]
-pub fn red_set(project: &Project, crate_root: &Path, spec_file: &Path, claims: Vec<String>) -> Result<Vec<String>, String> {
+pub fn red_set(project: &Project, spec_file: &Path, claims: Vec<String>) -> Result<Vec<String>, String> {
     match gate_base(project)? {
         None => Ok(claims),
-        Some(base) => require_red_set(&base, added_since(project, crate_root, spec_file, &base, &claims)?),
+        Some(base) => require_red_set(&base, added_since(project, spec_file, &base, &claims)?),
     }
 }
 
@@ -1597,16 +1593,16 @@ pub fn merge_base_with_main(project: &Project) -> Result<String, String> {
 /// `git diff <base>` over the slice's claims file in the slice's crate: the
 /// diff, then the selection over it.
 #[implements(spec::TheRedSetIsTheClaimsAddedSinceTheBase)]
-fn added_since(project: &Project, crate_root: &Path, spec_file: &Path, base: &str, claims: &[String]) -> Result<Vec<String>, String> {
-    Ok(added_structs(&spec_diff(project, crate_root, spec_file, base)?, claims))
+fn added_since(project: &Project, spec_file: &Path, base: &str, claims: &[String]) -> Result<Vec<String>, String> {
+    Ok(added_structs(&spec_diff(project, spec_file, base)?, claims))
 }
 
 /// `git diff <base> -- <crate_root>/<spec_file>`, whole: the path is the
 /// slice's claims file wherever the layout puts it, which git takes absolute
 /// from the workspace root it runs at.
 #[implements(spec::TheRedSetIsTheClaimsAddedSinceTheBase)]
-fn spec_diff(project: &Project, crate_root: &Path, spec_file: &Path, base: &str) -> Result<String, String> {
-    crate::project::capture(project.git()?.args(["diff", base, "--"]).arg(crate_root.join(spec_file)))
+fn spec_diff(project: &Project, spec_file: &Path, base: &str) -> Result<String, String> {
+    crate::project::capture(project.git()?.args(["diff", base, "--"]).arg(spec_file))
 }
 
 /// Those of the claims that some added line of the diff — a `+` line, not
@@ -2477,10 +2473,12 @@ mod tests {
     #[validates(spec::ASlicesClaimsAreTheSpecsInItsSpecFile)]
     fn a_slices_claims_are_the_specs_in_its_spec_file() {
         // The claims are the specs registered from the file the layout names,
-        // in either layout. Nothing here spells a path from a slice's name:
-        // had this test done that, it would have agreed with an
-        // implementation that did the same, and neither would have found a
-        // slice's claims once the tree moved — which is what happened.
+        // in either layout, each supplied workspace-relative — what
+        // `policy::claims_file` always hands `slice_claims` now. Nothing here
+        // spells a path from a slice's name: had this test done that, it
+        // would have agreed with an implementation that did the same, and
+        // neither would have found a slice's claims once the tree moved —
+        // which is what happened.
         let specs = [
             spec_record("A", "cargo-lid-rs/src/spec/phase_gate.rs"),
             spec_record("B", "cargo-lid-rs/src/spec/sync.rs"),
@@ -2490,19 +2488,37 @@ mod tests {
         ];
         let cases: [(&str, &[&str]); 5] = [
             // The pre-migration layout: the crate's `src/spec/<module>.rs`.
-            ("src/spec/phase_gate.rs", &["A", "C"]),
-            ("src/spec/init.rs", &[]),
+            ("cargo-lid-rs/src/spec/phase_gate.rs", &["A", "C"]),
+            ("cargo-lid-rs/src/spec/init.rs", &[]),
             // Colocated: `src/<module>/spec.rs`, the same function asked a
             // different answer.
-            ("src/phase_gate/spec.rs", &["D"]),
-            // The leading separator keeps a shorter path from matching a
-            // longer neighbour's suffix.
-            ("src/a/spec.rs", &[]),
-            ("src/aa/spec.rs", &["E"]),
+            ("cargo-lid-rs/src/phase_gate/spec.rs", &["D"]),
+            // Exact equality, not a prefix match: a shorter sibling
+            // directory's claims file answers empty even though it names a
+            // path one segment short of `aa`'s.
+            ("cargo-lid-rs/src/a/spec.rs", &[]),
+            ("cargo-lid-rs/src/aa/spec.rs", &["E"]),
         ];
         for (file, expected) in cases {
             assert_eq!(slice_claims(&specs, Path::new(file)), strings(expected), "{file}");
         }
+    }
+
+    #[test]
+    #[validates(spec::ASlicesClaimsAreNeverAnotherCratesClaimsFile)]
+    fn a_slices_claims_are_never_another_crates_claims_file() {
+        // Two crates whose claims files stand in a suffix relationship: the
+        // slice's own, `mac/src/spec.rs`, and a decoy lying deeper under an
+        // unrelated crate, `vendor/mac/src/spec.rs`, whose path merely *ends
+        // with* the slice's. A suffix match would answer both; only exact
+        // equality against the workspace-relative path answers the slice's
+        // own alone.
+        let specs = [spec_record("Decoy", "vendor/mac/src/spec.rs"), spec_record("Real", "mac/src/spec.rs")];
+        assert_eq!(
+            slice_claims(&specs, Path::new("mac/src/spec.rs")),
+            strings(&["Real"]),
+            "the suffix-matching body also answers the decoy; only the exact-match body answers one"
+        );
     }
 
     #[test]
@@ -2780,30 +2796,39 @@ diff --git a/src/spec/hello.rs b/src/spec/hello.rs
         let base = commit_all(&root, "phase 7: 0.1.0: hello gated");
         write_hello_spec(&root, "/// Says hello.\npub struct Greets;\n\n/// Warmly, unlike `Greets`.\npub struct GreetsWarmly;\n");
         commit_all(&root, "phase 2: claims for hello (Phase 8 edit)");
-        let diff = spec_diff(&project, &root, Path::new(HELLO_SPEC), &base).expect("git diff");
+        let diff = spec_diff(&project, Path::new(HELLO_SPEC), &base).expect("git diff");
         assert!(diff.contains("+pub struct GreetsWarmly;"), "{diff}");
-        let red = red_set(&project, &root, Path::new(HELLO_SPEC), strings(&["Greets", "GreetsWarmly"])).expect("git");
+        let red = red_set(&project, Path::new(HELLO_SPEC), strings(&["Greets", "GreetsWarmly"])).expect("git");
         assert_eq!(red, strings(&["GreetsWarmly"]));
     }
 
     #[test]
     #[validates(spec::AProcMacroSlicesClaimsAreHeldByItsCompanion)]
     fn the_red_run_diffs_the_spec_file_in_the_crate_that_holds_the_claims() {
-        let root = scratch_repo("red-set-companion");
-        let project = project_in_repo(&root);
-        let crates = SliceCrates { slice: "hello".to_string(), own: root.join("mac"), companion: Some(root.join("app")) };
-        // The proc-macro crate holds a library and no spec file; the companion holds the claims.
-        std::fs::create_dir_all(root.join("mac/src")).expect("macro crate");
-        std::fs::write(root.join("mac/src/lib.rs"), "").expect("lib");
-        write_hello_spec(&root.join("app"), "/// Says hello.\npub struct Greets;\n");
-        let base = commit_all(&root, "phase 7: 0.1.0: hello gated");
-        write_hello_spec(&root.join("app"), "/// Says hello.\npub struct Greets;\n\n/// Warmly.\npub struct GreetsWarmly;\n");
-        commit_all(&root, "phase 2: claims for hello (Phase 8 edit)");
-        let claims = strings(&["Greets", "GreetsWarmly"]);
-        assert_eq!(crates.claims_crate(), root.join("app"), "the companion holds the claims");
-        assert_eq!(red_set(&project, crates.claims_crate(), Path::new(HELLO_SPEC), claims.clone()).expect("git"), strings(&["GreetsWarmly"]));
-        let err = red_set(&project, &crates.own, Path::new(HELLO_SPEC), claims).expect_err("diffed in the macro crate, the edit added nothing");
-        assert!(err.contains(&base), "{err}");
+        // Retargeted at `policy::claims_file`, where this decision now lives:
+        // Phase 3 dropped `red_set`'s crate parameter, so there is no longer
+        // a wrong crate to hand it, and a test built around handing it one
+        // would exercise nothing. Two `SliceCrates` for the same crate-root
+        // slice `owner` — one with no companion, one with `app` as its
+        // companion — asked directly, so the companion's claims outranking
+        // the slice's own crate-root spec is observed at the door that
+        // decides it, not through a downstream effect of the choice.
+        let (root, project) = fixture::two_member_workspace("claims-file-companion-differs", "", "");
+        std::fs::remove_dir_all(root.join("owner/docs")).expect("the pre-migration document");
+        std::fs::write(root.join("owner/src/lld.md"), "# owner\n").expect("the crate-root slice's document");
+        let own_only = SliceCrates { slice: "owner".to_string(), own: root.join("owner"), companion: None };
+        let with_companion = SliceCrates { companion: Some(root.join("app")), ..own_only.clone() };
+        assert_eq!(
+            policy::claims_file(&project, &own_only),
+            Ok(PathBuf::from("owner/src/spec.rs")),
+            "no companion: the slice holds its own claims"
+        );
+        assert_eq!(
+            policy::claims_file(&project, &with_companion),
+            Ok(PathBuf::from("app/src/owner/spec.rs")),
+            "a companion: its module directory's spec, never the own crate's crate-root form placed under it"
+        );
+        assert_ne!(policy::claims_file(&project, &own_only), policy::claims_file(&project, &with_companion));
     }
 
     #[test]
@@ -2815,7 +2840,7 @@ diff --git a/src/spec/hello.rs b/src/spec/hello.rs
         commit_all(&root, "phase 1: LLD for hello");
         commit_all(&root, "phase 2: claims for hello");
         let claims = strings(&["Greets", "Waves"]);
-        let red = red_set(&project, &root, Path::new(HELLO_SPEC), claims.clone()).expect("git");
+        let red = red_set(&project, Path::new(HELLO_SPEC), claims.clone()).expect("git");
         assert_eq!(red, claims, "no gate commit: every claim, in the registry's order");
     }
 
@@ -2837,7 +2862,7 @@ diff --git a/src/spec/hello.rs b/src/spec/hello.rs
         // A doc-comment edit that renames nothing adds no `struct` line.
         write_hello_spec(&root, "/// When greeted, it shall say hello.\npub struct Greets;\n");
         commit_all(&root, "phase 2: claims for hello (Phase 8 edit)");
-        let err = red_set(&project, &root, Path::new(HELLO_SPEC), strings(&["Greets"])).expect_err("nothing added since the gate");
+        let err = red_set(&project, Path::new(HELLO_SPEC), strings(&["Greets"])).expect_err("nothing added since the gate");
         assert!(err.contains(&base) && err.contains("no claim added since"), "{err}");
     }
 
