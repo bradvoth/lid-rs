@@ -4888,7 +4888,57 @@ The defect blocks **two** of the remaining slices, not one: slice 18
    red-set claim's validations to observe the delta — a companion path
    judged by the companion's table, a `--` name cut at the dash — so a
    validation that observed only what the reword kept is rewritten,
-   since a red-set claim with a green validation fails the check.
+   since a red-set claim with a green validation fails the check. The
+   check has two independent failure branches, not one (`red_verdict`,
+   `phase/mod.rs:1688-1695`): a claim in the red set with no `#[validates]`
+   test at all ("claim {c} has no #[validates] test"), and a validated test
+   that passes before implementation exists ("test {} passes before
+   implementation exists"). Every real case measured below trips the second
+   branch — the test existed and was green — so a mechanism for this item
+   judges a validated-but-green test, never an absent one. Measured over
+   git history: 93 `phase 5:` commits exist across all branches, 22
+   hand-made. That raw 24% overstates this item's own frequency — it folds
+   in the pre-hook era, before phase agents existed to make the distinction
+   meaningful, and post-hoc validator work that is not this case at all: a
+   validator rewritten after a Phase 6 reordering, and validators added for
+   mutants a real gate run found surviving. Counted from the phase-agent
+   era on, about nine hand-made Phase 5 commits remain. Of those, four
+   looked like this item's own case; only two are. Two, both on
+   `lid-rs-macros`, were not unreddenable at all — their tests went red
+   when run by hand — and were hand-committed only because `phase-check 5`
+   could not run for that slice: it reported "no claim added since <base>"
+   for a claim demonstrably added, because the claims-file resolution for a
+   crate-root slice with a companion produced a path existing in neither
+   revision. That was a separate defect, and it has since been fixed:
+   `ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec`
+   (`policy.rs:490`) now resolves a companion-held claims file correctly,
+   and both hand commits predate the fix. A tooling bug masquerading as an
+   unreddenable claim inflated this item's apparent frequency by half; the
+   next person should re-measure rather than count hand commits. The two
+   real survivors do not match this item's own wording, which is written
+   about subtractions, and neither is one: a claim whose correct behaviour
+   is the absent/default arm, already answered correctly by the Phase 3
+   skeleton, so there is no `todo!()` for a validator to fail against (the
+   `gate_extra` absent-arm claim); and a claim whose only witness is check
+   12's mutation, not a `todo!()` — the code paths already existed, written
+   for other reasons, so red means a mutant must die, not that a skeleton
+   must panic (a `validate` drop-guard claim). This item's own framing
+   describes neither, and a mechanism scoped to subtractions would have
+   covered no case actually observed. Deferring on that basis: two observed
+   cases, in two different categories, neither matching the item's stated
+   framing, against a workaround that works and leaves its reason in git
+   history where review can see it. What would reopen this: a third genuine
+   case, or either category recurring often enough to be named as a
+   category rather than argued case by case. One design constraint worth
+   recording, because it is not obvious and was measured here:
+   `#[lid(free)]` is the natural precedent for a per-claim mark, and it is
+   invisible to this check. It is consumed at macro-expansion time into the
+   `Spec` trait's `FREE` constant and never carried into the registry —
+   `SpecMeta` (`lid-rs-macros/src/expand.rs:66-71`) records only name,
+   file, line and claim, and `SpecRecord` (`mutants.rs:28-33`) only name
+   and file. A similar mark would need a new field threaded through the
+   registry dump before `check_red` could read it — a cost any future
+   design here pays.
 8. Running each check under an OS sandbox from the hook — no network,
    writes confined to `target/` — so the residue in Security posture is
    bounded by the tool rather than by the environment it is run in.
