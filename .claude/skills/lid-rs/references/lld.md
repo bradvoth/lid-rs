@@ -110,6 +110,19 @@ question it fails, never a verdict on the document.
    existing documents, so this is a reader's judgment about whether a structure
    hides something, not a rule.
 
+10. **When a change touches the prose, do the Decisions table and the Shape
+    table it governs still agree with it — and when they do not, which one is
+    wrong?** A correction gets written where the error was noticed, in the
+    prose under argument, not where it is consumed, in the table the phase
+    agents read as authoritative — so a table disagreeing with a change is
+    not text waiting to be brought into line, it may be the change's own
+    refutation, already on record. One slice resolved an Open Question in the
+    prose and left its Decisions row asserting what the prose had just
+    abandoned: the row was right, the resolution was wrong, and the row was
+    the proof the resolution could not work. A diff shows the rewritten
+    paragraph and not the row it governs, which is exactly why a diff-scoped
+    reader has to go looking.
+
 ## What this guideline has been measured on
 
 Read once against a large, well-made LLD — the one whose construction

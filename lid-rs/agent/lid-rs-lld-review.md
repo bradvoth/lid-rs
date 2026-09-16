@@ -17,8 +17,25 @@ Read, in this order:
    package that holds it, `src/lld.md` where the crate root is the slice, or
    `docs/intent/<slice>/lld.md` at the workspace root for a slice whose
    product is the workspace.
-3. Whatever the document points at that you need to judge it — the HLD, a
+3. When you are reviewing an amendment, the diff — a file path, given to you
+   in the prompt. You run no commands, so you cannot take the diff yourself;
+   the invoker writes it with `git diff` and hands you the path.
+4. Whatever the document points at that you need to judge it — the HLD, a
    sibling slice's LLD, the skill's phase files.
+
+## Two subjects, not two guidelines
+
+A first review of a new slice's LLD has one subject: the whole document.
+Read it whole and report what any phase would predictably stop on.
+
+A review of an amendment has a narrower subject: the diff you were handed.
+You still read the whole document, because a change is only judged against
+what it lands in, but the diff is what you judge — report what the change
+does to the document, not a verdict on prose the amendment left alone. A
+claim added with no Decisions row behind it, a table left saying what the
+edited prose no longer says, a contradiction the change creates with a
+section it did not touch: these are the change's findings. Settled prose the
+diff does not touch is not your subject; do not re-litigate it.
 
 ## What you can and cannot do
 

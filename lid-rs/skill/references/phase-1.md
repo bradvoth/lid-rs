@@ -36,9 +36,17 @@ lld-check` gates the mechanical properties; the `lid-rs-lld-review` agent reads
 for what those cannot see — a section describing a mechanism a later amendment
 replaced, a rule thin enough that a phase must guess, a gate obligation the
 document never acknowledges. It reports what a phase would predictably stop on;
-it cannot approve or block. Run it on the draft, and **again whenever
-amendments have accumulated**: a document amended a dozen times is no longer
-the document that was reviewed, and accretion is where inconsistency collects.
+it cannot approve or block. Run it on the draft, whole-document, before the
+first commit.
+
+For every amendment after that, run it again in its other mode: write the
+amendment's diff to a file — the reader runs no commands, so it cannot take
+the diff itself — and hand it that path. It still reads the whole document
+for context, but it judges the change, not prose the amendment left alone.
+Fall back to a whole-document pass only once amendments have accumulated
+across several of these diff-scoped reviews: a document amended a dozen
+times is no longer the document either mode last read in full, and accretion
+is where inconsistency collects.
 
 A claim added by an amendment after Phase 4 has run has no phase left that can
 cite it — `src/lib.rs` and the hand-authored edges belong to Phases 3 and 4, so
