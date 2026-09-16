@@ -32,3 +32,11 @@ pub struct GraphChecksScopeToTheCurrentCrate;
 #[derive(Spec)]
 #[lid(free)]
 pub struct CoveredGraphsPassTheGraphCheck;
+
+// ---- E2 (check 22), the fifth emitted test's guard ---------------------------
+
+/// When the outcome canary is absent from `OUTCOMES`, the outcome check shall
+/// fail before asserting anything over the outcome registries.
+#[derive(Spec)]
+#[lid(free)]
+pub struct TheOutcomeCheckRequiresThePresentCanary;
