@@ -65,7 +65,13 @@ pub fn contents_of(project: &Project, paths: &[PathBuf]) -> Result<Vec<(PathBuf,
 
 /// The changed paths within `set` — the editing set for the nothing-to-commit
 /// test, the staged set for what a commit stages.
-#[implements(spec::NothingChangedInTheEditingSetIsARefusal)]
+///
+/// It is cited by both, because it is the one reading behind both: the refusal
+/// every phase but Seven earns from an empty answer here, and the set the stop
+/// stages from a full one. What it computes is phase-blind, which is why
+/// narrowing the refusal to the phases that still make it left this leaf
+/// unchanged.
+#[implements(spec::NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven, spec::TheStopStagesExactlyTheStagedSet)]
 pub fn changed_within(project: &Project, set: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     Ok(changed_paths(project)?.into_iter().filter(|path| under_any(path, set)).collect())
 }
@@ -192,26 +198,27 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::NothingChangedInTheEditingSetIsARefusal)]
-    fn nothing_changed_in_the_editing_set_is_a_refusal_read_from_the_changes_within_it() {
-        let (dir, project) = fixture::versioned("integrity-within");
+    #[validates(spec::APhaseSevenStopAsksNothingOfTheEditingSet)]
+    fn a_phase_seven_stop_asks_nothing_of_the_editing_set() {
+        let (dir, project) = fixture::versioned("integrity-asks-nothing");
         let crates = SliceCrates { slice: "hello".to_string(), own: dir.clone(), companion: None };
         let editing = workspace_paths(&project, Phase::Seven, &crates).expect("the editing set");
         let staged = staged_paths(&project, Phase::Seven, &crates).expect("the staged set");
         assert_eq!(editing, paths(&["src/hello.rs", "src/hello"]));
-        assert!(changed_within(&project, &editing).expect("status").is_empty());
-        // The tip a rejected Phase 7 left: its subject and its trailers are
-        // what makes it replaceable, and what it carried in its tree is
-        // nothing this asks about.
-        let attempt = fixture::commit_with_body(&dir, "phase 7: 0.1.1: hello gated", &fixture::trailer_block(7, "first", 0));
-        // A Phase 7 stop whose agent changed nothing is refused for having
-        // nothing to commit — read from the editing set, and asked before the
-        // undo and before the bump, so the rejected attempt is still the
-        // branch tip afterwards and the two root files are as they were.
-        let verdict = crate::phase::hook_stop(&project, Phase::Seven, &fixture::stop_input("n", "```commit\nphase 7: 9.9.9: nothing\n```\n")).expect("hook");
-        assert!(matches!(&verdict, crate::phase::HookVerdict::Refuse(reason) if reason.contains("nothing to commit")), "{verdict:?}");
-        assert_eq!(fixture::head(&dir), attempt, "the tip it did not replace is still standing");
-        assert!(changed_within(&project, &staged).expect("status").is_empty(), "and the bump never ran");
+        assert!(changed_within(&project, &editing).expect("status").is_empty(), "the agent wrote nothing this phase's editing set admits");
+        // A first attempt, with nothing to replace, over a gate that has
+        // already answered: what this stop then has to show for itself is the
+        // verdict, which no file under the editing set records.
+        let (version, _settled) = fixture::a_settled_phase_seven_gate(&project);
+        let before = fixture::head(&dir);
+        // At every other phase that empty editing set is the refusal. Phase 7
+        // reads it for no such answer: the stop goes on to the tip, the undo
+        // and the poll it would have reached with an edit in hand, and the
+        // branch tip moves because a genuine commit follows.
+        let message = format!("```commit\nphase 7: {version}: hello gated\n```\n");
+        let verdict = crate::phase::hook_stop(&project, Phase::Seven, &fixture::stop_input("n", &message)).expect("hook");
+        assert_eq!(verdict, crate::phase::HookVerdict::Allow, "an empty editing set refuses nothing at Phase 7: {verdict:?}");
+        assert_ne!(fixture::head(&dir), before, "the stop reached the commit its settled gate let through");
         // With an edit the editing set admits, that stop goes on to the gate,
         // whose job bumps before it spawns — and the two root files the bump
         // writes are the staged set's and never the editing set's. The bump is

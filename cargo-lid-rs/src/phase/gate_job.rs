@@ -483,13 +483,37 @@ fn write_outcome(project: &Project, key: &JobKey, outcome: &Result<(), String>) 
     write_file(&result_path(project, key)?, outcome_to_json(outcome).as_bytes())
 }
 
-/// What a Phase 7 stop asks in place of a blocking check: the key computed
-/// fresh and the running record read, both handed to `act`. It never sleeps —
-/// a caller wanting a later answer calls again, at the cost of one file read.
+/// What a Phase 7 stop asks in place of a blocking check: the key its caller
+/// took, and the running record read for that key's own slice, both handed to
+/// `act`. It never sleeps — a caller wanting a later answer calls again, at the
+/// cost of one file read.
+///
+/// The key is a parameter and not a computation of its own, so a stop's poll
+/// and the refusal or the commit that follows it can never disagree about which
+/// `HEAD` the stop's key was taken at. The slice comes from the key's own
+/// field, and the phase `act` still needs is `Phase::Seven` at this call: the
+/// key carries no phase, `detached_gate` is this call's only production caller
+/// and always for Phase 7, and a bare key has nowhere honest to source another
+/// from.
 #[implements(spec::AKeyDifferingInAnyOnePartIsNeverThisPollsDone)]
-pub fn poll(project: &Project, phase: Phase, slice: &str, crates: &SliceCrates) -> Result<GatePoll, String> {
-    let fresh = key(project, phase, slice, crates)?;
-    act(project, phase, slice, &fresh, read_record(project, slice)?)
+pub fn poll(project: &Project, key: &JobKey) -> Result<GatePoll, String> {
+    act(project, Phase::Seven, &key.slice, key, read_record(project, &key.slice)?)
+}
+
+/// A settled result spent: one unconditional removal attempt at this key's own
+/// result path, whose outcome is never inspected — a deleted file, a file
+/// already gone, and a host that refused to remove one are all the same `Ok(())`
+/// here, because the caller has a commit standing and nothing left to refuse
+/// over.
+///
+/// Only `gate_commit` calls it, with the key `detached_gate` computed before the
+/// undo and only once the commit that settled verdict let through has landed.
+/// A later stop computing that same key then finds nothing written, and
+/// `restart_or_running`'s dead-pid path starts a fresh job under it.
+#[implements(spec::ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded)]
+pub fn consume(project: &Project, key: &JobKey) -> Result<(), String> {
+    let path = result_path(project, key)?;
+    std::fs::remove_file(&path).map_err(|e| format!("removing {}: {e}", path.display()))
 }
 
 /// The one decision a poll makes, over what it already read: no record starts a

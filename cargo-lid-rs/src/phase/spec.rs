@@ -714,6 +714,34 @@ pub struct SyncedArtifactsMustMatchAtTheStop;
 // written in the controlled language, so the mark is dropped the moment those
 // validators are renamed for the new names. The fifth is held: its one
 // validator is named for it.
+//
+// The last of those five is reworded a second time here, and narrowed rather
+// than widened: Phase 7 delivers the gate's own verdict and not an edit, so
+// `nothing_to_commit`'s Phase 7 arm asks the editing set nothing it can refuse
+// over, and the refusal is every phase's but Seven's. Its `#[lid(free)]` is
+// carried forward unchanged onto the new name and stays load-bearing there:
+// the validators that cite it — `nothing_changed_in_the_editing_set_is_a_refusal`
+// and `nothing_changed_in_the_editing_set_is_a_refusal_read_from_the_changes_within_it`
+// — are *prefixes* of the new name rather than that name plus a suffix, which
+// is the one shape check 14 admits, so the assertion a citation projects holds
+// only while the claim is free. The retired name becomes a second
+// `#[deprecated]` alias beside the first, and both retired names point at the
+// live struct: a second rewording repoints the aliases a first one left,
+// rather than chaining one onto the other. Chaining was measured and rejected
+// — rustc's suppression of a `deprecated` lint fired from inside a deprecated
+// item does not reach a type alias's right-hand side, so an alias naming
+// another alias earns the lint at its own definition, where no citation
+// exists for a later phase to repoint and the gate's `-D warnings` step is
+// the first thing that would ever say so. Neither retired name is deleted:
+// dropping an alias no citation names any more is the `cascade-seat` slice's
+// work.
+//
+// The Phase 7 exemption is a claim of its own beside the narrowed refusal, and
+// the two are complementary halves of one match rather than one fact written
+// twice: a body that deleted the test at every phase would satisfy the
+// exemption and falsify the refusal, and today's uniform refusal satisfies the
+// refusal and falsifies the exemption. Each therefore needs a validator of its
+// own, or a mutant collapsing the match to a single arm survives unnoticed.
 
 /// When [`outside_policy_clean`](crate::phase::integrity::outside_policy_clean)
 /// finds a path outside the phase's staged set changed after the check, the
@@ -778,21 +806,40 @@ pub struct TheStopStagesBothCratesStagedPaths;
 #[deprecated = "replaced by TheStopStagesBothCratesStagedPaths"]
 pub type TheStopStagesBothCratesAllowedPaths = TheStopStagesBothCratesStagedPaths;
 
-/// When [`hook_stop`](crate::phase::hook_stop) finds no change under the
-/// phase's editing set — its allowed paths, and nothing the bump wrote — it
-/// shall refuse the stop as having nothing to commit, so a Phase 7 whose
-/// agent changed nothing is refused though the bump dirtied two files.
+/// When [`hook_stop`](crate::phase::hook_stop) asks `nothing_to_commit` at any
+/// phase but Seven and finds no change under that phase's editing set — its
+/// allowed paths, and nothing the bump wrote — it shall refuse the stop as
+/// having nothing to commit, ahead of the tip's replacement and the undo.
 #[derive(Spec)]
 #[lid(free)]
-pub struct NothingChangedInTheEditingSetIsARefusal;
+pub struct NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven;
 
-/// The name [`NothingChangedInTheEditingSetIsARefusal`] carried while the
-/// phase's allowed paths were the only set the stop knew. The alias
+/// The name [`NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven`]
+/// carried while the refusal was every phase's, Seven included. The alias
 /// registers no claim, so the graph sees only the claim it points at; every
 /// citation of this name warns with its replacement, and those citations are
 /// the later phases' work list.
-#[deprecated = "replaced by NothingChangedInTheEditingSetIsARefusal"]
-pub type NothingToCommitIsARefusal = NothingChangedInTheEditingSetIsARefusal;
+#[deprecated = "replaced by NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven"]
+pub type NothingChangedInTheEditingSetIsARefusal =
+    NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven;
+
+/// When [`hook_stop`](crate::phase::hook_stop) asks `nothing_to_commit` at a
+/// Phase 7 stop, the answer it reads shall be `Ok(())` whatever the editing set
+/// holds — an empty set refusing nothing there — so the stop goes on to
+/// `replaced_tip`, the undo and the poll it would have reached with an edit in
+/// hand.
+#[derive(Spec)]
+pub struct APhaseSevenStopAsksNothingOfTheEditingSet;
+
+/// The name [`NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven`]
+/// carried while the phase's allowed paths were the only set the stop knew.
+/// The alias registers no claim, so the graph sees only the claim it points
+/// at; every citation of this name warns with its replacement, and those
+/// citations are the later phases' work list. A retired name points at the
+/// live claim and never at another retired name: an alias naming a deprecated
+/// item earns the lint at its own definition, which no later phase can clear.
+#[deprecated = "replaced by NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven"]
+pub type NothingToCommitIsARefusal = NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven;
 
 /// When [`staged_paths`](crate::phase::policy::staged_paths) is asked for
 /// Phase 7, the set it answers with shall carry the workspace root's
@@ -925,8 +972,14 @@ pub type TheTallyIsWrittenAsTrailers = APhaseCommitEndsWithTheSixTrailersNamingE
 // independently — a `phase 7:` commit a human made when the watchdog killed a
 // gate carries the tag and no trailer, and swallowing it is the worst thing
 // this decision could do. "After the nothing-to-commit test" is no claim of
-// its own: it is observed through `NothingChangedInTheEditingSetIsARefusal`,
-// whose validation asserts the refusal leaves the replaceable tip standing.
+// its own, and it is prose for Phases Two through Five alone: Phase 7's own
+// arm asks the editing set nothing, so there is no test at that phase for the
+// undo to be placed after. Where it still holds it is observed through
+// `NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven`'s own scenario
+// in this slice's module, `nothing_changed_in_the_editing_set_is_a_refusal`,
+// which plants a replaceable tip and asserts the refusal leaves it standing —
+// the sole witness of that ordering, since the `integrity` scenario that used
+// to carry the Phase 7 half of the same claim answers a different claim now.
 // Every claim here is written in the controlled language and carries no mark.
 
 /// When [`gate_commit`](crate::phase::gate_commit) runs over a branch tip that
@@ -1104,6 +1157,30 @@ pub struct AStartedOrRunningPollEndsTheStopPendingWithTheTipPutBack;
 /// `Event::StopRefusal` tallied for it.
 #[derive(Spec)]
 pub struct APendingEndingIsAllowedAndTalliedAsNeitherACheckNorARefusal;
+
+// The claim below is what a settled result's lifetime comes to, and its name
+// states the timing because a draft of the design had it the other way round:
+// the delete follows `commit_now`'s own success, never the poll that settled.
+// What guards a rework at Phases Two through Five — an editing set that must
+// hold a change before the undo runs — Phase 7 has not, since its own arm asks
+// the editing set nothing, so a rework that edited nothing computes the
+// identical key: the undo puts `HEAD` back at exactly the commit that key was
+// already taken at, and the base and the fingerprint are unchanged. Spending
+// the result is therefore what tells a reworked gate from the one it replaces,
+// and the key `detached_gate` computed before the undo is the only one that
+// names it — a key recomputed after the commit names a `HEAD` no poll ever
+// settled under. The delete's own failure is a stated limit and no claim: the
+// commit already stands by the time it runs, and the stop has no channel left
+// to refuse over.
+
+/// When [`gate_commit`](crate::phase::gate_commit) has committed a Phase 7 stop
+/// that a settled `Done(Ok(()))` let through, the result that settled it shall
+/// be deleted at the key `detached_gate` computed before the undo — spent once
+/// `commit_now` has returned that commit and at no earlier moment — so a later
+/// stop computing the identical key finds nothing written and runs a gate of
+/// its own.
+#[derive(Spec)]
+pub struct ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded;
 
 /// When [`key`](crate::phase::gate_job::key) computes the key a poll holds a
 /// record to, the value it answers with shall carry the checkout's canonical

@@ -578,6 +578,28 @@ pub enum GateCommit {
     Pending(JobKey),
 }
 
+/// What `detached_gate` answers when it does not refuse: how this phase's
+/// check was settled, and — where a detached job settled it — the key it was
+/// settled under.
+///
+/// A settled pass and no job at all are two different answers and not one: the
+/// first leaves a result file filed under a key, which the commit that spends
+/// it must delete, and the second leaves nothing anywhere. Carrying the key out
+/// of the poll is what lets `gate_commit` spend exactly the result the poll
+/// read, rather than one asked for again after the commit has moved `HEAD`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DetachedCheck {
+    /// Every phase but Seven: the check `after_undo` runs inline, under no key
+    /// and leaving no result to spend.
+    Inline,
+    /// A Phase 7 poll that answered `Done(Ok(()))`, carrying the exact key that
+    /// verdict was read against.
+    Settled(JobKey),
+    /// A Phase 7 job started or still running, carrying the key the pending
+    /// ending names.
+    Pending(JobKey),
+}
+
 /// The commit path of the stop hook, as one decision: the phase's plan, then
 /// what `gate_commit` answers with — a commit made or a gate still running,
 /// either of which allows the stop, or the first failure of everything that
@@ -603,11 +625,11 @@ fn commit_phase(project: &Project, phase: Phase, input: &HookInput, message: &st
 /// commit; the first failure is the refusal.
 ///
 /// The order is the LLD's. The subject's tag, since it costs a string
-/// comparison. Then nothing changed within the *editing* set is the refusal —
-/// asked here, ahead of the undo, because the editing set holds only this
-/// round's work while the tip still stands, and after the undo it holds both
-/// rounds, so a rework that changed nothing would pass the question having
-/// already deleted the tip it meant to amend. Then the tip this phase may
+/// comparison. Then `nothing_to_commit` over the *editing* set — asked here,
+/// ahead of the undo, because for every phase it can refuse the editing set
+/// holds only this round's work while the tip still stands, and after the undo
+/// it holds both rounds, so a rework that changed nothing would pass the
+/// question having already deleted the tip it meant to amend. Then the tip this phase may
 /// replace and the undo that removes it, so that every reading after it — the
 /// manifest at `HEAD`, the gate base, the red set's diff, the staging — sees
 /// the commit below the one being replaced without being told a rework is in
@@ -624,27 +646,72 @@ fn commit_phase(project: &Project, phase: Phase, input: &HookInput, message: &st
 /// commit — the refusal and the pending one alike — puts the undone attempt
 /// back before it returns, so the replaced commit's own trailers survive a
 /// poll and not only a refusal.
+///
+/// A settled Phase 7 gate carries its own key out of the poll, and this is
+/// where that key is spent: once `commit_now` has returned the commit the
+/// settled verdict let through — and at no earlier moment — `gate_job::consume`
+/// deletes the result filed under it, so a later stop that computes the
+/// identical key finds nothing written and runs a gate of its own. The key is a
+/// value here and never a second computation, because `commit_now` has already
+/// moved `HEAD` and a key taken after that names a checkout, base and
+/// fingerprint no poll ever settled under. A failure to delete is folded away
+/// rather than refused, and never reaches `restore_tip`: the commit it would
+/// undo already stands. An `Inline` check has no result anywhere to spend.
 #[implements(
-    spec::NothingChangedInTheEditingSetIsARefusal,
     spec::AReworkedPhaseReplacesItsCommitRatherThanStackingASecond,
     spec::TheReplacedTipIsUndoneBeforeTheBumpAndTheCheck,
     spec::ARefusedStopRestoresTheUndoneAttemptFromTheReplacedCommitsTree,
     spec::APhaseSevenStopActsOnThePollsAnswerWhileEveryOtherPhaseChecksInline,
     spec::AStartedOrRunningPollEndsTheStopPendingWithTheTipPutBack,
+    spec::ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded,
 )]
 fn gate_commit(project: &Project, phase: Phase, input: &HookInput, message: &str, plan: &CommitPlan) -> Result<GateCommit, String> {
     subject_matches(phase, message)?;
     let edited = changed_within(project, &plan.editing)?;
-    (!edited.is_empty()).then_some(()).ok_or_else(|| "nothing to commit: no file under this phase's allowed paths changed".to_string())?;
+    nothing_to_commit(phase, &edited)?;
     let replaced = replaced_tip(project, phase)?;
     undo_tip(project, replaced.as_ref())?;
     match subject_version_matches(project, phase, message).and_then(|()| detached_gate(project, phase, input, plan)) {
-        Ok(None) => after_undo(project, phase, input, message, plan)
+        Ok(DetachedCheck::Inline) => after_undo(project, phase, input, message, plan)
             .and_then(|staged| commit_now(project, phase, input, message, &staged, replaced.as_ref()))
             .map(GateCommit::Committed)
             .or_else(|reason| restore_tip(project, replaced.as_ref()).and(Err(reason))),
-        Ok(Some(key)) => restore_tip(project, replaced.as_ref()).map(|()| GateCommit::Pending(key)),
+        Ok(DetachedCheck::Settled(key)) => after_undo(project, phase, input, message, plan)
+            .and_then(|staged| commit_now(project, phase, input, message, &staged, replaced.as_ref()))
+            .map(|hash| {
+                let _spent = gate_job::consume(project, &key);
+                GateCommit::Committed(hash)
+            })
+            .or_else(|reason| restore_tip(project, replaced.as_ref()).and(Err(reason))),
+        Ok(DetachedCheck::Pending(key)) => restore_tip(project, replaced.as_ref()).map(|()| GateCommit::Pending(key)),
         Err(reason) => restore_tip(project, replaced.as_ref()).and(Err(reason)),
+    }
+}
+
+/// Whether the phase has anything to commit, as one decision over the phase,
+/// asked at every one of them in the same place: ahead of `replaced_tip` and
+/// the undo.
+///
+/// Every phase but Seven delivers an edit — the claims Phase 2 writes, the
+/// skeleton Phases 3 and 4 write, the tests Phase 5 writes — so an editing set
+/// with nothing under it really does mean nothing happened, and the refusal is
+/// the right diagnosis. Phase 7 delivers the gate's own verdict instead, which
+/// no file under the phase's allowed paths records, so its arm reads none of
+/// what `edited` holds and answers `Ok(())`: an empty set refuses nothing
+/// there, and the stop goes on to the tip, the undo and the poll. What answers
+/// whether a Phase 7 stop did its job is the poll — the subject's tag and its
+/// version compared before it, and only a settled pass reaching the commit —
+/// and never a diff of the editing set.
+#[implements(
+    spec::NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven,
+    spec::APhaseSevenStopAsksNothingOfTheEditingSet,
+)]
+fn nothing_to_commit(phase: Phase, edited: &[PathBuf]) -> Result<(), String> {
+    match phase {
+        Phase::Seven => Ok(()),
+        Phase::One | Phase::Two | Phase::Three | Phase::Four | Phase::Five => (!edited.is_empty())
+            .then_some(())
+            .ok_or_else(|| "nothing to commit: no file under this phase's allowed paths changed".to_string()),
     }
 }
 
@@ -675,28 +742,41 @@ fn version_the_bump_will_write(project: &Project) -> Result<String, String> {
     version_line(&bump_patch_version(&manifest_at_head(project)?)?).map(|(_, version)| version)
 }
 
-/// Whether the stop must wait for a gate it does not run itself: none at every
-/// phase whose check is the inline one `after_undo` runs, and none at Phase 7
-/// once the detached job has settled and passed; the key of the job still
-/// running when it has not.
+/// How this phase's check is settled: inline at every phase whose check
+/// `after_undo` runs, and at Phase 7 whatever the detached job's own poll
+/// answers — settled and passed, under the key it was read against, or still
+/// running, under the key the pending ending carries.
 ///
-/// This is the one place a phase decides how its check is settled. A settled
-/// failure is no answer to wait for: it is this call's own `Err`, the refusal
-/// the stop is kept running with.
+/// This is the one place a phase decides how its check is settled, and the one
+/// place a Phase 7 stop's key is computed: taken here, right after the undo and
+/// before the poll, it is handed to the poll and to the refusal alike and
+/// carried out of this call as a value, so nothing downstream ever asks for it
+/// again against a `HEAD` the commit has since moved. A settled failure is no
+/// answer to wait for: it is this call's own `Err`, the refusal the stop is
+/// kept running with.
 #[implements(spec::APhaseSevenStopActsOnThePollsAnswerWhileEveryOtherPhaseChecksInline)]
-fn detached_gate(project: &Project, phase: Phase, input: &HookInput, plan: &CommitPlan) -> Result<Option<JobKey>, String> {
+fn detached_gate(project: &Project, phase: Phase, input: &HookInput, plan: &CommitPlan) -> Result<DetachedCheck, String> {
     match phase {
-        Phase::Seven => settled_or_pending(project, input, plan, gate_job::poll(project, phase, &plan.crates.slice, &plan.crates)?),
-        Phase::One | Phase::Two | Phase::Three | Phase::Four | Phase::Five => Ok(None),
+        Phase::Seven => {
+            let key = gate_job::key(project, phase, &plan.crates.slice, &plan.crates)?;
+            settled_or_pending(project, input, plan, &key, gate_job::poll(project, &key)?)
+        }
+        Phase::One | Phase::Two | Phase::Three | Phase::Four | Phase::Five => Ok(DetachedCheck::Inline),
     }
 }
 
 /// What a poll's answer means to the stop that asked: a settled pass goes on
-/// to the staging and the commit, exactly as a passing check always has; a
+/// to the staging and the commit, exactly as a passing check always has,
+/// carrying the key it settled under so the commit can spend that result; a
 /// settled failure is the refusal; a job started or still running is the key
 /// the pending ending carries — nothing ran to a verdict, so nothing is
 /// tallied as a check, and nothing was decided against the agent, so nothing
 /// is tallied as a refusal either.
+///
+/// The key is its caller's, taken before the poll and handed in, and this is
+/// where a settled pass acquires it: `settled_pass` tallies the check and knows
+/// nothing of any key, so the `Settled` answer is made here, at the one call
+/// site that already holds the value.
 ///
 /// The check a settled verdict is tallied as is the one `checked` records for
 /// the phases that run it here, so `Lid-Rs-Checks` keeps naming how many times
@@ -706,11 +786,11 @@ fn detached_gate(project: &Project, phase: Phase, input: &HookInput, plan: &Comm
     spec::TheStopCheckEventIsTalliedAtThePollThatSettlesAndAtNoOther,
     spec::AStartedOrRunningPollEndsTheStopPendingWithTheTipPutBack,
 )]
-fn settled_or_pending(project: &Project, input: &HookInput, plan: &CommitPlan, poll: GatePoll) -> Result<Option<JobKey>, String> {
+fn settled_or_pending(project: &Project, input: &HookInput, plan: &CommitPlan, key: &JobKey, poll: GatePoll) -> Result<DetachedCheck, String> {
     match poll {
-        GatePoll::Done(Ok(())) => settled_pass(project, input),
-        GatePoll::Done(Err(output)) => poll_refusal(project, input, plan, &output),
-        GatePoll::Started | GatePoll::Running => gate_job::key(project, Phase::Seven, &plan.crates.slice, &plan.crates).map(Some),
+        GatePoll::Done(Ok(())) => settled_pass(project, input).map(|_| DetachedCheck::Settled(key.clone())),
+        GatePoll::Done(Err(output)) => poll_refusal(project, input, plan, key, &output),
+        GatePoll::Started | GatePoll::Running => Ok(DetachedCheck::Pending(key.clone())),
     }
 }
 
@@ -728,14 +808,18 @@ fn settled_pass(project: &Project, input: &HookInput) -> Result<Option<JobKey>, 
 /// other check, and the refusal carries the bounded stand-in for the job's own
 /// capture rather than that capture itself — which the keyed result file holds
 /// whole, at an address the stand-in names.
+///
+/// The key that names that address is its caller's, taken once before the poll
+/// and handed down, so the address this refusal points a reader at cannot
+/// disagree with the one the verdict was read from. A refusal never reaches a
+/// commit, so there is no result here to spend either way.
 #[implements(
     spec::ADoneErrReachesRefusalForThroughTheBoundedStandIn,
     spec::TheStopCheckEventIsTalliedAtThePollThatSettlesAndAtNoOther,
 )]
-fn poll_refusal(project: &Project, input: &HookInput, plan: &CommitPlan, output: &str) -> Result<Option<JobKey>, String> {
+fn poll_refusal(project: &Project, input: &HookInput, plan: &CommitPlan, key: &JobKey, output: &str) -> Result<DetachedCheck, String> {
     tally::record(project, &input.agent_id, Event::StopCheck)?;
-    let key = gate_job::key(project, Phase::Seven, &plan.crates.slice, &plan.crates)?;
-    let bounded = gate_job::bounded_output(project, &key, output)?;
+    let bounded = gate_job::bounded_output(project, key, output)?;
     Err(refusal_for(project, Phase::Seven, &plan.crates, &bounded))
 }
 
@@ -1788,6 +1872,40 @@ pub(crate) mod fixture {
         git(&dir, &["add", "-A"]);
         git(&dir, &["commit", "-q", "-m", "chore: the version is the workspace's"]);
         (dir, project)
+    }
+
+    /// The three things a Phase 7 stop must find before it can reach any
+    /// question of its own, met here with no gate ever run and no child ever
+    /// spawned — a first attempt, with nothing to replace:
+    ///
+    /// 1. the version the bump writes, left in the tree so the two root files
+    ///    differ from `HEAD` and a commit has something to stage, and answered
+    ///    here so the caller's subject can name it — a subject naming any other
+    ///    version is refused by `subject_version_matches` before the poll;
+    /// 2. the running record at the key that stop will compute, carrying the
+    ///    bytes the bump just wrote, since `gate_job::act` reads the record
+    ///    first and no record at all means "no job" — which starts one;
+    /// 3. the `Done(Ok(()))` outcome filed under that same key, which is what
+    ///    settles the poll.
+    ///
+    /// The pid recorded is this process's own, certainly alive: `settle` reads
+    /// the written outcome before it ever asks about a pid, so on the matching
+    /// key it is never consulted, and a key that somehow did not match could
+    /// only refuse the stop or leave it pending — never spawn a gate.
+    ///
+    /// The version and the key, for the subject the caller writes and the
+    /// result file it asks about afterwards.
+    pub fn a_settled_phase_seven_gate(project: &Project) -> (String, super::gate_job::JobKey) {
+        let version = super::bump_workspace_version(project).expect("the bump a job pays before it spawns");
+        let plan = super::CommitPlan::new(project, super::Phase::Seven).expect("the plan the stop builds");
+        let key = super::gate_job::key(project, super::Phase::Seven, &plan.crates.slice, &plan.crates).expect("the key the stop will compute");
+        let record = super::gate_job::running_record(project, &key, std::process::id()).expect("the record a started job leaves");
+        super::gate_job::write_record(project, &plan.crates.slice, &record).expect("the record is written");
+        let result = super::gate_job::result_path(project, &key).expect("the result path");
+        std::fs::create_dir_all(result.parent().expect("the key's own directory")).expect("dirs");
+        std::fs::write(&result, "{\"failure\":null}").expect("the outcome a passing job wrote");
+        assert_eq!(super::gate_job::finished(project, &key).expect("read"), Some(Ok(())), "which reads back as the settled pass the poll answers with");
+        (version, key)
     }
 
     /// The fixture with `gate_extra = <value>` joined to the
@@ -3066,8 +3184,9 @@ diff --git a/src/spec/hello.rs b/src/spec/hello.rs
         // there refuses the stop exactly as an inline one does — through
         // `refusal_for`, and before anything is committed.
         let plan = CommitPlan::new(&project, Phase::Seven).expect("the plan");
+        let key = gate_job::key(&project, Phase::Seven, &plan.crates.slice, &plan.crates).expect("the key the stop would poll under");
         let settled = GatePoll::Done(Err("Mutants failed: 16 mutant(s) survived their validating tests".to_string()));
-        let refusal = settled_or_pending(&project, &fixture::stop_input("c", ""), &plan, settled).expect_err("a settled failure is the refusal");
+        let refusal = settled_or_pending(&project, &fixture::stop_input("c", ""), &plan, &key, settled).expect_err("a settled failure is the refusal");
         assert!(refusal.contains("survived") && refusal.contains("```stop"), "the failing output, the rule, and the permitted moves: {refusal}");
         assert_eq!(fixture::head(&dir), before, "and nothing was committed on that verdict either");
     }
@@ -3096,11 +3215,22 @@ diff --git a/src/spec/hello.rs b/src/spec/hello.rs
     }
 
     #[test]
-    #[validates(spec::NothingChangedInTheEditingSetIsARefusal)]
+    #[validates(spec::NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven)]
     fn nothing_changed_in_the_editing_set_is_a_refusal() {
-        let (_dir, project) = fixture::copy("commit-nothing");
+        let (dir, project) = fixture::copy("commit-nothing");
+        // A tip this phase may replace — its subject tagged for the phase, its
+        // body carrying the hook's own `Lid-Rs-Phase` trailer — so what the
+        // refusal leaves standing is a commit the stop really could have
+        // undone, and not one it was never going to touch.
+        let attempt = fixture::commit_with_body(&dir, "phase 3: skeleton for hello", &fixture::trailer_block(3, "first", 0));
+        assert!(replaced_tip(&project, Phase::Three).expect("the tip").is_some(), "the stop finds an attempt to replace");
+        // And nothing under the editing set changed since: at every phase but
+        // Seven that is the refusal, whatever else the tree holds.
         let verdict = hook_stop(&project, Phase::Three, &fixture::stop_input("n", "```commit\nphase 3: skeleton for hello\n```\n")).expect("hook");
         assert!(refuses(&verdict, "nothing to commit"), "{verdict:?}");
+        // The test is asked ahead of the undo, so the rework it refused has
+        // not already deleted the tip it meant to amend.
+        assert_eq!(fixture::head(&dir), attempt, "the refusal leaves the replaceable tip standing");
     }
 
     #[test]
@@ -3547,17 +3677,18 @@ version = \"0.2.8\"
     fn the_stop_check_event_is_tallied_at_the_poll_that_settles_and_at_no_other() {
         let (_dir, project) = fixture::copy("poll-tally");
         let plan = CommitPlan::new(&project, Phase::Seven).expect("the plan");
+        let key = gate_job::key(&project, Phase::Seven, &plan.crates.slice, &plan.crates).expect("the key the stop would poll under");
         // A verdict read is a check that ran to one.
-        settled_or_pending(&project, &fixture::stop_input("settled", ""), &plan, GatePoll::Done(Ok(()))).expect("a settled pass goes on to the staging");
+        settled_or_pending(&project, &fixture::stop_input("settled", ""), &plan, &key, GatePoll::Done(Ok(()))).expect("a settled pass goes on to the staging");
         assert_eq!(tally::load(&project, "settled").expect("tally").stop_checks, 1, "the check ran to a finished verdict");
         // A job just started, or one still running, is no verdict at all.
         for (agent, poll) in [("started", GatePoll::Started), ("running", GatePoll::Running)] {
-            settled_or_pending(&project, &fixture::stop_input(agent, ""), &plan, poll).expect("the key the pending ending carries");
+            settled_or_pending(&project, &fixture::stop_input(agent, ""), &plan, &key, poll).expect("the key the pending ending carries");
             assert_eq!(tally::load(&project, agent).expect("tally").stop_checks, 0, "nothing ran to a verdict, so nothing is tallied as a check");
         }
         // And a settled failure is a verdict like any other.
         let failing = GatePoll::Done(Err("Mutants failed: 16 mutant(s) survived their validating tests".to_string()));
-        settled_or_pending(&project, &fixture::stop_input("failed", ""), &plan, failing).expect_err("a settled failure is the refusal");
+        settled_or_pending(&project, &fixture::stop_input("failed", ""), &plan, &key, failing).expect_err("a settled failure is the refusal");
         assert_eq!(tally::load(&project, "failed").expect("tally").stop_checks, 1, "which `Lid-Rs-Checks` counts as the check it was");
     }
 
@@ -3568,8 +3699,8 @@ version = \"0.2.8\"
         let plan = CommitPlan::new(&project, Phase::Seven).expect("the plan");
         let key = gate_job::key(&project, Phase::Seven, "hello", &plan.crates).expect("the key");
         for poll in [GatePoll::Started, GatePoll::Running] {
-            let pending = settled_or_pending(&project, &fixture::stop_input("p", ""), &plan, poll).expect("the pending ending");
-            assert_eq!(pending, Some(key.clone()), "the key of the job that will answer, which the ending carries");
+            let pending = settled_or_pending(&project, &fixture::stop_input("p", ""), &plan, &key, poll).expect("the pending ending");
+            assert_eq!(pending, DetachedCheck::Pending(key.clone()), "the key of the job that will answer, which the ending carries");
         }
         // The tip a reviewer rejected, and a second round of work over it: the
         // stop undoes that tip before it asks the gate, and a gate that has not
@@ -3587,6 +3718,31 @@ version = \"0.2.8\"
     }
 
     #[test]
+    #[validates(spec::ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded)]
+    fn a_settled_result_is_deleted_only_after_the_commit_it_passed_has_landed() {
+        let (dir, project) = fixture::versioned("consume-settled");
+        // A gate that has already answered `Done(Ok(()))`, filed under the key
+        // this stop computes for itself: the poll settles from that file
+        // rather than from a run, and the stop goes on to the commit the
+        // verdict lets through.
+        let (version, key) = fixture::a_settled_phase_seven_gate(&project);
+        let result = gate_job::result_path(&project, &key).expect("the result path");
+        assert!(result.exists(), "the verdict is on disk, where the poll reads it");
+        let before = fixture::head(&dir);
+        let message = format!("```commit\nphase 7: {version}: hello gated\n```\n");
+        let verdict = hook_stop(&project, Phase::Seven, &fixture::stop_input("c", &message)).expect("hook");
+        assert_eq!(verdict, HookVerdict::Allow, "the settled pass let the stop through: {verdict:?}");
+        assert_ne!(fixture::head(&dir), before, "and the commit it let through has landed");
+        // Only now is the result spent: the commit stands, so the verdict that
+        // let it through is gone, and a later stop computing the identical key
+        // — which a zero-edit Phase 7 rework does, `HEAD` being back where this
+        // key was taken — finds nothing written and runs a gate of its own
+        // rather than committing over one that never ran again.
+        assert!(!result.exists(), "the result is deleted once the commit it passed has landed: {}", result.display());
+        assert_eq!(gate_job::finished(&project, &key).expect("read"), None, "so that identical key settles no second stop");
+    }
+
+    #[test]
     #[validates(spec::ADoneErrReachesRefusalForThroughTheBoundedStandIn)]
     fn a_done_err_reaches_refusal_for_through_the_bounded_stand_in() {
         let (_dir, project) = fixture::copy("poll-refusal");
@@ -3594,7 +3750,8 @@ version = \"0.2.8\"
         let head = "the first thing the failing step wrote";
         let capture = format!("Mutants failed: {head}\n{}\n16 mutant(s) survived their validating tests\n", "filler ".repeat(4000));
         let poll = GatePoll::Done(Err(capture.clone()));
-        let refusal = settled_or_pending(&project, &fixture::stop_input("b", ""), &plan, poll).expect_err("a settled failure is the refusal");
+        let key = gate_job::key(&project, Phase::Seven, &plan.crates.slice, &plan.crates).expect("the key the stop would poll under");
+        let refusal = settled_or_pending(&project, &fixture::stop_input("b", ""), &plan, &key, poll).expect_err("a settled failure is the refusal");
         assert!(refusal.contains("16 mutant(s) survived"), "the stand-in's kept tail, which names the check that fired: {refusal}");
         assert!(!refusal.contains(head), "and never the raw capture, which the result file holds whole at an address the stand-in names");
         assert!(refusal.len() < capture.len(), "bounded however large the failing step's own output is");

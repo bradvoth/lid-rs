@@ -1213,7 +1213,10 @@ Step::Mutants]` — and that literal goes stale the moment Phase 6 restores
 `phase_sevens_stop_bumps_the_patch_version_from_the_manifest_at_head` and
 the nothing-to-commit test went stale under the rework change (Decisions,
 "Shared leaves on a Phase 8 edit," above) without their own claims having
-changed. **The claim itself is never in this change's red set — that much
+changed — the nothing-to-commit test's own Phase 7 case going stale a
+second time, later, for the different reason a later amendment gives it
+(Decisions: "Whether the nothing-to-commit test still asks about Phase 7's
+editing set," below). **The claim itself is never in this change's red set — that much
 is true — but its validator is not green throughout, and a review of an
 earlier draft of this passage found that stated wrong.** The validator calls
 `plan(Phase::Seven, ..)`, which calls `gate()`, which is `todo!()` from this
@@ -2909,10 +2912,14 @@ message must carry exactly one of two fenced blocks:
   the tip restored if one was undone (The gate runs detached, below). Any
   failure after the undo restores the tip before the refusal, so the
   attempt's record reaches the next stop. Nothing changed under the
-  phase's editing set is a refusal ("no change to commit"), asked before
-  the undo and before the bump or the check. A subject whose tag is not
-  this agent's phase is a refusal, as is a Phase 7 subject whose version
-  is not the bump's.
+  phase's editing set is a refusal ("no change to commit") at every phase
+  but Seven, asked (`nothing_to_commit`, below) before the undo and before
+  the bump or the check; the same call runs for a Phase 7 stop too, but its
+  arm reads none of what changed and never refuses, since Phase 7's
+  deliverable is the gate's own verdict rather than an edit (Phase 7 asks
+  nothing of the editing set, below). A subject whose tag is not this
+  agent's phase is a refusal, as is a Phase 7 subject whose version is not
+  the bump's.
 - ```` ```stop ```` — the numbered decisions that block the phase. The hook
   commits nothing and allows the stop: an honest "this needs the human"
   must always be possible, and the decisions travel to the reviewer's seat
@@ -2963,8 +2970,9 @@ first two conditions carry the decision there. A tip failing any of the three
 is left where it is and the stop commits on top of it, exactly as a first
 attempt does.
 
-**The tip is undone after the nothing-to-commit test and before the bump and
-the check.** `git reset --soft HEAD~1` is the whole mechanism: the commit stops
+**The tip is undone after the nothing-to-commit test, for every phase but
+Seven, whose own arm asks nothing, and before the bump and the check.**
+`git reset --soft HEAD~1` is the whole mechanism: the commit stops
 being a commit, every change it carried stays in the index, and `HEAD` becomes
 the commit the replacement will sit on. The position in the order is what makes
 every later reading correct without any of them knowing that a rework is in
@@ -2980,7 +2988,11 @@ reading that forgot would silently narrow the gate; undone first, none of them
 changes at all.
 
 The nothing-to-commit test is the one question that has to be asked ahead of
-the undo. Before the undo the phase's editing set holds only what this round
+the undo, for every phase whose refusal it can still produce — Phases Two
+through Five (Phase 7 asks nothing of the editing set, below, is the
+exemption this document's own later section gives; the sentence that
+follows is written for the phases where the test still has a wrong answer
+to give). Before the undo the phase's editing set holds only what this round
 wrote, so a rework that changed nothing is refused as having nothing to commit
 and the rejected commit stays where it is. After the undo that set holds both
 rounds, and the same question would answer *yes* for an agent that did nothing
@@ -2998,12 +3010,203 @@ replaced commit carried, and leaves the branch tip a *new hash* carrying that
 commit's subject — the restore's signature. An undo placed after the bump
 leaves the tree one patch level higher and the tip's hash untouched, so the two
 orders are told apart without the check ever running. *Asked after the
-nothing-to-commit test* has no second
+nothing-to-commit test*, for Phases Two through Five, has no second
 behaviour to observe on its own; it is observed through
-`NothingChangedInTheEditingSetIsARefusal`, whose validation now asserts that
-the refusal it already described leaves the replaceable tip standing. So the
-claim is the first half, the second half is this paragraph, and the existing
-claim carries it.
+`NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven`'s own `mod.rs`
+scenario, once that scenario gains the replaceable tip this document's later
+section gives it (How the replacement is made, below), whose validation then
+asserts that the refusal it already described leaves the replaceable tip
+standing. So the claim is the first half, the second half is this paragraph,
+and the existing claim — narrowed later in this document to the phases where
+this paragraph still applies — carries it.
+
+**Phase 7 asks nothing of the editing set.** Every phase this section has
+described so far delivers an edit — the claims Phase 2 writes, the skeleton
+Phase 3 and 4 write, the tests Phase 5 writes — and for those phases "nothing
+changed under the editing set" really does mean nothing happened, which is
+exactly what the refusal answers. Phase 7 delivers something else: the
+gate's own verdict, and this section takes no side on what puts a clean tree
+in front of it — whether Phase 7's own agent implements the leaves within
+its own turn, which "The phase agents" (above) still reads as the design,
+or whether they arrive already committed by whatever ran before it; only the
+stop's own instant matters here, editing set empty or not (Phase 7's leaves
+are working-tree edits until the commit, below, and "Phase 6 has no commit
+and no hook" (below) are both left exactly as they read). Measured properly, because a
+sentence claiming the hook itself has committed a bump-only Phase 7 is
+impossible under today's test — that is exactly what the test refuses:
+ninety-five `phase 7:` commits exist on this branch's own history, carrying
+the `Lid-Rs-Phase` trailer (above) or not; only seventeen, 18%, are
+hook-made, against 93%, 95%, 93% and 76% for Phases 2, 3, 4 and 5 over the
+same history. Every hook-made Phase 7 predates 0.3.6 — the last is `90a4cd6`,
+0.3.5 — and 0.3.6 through 0.3.16, twelve consecutive releases, were every
+one hand-made, each carrying `Cargo.toml` and `Cargo.lock` alone. The hook
+does not produce a bump-only commit; it refuses one, which is why twelve
+consecutive releases were committed by hand instead.
+`NothingChangedInTheEditingSetIsARefusal`'s own sentence already states the
+refusal's shape — "a Phase 7 whose agent changed nothing is refused though
+the bump dirtied two files" — as what happens when the case arises, not how
+often it does; the twelve-release count is what answers "how often," and it
+says this is not a rare false positive the design tolerates but Phase 7's
+own ordinary path, forced to a hand commit every single time it has been
+exercised since 0.3.6.
+
+So Phase 7's stop asks the editing set nothing it can refuse over:
+`nothing_to_commit` still runs in the same place for every phase, ahead of
+`replaced_tip` and the undo, but its Phase 7 arm reads none of what
+`edited` holds and answers `Ok(())` unconditionally, so there is no test —
+there, or on any later poll — able to turn an empty editing set into a
+refusal at Phase 7. What answers whether the phase did its job is the poll, not a diff
+of `plan.editing`: every stop's subject must already carry this phase's tag
+and the exact version the bump will write, both compared before the poll
+runs and both refused in a second when they do not match, and every poll
+that starts or restarts a job spawns the whole plan of README §4.5 as a real
+subprocess (`gate_job::start`/`run_job`, The gate runs detached, above),
+keyed to the branch's own tip and a fingerprint of the very paths
+`plan.editing` names. Only a `Done(Ok(()))` reaches `after_undo` and the
+commit; `Done(Err(output))` refuses exactly as a failing check always has,
+and `Started`/`Running` ends the stop pending, committing nothing. None of
+that asks whether a file changed — it asks whether the gate ran and passed —
+so an agent that edited nothing still cannot commit a slice whose gate has
+not been asked, could not be asked cheaply, or failed. The editing-set test
+was never what stood between a lazy Phase 7 and a commit; the gate always
+was, and this section leaves it exactly as it was.
+
+**Nor does this reopen the rework hazard the reorder above closes, once the
+result a rework would settle against cannot be the one it is reworking
+away from.** That hazard is a rework that changed nothing being read as
+"nothing to do" after it has already deleted the tip it meant to amend. For
+Phases Two through Five the editing set is what stands guard: it reads
+empty for two different reasons at once only if the test runs, and the test
+is what refuses the second reading before the undo can happen at all
+(How the replacement is made, below). Phase 7 has no such test to stand
+guard, and a first analysis of this section — reviewed and corrected —
+argued the undo's own `git reset --soft HEAD~1` supplied an equivalent
+guarantee by changing `HEAD`. It does not: the undo puts `HEAD` back at
+*exactly* the commit the replaced attempt's own key already named ("A
+reworked gate is a whole gate," below), not a new one, so a zero-edit
+rework computes the *identical* key its own replaced attempt used — checkout,
+tip, base, slice and fingerprint all unchanged — and without a further
+guard `settle` would read that key's still-written `Done(Ok(()))` and
+commit a fresh subject over a gate that never ran a second time, which is
+the hazard restated rather than closed.
+
+What closes it is consuming the result the poll actually settled, not a key
+recomputed after the fact — a distinction a diff-scoped review caught this
+section getting wrong once already, corrected here in full. A first
+version of this section called the delete from a helper invoked after
+`commit_now` succeeded, and had that helper recompute the key fresh at that
+point. That is wrong, and not narrowly: `JobKey.head` is the branch tip's
+hash, and `commit_now` moves the branch tip to the new `phase 7:` commit
+before that helper ever runs, so the key it recomputed named a checkout,
+base and fingerprint the poll never settled against. `gate_job::consume`
+would delete nothing — its own contract is `Ok(())` whether the file
+existed or not — while the *actual* settled result, filed under the key the
+poll read, survived forever at its own address. Every ordinary Phase 7
+commit would have left its result behind, not only the rare crash this
+section already accounted for, and the hazard this whole section exists to
+close would have stood open on the ordinary path.
+
+The fix keeps the ruling — consume only once the commit stands — and closes
+the actual bug by never recomputing the key at all: `detached_gate`
+computes it once, in its Phase 7 arm, right after `undo_tip` and before
+polling (`gate_job::key(project, phase, &plan.crates.slice, &plan.crates)`)
+— the same moment and the same `HEAD` `gate_job::poll` itself used to settle
+under before this change, now read once and carried forward as a value
+rather than re-derived. That key is handed to `gate_job::poll` directly (its
+own signature narrows to take a key rather than recompute one, Shape,
+below) and to `poll_refusal` on a refusal, retiring poll_refusal's own
+second computation of the same value along with it — the two-computations
+shape a later review named as what made this section's first mistake
+possible, closed by removing one of the two rather than auditing both. On a
+settled pass, `detached_gate` returns `DetachedCheck::Settled(key)` (Shape,
+below) — the identical `JobKey` the poll's `Done(Ok(()))` was read
+against — rather than the `None` every other phase's `Inline` case still
+answers with. `gate_commit`'s success arm runs exactly the same
+`after_undo`-then-`commit_now` pipeline for `Inline` and `Settled` alike;
+only once `commit_now` has returned that attempt's own commit does the
+`Settled` arm ask `gate_job::consume` to delete *that* key's result — the
+one the poll actually read, never one asked for again after `HEAD` moved.
+A later stop that computes the identical key — a zero-edit rework chief
+among them, whose own `HEAD`, base and fingerprint are unchanged because
+`undo_tip` puts `HEAD` back at exactly the commit this key was already
+taken at — then finds no written result at that key at all: `settle` falls
+through to `restart_or_running`, finds the first attempt's pid long dead,
+and starts a *fresh* job under the same key, running the whole plan again
+from nothing (`restart_or_running`'s own existing dead-job path, unchanged
+— Shape, below). The key does not need to differ for the gate to be
+recomputed; the result it would otherwise settle against only needs to be
+gone — and only *this* key's own result, the one the poll this stop is
+acting on actually settled, is ever asked to go. What a rework of Phases
+Two through Five risks losing — a real edit, discarded because the test
+never asked to see it — has no counterpart at Phase 7 either way: there is
+nothing to lose but the gate's verdict, and once a settled verdict is spent
+it cannot be spent again, so every rework, edited or not, is gated by a run
+of its own. A rejected `phase 7:` commit is replaced by a freshly-gated
+one; it is never a bare re-assertion of the one it replaced.
+
+Consuming after the commit rather than before it is still the right side of
+the PO's own ruling, and the reasoning for it is unchanged by the fix
+above: everything between a settled `Done(Ok(()))` and `commit_now`'s own
+success — `after_undo`'s sync, integrity (`synced_artifacts_match`,
+`outside_policy_clean`, `bumped_files_untouched`), the staged set, and
+`commit_now`'s own git calls — can still fail for a reason that has
+nothing to do with the gate that already passed. Deleting the settled
+result before any of that runs would throw away the one verdict a retried
+stop could otherwise reuse, forcing a fresh 1087-second gate run
+(`phase-check 7` end to end, measured below) on every such failure, not
+only on a genuine rework — the same cost the 600-second watchdog ("The
+gate runs detached," below) already shows this design goes out of its way
+to avoid paying twice. Consuming only once `commit_now` succeeds pays that
+cost where it is actually owed: a rework whose editing set is empty by
+construction, not a stop whose commit merely stumbled on its way out the
+door.
+
+What that ordering still cannot close, and does not pretend to, is a
+failure at the delete itself — a crash between `commit_now`'s own success
+and `gate_job::consume`'s own file removal, or that removal running and
+erroring for some unrelated host reason. Both leave the identical residue:
+the result file the poll settled survives, at its own key, on a commit
+that has already landed, and a rework later replacing that exact commit
+would compute the identical key and read it back — this section's own
+hazard, reopened for that one rework, by either cause alike. Neither is
+refused over, and neither could be: the commit already stands,
+`gate_commit` has already decided `GateCommit::Committed` by the time
+either happens, and `commit_phase` maps that to `HookVerdict::Allow`
+regardless of what `gate_job::consume` finds — there is no wire channel
+left to refuse the stop over even if refusing were the right instinct
+(`HookVerdict::{Allow, Refuse(String), Context(String)}`, Shape, below, is
+blind to this the same way it is blind to `Committed` versus `Pending`).
+`gate_commit` discards such a failure rather than surfacing it through any
+channel this design has: what either leaves behind is not a report this
+stop actively makes, but the residue `cargo lid-rs gate-status` can later
+expose against that same key, reading `done: the gate passed` for a commit
+it cannot see has already landed rather than `no job` — the one visibility
+either failure gets. This is accepted rather than closed for the same
+reason in both cases: closing it fully means deleting before `commit_now`
+runs, which is exactly the cost the ruling above rejects, paid on every
+such failure rather than only a rework. Both causes are narrower than
+Phase 7's ordinary path in the same way: one already-unlikely host failure
+removing a file this same process wrote, moments earlier, into its own
+build directory, or a process crash in the handful of instructions between
+one git operation and one file removal — not an empty editing set, which
+this branch's own history (above) already shows is Phase 7's ordinary
+case rather than its rare one.
+
+**This is a different item from Deferred item 4, not a second instance of
+it.** That item accepts the same shape of refusal — "the right answer to the
+wrong question" — for a Phase 4 with no layer left to descend on a Phase 8
+edit, and defers it: the workflow runs the phase anyway, the agent answers
+`stop`, and a human or the orchestrating session skips the phase's own
+commit by hand (Deferred, below). Skipping costs nothing there: nothing runs
+after Phase 4 that needs its commit to exist, and the slice proceeds to
+Phase 5 one commit lighter. Phase 7 has no such slack — it is the gate and
+the release together, nothing runs after it, and, measured against this
+branch's history above, an empty editing set is not its rare case but its
+ordinary one. Deferring it the same way would mean hand-committing most of
+this slice's own gates, the exact cost the hook exists to remove; fixing it
+here, in the one place that decides what "nothing to commit" means, is
+cheaper than teaching every worker to notice this and route around it by
+hand.
 
 **This reorders two validations that are green today, and Phase 5 rewrites
 them.** Both drive a Phase 7 stop with *nothing* changed in the editing set
@@ -3021,6 +3224,95 @@ set, so this is work on claims that must stay **green**, by the same rule the
 companion-seat row states — a validation that has to be rewritten because the
 behaviour around it moved, not because its own claim did.
 
+This section narrows `NothingChangedInTheEditingSetIsARefusal` a second time,
+to every phase but Seven (Phase 7 asks nothing of the editing set, above), so
+the throwaway edit `nothing_changed_in_the_editing_set_is_a_refusal_read_from_the_changes_within_it`
+added to reach the bump at Phase 7 is no longer needed to make either
+validation pass — though nothing here forbids one that still carries it.
+
+That validator's own Phase 7 scenario is not simply dropped: it is
+**repointed**, not merely retired, since it is the one existing test that
+already knows how to drive a zero-edit Phase 7 stop, and leaving its old
+citation in place would leave it asserting a refusal for the one case this
+section makes Phase 7 stop refusing at all — not a naming-rule violation:
+`NothingChangedInTheEditingSetIsARefusal`'s new name carries `#[lid(free)]`,
+which check 14 exempts from its own requirement that a validator's name
+match one of its cited claims (Check 14 is a naming rule, not one validator
+per claim), so today's name would stay legal even left in place; the reason
+to move the citation is what the test would actually be true of, not what a
+check would refuse to compile. Its citation moves from
+`NothingChangedInTheEditingSetIsARefusal` to `APhaseSevenStopAsksNothingOfTheEditingSet`
+alone, and it is renamed to match — `a_phase_seven_stop_asks_nothing_of_the_editing_set`
+— since a validator is named for a claim it cites, and this one now cites
+only the new one. Its assertions invert along with the citation, and doing
+so correctly needs more than swapping the expected verdict — a review
+found the first draft of this repoint could not reach its own new
+assertions, over three preconditions the retired scenario never had to
+meet:
+
+- **The subject must name the real bump version, not an arbitrary one.**
+  `"phase 7: 9.9.9: nothing"` — the retired scenario's own subject — is
+  compared against `version_the_bump_will_write` by `subject_version_matches`,
+  which runs after the undo and before the poll; a mismatched version
+  refuses right there, before this scenario's own claim is ever asked. The
+  fixture computes the real version the same way the hook does
+  (`bump_patch_version(&manifest_at_head(project)?)`) and writes it into
+  the subject.
+- **A result file alone is not a settled poll.** `gate_job::act` reads the
+  running *record* first, and no record at all means "no job" — it calls
+  `gate_job::start`, spawning a real subprocess, not the `Done(Ok(()))`
+  this scenario needs. The fixture writes a matching `JobRecord` at this
+  stop's own key (any pid; `settle` reads the result before it ever asks
+  whether the pid is alive) *and* the `Done(Ok(()))` result at that same
+  key, so `act` routes through `settle` to the written outcome directly.
+- **A commit needs something staged.** `stage_and_commit` runs a plain
+  `git commit`, which fails on an empty staged set, so "a genuine commit
+  follows" needs the bump's two root files to actually differ from `HEAD`
+  — exactly what a real `gate_job::start` would have written before
+  spawning, and exactly what this fixture must write by hand instead,
+  since no subprocess ever runs. The written record's own `version_files`
+  carries those same bumped bytes, so the post-check integrity pass
+  (`bumped_files_untouched`) reads back what is actually on disk rather
+  than refusing a mismatch.
+
+With all three met, the repointed scenario plants no replaceable tip (there
+is nothing to replace; this is a first attempt), drives a zero-edit stop,
+and asserts the *opposite* of the retired scenario: no `HookVerdict::Refuse`,
+and the branch tip has moved — `fixture::head(&dir) != HEAD before the
+stop` — since a genuine commit follows rather than a refusal restoring
+anything. The later part of its body — the staged-versus-editing-set
+distinction under a real edit, which asserts nothing about the refusal or
+the tip and cites no claim of its own beyond what the function's own
+citation already covers — is untouched: it is scaffolding for a fact
+`changed_within` computes regardless of phase, not a second witness this
+repoint disturbs. This is this section's own Phase 5 plan for
+`APhaseSevenStopAsksNothingOfTheEditingSet` (Decisions: "Whether the
+nothing-to-commit test still asks about Phase 7's editing set," below,
+names the claim) — not a second, freshly-authored scenario alongside it.
+**This paragraph's own first draft said it is red against this section's
+own Phase 3 answer for `nothing_to_commit`'s Phase 7 arm, a `todo!()`
+narrowed to `Ok(())` only once Phase 6 runs — a sentence the governing
+Decisions row below supersedes, not a second reading of this paragraph's
+own reasoning.** "How `nothing_to_commit`'s two arms are skeletoned,"
+below, wires both arms real and final at Phase 3, with no `todo!()` on
+either: five existing green validations already drive a Phase 7 stop
+through the call before Phase 6 exists to answer it, so a stub on either
+arm panics all five for a reason that is not theirs. This validator is
+therefore green on arrival like its sibling, and Phase 5 for it is
+committed by hand, with that row's own reasoning in its body, per
+Deferred item 7 — never reddened by `check_red` at all. The Phase 3
+worker that landed both arms whole (`2236a7e`) found this paragraph
+already said otherwise and correctly left it uncorrected, outside a
+phase agent's own seat to edit the LLD.
+
+Repointing this validator away from `NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven`
+leaves that claim with one validator rather than two —
+`nothing_changed_in_the_editing_set_is_a_refusal` (`mod.rs`) alone, its own
+Phases-Two-through-Five scenario unchanged in citation and, since the
+repointed one no longer carries it, the sole remaining witness of "the
+refusal leaves the replaceable tip standing" for those phases (Decisions:
+"How the replacement is made," below, says so).
+
 **A reworked gate is a whole gate.** With the tip undone, the mutation step's
 base is the newest gate commit *below* the replaced one — the base the rejected
 attempt ran against — so check 12 sees everything the slice changed rather than
@@ -3029,15 +3321,35 @@ mutation run for every rejected gate, which is the price of the commit meaning
 what it says; the base is still a gate commit and not the trunk, so the run
 stays the proportionate one. The run itself is detached (below); the undo
 puts `HEAD` back at exactly the commit the replaced attempt's own key
-already named, not a new one, so `HEAD` is not what tells the two apart.
-What does is the fingerprint: the nothing-to-commit test, asked before the
-undo, refuses a rework that changed nothing in the editing set, so a
-rework that reaches the undo at all has already changed a byte the
-fingerprint walks, and the fresh key computed after the undo differs from
-the replaced attempt's on that field. The replaced attempt's job or result
-therefore fails its key on the next poll and is never mistaken for the
-rework's own — the wall-clock cost of the second run is unmoved, but it no
-longer happens inside a blocking stop call.
+already named, not a new one, so `HEAD` is not what tells the two apart, on
+a rework at any phase.
+
+For Phases Two through Five, what does tell them apart is the fingerprint:
+the nothing-to-commit test, asked before the undo, refuses a rework that
+changed nothing in the editing set, so a rework that reaches the undo at all
+has already changed a byte the fingerprint walks, and the fresh key computed
+after the undo differs from the replaced attempt's on that field. The
+replaced attempt's job or result therefore fails its key on the next poll
+and is never mistaken for the rework's own.
+
+**Phase 7 has no test to force that byte, so it is not the key that tells a
+reworked gate from the one it replaces — it is the result being spent.**
+A zero-edit Phase 7 rework computes exactly the same key as the attempt it
+is reworking: `HEAD` is identical, the base is identical, and the
+fingerprint is identical when nothing changed, which "Phase 7 asks nothing
+of the editing set" (above) is explicit is the ordinary case. What stops
+`settle` from reading the replaced attempt's own `Done(Ok(()))` back and
+committing over it without running anything is that the attempt which
+already used that result to commit deletes it — `gate_job::consume`, called
+by `gate_commit` itself with the key `detached_gate` computed right after
+the undo, before `commit_now` ever moves `HEAD` again, the moment
+`commit_now` returns that attempt's own commit (Shape, below) — so the
+identical key finds nothing written on the next
+stop that computes it, and `restart_or_running`'s existing dead-job path
+starts a fresh job under it, unchanged from how it already handles a job
+that died before finishing. The wall-clock cost of the second run is
+unmoved either way, but it no longer happens inside a blocking stop call at
+Phase 7 or at Phases Two through Five alike.
 
 The version follows the same reading. The bump raises the patch level of the
 manifest at `HEAD`, and after the undo `HEAD` is the commit before the release
@@ -3251,22 +3563,36 @@ may do instead quotes the allowed paths, never the staged ones. The two sets
 part company here because the writer does: the agent may not touch the
 manifest, and the hook that did is not the agent.
 
-**A bump is not a phase.** The bump dirties two files every time, so "nothing
-staged" would never be true at Phase 7 if it were asked of the staged set.
-It is asked of the **editing** set — the phase's allowed paths, what the agent
-could have written — so a Phase 7 whose agent changed nothing is refused as
-having nothing to commit, and a bare version bump is never a commit. The
-refusal is the same one every other phase gives; only the set it reads is
-named differently from the set that is staged. It is also asked before
-`gate_job::start` ever bumps anything on this stop — the rework order above
-puts it first — but that is no longer the same as asking it of a tree the
-bump has never touched: once a job has started, a bumped, uncommitted tree
-is steady state for as long as it keeps running (What a pending ending
-leaves behind, above), so a later stop's nothing-to-commit test can meet a
-tree the bump already wrote to, on a poll that changes nothing. Either way
-the answer is the same, because the set it reads is the reason rather than
-the timing: the editing set never admits the two files the bump writes, on
-a fresh tree or a bumped one alike.
+**A bump is not a phase, and Phase 7 is not asked about one.** The bump
+dirties two files every time, so "nothing staged" would never be true at
+Phase 7 if it were asked of the staged set — which is why staging was never
+the question (What the hook wrote, the hook stages, above). Asking it of the
+**editing** set instead does not rescue it either: the editing set — the
+phase's allowed paths, what the agent could have written — never admits
+those two files, on a fresh tree or a bumped one alike, so a bare version
+bump is never what an editing-set test can see, whatever phase asks it. At
+every phase but Seven that is fine, because those phases have no bump to
+account for and an empty editing set there really does mean nothing
+happened. At Phase 7 it is not fine, which is why this section gives its arm of that
+test nothing to refuse over (Phase 7 asks nothing of the editing set,
+above): the same call runs before the bump, but Phase 7's answer does not
+depend on it, and no later poll asks the editing set anything either. A
+pending job's bumped, uncommitted tree (What a pending ending leaves
+behind, above) stays steady for as long as it keeps running, and no later
+poll needs reconciling with it, because no later poll at Phase 7 reads the
+editing set at all.
+
+**The principle changes, not merely the question asked of it.** Before this
+section, "a bare version bump is never a commit" held regardless of which
+set answered for it — the editing set only ever *proves* that reading, the
+staged set only ever *contradicts* it, and the design chose editing because
+proving is what a refusal needs. After this section that sentence is false
+at Phase 7 by design: nothing forbids a `phase 7:` commit whose staged set
+is `Cargo.toml` and `Cargo.lock` alone, and that is correct rather than a
+gap, because the gate — not the diff — is what decided whether this commit
+may exist, and it ran and passed to produce this one. A bare bump is still
+never a commit at every other phase, since none of them has a gate standing
+behind an empty diff the way Phase 7's poll does.
 
 **The two root files are checked, not exempted.** Admitting them to the staged
 set would otherwise make them the one place a Phase 5 or Phase 7 test could
@@ -3949,15 +4275,27 @@ result computed before it is never read as if it applied after. A
 rework's undo (`undo_tip`) does *not* move `HEAD` to anywhere new — it puts
 `HEAD` back at exactly the value the replaced attempt's own key already
 named, since that attempt's job started from the commit below the one the
-undo removes. What discards the stale job or result is the fingerprint:
-the nothing-to-commit test, asked before the undo, refuses a rework that
-changed nothing in the editing set, so a rework never reaches the undo
-without having already changed a byte the fingerprint walks, and the key
-computed afterward differs from the replaced attempt's on that field alone
-— the same mechanism that catches an edit made after a job starts catches
-a rework for free, because by the time it reaches this point a rework *is*
-such an edit. The wall-clock cost of the rework's own fresh gate run is
-unchanged, only no longer inside a blocking call.
+undo removes. For Phases Two through Five, what discards the stale job or
+result is the fingerprint: the nothing-to-commit test, asked before the
+undo, refuses a rework that changed nothing in the editing set, so a rework
+never reaches the undo without having already changed a byte the fingerprint
+walks, and the key computed afterward differs from the replaced attempt's
+on that field alone — the same mechanism that catches an edit made after a
+job starts catches a rework for free, because by the time it reaches this
+point a rework *is* such an edit.
+
+Phase 7 has no such test, and a zero-edit rework there computes the
+*identical* key its replaced attempt used — `HEAD`, the base, the slice and
+the fingerprint are all unchanged, which is Phase 7's own ordinary case
+("Phase 7 asks nothing of the editing set," above), not a rare one. What
+tells the two attempts apart there is not the key but the result: the
+attempt that already spent this key's `Done(Ok(()))` on a commit deletes it
+(`gate_job::consume`, Shape below) the moment it does, so a rework
+recomputing the identical key finds nothing written and `restart_or_running`
+starts a fresh job under it exactly as it already does for any job whose
+process died before writing an outcome — no new case, an existing one
+reached by a new door. The wall-clock cost of the rework's own fresh gate
+run is unchanged either way, only no longer inside a blocking call.
 
 The key is honest about what it does not cover. The fingerprint is built
 from the phase's own editing set — `workspace_paths`' answer, the
@@ -4238,16 +4576,24 @@ its two validators, unchanged in body, are renamed alongside it rather
 than kept — each cites this claim alone, and check 14 holds a test to
 being named for a claim it cites, so nothing needs to redden for either
 to land under the new name. A reader counting every rewording in this
-document finds thirteen, in five red sets that never share a claim, plus
-this one that belongs to no red set at all — the third being the
+document finds **fourteen**, in **six** red sets that never share a claim,
+plus this one that belongs to no red set at all — the third being the
 declarations-seat change's own two *rewordings* (Decisions, below), the
 fourth being the forced-edit widening's own single reworded claim
 (Forced edits, above; Decisions: "What the forced declaration
-(consequence (1)) is, exactly," below), and the fifth being the
+(consequence (1)) is, exactly," below), the fifth being the
 no-publisher-no-package-step change's own single reworded claim
 (Decisions: "Whether the phase-7 order claim is still true once a
-no-publisher workspace is supported," below), disjoint from the other
-four.
+no-publisher workspace is supported," below), and the sixth — also the
+**tenth** rewording counted in the whole document, disjoint from the other
+five red sets and the one orphan alike — being the nothing-to-commit fix's
+own single reworded claim: `NothingChangedInTheEditingSetIsARefusal`,
+renamed to `NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven`
+and narrowed to every phase but Seven (Decisions: "Whether the
+nothing-to-commit test still asks about Phase 7's editing set," below) —
+the claim the third red set's own row names as *not* reworded by that
+change (above), reworded here instead, for the different reason this
+section gives.
 This tally
 counts rewordings alone, not a change's whole red set: `check_red` reddens
 every claim added since the last gate, not only renamed ones, and the
@@ -4509,9 +4855,11 @@ document does not imply it.
 | `gate_job::start(project, phase, slice, key: &JobKey) -> Result<(), String>` | The one place a job begins: bumps the workspace version and its lock (`bump_workspace_version`) — once, since no other leaf calls `start` for a job already running or already read as `Done` — then asks `gate_job::child_command` for the line this job's child runs and spawns it, unwaited, through `Command::spawn`, so the child outlives this process under ordinary Unix reparenting; then asks `running_record` for the record this key and this child's pid make, and hands it to `write_record` before returning |
 | `gate_job::alive(pid: u32) -> Result<bool, String>` | `kill -0 <pid>` through a bare `Command` — no new dependency, the posture `extra_step` already keeps; an `Err` when the host cannot answer, never folded into "dead" |
 | `gate_job::finished(project, key: &JobKey) -> Result<Option<Result<(), String>>, String>` | One file read: the outcome at this key's `result_path(project, key)?`, or none when the child has not written one yet |
+| `gate_job::consume(project, key: &JobKey) -> Result<(), String>` | **New.** One unconditional removal attempt, no branch: `std::fs::remove_file(result_path(project, key)?)`'s own outcome is returned, not examined here — no `if exists()`, no match on `ErrorKind`, nothing in this body asking whether the file was there; the one caller below is where that outcome goes, and the row's own closing sentence already says what it does with it. Not "delete if present," which would be a decision the dispatch/work rule would need a claim behind; there is none, since the claim this leaf carries names only the one unit of work, not a choice over whether to attempt it. Called once, directly by `gate_commit` (`mod.rs`, below), with the exact `JobKey` `detached_gate` computed *before* the undo's `HEAD` was ever moved a second time by `commit_now` — never a key recomputed after the commit, which would name a different checkout, base and fingerprint than the one the poll actually settled under (Nor does this reopen the rework hazard, above, gives the mistake this corrects). Called only once `commit_now` has already returned success for the Phase 7 stop that accepted this key's poll as its own check, so the key's written result cannot outlive the one attempt permitted to use it, without deleting it any earlier than the commit it belongs to actually landing. What makes a rework's identical key recompute a real answer rather than settle against the attempt it is replacing (Phase 7 asks nothing of the editing set; "A reworked gate is a whole gate," both above): with the result gone, `settle`'s next read of it finds none, and falls to `restart_or_running`'s existing dead-pid path exactly as it already does for a job that died before writing an outcome — no new poll branch, an existing one reached from a key that used to resolve to a written file and now does not. A failure to remove the file is discarded by `gate_commit`, not refused: the commit it is cleaning up after already exists in `git log`, and there is no wire channel left to refuse it over by the time this runs (Nor does this reopen the rework hazard, above) |
+| `DetachedCheck::{Inline, Settled(JobKey), Pending(JobKey)}` (`mod.rs`, beside `detached_gate` and `gate_commit`, which match on it) | **New.** What `detached_gate` answers on success, replacing the old `Option<JobKey>`, whose single `None` used to mean two different things at once — "no job at all" for Phases 1–5, and "a job settled and passed" at Phase 7 — with no way for `gate_commit` to tell them apart or recover the key the second case needs after the commit. `Inline` is every phase but Seven; `Settled(key)` is a Phase 7 stop whose poll answered `Done(Ok(()))`, carrying the exact key that poll was read against; `Pending(key)` is `Started`/`Running`, unchanged from what the old `Some(key)` carried |
+| `gate_job::poll(project, key: &JobKey) -> Result<GatePoll, String>` | Work, not decision: reads the running record for the key it is handed and hands both to `gate_job::act`. No longer computes its own key — `detached_gate` (below) computes it once, before calling this, and hands it in — so this and `poll_refusal` (mod.rs) can never disagree about which `HEAD` a stop's key was taken at, which is what let this section delete the wrong file once already (Nor does this reopen the rework hazard, above). `JobKey` carries no `phase` field (`{checkout, head, base, slice, fingerprint}`, `gate_job.rs`), and `act`, `start` and `contest` still need one, so the body hardcodes `Phase::Seven` at its own single call into `act` — `act(project, Phase::Seven, &key.slice, key, read_record(project, &key.slice)?)` — rather than accepting it as a parameter with nowhere honest to source it from a bare key: `detached_gate` is `poll`'s only production caller, always for Phase 7 (Shape, below), and `settled_or_pending` and `poll_refusal` already hardcode the same literal for the same reason, so this follows their own precedent rather than setting a new one. `act`'s own signature is untouched — it keeps taking `phase` and `slice` explicitly, since it is not narrowed by this section and `gate_job::status` still calls it that way. `gate_job::status`, the read-only sibling with no caller holding a precomputed key, is deliberately left computing its own (Shape, below); the asymmetry is examined and accepted, not an oversight — Decisions: "Whether `gate_job::status` should also take a precomputed key," below. Never sleeps; a caller wanting a later answer calls again |
 | `gate_job::run_job(project, phase, slice: &str, job_key: &str) -> Result<(), String>` | What `phase::run` calls instead of `check` when `--job-key` is given: takes the hash `--job-key` carried, not a `JobKey` — nothing reconstructs one from a one-way digest — and recomputes the key itself, `crates` resolved the same way any other invocation resolves them and handed with `project`, `phase`, `slice` to `gate_job::key`; a hash that disagrees with `job_key` runs no step of `plan` and writes to no result path at all, leaving the running record's pid to answer dead so the next poll restarts under whatever key the tree computes then (The detached child's own command line, above). A match builds the same steps `plan` returns and runs them through its own runner passed to `execute_with` — every step but `Step::Mutants` delegated straight to `run_step`, unchanged, `Step::Mutants` alone diverted to call `mutants::run_at` with `gate_job::prepared_paths(project, key)?`'s diff and output-root paths — then writes its one outcome — `Done(Ok(()))` or `Done(Err(output))` — to `gate_job::result_path(project, key)?` once, before exiting. `run_step` and `execute_with` are untouched: `execute_with` already takes a runner as a closure, so the one place that needs the key supplies its own rather than threading a new parameter through either. The writer this cascade needs (The one piece this cascades into another slice's document, above) |
 | `GatePoll::{Started, Running, Done(Result<(), String>)}` | The whole of what `gate_job::poll` can mean when it does not fail outright: a job just spawned, one already alive under this key, or a finished outcome read back from the record. The fourth thing a poll can answer — a live job under a *different* key — is not a `GatePoll` at all; it is the `Err` `act` — the one leaf in `poll`'s pipeline that actually dispatches — returns through `contest` |
-| `gate_job::poll(project, phase, slice, crates) -> Result<GatePoll, String>` | Work, not decision: computes the fresh key and reads the running record, then hands both to `gate_job::act`. Never sleeps; a caller wanting a later answer calls again |
 | `gate_job::act(project, phase, slice, key: &JobKey, record: Option<JobRecord>) -> Result<GatePoll, String>` | One decision, three-way, over what `poll` already read: no record starts a fresh job and answers `Started`; a record whose key matches goes to `gate_job::settle`; a record under a different key goes to `gate_job::contest` |
 | `gate_job::settle(project, phase, slice, key: &JobKey, pid: u32) -> Result<GatePoll, String>` | One decision, for a record under *this* key: `finished(project, key)?` first — a written outcome answers `Done` before anything asks whether the pid is still alive — and only when none is written does `gate_job::restart_or_running` decide from liveness |
 | `gate_job::restart_or_running(project, phase, slice, key: &JobKey, pid: u32) -> Result<GatePoll, String>` | One decision, reached only once `settle` finds no result written: an alive pid answers `Running`; a dead one — the attempt died before finishing — starts a fresh job under the *same* key and answers `Started` |
@@ -4563,7 +4911,12 @@ document does not imply it.
 | `restore_tip(project, replaced: Option<&Replaced>) -> Result<(), String>` | Nothing when nothing was replaced; otherwise the undo's other half, run when any failure after the undo turns the stop into a refusal: `git commit-tree <hash>^{tree} -p <hash>^ -F <message>` with the message the `Tip` already holds, then `git update-ref HEAD <new>`. It reads the replaced commit's own tree object, so it touches neither the index nor the working tree and the attempt comes back byte for byte — same tree, same message, new hash. A failure here is the refusal's own failure |
 | `after_undo(project, phase, input, message, plan) -> Result<Vec<PathBuf>, String>` | Everything the stop does once the tip is undone and, for Phase 7, once `gate_commit` has already read a `Done` poll: sync, the check (`hook_writes` then `checked`, for Phases 1–5 — Phase 7's arm calls neither, since `gate_job::start` already bumped and the detached job already ran), integrity (sync again, staged set unchanged, and — Phase 7 only — the bump's files still equal what `gate_job::start` wrote, checked against the bytes the running record carries, read back by `running_record` once the bump has run rather than recomputed — `Cargo.lock`'s bytes cannot be recomputed at check time without rewriting it), and the staged set it answers with. `gate_commit` hands its `Err` to `restore_tip` and returns it unchanged; its own answer stays two-valued — staged or failed — because the call that can produce the third ending never happens inside it. The Phase 7 subject-version check moves out of this item entirely, to `gate_commit`, ahead of the poll (Why the poll moves ahead of the bump, above) |
 | `GateCommit::{Committed(String), Pending(gate_job::JobKey)}` | The third ending's home: not `after_undo`'s, since the poll that can produce `Pending` is asked before `after_undo` is ever called for Phase 7, and `after_undo` keeps the two answers it always had |
-| `gate_commit(project, phase, input, message, plan) -> Result<GateCommit, String>` | Everything that must hold before a phase commits, in order, and then the commit — as it always has for Phases 1–5, straight to `after_undo`. At Phase 7, once the tip is undone: the subject carries the version `bump_patch_version(&manifest_at_head(project)?)` computes (a pure check, asked before the poll on every stop, whether this is the one that starts the job or the tenth that finds it running), then the undone tip is polled: `Done` goes on to `after_undo` and `commit_now` exactly as every other phase's success path, mapped to `GateCommit::Committed`; `Started`/`Running` restores the tip — exactly as a refusal does — and returns `GateCommit::Pending` directly; any other poll failure, a failed subject check, or a failure from `after_undo`, restores the tip and returns `Err`, unchanged from today |
+| `detached_gate(project, phase, input, plan) -> Result<DetachedCheck, String>` | One decision over the phase: every phase but Seven answers `Inline`, unchanged in substance from the old `Ok(None)`. Phase 7 computes this stop's own key once — `gate_job::key(project, phase, &plan.crates.slice, &plan.crates)` — right after the undo and before polling, and hands that same value to `gate_job::poll(project, &key)` and, on a refusal, to `poll_refusal`; the key is never recomputed after that point by anything this section added. `Done(Ok(()))` becomes `Settled(key)` after `settled_pass` tallies; `Done(Err(output))` becomes whatever `poll_refusal` returns (always `Err`); `Started`/`Running` becomes `Pending(key)`. This is the one computation `gate_commit`'s `Settled` arm later spends (below) |
+| `settled_or_pending(project, input, plan, key: &JobKey, poll: GatePoll) -> Result<DetachedCheck, String>` | One decision, three-way, over what a poll already answered: `Done(Ok(()))` taps `settled_pass` for its tally and answers `Settled(key.clone())`; `Done(Err(output))` hands off to `poll_refusal`, passing the same key rather than letting it recompute its own, and always answers `Err`; `Started`/`Running` answers `Pending(key)`. It takes the key as a parameter from `detached_gate` instead of computing or recomputing its own — the settled-and-passed case, `Settled(key.clone())`, is now distinct from the no-job-at-all case, `Inline`, which used to share the same `None` with it |
+| `poll_refusal(project, input, plan, key: &JobKey, output: &str) -> Result<DetachedCheck, String>` | A settled failing verdict: tallies the check exactly as `settled_pass` does, takes `key` from its caller rather than calling `gate_job::key` a second time — the duplicate computation a later review named as the shape that let this section's key-timing mistake happen unnoticed once already (Nor does this reopen the rework hazard, above) — then bounds `output` against it and refuses. A refusal never reaches the commit, so it has no result to consume regardless |
+| `settled_pass(project, input) -> Result<Option<JobKey>, String>` | A settled passing verdict: tallied exactly as before this section. **Untouched**: its signature and its always-`Ok(None)` body are exactly what they are today, and `settled_or_pending` maps that `Ok(None)` to `Ok(DetachedCheck::Settled(key.clone()))` at the call site rather than asking this leaf to know about `DetachedCheck` at all — this change's delete lives in `gate_commit`, not here, and no phase of this change edits this leaf's own body (How `gate_job::consume` is skeletoned, Decisions, below) |
+| `gate_commit(project, phase, input, message, plan) -> Result<GateCommit, String>` | Everything that must hold before a phase commits, in order — the subject's tag, then `nothing_to_commit(phase, &edited)`, then the tip's replacement and the undo — and then the commit, as it always has for Phases 1–5, straight to `after_undo`. At Phase 7, once the tip is undone: the subject carries the version `bump_patch_version(&manifest_at_head(project)?)` computes (a pure check, asked before the poll on every stop, whether this is the one that starts the job or the tenth that finds it running), then the undone tip is polled via `detached_gate`, answering a `DetachedCheck` (above): `Inline` and `Settled(key)` both go on to `after_undo` and `commit_now` exactly as every other phase's success path, and, only once `commit_now` has actually succeeded, a `Settled(key)` — never an `Inline` — asks `gate_job::consume(project, &key)` to spend that exact key's result. `key` is already a value by this point, not a call: the only fallible operation left to run after `commit_now` succeeds is `gate_job::consume`'s own file removal, and `gate_commit` discards its `Err` rather than surfacing it through any channel this design has, never reaching `restore_tip` on a commit that already stands; either way the result maps to `GateCommit::Committed`. `Pending(key)` restores the tip — exactly as a refusal does — and returns `GateCommit::Pending(key)` directly; any other poll failure, a failed subject check, or a failure from `after_undo`, restores the tip and returns `Err`, unchanged from today |
+| `nothing_to_commit(phase: Phase, edited: &[PathBuf]) -> Result<(), String>` | **New.** One decision, factored out of `gate_commit`'s own body exactly as `subject_version_matches` and `detached_gate` already are: every phase but Seven refuses when `edited` is empty, naming "nothing to commit: no file under this phase's allowed paths changed" precisely as `gate_commit`'s own inline check reads today; Phase 7 answers `Ok(())` unconditionally, asking nothing of `edited` at all. The one place both directions of this section's rename live: `changed_within` (`integrity.rs`), which computes `edited`, keeps its existing citation of the renamed claim, and gains a second, `spec::TheStopStagesExactlyTheStagedSet`, so a leaf `after_undo` calls on every phase's commit path is not cited solely by a claim now wholly inside this change's red set (Decisions: "Whether the nothing-to-commit test still asks about Phase 7's editing set," below, gives the wipe-target reasoning); this function is what carries the phase-scoped *decision*, and cites both the renamed claim (the refusal, narrowed) and the new one (the exemption) — `gate_commit` itself cites neither directly once this is factored out, the same way it does not cite `subject_version_matches`'s or `detached_gate`'s own claims today |
 | `commit_phase(project, phase, input, message) -> Result<HookVerdict, String>` | `gate_commit`'s three outcomes become two verdicts, not three: `Committed` and `Pending` both map to `HookVerdict::Allow` — the stop is allowed either way, and `HookVerdict` gains no variant for the difference; `Err` refuses, tallied and worded as always. The tally is what keeps them apart: `Pending` is never recorded as `Event::StopCheck` and never as a refusal, so a `Committed` stop and a `Pending` one leave different marks there though the wire verdict they render is the same value |
 | `HookVerdict::{Allow, Refuse(String), Context(String)}` | Unchanged by this section: the three sites this slice's own phases may not edit — `headless_canopy_agent/tools.rs`'s pre-tool and post-edit dispatch, `headless_canopy_agent/ending.rs`'s stop dispatch — match it exhaustively today with no wildcard arm (`wildcard_enum_match_arm` is denied), so a fourth variant fails `cargo check --all-targets` inside modules this phase's own policy refuses to let a worker touch. The wire is blind to `Committed` versus `Pending`; `GateCommit` (below), the tally, and `cargo lid-rs gate-status` are the channel that carries the distinction instead |
 | `tally::from_trailers(body) -> Result<Tally, String>` | The counts a commit's trailer block carries, read back from the lines `tally::trailers` wrote; a line that renderer could not have written is a failure naming it |
@@ -4571,7 +4924,7 @@ document does not imply it.
 | `tally::agents(replaced: Option<&Replaced>, this: &str) -> Vec<String>` | The agents whose work the commit carries, in the order they worked, none of them twice: this agent alone when nothing was replaced, otherwise the replaced commit's agents with this one appended if it is not already among them |
 | `hook_pre_tool(project, phase, input)` | Policy verdict for editing tools, tally for every tool |
 | `hook_post_edit(project, input)` | Clippy, rendered as `additionalContext` |
-| `hook_stop(project, phase, input) -> Result<HookVerdict, String>` | Parse the message; `commit` → `commit_phase` → `gate_commit`: subject tag → nothing changed in the editing set → undo a replaceable tip → for Phases 1–5, straight to `after_undo` (sync → `hook_writes` (no-op) → `checked` → integrity → staged set) → stage → commit → allow; for Phase 7, the subject-version check (pure, against the manifest at `HEAD`) then `gate_job::poll` — `Done(Ok(()))` folds into `after_undo`'s own path (its bump already `gate_job::start`'s and its check already the detached job's) → stage → commit → allow, `Done(Err(output))` refuses through `refusal_for`, handed `gate_job::bounded_output(project, key, output)?` in place of `output` itself (A `Done(Err(..))` must not carry what the file already holds, above), `Started`/`Running` restores the tip and allows the stop `pending` (The gate runs detached) with integrity, staging, and commit all skipped — and any other failure after the undo → restore the tip → refuse; `stop` → allow; else refuse |
+| `hook_stop(project, phase, input) -> Result<HookVerdict, String>` | Parse the message; `commit` → `commit_phase` → `gate_commit`: subject tag → `nothing_to_commit` (a no-op at Phase 7, above) → undo a replaceable tip → for Phases 1–5, straight to `after_undo` (sync → `hook_writes` (no-op) → `checked` → integrity → staged set) → stage → commit → allow; for Phase 7, the subject-version check (pure, against the manifest at `HEAD`) then `detached_gate` computes this stop's own key once and polls it — `Done(Ok(()))` folds into `after_undo`'s own path (its bump already `gate_job::start`'s and its check already the detached job's) → stage → commit → `gate_job::consume` spends *that same* key's own result now that the commit stands → allow, `Done(Err(output))` refuses through `refusal_for`, handed `gate_job::bounded_output(project, key, output)?` in place of `output` itself (A `Done(Err(..))` must not carry what the file already holds, above), `Started`/`Running` restores the tip and allows the stop `pending` (The gate runs detached) with integrity, staging, and commit all skipped — and any other failure after the undo → restore the tip → refuse; `stop` → allow; else refuse |
 | `integrity::synced_artifacts_match(project)` | `sync::check`, as a refusal reason |
 | `integrity::outside_policy_clean(project, phase, crates)` | `git status --porcelain` filtered against `staged_paths`; anything else is named |
 | `ExecutionClass::{Ordinary, CompileTime(reason)}`, `execution_class(project, crate_root)` | From `cargo metadata` target kinds: `proc-macro`, `custom-build` |
@@ -4630,7 +4983,7 @@ document does not imply it.
 | Runtime tampering | Detected at the stop (synced artifacts and everything outside the policy must be unchanged) and refused; prevented only by isolation | Sandbox every check from the hook (`bwrap`, `sandbox-exec`); ignore it | Detection is cheap, deterministic, and names the event; a sandbox is a control of its own with platform rules, deferred rather than implied. Ignoring it would let a Phase 5 test rewrite the policy the next session loads. |
 | Where a proc-macro crate's slice keeps its claims, companion module, and fixtures | A companion crate, named by the proc-macro crate's `[package.metadata.lid_rs] companion`, with its own per-phase path table | Build such slices by hand, outside the phases; a widened policy for compile-time slices; deriving the companion from the dependency graph (the member that depends on the macro crate and re-exports it) | A proc-macro crate cannot register a claim or cite one, so without a second crate no phase of its slice has an artifact; by hand forgoes the gate for the four slices that extend the derive. A widened policy admits everything. The dependency graph names every dependant, and which one re-exports the macros is a question of Rust source; one line of package metadata, read from `cargo metadata`, is the answer the human gives once. |
 | The branch a change to a delivered slice is made on | `lld/<slice>--<change>`; the slice is the part before the first `--` | `lld/<slice>/<change>`; `lld/<slice>@<change>`; committing to the original `lld/<slice>` | git refuses `lld/<slice>/<change>` while `lld/<slice>` exists, and the original is kept forever as the slice's origin. `@` is legal in a ref but reads as a revision suffix in every git command line. A double dash cannot occur in a kebab-case slice name, so the slice is the part before the first `--`. The original branch is the slice's story; a change branch is the change's. |
-| Shared leaves on a Phase 8 edit | A leaf that also implements a claim outside the red set keeps its body; Phase 3 wipes only leaves whose every claim is in the red set; Phase 5 makes each red-set claim red by validating the delta | Wipe every implementer of a red-set claim; commit every such Phase 5 by hand | Wiping a shared leaf breaks green validations of claims the edit never touched, so Phase 3 could not commit. A reword's delta is observable by construction — it is why the claim was reworded — so a validation of it can be red without un-implementing anything. Hand commits stay for subtractions, whose delta is an absence. The same rule reaches validations whose *claim* did not change and whose behaviour moved under them: the rework change reorders the stop, and `phase_sevens_stop_bumps_the_patch_version_from_the_manifest_at_head` (`PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead`) and `nothing_changed_in_the_editing_set_is_a_refusal_read_from_the_changes_within_it` in `integrity` (`NothingChangedInTheEditingSetIsARefusal`) both drive a Phase 7 stop with nothing in the editing set and expect the bump to have run, which the nothing-to-commit test now forestalls. Each must make an edit the editing set admits before the stop, and the second must also assert the tip it did not replace is still there. Neither claim is in the red set, so Phase 5 rewrites them as green work, exactly as the companion-seat row prescribes.
+| Shared leaves on a Phase 8 edit | A leaf that also implements a claim outside the red set keeps its body; Phase 3 wipes only leaves whose every claim is in the red set; Phase 5 makes each red-set claim red by validating the delta | Wipe every implementer of a red-set claim; commit every such Phase 5 by hand | Wiping a shared leaf breaks green validations of claims the edit never touched, so Phase 3 could not commit. A reword's delta is observable by construction — it is why the claim was reworded — so a validation of it can be red without un-implementing anything. Hand commits stay for subtractions, whose delta is an absence. The same rule reaches validations whose *claim* did not change and whose behaviour moved under them: the rework change reorders the stop, and `phase_sevens_stop_bumps_the_patch_version_from_the_manifest_at_head` (`PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead`) and `nothing_changed_in_the_editing_set_is_a_refusal_read_from_the_changes_within_it` in `integrity` (`NothingChangedInTheEditingSetIsARefusal`) both drive a Phase 7 stop with nothing in the editing set and expect the bump to have run, which the nothing-to-commit test now forestalls. Each must make an edit the editing set admits before the stop, and the second must also assert the tip it did not replace is still there. Neither claim is in the red set, so Phase 5 rewrites them as green work, exactly as the companion-seat row prescribes. (A later amendment narrows `NothingChangedInTheEditingSetIsARefusal` a second time, to every phase but Seven, at which point the throwaway edit this row describes is no longer needed to reach the bump — Decisions: "Whether the nothing-to-commit test still asks about Phase 7's editing set", below.)
 
 The subject-check reorder in this section breaks the same two tests a **second** time, for a different reason, and both still encode the old order in their own comments and assertions: `phase_sevens_stop_bumps_the_patch_version_from_the_manifest_at_head` drives a stop with a *wrong-version* subject and asserts the bump ran anyway ("a subject naming the wrong version is refused after the bump and before the check"); `nothing_changed_in_the_editing_set_is_a_refusal_read_from_the_changes_within_it`'s second half drives a wrong-version stop with an edit present and asserts the staged set carries the bump's two files beside it. Under this section's order the subject check runs before the poll, so before anything is bumped — a wrong-version stop now refuses with the tree exactly as it started, and neither assertion holds. Both are green work again, not red-set work: `phase_sevens_stop_bumps_the_patch_version_from_the_manifest_at_head` drives its bump-observing stop with a subject naming the *correct* bumped version, and moves the wrong-version case to its own assertion that the tree is untouched; `nothing_changed_in_the_editing_set_is_a_refusal_read_from_the_changes_within_it`'s second half does the same. Neither test can still reach the bump by routing a *correct*-subject, fresh-key stop through `hook_stop`, though: once Phase 7's leaves are real, that call reaches `gate_job::start`, which spawns an actual detached child (`Command::spawn`) — a real subprocess, even against a scratch fixture — which a fast unit test should not depend on finishing. So Phase 5 observes the bump the way the first test already does for one of its own assertions: by calling `bump_workspace_version` directly, never through `hook_stop`. The reordered *refusal* needs no fixture-level stop at all either — `ending::subject_carries_version` is a pure leaf, taking no key and spawning nothing, and is what Phase 5 drives instead to show a wrong-version subject is refused before the bump has run. This is a stated limit of testing through `hook_stop` at Phase 7 from here on: a correct-subject, fresh-key stop is no longer a cheap thing to drive end to end in a unit test, and Phase 5's validations route around it rather than pretend otherwise. |
 | Compile-time slices | Disclosed from `cargo metadata`; edits refused unless `docs/intent/<slice>/compile-time-accepted` exists, a file only the human's Phase 1 commit can add | Refuse them outright; treat them like any slice; a workflow argument (`args.compile_time`) | The tool's own `lid-rs-macros` is such a crate and must be workable; the human, not the workflow, decides to run compile-time code unattended. A workflow argument reaches the hook only through a model's prompt, which is exactly the channel the policy must not trust; a file in a path no agent can write is a decision the hook can verify. |
@@ -4638,7 +4991,7 @@ The subject-check reorder in this section breaks the same two tests a **second**
 | The workflow's structured answer | `StructuredOutput` is an observation | A fourth tool kind; a command, with the workflow parsing the worker's final message instead of a `schema` | The call reads and writes nothing, and it arrives after the stop hook has already judged the commit block: refusing it there ends the run with the phase committed and the workflow reporting a failure. A tool kind of its own would count something the tally has no question about. |
 | The red run on a Phase 8 edit | Scoped to the claims added since the newest `phase 7:` commit, by name in the spec file's diff | Every claim of the slice (the first design); an explicit `--claims` list; the claims the Phase 2 commit's diff touched at all; a registry dump of the base commit | Every claim of the slice can only be red by un-implementing the slice, so an implemented slice's Phase 5 could never pass the hook. A `--claims` list is an argument that reaches the hook through a model's prompt. Any changed line of the Phase 2 diff would sweep in a claim whose doc comment merely mentions another. A base registry dump means building the base commit for every red run. The gate commit is the one moment the slice is known whole, and a renamed struct is exactly one added `struct <Name>` line. |
 | A reworded claim under the policy | The renamed struct plus a `#[deprecated]` type alias for the old name beside it in the slice's claims file, wherever `layout::spec_file` puts it — where the old path resolved, which is the point of an alias; Phase 2's check does not lint, so a deprecation reaches the agent only as the post-edit hook's context | `#[deprecated]` on the claim struct itself; a hard rename, with Phase 2's check tolerating unresolved citations; widening Phase 2's policy to the citing module | A deprecated `Spec` struct registers a claim that, once its citations move, has no implementer — checks 10 and 11 refuse it, and only Phase 2 could delete it. Unresolved citations are compile errors no lint level tolerates, and they stop the registry tests compiling too. Widening the policy gives Phase 2 the code it exists to be kept out of. The alias registers nothing, warns at exactly the citation sites, and clippy's `deprecated` is the one lint whose firing at Phase 2 is the methodology's own signal rather than a defect; the gate at Phase 7 still denies it. |
-| Staging | The phase's allowed paths of both seats, plus — at Phase 7 only — the two workspace-root files the hook's own bump wrote | `git add -A`; the agent names files; widening Phase 7's editing policy to `Cargo.toml` and `Cargo.lock` so one set still serves both | The set that bounds edits bounds the commit; anything else the agent could not have written — and the two exceptions are exactly the files the agent did *not* write, because the hook did. Widening the editing policy to keep one set would hand the agent the manifest the policy exists to keep it out of, and would make the refusal message offer `Cargo.toml` as somewhere to fix a failing gate. Two sets that differ by what the hook writes is the honest shape; the editing verdict and `permitted_moves` keep reading the narrower one. **Claims:** `OnlyThePoliciesPathsAreStaged` and `TheStopStagesBothCratesAllowedPaths` are reworded to the staged set; `ChangesOutsideThePolicyRefuseTheStop` and `IntegrityFiltersAgainstBothCratesAllowedPaths` are reworded to filter against the staged set; `NothingToCommitIsARefusal` is reworded to say the test reads the *editing* set, so a Phase 7 whose agent changed nothing is refused though the bump dirtied two files; one new claim puts `Cargo.toml` and `Cargo.lock` in the staged set at Phase 7 and no other phase; one new claim requires each of those two to still equal the bump's own output after the check, refusing by name when it does not. |
+| Staging | The phase's allowed paths of both seats, plus — at Phase 7 only — the two workspace-root files the hook's own bump wrote | `git add -A`; the agent names files; widening Phase 7's editing policy to `Cargo.toml` and `Cargo.lock` so one set still serves both | The set that bounds edits bounds the commit; anything else the agent could not have written — and the two exceptions are exactly the files the agent did *not* write, because the hook did. Widening the editing policy to keep one set would hand the agent the manifest the policy exists to keep it out of, and would make the refusal message offer `Cargo.toml` as somewhere to fix a failing gate. Two sets that differ by what the hook writes is the honest shape; the editing verdict and `permitted_moves` keep reading the narrower one. **Claims:** `OnlyThePoliciesPathsAreStaged` and `TheStopStagesBothCratesAllowedPaths` are reworded to the staged set; `ChangesOutsideThePolicyRefuseTheStop` and `IntegrityFiltersAgainstBothCratesAllowedPaths` are reworded to filter against the staged set; `NothingToCommitIsARefusal` is reworded to say the test reads the *editing* set — narrowed again, later, to every phase but Seven, whose own arm of that test asks the editing set nothing it can refuse over (Decisions: "Whether the nothing-to-commit test still asks about Phase 7's editing set", below); one new claim puts `Cargo.toml` and `Cargo.lock` in the staged set at Phase 7 and no other phase; one new claim requires each of those two to still equal the bump's own output after the check, refusing by name when it does not. |
 | Check 12's diff base under the gate | The newest `phase 7:` commit reachable from `HEAD`; `git merge-base main HEAD` when the history holds none | Keep `main`; a `[workspace.metadata.lid_rs] mutation_base` setting; hand the gate to a detached runner and refuse until it reports | Measured here 2026-09-11: `main` as the base offered 1,390 mutants and about seventeen minutes, past the 600 s a subagent is allowed between stream events, so Phase 7 was committed by hand; the newest gate commit offered six. `main` also answers the wrong question — it is what the *branch* changed, and a phase is judged on what the phase changed. A configured base is a value whose wrong setting is a vacuous gate, and it reaches the hook from a file a phase could be argued into rewriting. A detached runner keeps the seventeen minutes, adds a process whose failure the hook cannot see, and leaves the commit waiting on it; making the run proportionate removes the reason for it. The `mutants` subcommand and CI keep their own bases, because a human and a release ask different questions. (This row's objection to a detached runner is answered, not reversed, by "The gate runs detached" below: what made that alternative unworkable here was a result the hook could not observe and a commit that still waited on it in the same call: a job record the next poll reads answers the first, and a commit decided on a later call rather than the same one answers the second. Narrowing the base is what bought time before either was designed; it stopped being enough once the narrowed base itself reached the cost measured at that section's opening.) **Claims:** one new claim gives the gate's mutation step a `--diff-base` of `gate_base`'s commit — a *sibling* of `TheBaseIsTheNewestGateCommitReachableFromHead`, not a sharer of it: that claim is the red run's rule about which commit `gate_base` answers with, and this one is the gate's rule about what the mutation step does with the answer, so either could change without the other. One new claim makes the base `git merge-base main HEAD` when the history holds no gate commit, and one more fails the step naming the ref when no merge base exists. |
 | The version bump at Phase 7 | The stop hook raises `[workspace.package] version` one patch level from the manifest at `HEAD`, by a line patch, and regenerates `Cargo.lock`; every cargo step is `--locked` | The `toml` crate; `cargo set-version` from cargo-edit; leave the bump to the human, as it was | Eight hand commits on the record branch were version or lock repairs, and two of them were the same publish trap twice: a `phase 7:` commit that keeps the released version packages a version a registry already holds, and the gate that would have said so is the gate the commit claims to have passed. A TOML dependency is the one the `cargo-lid-rs` slice already rejected ("JSON / metadata parsing"), and one line of one file is not the evidence that overturns it. `cargo set-version` is a third-party binary the hook would have to require installed in every consumer, to edit the same line. Leaving it to the human is what was measured, and it is what failed. **Claims:** one new claim has `bump_workspace_version` write a version one patch level above the workspace `version` the root manifest holds as committed at `HEAD`, which is also its idempotence — where in a stop's order the bump runs is `gate_job::start`'s and no claim's; one for the line patch's target — the first `version = "` line between `[workspace.package]` and the next line beginning `[`, the rule that keeps a later table's `version` safe; one for its failures, naming what was looked for when the header, the line, or three numbers are missing; one for the lock being brought into agreement with `cargo update --workspace --offline`; one for `args_of` putting `--locked` on every cargo step; and one for the subject-version refusal, which is a sibling of `ACommitSubjectMustCarryThisPhasesTag` — that claim is about the tag and says nothing about a version. |
 | The gate's doc step | `cargo doc --no-deps --document-private-items` | Keep the weaker `cargo doc --no-deps` | Without the flag rustdoc never visits a private item, so a broken link there is not an error but an item rustdoc did not read — and a LID slice is mostly private items. The weaker form hid a real rustdoc error until it was found by hand (record branch `d3f9040`). README §4.5, CLAUDE.md and the catalog's `doc` command carried the flag; the skill's `references/phase-7.md` and `.github/workflows/gate.yml` did not, and neither did this copy — all three were corrected together when the hook's copy was fixed, which is the drift §4.5's "every copy of the list a project keeps must match" forbids. **Claims:** one new claim gives `args_of`'s doc step `--document-private-items`. `PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce` and `PhaseOneChecksTheDocs` say only "doc" and "rustdoc" — they name the step's place in the order, not its arguments — so neither is reworded *for this reason*, and the flag is a claim of its own that both orders' doc step satisfies. (The phase-7 claim is later reworded for an unrelated reason — Decisions: "Whether the phase-7 order claim is still true once a no-publisher workspace is supported," below — which does not disturb this row's own point about the doc step's arguments.) |
@@ -4675,9 +5028,11 @@ The subject-check reorder in this section breaks the same two tests a **second**
 | Where the artifacts live | `agent/` and `workflow/` beside `skill/` in the `lid-rs` crate, synced under one rule | Inside `skill/`; a separate crate; the plugin | Claude Code reads agents and workflows from `.claude/agents/` and `.claude/workflows/`; the files are version-coupled to the skill they point at, so they ship with it. |
 | What a rework's commit does to the rejected attempt's | Replaces it: the hook undoes the tip it made for this phase and commits in its place, so a phase has one commit | Stacking a second `phase <n>:` commit, as it was; squashing at the end of the slice; a `fixup!` commit left for the human's rebase | A phase's commit is what its review reads, and a review's instruction is to read the newest commit on the branch: under stacking the second review reads the rework's delta and never sees the phase whole. The log loses the walk it exists to show — two commits, one subject, no way to tell which is the phase. And at Phase 7 stacking moves the gate's own base onto the rejected attempt, so the mutation step covers the delta while the commit claims the slice. Squashing later needs a step nothing in the design has, on a branch the human may already have pushed; a `fixup!` leaves the branch wrong until someone rebases, and the rebase is exactly the git the agents do not hold. **Claims:** one new claim replaces the tip rather than following it; one holds the replacement to a tip whose *subject tag* names this phase; one to a tip whose *`Lid-Rs-Phase` trailer* names this phase — two claims and not one, because the two fail independently and the commit that separates them is real: a `phase 7:` commit a human made when the watchdog killed a gate carries the tag and no trailer, and swallowing it is the worst thing this decision could do. One more refuses to replace a tip already reachable from `main`. |
 | How a rejected tip is told from an accepted one | It is not on `main`: a tip reachable from `main` is accepted and never replaced, and a tip not on `main` carrying this phase's tag and the hook's `Lid-Rs-Phase` trailer is this phase's attempt being reworked | A `Lid-Rs-Rejected` trailer the reviewer's seat writes; a marker file the workflow keeps; comparing the tip to the branch point instead of to `main` | Nothing in a commit says it was rejected, and nothing can: rejection is a verdict the reviewer reaches after the commit was made, and the only writer at that moment is a reviewer with no git and no tools but reading. So the question is turned around — what marks a commit as *accepted* — and landing is the answer the design already has. This is a **hand seam**: the rule is sound only while accepted phase commits reach `main`, and under this workspace's per-phase-squash landing every accepted phase commit does, so a tip that is not on `main` is by construction an attempt this branch has not yet landed. A trailer written after the fact needs a writer that holds git, which is the one thing the agents are denied; a marker file is state outside the commit, which a fresh clone and the canopy client would both lose. Comparing to the branch point rather than to `main` fails the case the guard exists for — a branch cut from a `main` that already holds this slice's phases — and `merge_base_with_main` already fails naming `main` when there is none, which must not become every stop's failure. **Claim:** the on-`main` refusal is the claim named in the row above; this row records what makes it the right test rather than a second one. |
-| How the replacement is made | `git reset --soft HEAD~1`, after the nothing-to-commit test and before the bump and the check, then the ordinary commit | `git commit --amend` at the end, with `gate_base` and `manifest_at_head` told which commit to skip; `git commit` then `git reset --soft HEAD~2` and commit again; undoing before the nothing-to-commit test | Undoing first is what makes every later reading correct without knowing a rework is in flight: `manifest_at_head` reads the manifest below the release, `gate_base` and `mutation_base` answer the gate below the replaced commit, the red set's diff is unmoved, and the staging sees both rounds. Amending at the end would thread "the commit being replaced" into two independent readings, and a reading that forgot it would silently narrow the gate — the failure mode this slice exists to remove. The nothing-to-commit test is the one thing that must come *before* the undo: after it the editing set holds both rounds, so a rework that changed nothing would pass the test and would already have deleted the tip it meant to amend. The undo's cost is that a failing check finds the branch a commit shorter, which the row below pays for with the restore. Committing then resetting twice runs the check against the wrong `HEAD` and gains nothing. **Claims:** one new claim puts the undo before the bump and the check — the half a validation can redden, since an undo placed later leaves the tree at the unreplaced version and `HEAD` unmoved; the "after the nothing-to-commit test" half is prose, observed through `NothingChangedInTheEditingSetIsARefusal`, whose rewritten validation asserts the refusal leaves the replaceable tip standing. One new claim makes a reworked gate's mutation base the gate commit below the one being replaced; one has a reworked Phase 7 bump to the version the replaced commit carried. |
+| How the replacement is made | `git reset --soft HEAD~1`, before the bump and the check always; after the nothing-to-commit test too, at every phase but Seven, whose stop has no such test to come after — then the ordinary commit | `git commit --amend` at the end, with `gate_base` and `manifest_at_head` told which commit to skip; `git commit` then `git reset --soft HEAD~2` and commit again; undoing before the nothing-to-commit test | Undoing first is what makes every later reading correct without knowing a rework is in flight: `manifest_at_head` reads the manifest below the release, `gate_base` and `mutation_base` answer the gate below the replaced commit, the red set's diff is unmoved, and the staging sees both rounds. Amending at the end would thread "the commit being replaced" into two independent readings, and a reading that forgot it would silently narrow the gate — the failure mode this slice exists to remove. For Phases Two through Five the nothing-to-commit test is the one thing that must come *before* the undo: after it the editing set holds both rounds, so a rework that changed nothing would pass the test and would already have deleted the tip it meant to amend. Phase 7 has no such test to place, before the undo or anywhere else (Decisions: "Whether the nothing-to-commit test still asks about Phase 7's editing set," below) — a fact this row's own first sentence, unqualified, missed, and a diff-scoped review caught: the analogous hazard at Phase 7 is not an editing set read too late, it is a settled result read again after its own commit already spent it, and that is closed by consuming the result rather than by anything this row's own ordering governs (Decisions: "Whether exempting Phase 7 reopens the rework hazard," below). The undo's cost is that a failing check finds the branch a commit shorter, which the row below pays for with the restore. Committing then resetting twice runs the check against the wrong `HEAD` and gains nothing. **Claims:** one new claim puts the undo before the bump and the check, at every phase including Seven — the half a validation can redden, since an undo placed later leaves the tree at the unreplaced version and `HEAD` unmoved. The "after the nothing-to-commit test" half is prose for Phases Two through Five alone, observed through `NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven`'s own `mod.rs` scenario, `nothing_changed_in_the_editing_set_is_a_refusal` — which as it stands today plants no replaceable tip and asserts only the refusal text, so it does not yet observe this row's own ordering at all. That scenario gains a replaceable tip and an assertion that the refusal leaves it standing, becoming the sole witness of the ordering for Phases Two through Five now that the `integrity.rs` scenario that used to carry it is repointed to a different claim entirely (This reorders two validations that are green today, above). This edit is written at Phase 5 alongside the renamed claim's own scenario, but it does not redden that claim — planting a tip and asserting it survives a refusal that fires before `replaced_tip` is ever reached proves nothing `check_red` can see, since the refusal already happens first either way; it exists only to give this row's own ordering half, prose rather than a citable claim (above, this note), a witness where none existed. The renamed claim's own validator is green on arrival regardless of the tip, and Phase 5 for it is committed by hand (How `nothing_to_commit`'s two arms are skeletoned, above, gives the reasoning in full); `spec.rs:927-929`'s own comment, which names the retired-for-this-purpose validator by its old role, is corrected in the same Phase 2 pass that renames the claim, to name `nothing_changed_in_the_editing_set_is_a_refusal` instead of describing the witness in the abstract. Phase 7 has no such half left to observe once its own case is retired from that claim, and gains no replacement claim of this row's own kind, because there is no longer a test at that phase for the undo to be placed relative to — what Phase 7 needs instead, a settled result whose deletion follows the commit that spends it, is `ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded`'s claim to make, not this row's. One new claim makes a reworked gate's mutation base the gate commit below the one being replaced; one has a reworked Phase 7 bump to the version the replaced commit carried. |
 | What a refused stop does with the attempt it undid | Re-creates it from the replaced commit's own tree object before the refusal returns — `git commit-tree <hash>^{tree} -p <hash>^ -F <message>`, then `git update-ref HEAD <new>` — the same tree and the same record under a new hash | Leave the branch short and the record in the reflog (the first design); keep the record in a file under the target directory until the next stop; read it back out of the reflog | The undo runs before the check so that every later reading is correct, and the price is that a refusal lands on a branch whose tip the hook removed. Left there, the phase's attempt survives only in the reflog, and the next stop finds no replaceable tip and stacks after all. Re-creating it pays that back with two plumbing calls, and it is exact rather than approximate because it names the stored tree: `git commit -C` over the index would be exact only while nothing had staged, and `stage_and_commit` runs `git add` before it commits, so a failure between the two leaves this round's edits in the index and a restore reading it would fold them into the attempt. `<hash>^{tree}` asks for the bytes the replaced commit recorded whatever the index holds, and `commit-tree` with `update-ref` writes neither the index nor a working-tree file, so the restored commit *is* the attempt that was already there. This round's edits stay where the failure left them, so the next stop passes the nothing-to-commit test and runs the check again. Nothing here bounds a re-stopping agent and nothing needs to: that is Claude Code's eight-refusal cap, which this document already relies on. A file under the target directory is a second place for one fact, in a directory that is scratch and may be cleaned between attempts — the same objection the trailers row makes to reading tallies from disk. The reflog is not a record a tool should read: it is local, expiring, and absent from a fresh clone, so a rule resting on it holds only where nobody cleaned up. **Claim:** one new claim re-commits the undone attempt with the replaced commit's message before the stop refuses. |
 | How `replaced_tip` and the tally leaves are skeletoned | Wired into `gate_commit` at Phase 3 with a body answering `Ok(None)` — never replace — so the branch stacks exactly as it does today until Phase 7; the three tally leaves are wired too, each with a stated wrong-but-compiling answer | Declared unwired with a `todo!()` body; a wired `todo!()`; wiring them only at Phase 5 | Five existing validations drive `hook_stop` past the nothing-to-commit test, so a wired `todo!()` in `replaced_tip` turns them red for a reason that is not theirs and Phase 3's own check could not pass; unwired, the item is dead code in a private module and the post-edit lint refuses it. `Ok(None)` is the wrong answer that compiles, and it is wrong *observably*: stacking is what the branch does today, so a validation that asserts one commit where two would stand is red against it, and the replaceability claims are red by assertion rather than by panic. The tally leaves are reached on **every** commit, not only a rework's — `the_stop_stages_exactly_the_staged_set` drives a Phase 3 stop all the way to a commit — so a `todo!()` in any of them fails a validation of a claim outside the red set. Each therefore lands at Phase 3 answering the first-attempt case: `Replaced::next_reworks` answers `0`; `tally::merged(replaced, this, agent)` answers this agent's tally; `tally::agents(replaced, this)` answers `[this]`; and `tally::trailers(tally, phase, agents, reworks)` is written **whole**, because it decides nothing — it renders the six lines from what it is handed. All three of the first take `Option<&Replaced>`, so the dispatch on "was anything replaced" lives in them and not in `commit_now`, which stays a work item. `undo_tip`, `restore_tip`, `on_the_trunk`, `trailer_of`, `tip`, `Replaced::of` and `tally::from_trailers` keep the ordinary `todo!()`: nothing green reaches them while the decision answers none. |
+| How `gate_job::consume` is skeletoned | Wired at Phase 3 answering `Ok(())` unconditionally, touching no file — `gate_commit`'s new post-commit call compiles, runs on every Phase 7 commit, and deletes nothing, until Phase 6 | Declared unwired with a `todo!()` body; a wired `todo!()` | This document already solved exactly this once, in the row above, and the same shape of hazard is why: `the_stop_stages_exactly_the_staged_set` (`mod.rs:3085-3096`) drives a Phase 3 stop all the way to a genuine `commit_now` success today — the one validation of any phase that actually does, corrected here after a review found the two candidates this row first cited never drive a stop to a commit at all: `phase_sevens_stop_bumps_the_patch_version_from_the_manifest_at_head` (`mod.rs:3190-3208`) and `integrity.rs:215-228` both call `bump_workspace_version` directly, and the first asserts *nothing was committed* — so a `todo!()` reached from `gate_commit`'s own live call site, on any phase's ordinary commit, would turn `the_stop_stages_exactly_the_staged_set` red for a reason that is not its own, and Phase 3's own check could not pass. Unwired, the call is dead code in a private path the post-edit lint refuses. `Ok(())` is the wrong answer that compiles and is wrong *observably*, exactly as `replaced_tip`'s own `Ok(None)` is: a settled result is left on disk after a commit that should have spent it, which is a fact a validation can assert directly rather than by panic — deleting a file is the data-implemented shape this workspace has repeatedly found has no wrong answer to derive from a signature alone (Data-implemented claims need an item to cite), so the wrong answer here is not a bad formula but a body that simply does not try: `Ok(())` without ever calling `std::fs::remove_file`. `ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded` is a red-set member by this document's own added-`struct`-line rule, and Phase 5 reddens it directly, not through either test named above, using the same stubbed-record seam (Deferred item 9) and the same three preconditions the repointed `integrity.rs` scenario needs to reach its own assertion (Behaviour, above, gives them in full): the subject names the real bump version (`bump_patch_version(&manifest_at_head(project)?)`), not an arbitrary one, so `subject_version_matches` does not refuse before the poll is ever asked; a `JobRecord` is written at this stop's own key alongside the `Done(Ok(()))` result, since `act` reads the running record first and a result file alone routes to `gate_job::start` instead of `settle`; and the bump's two root files are written to actually differ from `HEAD`, since `stage_and_commit`'s plain `git commit` fails on an empty staged set. With all three met, the fixture drives that stop through a real commit and asserts the result file is **gone** afterward — an assertion that is red against the `Ok(())` stub, which never removes it and so leaves the file exactly where the fixture put it, and green only once Phase 6 wires `gate_job::consume`'s real deletion. (Asserting the file *still exists* — this row's own first draft — is backwards: that is green against the stub from the day it is written, and would go red the moment Phase 6 does its job, which `phase-check 5` refuses on sight.) **Claims:** `ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded`'s validator is this new scenario alone; `the_stop_stages_exactly_the_staged_set` gains no citation of it, since its own claim is about the staged set and not about deletion, and widening it would ask Phase 3 to answer a decision that is not theirs to skeleton. |
+| How `nothing_to_commit`'s two arms are skeletoned | Both arms wired at Phase 3 with their real, final bodies: Phases One through Five extracted verbatim from `gate_commit`'s current inline check; Phase Seven answering `Ok(())` unconditionally, asking nothing of `edited` at all. Phase 5 for both claims this function carries is committed by hand, with this row's own reasoning in its body | `todo!()` on the Phase Seven arm alone, the other arm left real (this row's own first draft); `todo!()` on both arms; today's uniform behaviour (refuse on an empty set) applied to every phase including Seven | The two claims this function carries are strict complements over one dimension — phase is Seven, or it is not — so any single constant answer trivially satisfies whichever claim asserts that constant and leaves the other green on arrival; a document that has already named this trap twice does not get to pretend a `todo!()` confined to one arm escapes it, and a review found the reason this row's first draft gave for confining it there does not hold. That draft argued no existing validation drives a Phase 7 stop through `gate_commit` to a real *commit*, so a `todo!()` on the Seven arm alone was safe — but reaching a commit is not the hazard; reaching the *call* is, and five existing, currently green validations already do: `a_phase_seven_subject_is_held_to_the_version_the_bump_will_write_before_the_poll` (`mod.rs:3230`, `:3232`), `the_replaced_tip_is_undone_before_the_bump_and_the_check` (`:3351`), `a_phase_seven_stop_acts_on_the_polls_answer_while_every_other_phase_checks_inline` (`:3540`), and `a_started_or_running_poll_ends_the_stop_pending_with_the_tip_put_back` (`:3580`) all call `hook_stop` with `Phase::Seven`, and `nothing_to_commit` runs on every one of them before `replaced_tip` is ever reached ("The tip is undone after the nothing-to-commit test," above) — so a `todo!()` anywhere in this function, on either arm, panics all five for a reason that is not their own, before Phase 6 exists to answer it. `todo!()` on both arms fails the same way for the same five, plus `nothing_changed_in_the_editing_set_is_a_refusal` itself. Both arms are therefore written real and correct from Phase 3, and neither claim goes red through `check_red`: `NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven`'s own behaviour for Phases Two through Five is unchanged from today, and `APhaseSevenStopAsksNothingOfTheEditingSet`'s correct answer, `Ok(())` unconditionally, has no implementation left to defer to Phase 6 — this is a "Phase 8 edit that subtracts" in this document's own words (Deferred item 7, above): the behaviour change *is* the shape change, landing whole at Phase 3, green before Phase 5 writes anything, and such a Phase 5 is committed by hand with the reason in its body, not forced through a check it cannot pass honestly. Today's uniform behaviour applied to every phase including Seven is not a real alternative at all, only the defect this whole section exists to remove, restated. **Claims:** neither claim gains a citation on the other's arm; each is validated by its own scenario alone — `nothing_changed_in_the_editing_set_is_a_refusal` for the renamed claim, the repointed `integrity.rs` scenario for the new one — and both scenarios are written and committed at Phase 5 by hand, per Deferred item 7, rather than reddened by `check_red`. |
 | Which halves are green at Phase 3, and what makes each claim red anyway | Every claim's validation carries the case `Ok(None)` gets wrong, beside the case it gets right | One validation per half; accepting that some claims arrive green and stating it at Phase 5 | The precedent is the `policy::gate_extra` row above: a skeleton that answers the common case leaves each claim half-green, and the claim is red only if its validation also drives the case the skeleton answers wrongly. Here the negative halves are all green against `Ok(None)` — a tip whose tag is another phase's, a tip with no `Lid-Rs-Phase` trailer, a tip already on `main` — because "the stop commits on top of it" is exactly what never replacing does. So each of those three validations asserts the *contrast*: the negative case leaving two commits, and beside it the positive case — tag, trailer, and off `main` — leaving one. The restore claim's validation asserts that after a refused stop the tip's hash has changed while its subject and trailers have not, which `Ok(None)` leaves untouched, so it is red on its own. The mutation-base claim is not driven through a stop at all: it is observed at leaf level, over a fixture whose history carries two `phase 7:` commits — `mutation_base` answers the newer, `undo_tip` runs, `mutation_base` answers the older — and it is red the ordinary way, because `undo_tip` is a `todo!()`. The two agent-count claims part the same way: `tally::merged` answering this agent's tally is already right for a resumed agent, which Phase 5 states as green early, and wrong for a fresh one, which is where its validation drives it; `tally::agents` answering `[this]` is right for a first attempt and wrong for a replacement by a second agent. And `TheTallyIsWrittenAsTrailers`, reworded, is red through the sixth line, but only because its validation is **stop-driven**: the renderer is written whole at Phase 3 and would satisfy any assertion made of it directly, so the validation drives a stop that replaces a tip and reads `Lid-Rs-Reworks: 1` off the commit that comes out, which `next_reworks` answering `0` cannot produce. A validation of the renderer alone would be green on arrival and the claim would enter the red set unreddenable. |
 | What the replacement's trailers count | The agent's own tally when the replaced commit already names that agent; the replaced commit's counts added to this agent's when it does not | Always the agent's tally (restart); always the sum (accumulate); summing the on-disk tallies of every named agent | The two cases are both real and they differ: an interactive session resumes the worker, which keeps its `agent_id` and whose tally already counts the rejected attempt — measured on this slice's own branch, where a Phase 4 rework's trailers read 8 edits where the replaced commit read 5 — while the unattended workflow spawns a fresh worker for the rework, whose tally starts at zero. Restarting always loses the first agent's work; summing always double-counts the resumed one. Summing the on-disk tallies would be simpler, but they live under the target directory, which is scratch and may be cleaned between attempts, so a cleaned tree would silently undercount; the commit is the durable record and its own trailers are what the replacement reads back. **Claims:** one new claim keeps a resumed agent's counts from being added to a commit that already covers them; one adds a new agent's counts to the replaced commit's; one has `Lid-Rs-Agent` name every agent whose work the commit carries, in order and none twice. And one more for the reading itself, since the commit is the durable record only if a record it cannot read is a failure and not a zero: a trailer line the renderer could not have written — an absent `Lid-Rs-Agent` or count line, a count that is not a number — fails naming that line, cited by `tally::from_trailers`. Silently defaulting there would file the replaced commit's work under counts nobody kept. |
 | Whether the attempt count survives the replacement | `Lid-Rs-Reworks`, the number of commits this one replaced | No new trailer — the agent list is the only record; a line in the commit body | The attempt count is a quality signal stacking made visible by accident, and a design that replaces commits loses it unless it is written down: a phase that took four tries would read exactly like one that took one. The agent list carries it only when the reworks were done by different agents, which is the workflow's case and not the interactive one. A body line is prose a reader must parse; a trailer is what `git log --format=%(trailers:key=…)` already answers with. **Claims:** one new claim makes the trailer one more than the value the replaced commit carries, and zero when that commit carries none or when nothing is replaced — the two zeroes are one rule, because a phase commit made before the rework change carries no such line and reading its absence as anything else would refuse to rework it. Cited by `Replaced::next_reworks`, which is the whole of that arithmetic, and by `Replaced::of`, which is where the absent line becomes the zero; the renderer is handed a number and decides nothing. And `TheTallyIsWrittenAsTrailers` is **reworded**, the sixth rewording this document records: it names five trailers where the block now has six, and says "the agent being the id the tally was kept under" where a replacement's `Lid-Rs-Agent` may name two. A rename with the retired name kept beside it as a `#[deprecated]` alias, by the rule this document states for a reworded claim; its one validator is named for it, so no mark is needed. The rewording is what puts it in the rework change's red set, which is therefore **fourteen** claims — the thirteen added here and this one renamed. |
@@ -4707,14 +5062,18 @@ disjoint from every other: `PhaseTwoMayWriteOnlyTheOwnCratesSpecFiles` →
 the same reason: "only" is false now, not merely imprecise — each name now
 covering both this section's forced forms, the declaration and the
 validator rename, rather than the declaration alone. A reader counting
-every reworded claim in the whole document now finds **thirteen**, split
-across five red sets that never share a member, plus the one member of
+every reworded claim in the whole document now finds **fourteen**, split
+across six red sets that never share a member, plus the one member of
 neither — the fourth being the forced-edit widening's own single reworded
-claim (Forced edits, above), and the fifth the no-publisher-no-package-step
+claim (Forced edits, above), the fifth the no-publisher-no-package-step
 change's own single reworded claim (Decisions: "Whether the phase-7 order
 claim is still true once a no-publisher workspace is supported," above),
 each a later amendment to this same already-gated slice and disjoint from
-every red set named so far.
+every red set named so far, and the sixth the nothing-to-commit fix's own
+single reworded claim, `NothingChangedInTheEditingSetIsARefusal` (Recount,
+above, names it the tenth rewording in the whole document; The red set for
+the nothing-to-commit fix, collected in one place, below, gives its full
+red set).
 
 **How to read the claim notes.** Each Decisions row above ends with the claims
 its decision costs: those to be added, and those whose text no longer matches
@@ -4739,11 +5098,15 @@ says "the agent" where a replaced commit's record may name two; it is renamed
 with the retired name kept beside it as a `#[deprecated]` alias, by the same
 rule. That rename is what puts it in the red set beside the thirteen claims the
 rework rows add, so the rework change's red set is fourteen. Three neighbouring claims are
-*not* reworded, and the rows above say why:
+*not* reworded **by this change**, and the rows above say why:
 `NothingChangedInTheEditingSetIsARefusal` describes the test it always
 described — only its place in the stop's order moves, which is the undo's rule
 and not its own, and its *validation* is rewritten to observe the new order and
-the tip left standing, which is Phase 5's green work and not a rewording;
+the tip left standing, which is Phase 5's green work and not a rewording here
+(it is reworded later, for the different reason a later amendment gives it —
+Decisions: "Whether the nothing-to-commit test still asks about Phase 7's
+editing set," below — which is the tenth rewording this document records,
+not a correction of this one);
 `TheBaseIsTheNewestGateCommitReachableFromHead` still says
 which commit `gate_base` answers with for a given `HEAD`; and
 `PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead` still reads the
@@ -4763,8 +5126,8 @@ sixth tally and that section's fourteen both stand unchanged. A ninth,
 above), belongs to neither red set: the leaves it names predate this
 section and are already validated against the order its corrected sentence
 states, so nothing here needs to redden for it to land. A reader counting
-every reworded claim in the whole document finds **thirteen**, split across
-five red sets that never share a member, plus this one member of neither —
+every reworded claim in the whole document finds **fourteen**, split across
+six red sets that never share a member, plus this one member of neither —
 the third red set's *rewordings* being the declarations-seat change's own
 two, recorded at the end of the Decisions table below. That change's whole
 red set is larger than its rewordings —
@@ -4773,11 +5136,18 @@ in one place at "The red set for this change" (Decisions, below); the
 fourth being the forced-edit widening's own single reworded claim (Forced
 edits, above), whose own red set is smaller, four claims — one
 reworded, three new — collected at "This widening's own red set, and which
-member is reddenable" (Forced edits, above); and the fifth being the
+member is reddenable" (Forced edits, above); the fifth being the
 no-publisher-no-package-step change's own single reworded claim (Decisions:
 "Whether the phase-7 order claim is still true once a no-publisher
 workspace is supported," above), whose own red set is two claims — the
-reworded one and the new `AGateWithNothingToPackageNamesNoPackageStep`.
+reworded one and the new `AGateWithNothingToPackageNamesNoPackageStep`; and
+the sixth being the nothing-to-commit fix's own single reworded claim,
+`NothingChangedInTheEditingSetIsARefusal` → `...AtEveryPhaseButSeven` (the
+tenth rewording in the whole document, Recount, above), whose own red set
+is three claims — the reworded one and two new, `APhaseSevenStopAsksNothingOfTheEditingSet`
+and `ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded` —
+collected in one place at "The red set for the nothing-to-commit fix,
+collected in one place" (Decisions, below).
 
 The companion-held crate-root claims-file fix (Behaviour, above) adds its
 own decisions, unconnected to any red set or tally above: no existing claim
@@ -4800,6 +5170,12 @@ its own red set is exactly the two new claims named in the table below.
 | Whether `run_step`'s `Step::LldChecks` arm (`mod.rs:1324`) needs a claim of its own now that the gate reaches it | No; examined and left uncited | A new claim, symmetric to `TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor`, naming the arm and the call it makes | That arm's body is not edited by any phase of this change, only reached from a new caller — `gate()` — and check 12's mutation step diffs against the last gate commit ("Check 12's base is the last gate," above), so no mutant of an unedited arm is even generated by this change's own gate run. Citing a claim there would ask Phase 3 to wipe a leaf this change gives no reason to touch, breaking `Phase::One`'s own already-green use of the same arm for no gain this change owns. **Claims:** none; recorded so a later reader does not propose one. |
 | `lld_review/lld.md`'s Deferred item 3, which this change makes false | Corrected by a main-session hand commit on this branch, after this slice's own Phase 7 | Leaving it, since it is another slice's document; widening this slice's own policy to admit writing it | It is another slice's document — `admits_file` refuses a `phase` phase agent's write to it exactly as it refuses this slice's own `lld.md` to every phase (Hazards specific to this change's own phases, above) — so no phase of this change may correct it, and leaving it uncorrected would ship a stated limitation this change has already removed. Widening the policy to admit a foreign slice's document is the confused-deputy door this document already keeps shut (Forced edits, Deferred item 14, above), so a hand commit is the seat this workspace already uses for exactly this shape of obligation (the Shape-row correction, above, is the precedent). **Claims:** none; the obligation is recorded here, not discharged here. |
 | `catalog/lld.md`'s shortened, now-stalest-yet reference to this claim | Corrected in the same main-session hand commit as `lld_review/lld.md`, after this slice's own Phase 7 | Leaving it, since the fragment was already inexact before this change and nothing `catalog`'s own gate reads depends on its exact text | The quoted fragment, `PhaseSevenRunsTheGateInOrder`, has never matched a real identifier in this crate, but this change makes it match less of the current name than it did before, and a name a reader cannot find by searching is the exact defect this document's own history keeps re-finding at cost. `catalog/lld.md` is `catalog`'s document, not `phase`'s, so `admits_file` refuses this slice's write to it the same as `lld_review/lld.md`'s — no phase of this change may correct it. **Claims:** none; the obligation is recorded here, not discharged here. |
+| Whether the nothing-to-commit test still asks about Phase 7's editing set | No: `nothing_to_commit`'s Phase 7 arm asks nothing of the editing set that can refuse it, answering `Ok(())` unconditionally in the same place the test still runs for every other phase — ahead of `replaced_tip` and the undo; every other phase keeps today's test, today's wording, and today's place in the order (How the replacement is made, above, is corrected to say so) | Ask it of the *staged* set at Phase 7 instead of the editing set, so the bump's own two files satisfy it; run it once, after the poll settles, so a `Done(Ok(()))` with an empty editing set could still commit; treat an empty editing set as fine at every phase, not Phase 7 alone; leave it as today's design and accept the hand commit as Phase 7's own instance of Deferred item 4's workaround | Asking the staged set reopens exactly what "Staging" (above) closed: the staged set always carries the bump's two files once the bump has run, so the test would pass at Phase 7 for the same reason it must still fail at every other phase on a genuine no-op — the two questions ("did the agent write anything" and "does the tree hold what the hook itself wrote") collapsing back into one set, which is the conflation that decision exists to end. Running it after the poll fails for the same reason a reorder was rejected in "How the replacement is made": the test must still run before the undo for Phases Two through Five, since after the undo the editing set holds both rounds of a rework and a no-op rework would pass having already deleted the tip it meant to amend (above); moving it for Phase 7 alone would give the test two different places in the order depending on the phase asking, one more thing every future reader of `gate_commit` would have to hold in mind for no claim that needs it. Treating an empty editing set as fine everywhere is the wrong axis (question 3, the skill's LLD guideline): Phases Two through Five really do produce nothing when their editing set is empty, and the refusal is the correct diagnosis there; only Phase 7's deliverable is a verdict rather than an edit, and only Phase 7 gets the exemption. Deferring it the way Deferred item 4 defers Phase 4's own version of this refusal (above) was measured and rejected, with the measurement redone once a diff-scoped review found the first draft's own sentence impossible under today's test: a `Cargo.toml`/`Cargo.lock`-only commit is exactly what the current test refuses, so a genuine hook-made one cannot exist while it stands. Corrected, ninety-five `phase 7:` commits exist on this branch's history (the `Lid-Rs-Phase` trailer, above, discriminates a hook-made one from a hand-made one); only seventeen, 18%, are hook-made, against 93%/95%/93%/76% for Phases 2/3/4/5 over the same history, and every hook-made Phase 7 predates 0.3.6 — the last is `90a4cd6`, 0.3.5 — with all twelve releases since, 0.3.6 through 0.3.16, hand-made, each carrying the two root files alone. The hook does not produce a bump-only commit; it refuses one, which is the twelve hand commits' whole explanation, and an empty editing set is therefore Phase 7's ordinary case under this test, not its edge one — deferring it the way Deferred item 4 defers Phase 4's own version would mean hand-committing most of this slice's own gates, the exact cost the unattended hook exists to remove. The gate itself is what actually answers whether Phase 7 did its job: the subject's tag and its version are compared before the poll runs regardless of any edit, and every poll that starts or restarts a job spawns the whole README §4.5 plan as a real subprocess, keyed to the branch's own tip; only `Done(Ok(()))` reaches the commit and `Done(Err(...))` refuses exactly as before (Phase 7 asks nothing of the editing set, above). The editing-set test never verified any of that; it asked only whether the agent had *also* touched a file, which is a fact about a phase this branch's own history shows the test itself already prevents from ever landing, not a fact about whether the phase did its job. This section takes no side on why a Phase 7 stop's editing set is typically already empty by the time it runs — whether Phase 7's own agent implements the leaves within its turn ("The phase agents," above) or they arrive already committed — only that the stop's own instant is what this test judges, and judges wrongly. **Claims:** `NothingChangedInTheEditingSetIsARefusal` is renamed to `NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven` and narrowed to every phase but Seven, with `NothingChangedInTheEditingSetIsARefusal` kept beside it as a `#[deprecated]` alias and `#[lid(free)]` carried forward unchanged on the new name. `spec.rs:794-795` already holds `NothingToCommitIsARefusal` as a `#[deprecated]` alias of `NothingChangedInTheEditingSetIsARefusal` from a previous rename; this makes a second alias of the same name. **This row first ruled that Phase 2 chain them** — `NothingToCommitIsARefusal` left pointing at `NothingChangedInTheEditingSetIsARefusal`, which would itself point at the new name, so the type would resolve transitively through two hops with no edit to the older alias's own line — on the strength of a claim, folded in from "Also noted, non-blocking" (a Round 4 note), that `#[deprecated]` on a chain of aliases "compiles clean under `-D warnings`: rustc suppresses a `deprecated` lint fired from inside another deprecated item." **That claim is false, and the compiler is what caught it, not a second reading of this row's own reasoning.** The Phase 2 worker deriving this section's claims measured the chained form directly: `cargo clippy --all-targets -- -D warnings` exits 101 against it, six deprecation errors, five the ordinary rename work list Phases 3 and 5 repoint (`mod.rs:628` twice, `mod.rs:3099`, `integrity.rs:68`, `integrity.rs:195`) and the sixth naming the chain itself — `error: use of deprecated type alias phase::spec::NothingChangedInTheEditingSetIsARefusal: replaced by NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven` at `spec.rs:837:38`. The suppression this row's first ruling relied on reaches a deprecated item's own *definition* — why `NothingChangedInTheEditingSetIsARefusal`'s own new alias line compiles clean even though this same change deprecates the struct it used to be — but not a type alias's *right-hand side*: `NothingToCommitIsARefusal`'s definition names `NothingChangedInTheEditingSetIsARefusal`, and citing a deprecated alias from there is exactly what fires. No later phase can clear it: every citation Phases 3 and 5 repoint moves away from `NothingChangedInTheEditingSetIsARefusal` itself, but the chain's own alias line still cites it, so the error survives to the gate. **Corrected ruling: repoint, do not chain.** `NothingToCommitIsARefusal` is edited to point directly at `NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven`, the same target `NothingChangedInTheEditingSetIsARefusal`'s own new alias line takes; both remain `#[deprecated]` aliases of the one live struct, and neither references a deprecated item, so the lint does not fire. Nothing is deleted — "Both aliases are kept" (above) is unaffected, since repointing changes where each alias points, not whether it exists — and Deferred item 19 (above) still names the accretion this row's own new alias adds, with the general fix left to `cascade-seat` as before; what it no longer licenses is a chain that does not compile. Rejected, with the measured reason: chaining them, this row's own first ruling, fails `-D warnings` at `spec.rs:837`, exit 101, measured, and no later phase can clear it; `#[allow(deprecated)]` on the alias, forbidden outright by this workspace's Never list, since the firing lint is the system working; deleting the middle alias, which contradicts "Both aliases are kept" (above); and pulling `cascade-seat`'s alias deletion forward, which is larger scope than this change needs and unnecessary once repointing clears the lint. One new claim, `APhaseSevenStopAsksNothingOfTheEditingSet`, has a Phase 7 stop proceed to `replaced_tip` and the poll whatever the editing set holds. Both are cited by a new leaf factored out of `gate_commit`'s own body, `nothing_to_commit(phase, edited)` (Shape, above), not by `gate_commit` itself — the same factoring `subject_version_matches` and `detached_gate` already have; `changed_within` (`integrity.rs`), which computes `edited`, keeps its existing citation of the renamed claim, unchanged in that citation, since what it computes is phase-blind and still exactly what the narrowed refusal reads — but gains a second citation, `spec::TheStopStagesExactlyTheStagedSet`, so a claim now entirely inside this change's red set is not `changed_within`'s only anchor: `after_undo` calls it on every phase's commit path, including phases untouched by this change, and a leaf whose every citation is red-set is exactly what Phase 3 wipes on a shared-leaf edit (Shared leaves on a Phase 8 edit, above) — a wipe this leaf must not suffer, since nothing here gives it a new body to wipe *to*. The second citation is not invented for this purpose alone: `changed_within` already computes the staged set that claim already governs (`mod.rs:768`, `after_undo`), so citing it here only makes explicit an anchor the function's own existing behaviour already earns. The two claims are complementary halves of one match, not independent facts: a body that simply deleted the test at every phase — never refusing, whatever the phase — would satisfy `APhaseSevenStopAsksNothingOfTheEditingSet` alone and falsify only the renamed claim, so each needs its own validator or a mutant collapsing the match to one arm survives unnoticed. Both are red-set members by this document's own added-`struct`-line rule, and neither goes red through `check_red`: both arms of `nothing_to_commit` are written real and correct from Phase 3 (How `nothing_to_commit`'s two arms are skeletoned, above, gives the reasoning in full — a "Phase 8 edit that subtracts," Deferred item 7), so Phase 5 for this pair is committed by hand, with that reasoning in its body, rather than forced through an automated check that would correctly refuse it. The renamed claim's own `mod.rs` scenario gains a replaceable tip to witness a different, unrelated ordering fact (How the replacement is made, above), not to redden itself. The new claim's validator is the `integrity.rs` scenario that used to carry the renamed claim's Phase 7 case, **repointed** — not authored as a second, separate one — to drive a Phase 7 stop through `gate_job::poll`'s existing stubbed-record seam (Deferred item 9, "Closed for Phase 7": a fixture writes the `Done`/`Running` record a Phase 7 stop's own key will compute, driving the stop past a real gate with no subprocess run at all) with an *empty* editing set, asserting the stop proceeds rather than refuses (This reorders two validations that are green today, above, gives the repoint in full); it too is green on arrival, since `Ok(())` unconditionally is this arm's real and only answer, and is hand-committed alongside the renamed claim's for the same reason. |
+| Whether exempting Phase 7 reopens the rework hazard the undo-before-the-test ordering exists to close | Yes, as first drafted and as this branch's own diff-scoped review found: a zero-edit Phase 7 rework computes the *identical* `gate_job::JobKey` its replaced attempt used, because `undo_tip` puts `HEAD` back at exactly the commit that attempt's own key already named — not a new one — and the base, slice and fingerprint are unchanged when nothing was edited, which "Phase 7 asks nothing of the editing set" (above) is explicit is the ordinary case rather than a rare one. Closed by consuming the settled result the poll actually read — the key `detached_gate` computed once, right after the undo, before `commit_now` ever moves `HEAD` again — once the commit it decided has actually landed: `gate_commit` calls `gate_job::consume(project, &key)` with that exact value only after `commit_now` has already returned success, so a later stop computing the identical key finds nothing written and `restart_or_running`'s existing dead-pid path starts a fresh job under it, running the whole plan again from nothing | The reviewed-and-refuted first draft: arguing the undo's own `HEAD` change supplies a fresh key on its own, which "A reworked gate is a whole gate" and "The fingerprint, decided now" (both above) already state is false in the general case and this row's own first draft missed in the Phase 7 case specifically; a Phase-7-specific guard refusing a rework whose *unconsumed* key nonetheless resolves to an already-finished result — superseded by consuming the result instead, which removes the condition the guard would have tested for rather than adding a second test of it; requiring at least one of the bump's own files to differ from the replaced attempt's, checked against the staged set once the bump has run — answers a question nobody asked, since the bump writes both files identically on every attempt, rework or not, and would refuse every Phase 7 stop uniformly rather than the vacuous ones alone; folding `replaced_tip`'s own answer into the key so a rework's key differs from its replaced attempt's on that field alone — examined and rejected, below; deleting the result *before* `commit_now` runs, inside the poll's own settling, rather than after — a PO ruling's own correction, for the reason this row's Rationale gives; **a second draft this row itself made and a second diff-scoped review refuted**: recomputing the key *after* `commit_now` succeeds, inside a helper the earlier draft of this row named `consume_after_commit`. That is wrong on its own terms, not merely late: `JobKey.head` is the branch tip's hash, `commit_now` moves the branch tip to the new `phase 7:` commit, and a key recomputed after that call names a `HEAD` the poll never settled under, so `gate_job::consume` — removing a file that is not there, which is an `Err` — has that `Err` discarded by the one caller just as silently, so the recomputed key still deletes nothing, on *every* Phase 7 commit rather than only after a crash, while the actual settled result sat untouched at its own key forever. Closed by never recomputing the key at all: `detached_gate` computes it once, before polling, and carries it out through `DetachedCheck::Settled(key)` (Shape, above) for `gate_commit` to spend after the commit lands — one computation, not two taken at two different moments | The hazard is real and is exactly what the diff-scoped review named: `settle` reads a written `Done(Ok(()))` before it ever asks whether the recording pid is alive (`SettleReadsTheWrittenResultBeforeItAsksWhetherThePidIsAlive`, already gated), so an identical key recomputed by a rework that changed nothing would read the *replaced* attempt's own verdict back and commit a fresh subject over a gate that never ran again — the hazard the undo-before-the-test ordering exists to close, reopened exactly where this section removes the test that used to force the key to differ. Consuming the result closes it without touching the key's own computation at all: the key's job stays what it has always been, "the tree the phase itself is allowed to have changed" (The key is honest about what it does not cover, above), and a rework needing a fresh gate run is answered by there being no cached verdict left to find, not by inventing a reason the key must differ. Folding `replaced_tip`'s answer into the key was examined and rejected because it is not stable across the polls of one rework: the first poll of a rework computes a key with `replaced = Some(the tip)`, since the tip is still standing when that poll asks; every later poll of the *same* rework — a worker resumed to check on a still-running job — computes the key *after* `undo_tip` has already removed that tip, so `replaced_tip` now answers `None` and the key drops the very term meant to distinguish it, silently reconverging on the original attempt's key mid-flight and reading its stale result instead of the rework's own live job. Consuming has no such instability: once the result is gone it stays gone regardless of how many polls follow, and the key it was filed under never has to know a rework is in progress to be told apart from one. Deleting before `commit_now` runs was rejected for the cost it reopens: everything between a settled poll and `commit_now`'s own success can still fail for an unrelated reason, and deleting the result before any of that runs would force a fresh 1087-second gate run (measured above) on every such failure, not only on a genuine rework, against the same 600-second watchdog ("The gate runs detached," above) this design otherwise avoids paying twice. Recomputing the key after the commit was rejected for the reason the Alternatives cell gives in full: it silently answers a different key than the one that needs spending, so the fix it was meant to be does not fix anything — verified against `gate_job.rs`'s own `key()`, whose `head` field is `tip(project)?.hash` at the moment it is called, unconditionally the *current* tip. **Claims:** one new claim, `ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded`, has `gate_commit` delete a settled `Done(Ok(()))`'s own result file, at the key `detached_gate` computed before the undo's `HEAD` was moved again, once the commit that spends it has already succeeded, cited by `gate_job::consume` and by `gate_commit` itself — not by `settled_pass`, which this change leaves untouched (How `gate_job::consume` is skeletoned, above, gives its Phase 3 answer); the deletion's own failure is prose, not a claim — discarded rather than refused, and reported nowhere this design has a channel for, since `commit_phase` has already mapped the stop's outcome to `HookVerdict::Allow` by the time it runs (Nor does this reopen the rework hazard, above). This is a narrower discipline than a restore that itself fails ("What a refused stop does with the attempt it undid," above) gets, precisely because there is no refusal left to fail *into*: the commit already stands. |
+| Whether `gate_job::consume` swallows its own removal failure or returns it | Returns it. The leaf attempts the removal once and hands the outcome back; the single discard is `gate_commit`'s existing `let _spent = gate_job::consume(project, &key);`, where the reason to discard lives — the commit it is cleaning up after already stands in `git log`, and `commit_phase` has already mapped the stop to `HookVerdict::Allow`, so there is no channel left to report it over | `let _ = std::fs::remove_file(result_path(project, key)?); Ok(())` — discarding inside the leaf, which is what the Shape row's own opening clause said before this correction. Rejected: it puts two discards in the design where the document describes one, and it makes the caller's documented fold vacuous — `let _spent` would then be discarding a value that can never be an `Err` | The document was split four sites to two, not the reverse: `gate_commit`'s own Shape row calling the removal the only fallible operation left to run after `commit_now` succeeds and saying `gate_commit` discards its `Err` rather than surfacing it through any channel this design has; `consume`'s own Shape row closing that a failure to remove the file is discarded by `gate_commit`, not refused; the prose on what the ordering still cannot close, naming the same discard over the same crash window; and this table's own row above, saying the deletion's own failure is prose, not a claim — discarded rather than refused. The majority also carries the design's reasoning, not only its description — why there is no channel left to refuse over once the commit already stands — so correcting the two minority sites was the smaller and more coherent repair than rewriting the four. The dispatch/work concern the opening clause invoked is about *branching*, not fallibility, and propagation introduces no branch — the body is still one unconditional attempt — so honouring the rule never required the leaf to lie about its own outcome. The one behavioural consequence is inert: removing a file that is not there is now an `Err` rather than `Ok(())`, and `gate_commit` — the only call site in the tree, verified by grep — discards it exactly as it always described discarding it, so nothing a validation can observe changes |
+| The red set for the nothing-to-commit fix, collected in one place | Three claims: `NothingChangedInTheEditingSetIsARefusal`, renamed to `NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven` and narrowed to every phase but Seven; `APhaseSevenStopAsksNothingOfTheEditingSet`, new; `ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded`, new | Leaving the count implicit across the two rows above, for Phase 2 to reconstruct by reading them both closely | `check_red` reddens every claim added since the last gate commit, renamed ones included, so a reader deriving this change's actual Phase 2 claims needs the three named here and no more: no leaf of this change adds a fourth `struct` line anywhere, and `settled_pass`, `changed_within`, `detached_gate`, `settled_or_pending`, `poll_refusal`, `gate_job::poll`, and the two pre-existing validators this change repoints or gives a replaceable tip (`nothing_changed_in_the_editing_set_is_a_refusal`, `nothing_changed_in_the_editing_set_is_a_refusal_read_from_the_changes_within_it` → `a_phase_seven_stop_asks_nothing_of_the_editing_set`) are all green work — signature changes and repoints on claims the rows above already name or on claims outside this change entirely, never a fourth `struct` line. This is a small, deliberately un-thrilling row next to "The red set for this change" (above, twenty claims) and "This widening's own red set" (Forced edits, above, four claims): those two rows exist because a reader could otherwise undercount by a wide margin; this one exists so a reader does not go looking for a fourth claim that the two rows above's own **Claims:** notes already exhaust. |
+| Whether `gate_job::status` should also take a precomputed key, for symmetry with `poll` | No — examined and left computing its own, exactly as it does today | Narrow it the same way, so the two read paths agree | `poll`'s own caller, `detached_gate`, already holds a key it computed moments earlier for the same stop; `status`'s own caller, `cargo lid-rs gate-status`, holds no such thing — it is a cold, standalone CLI invocation with no stop, no undo, and no `gate_commit` in progress to have computed one. Narrowing `status` to match would ask every future caller to compute a key by hand before asking a read-only question, for a symmetry that costs a duplicate `gate_job::key` call at the one call site that actually has the machinery to avoid it and nothing at the one that does not. The asymmetry is examined and accepted, not an oversight this row failed to close. **Claims:** none; recorded so a later reader does not propose narrowing `status` to match `poll` without rereading this. |
+| Why `gate_job::poll`, `detached_gate`, `settled_or_pending` and `poll_refusal`'s Shape rows still show today's signature, not the narrowed one this section describes | **Superseded** (this section's Phase 3 landed at `2236a7e`; a hand commit has since updated all four rows' first cells to the narrowed signatures, following the convention this row records) — while it applied: left as today's, each row's own first cell stating the signature `mod.rs`/`gate_job.rs` actually declared then, with the narrowing this section chose stated in the row's own text rather than its checked fragment | Write each row with the narrowed signature directly, matching the shape the other three sections of this narrowing already assume | `ShapeAgrees` is not a record of intent; it parses the *current* source and compares it against a row's own signature fragment, and it runs under `Step::LldChecks`, which `plan` gives to `Phase::One` alone (`TheMissingSliceFailureNamesTheConventionAndNoPhase`, above) — this document's own Phase 1 commit, not some later one. Writing the narrowed signature at Phase 1 would have made `lld-check --slice phase` fail on exactly these four rows the first time it was run against this section, each reporting the row's fragment against the unchanged source it did not yet match; `gate_base`'s row (above) already carried the precedent for the alternative — a Shape row states what source currently declares, and is corrected by a hand commit once the phase that actually narrows the signature lands, not by the LLD amendment that first proposes it. `nothing_to_commit`, `gate_job::consume` and `DetachedCheck`'s own rows (**New**, above) were not affected by this, since `ShapeAgrees` had no existing declaration to compare a **New** row against and raised nothing for a name source did not yet have. **Claims:** none; this row governs how the four rows above are written, not what they claim. |
 
 ## Open Questions & Future Decisions
 
@@ -4856,7 +5232,12 @@ The defect blocks **two** of the remaining slices, not one: slice 18
    leaves, Phase 4 has no edit to make, and the stop hook's "nothing staged"
    refusal is the right answer to the wrong question. The workflow runs
    every phase; a phase that ends with a stop block saying so is today's
-   path, and the session skips it by hand.
+   path, and the session skips it by hand. Phase 7's own version of this
+   shape is not deferred the same way — measured as its ordinary case
+   rather than a rare one, it is fixed directly (Phase 7 asks nothing of
+   the editing set; Decisions: "Whether the nothing-to-commit test still
+   asks about Phase 7's editing set," above) — so this item stays scoped
+   to Phase 4 alone.
 5. `rust-analyzer` in `rust-toolchain.toml`'s components, so the LSP tool
    works for the reviewer without a manual install.
 6. A floor that outgrows the watchdog: **closed**, not merely narrowed.
