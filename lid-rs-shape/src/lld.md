@@ -462,20 +462,27 @@ does for every other command's report:
 `Signature` has public fields and is not `#[non_exhaustive]`, so a field added
 to it breaks every struct literal that constructs one. Inside this crate that
 is two — `signature_of`, which is the item that fills the field, and the
-fixture helper that spells a signature for a test. Outside it there are none:
-`Signature {` matches in no other member's source, and no member's
-`Cargo.toml` names `lid-rs-shape` as a dependency at all, the root manifest's
-`[workspace.dependencies]` entry standing ahead of the first consumer rather
-than behind one.
+fixture helper that spells a signature for a test.
 
-So nothing in this workspace fails on the addition, and that is the reason to
-record it rather than the reason not to. `lid-rs-shape` is a published crate,
-and a consumer outside this repository that built a `Signature` by struct
-literal is broken by the new field without any gate step here being able to
-see it. The version the Phase 7 gate writes is one patch level above the
-workspace version, for this change as for every other: this workspace has a
-single consumer of its own crates, and takes a breaking change at a patch bump
-rather than holding it back for a release that would serve nobody.
+**Outside it there is now one, and the earlier count is withdrawn.** As of
+`1f7d71e` (the `lld_review` slice), `cargo-lid-rs` names `lid-rs-shape` as a
+dependency (`cargo-lid-rs/Cargo.toml:17`), and its own test fixture builds a
+`Signature` by struct literal with no `..` spread —
+`cargo-lid-rs/src/lld_review/mod.rs:2264`, feeding `declared_from` a value to
+convert. The root manifest's `[workspace.dependencies]` entry no longer stands
+ahead of the first consumer; it has one.
+
+So the earlier claim — that nothing in this workspace fails on the addition —
+does not hold: a field added to `Signature` now also breaks
+`cargo-lid-rs`'s fixture, and `cargo check --all-targets` would catch it
+there, not only inside this crate. What still holds is the reason to record
+the cascade rather than not: `lid-rs-shape` is a published crate, and a
+consumer outside this repository that built a `Signature` by struct literal is
+broken by the new field without any gate step here being able to see it. The
+version the Phase 7 gate writes is one patch level above the workspace
+version, for this change as for every other: this workspace has a single
+consumer of its own crates, and takes a breaking change at a patch bump rather
+than holding it back for a release that would serve nobody.
 
 ## The pins are a slice of another crate
 

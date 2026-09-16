@@ -77,7 +77,7 @@ Every row was read from the tree on this branch (`lld/trace`, stacked on
 | `lid-rs-shape` depends on `lid-rs` | `lid-rs-shape/Cargo.toml:30` |
 | A normal dependency the other way is refused: `error: cyclic package dependency` | spiked, `cargo metadata` exit 101, scratch workspace |
 | A **dev**-dependency cycle is accepted | spiked, `cargo metadata` exit 0, same workspace |
-| **Nothing in the workspace depends on `lid-rs-shape`** — no `lid_rs_shape` identifier appears in any file outside that crate | `grep -rn lid_rs_shape` over `*.rs`/`*.toml` |
+| **`lid_rs_shape::classify` and `lid_rs_shape::check` have no call site anywhere in the workspace** — narrower than this row read on 2026-09-12: `cargo-lid-rs` has since taken a dependency on `lid-rs-shape` (`1f7d71e`, 2026-09-13) to call `signatures` alone, for `lld_review`'s Shape-table check, unrelated to the pass | `grep -rn "lid_rs_shape::classify\|lid_rs_shape::check"` over `*.rs`, empty; `cargo-lid-rs/Cargo.toml:17` names the dependency |
 | `lid-rs-shape` "derives no serialisation of its own — it knows no workspace path, writes no file" | `lid-rs-shape/src/lib.rs:56-63` |
 | `cargo lid-rs shape` has no dispatch arm; the arms are `mutants, init, new, sync, phase-check, lld-check, canopy, coach, hook` | `cargo-lid-rs/src/lib.rs:41-56` |
 | The catalog's dispatch arm is deferred to the crate-root slice | `cargo-lid-rs/src/catalog/lld.md:271-276` |
@@ -131,8 +131,11 @@ The remaining route is a file. Pipeline §5.1 names `shape-classify.json` as the
 `shape` command's second output, and `regen` as a reader of it
 (`pipeline.md:222-226`). **Nothing writes it.** `lid-rs-shape` writes no file by
 design (`lib.rs:56-63`); `cargo lid-rs shape` has no dispatch arm
-(`lib.rs:41-56`); and — the fact that settles it — *no crate in the workspace
-depends on `lid-rs-shape` at all*, so the pass has no caller of any kind. Even
+(`lib.rs:41-56`); and — the fact that settles it — *neither `classify` nor
+`check` has a call site anywhere in the workspace* (`cargo-lid-rs` depends on
+`lid-rs-shape` since `1f7d71e`, but calls only `signatures`, for `lld_review`'s
+Shape-table check, unrelated to the pass), so the pass has no caller of any
+kind. Even
 with a writer, reading JSON from inside `lid-rs` would cost a parser dependency
 against tenet 3, and would make a *committed* document's freshness depend on an
 uncommitted build artifact under `target/lid/` (`pipeline.md:676`) — so a fresh
@@ -418,9 +421,11 @@ superseded in the same place.
 
 1. **The shape `warn` count section.** Cause: there is no producer. The pass
    writes no file (`lid-rs-shape/src/lib.rs:56-63`), `cargo lid-rs shape` has no
-   dispatch arm (`cargo-lid-rs/src/lib.rs:41-56`), and no crate in the workspace
-   depends on `lid-rs-shape`. It lands with whichever slice gives the pass a
-   caller, into the section shape this document defines.
+   dispatch arm (`cargo-lid-rs/src/lib.rs:41-56`), and neither `classify` nor
+   `check` has a call site anywhere in the workspace (`cargo-lid-rs` depends on
+   `lid-rs-shape` since `1f7d71e`, but only to call `signatures`, unrelated to
+   the pass). It lands with whichever slice gives the pass a caller, into the
+   section shape this document defines.
 2. **The conformance `warn` count section.** Cause: slice 19 shipped no
    conformance level (`lid-rs/src/outcome/lld.md:260`) and checks 19/20 are
    unbuilt, so there is no level to count `warn`s against.
