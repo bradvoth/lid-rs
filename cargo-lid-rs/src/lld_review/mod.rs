@@ -82,6 +82,27 @@ const BACKTICK: char = '`';
 /// The markers a markdown list item carries when it carries no number.
 const BULLETS: [&str; 3] = ["- ", "* ", "+ "];
 
+/// The characters that open a bracket pair, as the one depth count reads them:
+/// it never asks which kind of bracket it is holding open, only how many, so
+/// `<…>`, `(…)` and `[…]` are one and the same question to it.
+const OPENING_BRACKETS: [char; 3] = ['<', '(', '['];
+
+/// The characters that close one — `>` among them, which is why a `>` closes a
+/// pair only where the character before it is not an ASCII arrow's `-`.
+const CLOSING_BRACKETS: [char; 3] = ['>', ')', ']'];
+
+/// The first character of an ASCII `->`, which looks like no bracket at all and
+/// so is what tells the count that the character after it closes none.
+const ARROW_START: char = '-';
+
+/// The second character of an ASCII `->`: the one that looks like a closing
+/// bracket, and closes none.
+const ARROW_END: char = '>';
+
+/// The character that separates one written argument from the next, where the
+/// depth count reaches it at depth zero.
+const ARGUMENT_SEPARATOR: char = ',';
+
 /// The cells a decisions row fills: the decision, what was chosen, the
 /// alternatives considered, and the rationale.
 const DECISION_CELLS: usize = 4;
@@ -860,6 +881,14 @@ fn arguments(identifier: &str) -> Option<Vec<String>> {
 /// arguments, which agrees with a declaration that takes none, where a
 /// fragment that writes no parentheses at all names a type and is compared to
 /// nothing.
+///
+/// Which commas between those parentheses are cuts is
+/// [`top_level_arguments`]'s, the one count of how deep a position is inside
+/// brackets, so an argument that writes a generic, function or array type of
+/// its own is one argument and not the several its own commas would otherwise
+/// make. What this function answers on its own is the outer pair: the first
+/// `(` and the `)` that closes it, which is the well-nested text that count is
+/// then trusted to run over.
 #[implements(spec::EveryBacktickedIdentifierOfAFirstCellIsItsOwnFragment)]
 fn argument_list(identifier: &str) -> Option<Vec<String>> {
     let start = identifier.find('(')?;
@@ -878,15 +907,7 @@ fn argument_list(identifier: &str) -> Option<Vec<String>> {
             _ => {}
         }
     }
-    Some(split_arguments(&identifier[start + 1..end?]))
-}
-
-/// The comma-separated pieces of an argument list's inside text, each
-/// trimmed; an empty list of parentheses holds no argument to split, and not
-/// one empty argument.
-#[implements(spec::EveryBacktickedIdentifierOfAFirstCellIsItsOwnFragment)]
-fn split_arguments(inside: &str) -> Vec<String> {
-    if inside.trim().is_empty() { vec![] } else { inside.split(',').map(str::trim).map(str::to_string).collect() }
+    Some(top_level_arguments(&identifier[start + 1..end?]))
 }
 
 /// An argument list less a first argument written as a receiver — one of the
@@ -900,12 +921,41 @@ fn without_receiver(written: &[String]) -> Vec<String> {
     }
 }
 
-/// The return an identifier writes: the type after an ASCII `->`, and none at
-/// all where it writes no such arrow — which is what makes a Unicode `→` a row
-/// with no return rather than a row with a return spelled another way.
-#[implements(spec::AReturnIsWrittenWithTheAsciiArrowAlone)]
+/// The return an identifier writes: the type after the first ASCII `->` the
+/// depth count reaches at depth zero, trimmed, and none at all where every
+/// arrow it holds lies deeper than that — which is what makes a Unicode `→` a
+/// row with no return rather than a row with a return spelled another way, and
+/// what makes `run(f: Box<dyn Fn(u8) -> u8>) -> bool` return `bool` rather than
+/// the text an argument's own arrow introduces.
+///
+/// Which arrow is the fragment's own is the same question
+/// [`top_level_arguments`] asks of a comma — where is the top-level occurrence
+/// of something, as against the first occurrence in the text — so it is counted
+/// the same way, over `<…>`, `(…)` and `[…]` alike. The `-` of an ASCII `->` and
+/// the `>` after it are one token that moves that count not at all: only the
+/// second of the two looks like a closing bracket, and an arrow closes none.
+///
+/// The count runs over the whole identifier here, with no bracket pair found
+/// for it first, so what it is trusted with is whatever the row's author typed.
+#[implements(
+    spec::AReturnIsWrittenWithTheAsciiArrowAlone,
+    spec::TheGreaterThanOfAnAsciiArrowClosesNoBracket,
+    spec::AFragmentsReturnIsTheTypeAfterTheFirstDepthZeroArrow,
+    spec::AnArrowAtANonZeroDepthIsNoFragmentsReturn,
+)]
 fn written_return(identifier: &str) -> Option<String> {
-    identifier.split_once("->").map(|(_, after)| after.trim().to_string())
+    let mut depth: i32 = 0;
+    let mut previous = None;
+    identifier
+        .char_indices()
+        .find(|(_, character)| {
+            let closes_an_arrow = *character == ARROW_END && previous == Some(ARROW_START);
+            depth += i32::from(OPENING_BRACKETS.contains(character));
+            depth -= i32::from(CLOSING_BRACKETS.contains(character) && !closes_an_arrow);
+            previous = Some(*character);
+            closes_an_arrow && depth == 0
+        })
+        .map(|(offset, _)| identifier[offset + ARROW_END.len_utf8()..].trim().to_string())
 }
 
 /// Whether the cell wrapped one of its backtick spans in a markdown link: the
@@ -1324,25 +1374,51 @@ fn rewritten_argument_list(list_contents: &str) -> String {
 /// A list's contents split into its own top-level arguments — by a comma at
 /// this list's own depth, so a nested list's comma never splits it: the two
 /// arguments of ` Cow < 'a , str > , String ` are ` Cow < 'a , str > ` and
-/// ` String `, not three.
-#[implements(spec::LifetimeArgumentsAndAnnotationsAreErasedBeforeTwoTypesAreCompared)]
+/// ` String `, not three, and the one argument of
+/// `groups: &BTreeMap<TestPlan, Vec<String>>` is one and not two.
+///
+/// This is the one place that count is made, for the two lists that need it: a
+/// fragment's own argument list, between the parentheses [`argument_list`]
+/// found, and the generic argument list [`rewritten_argument_list`] writes
+/// afresh. How deep a position is inside brackets is one counter over `<…>`,
+/// `(…)` and `[…]` alike — the count never asks which kind it is holding open,
+/// only how many, so a comma inside `Fn(u8, u8)` or inside `[(u8, u8); 2]` cuts
+/// nothing, exactly as a comma inside `Vec<String>` does not. A `-` immediately
+/// followed by `>` is one token that moves the count not at all: only the second
+/// of those two characters looks like a closing bracket, and an ASCII `->`
+/// closes none — without which a single missed arrow leaves the count negative,
+/// where it never reads zero again and every comma after it is a cut lost.
+///
+/// Each argument is answered trimmed, and a list with nothing in it holds no
+/// argument rather than one empty argument, so that `run()` writes a function
+/// of no arguments.
+///
+/// What runs through here is trusted to be well-nested Rust. For a fragment's
+/// own list that trust comes from the caller that found the outer pair; for the
+/// erasure's it comes from the `<`/`>` search that found that pair; and a stray
+/// unmatched bracket in either is a row typed wrongly, which the row's own
+/// disagreement reports.
+#[implements(
+    spec::LifetimeArgumentsAndAnnotationsAreErasedBeforeTwoTypesAreCompared,
+    spec::ACommaAtDepthZeroCutsTheArgumentList,
+    spec::ACommaInsideANestedBracketPairCutsNothing,
+    spec::TheDepthIsOneCounterOverAngleRoundAndSquareBrackets,
+    spec::TheGreaterThanOfAnAsciiArrowClosesNoBracket,
+)]
 fn top_level_arguments(list_contents: &str) -> Vec<String> {
-    let mut depth = 0;
-    let mut start = 0;
-    let mut arguments = Vec::new();
-    for (index, ch) in list_contents.char_indices() {
-        match ch {
-            '<' => depth += 1,
-            '>' => depth -= 1,
-            ',' if depth == 0 => {
-                arguments.push(list_contents[start..index].to_string());
-                start = index + 1;
-            }
-            _ => {}
-        }
-    }
-    arguments.push(list_contents[start..].to_string());
-    arguments
+    let mut depth: i32 = 0;
+    let mut previous = None;
+    list_contents
+        .split_terminator(|character: char| {
+            let closes_an_arrow = character == ARROW_END && previous == Some(ARROW_START);
+            depth += i32::from(OPENING_BRACKETS.contains(&character));
+            depth -= i32::from(CLOSING_BRACKETS.contains(&character) && !closes_an_arrow);
+            previous = Some(character);
+            character == ARGUMENT_SEPARATOR && depth == 0
+        })
+        .map(str::trim)
+        .map(str::to_string)
+        .collect()
 }
 
 /// [`top_level_arguments`]'s split, each argument read through
@@ -3451,6 +3527,123 @@ pub trait Read {
             (Check::ReuseRowDeps, row.line, format!("alpha, beta: {}", rule(Check::ReuseRowDeps))),
             "one failure covers the row, naming every crate its fragments pointed at that the slice does not declare"
         );
+    }
+
+    #[test]
+    #[validates(spec::ACommaAtDepthZeroCutsTheArgumentList)]
+    fn a_comma_at_depth_zero_cuts_the_argument_list() {
+        assert_eq!(top_level_arguments("project, slice"), strings(&["project", "slice"]), "a comma inside no bracket pair is a cut between two arguments");
+        assert_eq!(
+            top_level_arguments(" path: &Path , line: usize , message: String "),
+            strings(&["path: &Path", "line: usize", "message: String"]),
+            "every such comma is a cut, and each argument is answered trimmed"
+        );
+        assert_eq!(top_level_arguments("returns"), strings(&["returns"]), "a list holding no comma holds the one argument it writes");
+        assert!(
+            top_level_arguments("").is_empty(),
+            "and a list holding nothing at all holds no argument rather than one empty one, which is what makes `run()` a function of no arguments"
+        );
+    }
+
+    #[test]
+    #[validates(spec::ACommaInsideANestedBracketPairCutsNothing)]
+    fn a_comma_inside_a_nested_bracket_pair_cuts_nothing() {
+        // The measured defect: the one row in this workspace that disagrees
+        // with its own source does so on a generic type's own comma, which a
+        // split blind to nesting reads as a cut the function never wrote.
+        assert_eq!(
+            top_level_arguments("groups: &BTreeMap<TestPlan, Vec<String>>"),
+            strings(&["groups: &BTreeMap<TestPlan, Vec<String>>"]),
+            "a first cell writing this writes one argument there and not two"
+        );
+        assert_eq!(
+            top_level_arguments("plans: &[TestPlan], groups: &BTreeMap<TestPlan, Vec<String>>, root: &Path"),
+            strings(&["plans: &[TestPlan]", "groups: &BTreeMap<TestPlan, Vec<String>>", "root: &Path"]),
+            "the nested comma cuts nothing while the list's own two still cut: three arguments, not four"
+        );
+        assert_eq!(
+            top_level_arguments(" Cow < 'a , str > , String "),
+            strings(&["Cow < 'a , str >", "String"]),
+            "and the same holds of the generic list the erasure rewrites, whose text is spaced as the reading prints it"
+        );
+    }
+
+    #[test]
+    #[validates(spec::TheDepthIsOneCounterOverAngleRoundAndSquareBrackets)]
+    fn the_depth_is_one_counter_over_angle_round_and_square_brackets() {
+        assert_eq!(
+            top_level_arguments("f: Fn(u8, u8), pairs: [(u8, u8); 2], held: Vec<(u8, u8)>"),
+            strings(&["f: Fn(u8, u8)", "pairs: [(u8, u8); 2]", "held: Vec<(u8, u8)>"]),
+            "a comma inside a round or a square pair cuts no more than one inside an angle pair does: three arguments, not the six a split blind to all three answers"
+        );
+        assert_eq!(
+            top_level_arguments("rows: [Vec<String>; 2], pair: (Vec<u8>, String)"),
+            strings(&["rows: [Vec<String>; 2]", "pair: (Vec<u8>, String)"]),
+            "one counter over all three kinds, which never asks which kind it is holding open, so a pair of one kind nested in a pair of another is closed by neither"
+        );
+    }
+
+    #[test]
+    #[validates(spec::TheGreaterThanOfAnAsciiArrowClosesNoBracket)]
+    fn the_greater_than_of_an_ascii_arrow_closes_no_bracket() {
+        // The fixture the LLD owes: no shape row in this workspace writes a
+        // function type today, so what a `>` read as a closing bracket does to
+        // the count is predicted there and measured here. For the split, one
+        // missed arrow drives the count below zero, where it never reads zero
+        // again and every comma after it is a cut lost.
+        assert_eq!(
+            top_level_arguments("f: dyn Fn(u8) -> u8, name: String"),
+            strings(&["f: dyn Fn(u8) -> u8", "name: String"]),
+            "the arrow's `>` closes no bracket, so the comma after it is still at depth zero and still a cut — not the one argument a count left at -1 answers"
+        );
+        assert_eq!(
+            top_level_arguments("f: dyn Fn(u8) -> u8, g: dyn Fn(u8) -> u8, name: String"),
+            strings(&["f: dyn Fn(u8) -> u8", "g: dyn Fn(u8) -> u8", "name: String"]),
+            "and a second arrow takes it no further down, since neither of the two moves it at all"
+        );
+        // For the return search the same missed arrow leaves the count below
+        // zero before the fragment's own arrow is reached, so the return the
+        // row writes is passed over rather than answered.
+        assert_eq!(
+            written_return("map(f: Fn(u8) -> u8) -> bool").as_deref(),
+            Some("bool"),
+            "the count comes back to zero at the closing `)` and reaches the fragment's own arrow there, which it cannot do if the argument's arrow closed the `Fn(` pair"
+        );
+        assert_eq!(
+            as_written(&fragments("`run(f: Box<dyn Fn(u8) -> u8>, name: String) -> bool`")[0]),
+            "run(f: Box<dyn Fn(u8) -> u8>, name: String) -> bool",
+            "read as a first cell is read, one row settles both: two arguments and a return of `bool`"
+        );
+    }
+
+    #[test]
+    #[validates(spec::AFragmentsReturnIsTheTypeAfterTheFirstDepthZeroArrow)]
+    fn a_fragments_return_is_the_type_after_the_first_depth_zero_arrow() {
+        let nested_arrow = written_return("run(f: Box<dyn Fn(u8) -> u8>) -> bool");
+
+        assert_eq!(nested_arrow.as_deref(), Some("bool"), "the argument's own arrow is not the fragment's: the return is the type after the first arrow the count reaches at depth zero");
+        assert_ne!(nested_arrow.as_deref(), Some("u8>) -> bool"), "which is what a cut at the first arrow in the text answers, and what it swallows is lost to the argument list besides");
+        assert_eq!(
+            written_return("Lld::read(project, slice) -> Result<Lld, String>").as_deref(),
+            Some("Result<Lld, String>"),
+            "a fragment whose only arrow is its own returns the type after it, trimmed"
+        );
+        assert_eq!(written_return("run(args)"), None, "and one that writes no arrow at all returns nothing");
+    }
+
+    #[test]
+    #[validates(spec::AnArrowAtANonZeroDepthIsNoFragmentsReturn)]
+    fn an_arrow_at_a_non_zero_depth_is_no_fragments_return() {
+        let every_arrow_nested = written_return("run(f: Box<dyn Fn(u8) -> u8>)");
+
+        assert_eq!(every_arrow_nested, None, "an arrow the count reaches inside a bracket pair belongs to a nested type, and a fragment whose every arrow is one writes no return");
+        assert_ne!(every_arrow_nested.as_deref(), Some("u8>)"), "which is what a cut at the first arrow in the text answers for it");
+        assert_eq!(
+            written_return("Handler<dyn Fn(u8) -> u8>"),
+            None,
+            "the same holds of a row naming a type rather than a function, whose arrow lies inside its own generic argument list"
+        );
+        assert_eq!(fragments("`run(f: Box<dyn Fn(u8) -> u8>)`")[0].returns, None, "so the fragment such a cell writes is compared on its arguments alone");
     }
 }
 

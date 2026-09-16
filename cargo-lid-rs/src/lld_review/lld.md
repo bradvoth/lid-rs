@@ -272,12 +272,73 @@ source's token for token. A
 fragment that writes no parentheses names a type rather than a function and is
 compared to nothing.
 
+**A written argument can itself hold a nested list.** Splitting a fragment's
+own argument list on its commas has to stop at the first comma that belongs to
+no bracket nested inside it, because an argument that writes a type rather
+than a name can write a generic type with commas of its own. `cargo-lid-rs/src/mutants.rs`'s
+`run_groups` writes exactly this: `groups: &BTreeMap<TestPlan, Vec<String>>`
+holds one comma of its own, between `TestPlan` and `Vec<String>`, and a split
+that does not know it is inside a bracket at all reads the whole fragment as
+five arguments where the function takes four — the one disagreement
+`ShapeAgrees` reports on this workspace today, on a row that is otherwise
+exactly the source it describes. The split tracks how deep it is
+inside `<…>`, `(…)` and `[…]` alike, one counter for all three kinds, and cuts
+a comma only where that counter reads zero; the text between one fragment's
+own matched outer parentheses is always well-formed Rust, and never
+interleaves one kind of bracket inside another so that closing one closes the
+other, so nothing here has to know which kind it is currently inside, only how
+many are open. `(…)` and `[…]` are tracked for the same reason `<…>` now is,
+and not because either has yet split a row wrongly — no argument or return in
+this workspace's shape rows nests a comma inside a `(…)` or a `[…]` today, the
+way a function type or an array-of-tuples type each would, so a split blind
+to those two kinds has simply never been asked the question a generic type's
+own nested comma just asked of the one blind to all three. Tracking them
+costs nothing the fix for `<…>` does not already cost: the counter does not
+care which kind of bracket it is holding open, only how many, so there is no
+separate case to add for each.
+
 The return arrow is the ASCII `->`, and only that. A row that writes the
 Unicode `→` writes no return as far as this check is concerned, so it is
 compared on its arguments alone and never refused for a return it appears to
 have. One arrow is enough: a second spelling would be a second grammar for the
 same thing, and the documents that reached for `→` are spelled back to `->`
 rather than admitted.
+
+**The same count answers a second question this pipeline already had wrong:
+which `->`, if the identifier holds more than one, is the fragment's own.** A
+fragment's return is found today by cutting at the *first* ASCII arrow
+anywhere in the identifier's text, with no regard for what encloses it — so a
+fragment argument that is itself a function type, `f: Box<dyn Fn(u8) -> u8>`,
+has its *inner* arrow read as the fragment's return: `run(f: Box<dyn Fn(u8) ->
+u8>) -> bool` would answer `u8>) -> bool` rather than `bool`, and everything
+the inner arrow's text swallows is lost to the argument list besides. This is
+the identical shape of question the split above just answered — find the
+top-level occurrence of something, not the first occurrence in the text — so
+it is answered by the same count run over the whole identifier rather than by
+a second, separate rule: the fragment's return is the type after the first
+ASCII arrow the count reaches at depth zero, and an arrow reached at any other
+depth is passed over exactly as a comma at any other depth is. Shipping the
+depth count for the split and leaving the return search beside it, still
+finding its first arrow blind, would be the same shape of defect that
+consolidating the two splitters into one already exists to close: one file,
+two ways of finding a top-level occurrence, one of them still nesting-blind
+and still reachable. Both callers move onto the one count.
+
+The `->`-is-not-a-closing-bracket rule this count needs is shared by both:
+`->` is two characters, and only the second looks like a closing angle
+bracket, so the count reads a `-` immediately followed by `>` as one token
+that moves it not at all, in the split and in the return search alike.
+Without that rule the split additionally corrupts every comma after the
+missed arrow — a count that goes negative from a wrongly-closed bracket never
+reads zero again — while the return search corrupts only the one answer it
+gives. Both are written here as predicted failures, not measured ones: no
+return type or argument type in this workspace's shape rows writes a function
+type today, so neither the split's under-splitting nor the return search's
+wrong cut has ever fired, and the claim about what each does once one does
+needs a fixture built for the purpose — the same fixture, `f: Box<dyn
+Fn(u8) -> u8>` inside a fragment whose own return is a plain type, serves
+both, and Phase 5 owns building it and correcting either paragraph if it
+disagrees.
 
 A fragment names a declared function when their names are equal. A qualifier
 narrows that only when it is a type: `Lld::read` has an uppercase first segment,
@@ -728,6 +789,11 @@ is not this amendment's to do (see Deferred).
 | One failure per row, or one per fragment | One per row, covering every crate that row's fragments name and the slice does not declare | One failure per unlinked fragment | `unlinked_reuse`'s own precedent: a second failure on the same line saying the same rule would tell a human nothing a first did not. This check's message differs by *which* crates are missing, so the rows are collapsed the same way and the crate names are what varies inside the one message, not the number of failures. |
 | Which dependency kinds count | Normal dependencies only | Any — `[dependencies]`, `[dev-dependencies]` and `[build-dependencies]` alike | Measured over `cargo metadata --no-deps`: there are seven member-to-member edges, every one a normal dependency — `lid-rs` → `lid-rs-macros`; `cargo-lid-rs` → `lid-rs`, `lid-rs-shape`; `lid-rs-pipeline` → `lid-rs`, `cargo-lid-rs`; `lid-rs-shape` → `lid-rs`; `xtask` → `lid-rs` — and the check's scope is workspace crates only, so `lid-rs`'s own `trybuild` dev-dependency, the only dev-dependency anywhere in the workspace, is out of scope by construction. No row in this workspace is backed by a dev- or build-only edge either way, so the check fires on none of these seven under either answer; the two are told apart by what they would refuse, not by what they catch today. A reuse row is a promise that Phase 3's skeleton — the slice's own production code — compiles, and cargo never links a `[dev-dependencies]` or `[build-dependencies]` entry into a library or binary target, only into that crate's own tests, examples and build script. So the row an earlier draft of this decision imagined refusing — one correctly written against a dev-dependency, from production code — cannot occur, and counting every kind buys nothing that reading normal-only gives up. What normal-only catches that counting every kind would not is the same incident this check exists for with one letter changed: a dependency landed in `[dev-dependencies]` or `[build-dependencies]` when the row's item needed `[dependencies]` is the identical mistake — an item unavailable to the skeleton that must compile it — that a dependency missing outright already is. |
 | The red set this amendment adds | Ten claims, one row of the table each: a dependency name is a member's dependency name with hyphens as underscores (`dependency_names_at`); a crate that is only a dev- or build-dependency does not satisfy a row; a slice with no crate holds no dependency to check; a fragment naming a workspace crate is a dependency reference; a fragment naming the slice's own crate or its companion is not one; a fragment naming no workspace crate at all is compared to nothing; a fragment naming an undeclared dependency fails on its row; a fragment naming a declared one holds; one failure covers every undeclared crate a row names; that failure's message names every crate the row's fragments pointed at | Folding some of the ten together, as `is_reuse`'s own three exclusions fold under two claims | Kept at the granularity `shape_agrees` and `reuse_rows_linked` already use: one claim per fact a test can independently falsify, so Phase 2 sums this row rather than re-deriving it. The message-content claim is split from the one-per-row claim on `agreement_failure`'s own precedent (`AnAgreementFailureNamesTheItemsFileAndBothReadings`): the shape of a failure and what its message says are two facts a test can falsify independently of each other. The own-crate-or-companion claim is not split the same way — it folds two independently defeatable conjuncts, as `is_reuse`'s three exclusions already fold under two claims — but it is observable only on a slice whose crate *has* a companion: a fixture whose synthetic metadata carries a `proc-macro` target kind and a `[package.metadata.lid_rs] companion` key, which the existing test builder does not emit today and Phase 5 must add, or the companion half of this claim stays unreddened until Phase 7. |
+| One splitter or two, for the fragment's own argument list and the return-type erasure's generic-list rewriting | One splitter, used by both; the argument-list split that ignored nesting is deleted rather than repaired in place beside the one the erasure already used | Teach `<…>` tracking to the argument-list split alone and leave the erasure's own nesting-aware split beside it; keep both and add a test asserting the two agree | The measured defect — `run_groups`'s row miscounted five arguments for four because `BTreeMap<TestPlan, Vec<String>>`'s own comma split it — is not that the erasure's split is wrong; it is that the *other* one, blind to nesting, is the one a fragment's own argument list runs through. Repairing that one in place and leaving the erasure's beside it repeats the exact shape of the defect: two splits of different competence in the same file, one of them still reachable from a caller with no copy of its own. A cross-check test would still leave both in the file and would only ever report the disagreement a human must then resolve by hand; deleting one of the two removes the question the test would keep asking. |
+| Which nested brackets the shared split tracks | `<…>`, `(…)` and `[…]`, one counter for all three | `<…>` alone, since that is the one measured disagreement | `<…>` alone closes today's one failure and reopens the same asymmetry this amendment exists to close: a split blind to a fragment argument written as a function type (`fn(A, B)`) or an array type (`[A; 2]`) would misparse the first row that writes one, exactly as the wholly blind split misparsed the first row that wrote a generic. No row in this workspace writes either shape today, so tracking them closes nothing measured — but the counter does not care which kind of bracket it is holding open, only how many, so tracking all three costs nothing beyond the `<…>` case already required. There is no expense on the other side of the question to weigh it against. |
+| How an ASCII `->` is read while the counter runs | A `-` immediately followed by `>` is read as one token that moves the counter not at all | Read `>` as always closing, as the erasure's own split did before this amendment | The `>` of `->` is not a closing bracket, and reading it as one is a predicted defect this amendment closes without yet having measured it live: no return or argument type in this workspace's shape rows writes an `Fn(` or `fn(` of its own today, so the count-goes-negative failure a type like `Box<dyn Fn(u8) -> u8>` would cause has never fired. It is recorded here as a prediction, not a finding — Phase 5 owns proving it either way with a fixture built for the purpose, and if that fixture shows the old reading agreed by accident, the correction belongs to the claim this decision grounds, not to a rewritten LLD. |
+| Whether the fragment's own return search is in this amendment's scope | In scope: the return search moves onto the same depth-aware count the split uses, so a fragment's return is the type after the first ASCII arrow the count reaches at depth zero, and every arrow reached at a nonzero depth is passed over exactly as a comma at a nonzero depth is | Leave the return search naive, on the grounds that no row in this workspace exercises it today, and record it only as a deferred, out-of-scope finding | The return search's `split_once`-style cut at the *first* ASCII arrow anywhere in the identifier's text is the identical question the split answers — find the top-level occurrence of something, not the first occurrence in the text — in the same file, over the same fragments. One fixture drives both wrong at once: a fragment argument that is itself a function type, `f: Box<dyn Fn(u8) -> u8>`, makes the split over-count its arguments *and* makes a naive return search read that argument's own inner arrow as the fragment's return — `run(f: Box<dyn Fn(u8) -> u8>) -> bool` would answer `u8>) -> bool` rather than `bool`. Fixing the split and leaving the return search beside it, still finding its first arrow blind, is the same shape of defect that justifies consolidating the two splitters into one in the first place: one file, two ways of answering the same kind of question, one of them still nesting-blind and still reachable. This is a reversal of an earlier draft of this document, which deferred the return search as a separate, out-of-scope finding; the evidence above — that both defects share one fixture and one cause — is why it does not stay deferred. |
+| How this behaviour is documented in this LLD | In prose, describing what the shared count does — for the split and for the return search alike — and why, with no Shape-table row for either | A dedicated `pub` Shape-table row for the new split, the new return search, or both | Every function already in this argument-and-return pipeline — the fragment's own argument-list split, the return search, the erasure's generic-list split, and the further functions that erase a lifetime and rewrite a list around it — is documented the same way today: described by what it does, in prose, and never given a Shape-table row, because none of them is `pub` and the table lists only functions that are (`matches`, `agrees`, `same_type` and the rest of the table's rows all are). Promoting either the split or the return search to `pub` for a row would break that convention for the functions this amendment touches and leave it broken for none of the others beside them. Prose is not a lesser form of the claim here: the claims behind whitespace-stripping and lifetime-erasure are cited from paragraphs, not rows, and Phase 2 has derived claims from this document's prose before. |
 
 ## Open Questions & Future Decisions
 
@@ -835,6 +901,19 @@ is not this amendment's to do (see Deferred).
     name collision (`layout/lld.md`), and this workspace already writes
     `::lid_rs::…` in prose and in macro output, so it is a form an author
     here would reach for.
+15. The shared count assumes whatever it runs over is already well-nested
+    Rust. For the split, that trust comes from the caller that found the
+    outer bracket pair — `argument_list`'s own `(`/`)` search, the
+    erasure's own `<`/`>` search — which already confirmed as much for
+    that pair alone; the return search runs over the whole identifier with
+    no bracket pair found for it first, so there the same trust is placed
+    in whoever typed the row instead. A stray unmatched `<` inside a
+    written argument would leave the count at some nonzero depth when the
+    text runs out, for either caller, and nothing here asks whether it
+    does — whatever the split or the search produced is used, or not,
+    regardless. A row this malformed would need a human to have typed it
+    and no earlier check to have caught it first, and no row in this
+    workspace is this malformed today.
 
 ## References
 

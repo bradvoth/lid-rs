@@ -478,3 +478,69 @@ pub struct OneFailureCoversEveryUndeclaredCrateARowNames;
 /// pointed at that the slice's crate does not declare.
 #[derive(Spec)]
 pub struct AnUndeclaredDependencyFailureNamesEveryMissingCrate;
+
+// ---- one depth-aware count, for the split and the return search ----------------
+//
+// A fragment's own argument list, the generic lists the lifetime erasure
+// rewrites, and the search for which `->` is the fragment's own are three
+// readings of one question: where is the top-level occurrence of a character,
+// as against the first occurrence in the text. They are answered by one count
+// of how deep the text is inside brackets, so the claims below are stated over
+// that count — `top_level_arguments` — and over the return search that runs it,
+// `written_return`. The nesting-blind split that read a fragment's argument
+// list before them is deleted rather than repaired beside them, so no claim
+// here is about it.
+//
+// The two claims about the ASCII `->` are what the LLD predicts rather than
+// what it measured: no shape row in this workspace writes a function type
+// today, so neither the miscount nor the wrong cut has fired. Phase 5 owns the
+// fixture that settles them, and a claim the fixture disagrees with is
+// corrected there.
+
+/// When a comma in the list
+/// [`top_level_arguments`](crate::lld_review::top_level_arguments) reads lies
+/// inside no bracket pair nested in that list, that comma shall be a cut
+/// between two of the arguments it answers.
+#[derive(Spec)]
+pub struct ACommaAtDepthZeroCutsTheArgumentList;
+
+/// When a comma in the list
+/// [`top_level_arguments`](crate::lld_review::top_level_arguments) reads lies
+/// inside a bracket pair nested in that list, that comma shall be part of one
+/// of the arguments it answers rather than a cut between two, so that a first
+/// cell's fragment writing `groups: &BTreeMap<TestPlan, Vec<String>>` writes
+/// one argument there and not two.
+#[derive(Spec)]
+pub struct ACommaInsideANestedBracketPairCutsNothing;
+
+/// When the list [`top_level_arguments`](crate::lld_review::top_level_arguments)
+/// reads holds a `(…)` or a `[…]` pair rather than a `<…>` one, that pair shall
+/// be counted as a `<…>` pair is, on the one counter that never asks which kind
+/// of bracket it is holding open, so that a comma inside `Fn(u8, u8)` or inside
+/// `[(u8, u8); 2]` cuts nothing.
+#[derive(Spec)]
+pub struct TheDepthIsOneCounterOverAngleRoundAndSquareBrackets;
+
+/// When [`top_level_arguments`](crate::lld_review::top_level_arguments) or
+/// [`written_return`](crate::lld_review::written_return) counts its depth over a
+/// `-` immediately followed by `>`, that depth shall be the same on both sides
+/// of those two characters, since only the second of them looks like a closing
+/// bracket and an ASCII `->` closes none.
+#[derive(Spec)]
+pub struct TheGreaterThanOfAnAsciiArrowClosesNoBracket;
+
+/// When the identifier given to
+/// [`written_return`](crate::lld_review::written_return) holds an ASCII `->`
+/// at depth zero, the return it answers shall be the type after the first such
+/// arrow, so that `run(f: Box<dyn Fn(u8) -> u8>) -> bool` returns `bool` rather
+/// than the text the argument's own arrow introduces.
+#[derive(Spec)]
+pub struct AFragmentsReturnIsTheTypeAfterTheFirstDepthZeroArrow;
+
+/// When every ASCII `->` in the identifier given to
+/// [`written_return`](crate::lld_review::written_return) lies at a depth other
+/// than zero, the return it answers shall be none, since an arrow the count
+/// reaches inside a bracket pair belongs to a nested type and not to the
+/// fragment.
+#[derive(Spec)]
+pub struct AnArrowAtANonZeroDepthIsNoFragmentsReturn;
