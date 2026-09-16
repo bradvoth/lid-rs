@@ -2889,8 +2889,16 @@ additional context on the tool result. It refuses nothing — a mid-refactor
 warning is information — and it is the only compile feedback the agent
 gets, since the agent cannot run cargo and Claude Code delivers
 rust-analyzer's diagnostics to the main session only, never to a subagent
-(measured; see Decisions). Incremental clippy costs a third of a second on
-this workspace after a small edit; check alone saves a tenth and sees less.
+(measured; see Decisions). Incremental clippy cost a third of a second on
+this workspace after a small edit, early in this slice's own life; check
+alone saved a tenth and saw less — both now superseded for a
+whole-workspace run (Decisions: "Per-edit check," below, gives today's
+figure and the reason the two do not agree). Unbounded until now: a
+broken signature's own diagnostics reached the
+agent whole on every edit of the cascade that broke it, up to 12.4 KB
+measured here (Bounding the synchronous channels, below); `clippy_verdict`
+now hands back `gate_job::bounded_text`'s answer in place of the
+diagnostics whole.
 
 ### `hook stop <n>` — the check, then the commit
 
@@ -4143,10 +4151,13 @@ already receives — so the check that fired is still named in the refusal:
 a claim to that effect belongs beside `bounded_output`'s own. `refusal_for`
 itself changes nothing about how it composes a message — only what it is
 handed does. A synchronous check's own failure, at every phase but this
-poll, still hands `refusal_for` its output whole, exactly as it always
-has — no bound of any size stands between it and `refusal_for`, which is
-a different gap than the one Deferred 11 names and is left open here too
-(Deferred 22). Deferred 11 is the narrower concern, and only for the path
+poll, now hands `refusal_for` `gate_job::bounded_text`'s answer in place
+of its output whole, the same shape this passage's own `poll_refusal`
+already uses with the keyed bound (Bounding the synchronous channels,
+below) — the gap Deferred item 22 named beside Deferred 11's is closed by
+that section, at the call site rather than inside this function, so the
+sentence above still holds of every caller old and new alike. Deferred 11
+is the narrower concern that remains, and only for the path
 this passage does bound: tightening the detached refusal's own
 fixed-size tail so it scopes to the failing diff instead is not built
 here. This passage decides only what the detached path forces — that a
@@ -4622,6 +4633,323 @@ declarations-seat change's actual red set — its two rewordings plus its
 eighteen new claims, twenty in total — is collected in one place at
 "The red set for this change" (Decisions, below).
 
+### Bounding the synchronous channels
+
+**Two more channels hand an agent a capture with no bound at all, and the
+detached one already shows the fix.** `poll_refusal` (`mod.rs:821`) bounds
+Phase 7's own detached verdict through `gate_job::bounded_output` before
+it ever reaches `refusal_for`. Two others do not: `checked`
+(`mod.rs:1231-1241`), the synchronous `phase-check <n>` refusal every
+phase from One to Five still runs, hands `refusal_for` `text.trim()`
+whole at its own last line, `mod.rs:1240`; `clippy_verdict`
+(`mod.rs:1290`), handed to the agent as `additionalContext` on *every*
+edit, returns its diagnostics whole. Deferred item 22 named both gaps and
+closed neither — the routing question it left open, where a synchronous
+check's whole capture would live with no `JobKey` to write one under, is
+what this section answers, and what it declines to answer is named below
+rather than left implicit.
+
+**Measured, and asymmetric — the two channels do not carry the same
+evidence.** The same 15-call-site break (a parameter added to
+`run_step`, then reverted) was run through both channels directly, not
+assumed to behave alike. `clippy_output`'s own command, `cargo clippy
+--all-targets -- -D warnings`, filtered by `is_progress`'s exact prefix
+list — the per-edit channel's own path, and no other — gave 12,606 raw
+bytes, 12,379 once filtered, across 16 error lines: **over the 8 KiB
+bound**, a demonstrated case. The same break through `checked`'s own
+command, `cargo run -p cargo-lid-rs -- phase-check 3 --slice phase` — the
+per-stop channel's own path — gave 1,745 bytes (0 stdout, 1,745 stderr):
+**under the bound, comfortably**. An earlier draft of this section
+attributed the 12.4 KB figure to `phase-check 3`; that was backwards, and
+is corrected here against the two commands actually run, not carried
+forward. The two channels diverge for a structural reason, not a
+coincidental one: `plan()` (`mod.rs:1336-1344`) gives Phases One through
+Five `Step::Check`, `Step::Red`, or the doc steps; `Step::Clippy`
+(`mod.rs:1363`) appears only inside `gate()`, Phase 7's own floor. The
+synchronous path this section bounds never runs clippy at all, so its
+own worst case is a compile error's own text, shorter and plainer than a
+whole-workspace lint report.
+
+The per-stop channel's only evidence of a larger capture is Deferred
+item 22's own figure — a *different*, 47-call-site break, measured for
+that item and not reproduced by this amendment: 29,389 bytes at
+`phase-check 3`, 29,457 at `phase-check 5`. That figure is real but is
+carried here labelled as what it is — an older, larger, unreproduced
+break's own number — not implied to be a fresh case matching today's
+measurement, and it is not comparable break-for-break with the
+15-call-site figures above. So the honest position is asymmetric: the
+per-edit channel has a demonstrated case over the bound; the per-stop
+channel does not, and rests on an unreproduced older figure for the
+possibility that one exists. Both channels are bounded anyway, because
+both are unbounded *by construction*, independent of which one has shown
+a case today (Why unbounded-by-construction is the actual argument,
+below).
+
+Both figures sit one and two orders of magnitude below the 1.3 MB
+capture that actually killed a worker. **Squaring "not that incident
+again" with Deferred item 22's own "the shape is proven harmful, not
+merely feared":** both are true of different moments of the same path.
+When item 22 was written, Phase 7's own gate still ran synchronously
+through this same `checked`, so the 1.3 MB capture — the only actual
+proof this shape has ever produced harm — was a case of exactly this
+gap, not a different one; "A `Done(Err(..))` must not carry what the
+file already holds" (above) is what moved Phase 7 off this path. What
+remains on it, Phases One through Five's own compile-error payloads, has
+never been measured anywhere near that magnitude, which is item 22's own
+distinction too ("the measured 29 KB is a margin for those phases
+specifically… not evidence the shape is safe in general"). This
+section's "not a crisis" is about the residue left once Phase 7's own
+payload moved off, not a claim that the incident never happened.
+Bounding the residue anyway closes a construction flaw, not a crisis,
+and a Deferred item that overstates its own evidence is exactly the
+defect class this slice has spent the night correcting, so this section
+does not argue from either figure as if it were larger, or as fresh, as
+it is.
+
+Latency was also measured and is not the reason, though the two
+measurements of it disagree and both are recorded rather than left to
+silently contradict each other: this slice's own original Decisions row
+("Per-edit check," below) measured `cargo clippy --all-targets -- -D
+warnings` at 0.29 s after one small edit, early in this workspace's own
+life; measured here, 2026-09-16, over today's much larger workspace, the
+same command costs 3 s warm with nothing touched, 4 s after touching one
+source file, 3 s on a second consecutive touch, about two minutes across
+a thirty-edit run. The two are not in tension once dated and scoped: a
+whole-workspace clippy run scales with the workspace, not with the
+edit, and this workspace has grown by roughly an order of magnitude
+since the earlier figure was taken. Recorded so the next reader does not
+re-measure it looking for an argument this section does not make, and
+does not read the older figure as still current (Decisions: "Per-edit
+check," below, marks it superseded for a whole-workspace run).
+
+**Why unbounded-by-construction is the actual argument.** Both channels
+have no ceiling at all, regardless of which one has a demonstrated case
+today: a pathological break — a widely used type, a trait with many
+implementers — can produce hundreds of error lines with nothing in
+`checked` or `clippy_output` to stop the whole thing from reaching the
+agent. The per-edit channel makes this worse than a one-time cost: the
+very cascade that is fixing a break re-triggers `hook_post_edit` on
+every edit inside it, so the same unbounded diagnostics are re-delivered
+on every one of those edits — the agent's own context is spent fastest
+exactly when the fix needs the most room to work in. This is the same
+shape "A `Done(Err(..))` must not carry what the file already holds"
+(above) closed for the detached channel; this section closes it for the
+two it did not reach, on construction grounds rather than on the
+strength of a number either channel has produced today.
+
+**One limit, reused, not invented.** `gate_job::bounded_output`'s
+existing tail is `last_bytes`, cutting the last `TAIL_BYTES` (8 KiB) of a
+string back to a character boundary. Neither of this section's two
+channels has a `JobKey`, so neither can produce `bounded_output`'s own
+closing line — there is no `result_path` to name. What both channels
+*can* reuse is `TAIL_BYTES` itself, as one total budget rather than a
+tail-only one: `last_bytes` widens to take its own count
+(`last_bytes(text: &str, n: usize) -> &str`), unchanged in effect for
+`bounded_output`'s own call (`last_bytes(&output[boundary..],
+TAIL_BYTES)`), and a new, symmetric `first_bytes(text: &str, n: usize)
+-> &str` cuts *back* from position `n` to the nearest character boundary
+at or before it — the mirror of `last_bytes`'s own direction, not a
+forward scan past `n`: `last_bytes` moves its start point *later* to
+stay within `n` bytes of the end, so shrinking is what moving forward
+does there; `first_bytes` must move its end point *earlier* to stay
+within `n` bytes of the start, so shrinking is what moving *back* does
+here — a forward scan past `n` looking for a boundary would grow what it
+keeps instead of shrinking it, which is not the guarantee either
+function exists to give. `gate_job::bounded_text(text: &str) -> String`
+is the new keyless primitive both new call sites use: `HEAD_BYTES`
+(`TAIL_BYTES / 4`, 2 KiB) kept from the front through `first_bytes`, the
+remaining `TAIL_BYTES - HEAD_BYTES` (6 KiB) kept from the back through
+the widened `last_bytes` — one limit, `TAIL_BYTES`, split rather than
+duplicated, and no new size chosen from nothing.
+
+**The budget bounds kept text, not the function's own output.**
+`bounded_text`'s elision marker sits *on top of* `HEAD_BYTES` and
+`TAIL_BYTES - HEAD_BYTES`, not inside either, so its output for any input
+over the threshold is `HEAD_BYTES` plus the marker plus `TAIL_BYTES -
+HEAD_BYTES` bytes — a few dozen bytes longer than `TAIL_BYTES` itself,
+and, for an input only a little over the threshold, longer than the
+input it replaced. This is not a looseness this section invents:
+`bounded_output` already works this way unconditionally, appending its
+own footer — `WHOLE_CAPTURE_AT` plus a path — to every output regardless
+of size, so a trivially short failing step's output already comes back
+longer from `bounded_output` than it went in, on every call, not only
+near a threshold. `bounded_text` is looser only in the narrow band just
+over its own threshold; `bounded_output` is loose on every input; the
+difference in `bounded_text`'s favour is that it has a true no-op path
+below the threshold at all, which `bounded_output` does not.
+
+**Head and tail, because a compile break's actionable line is at the
+front.** `bounded_output`'s own tail-only shape is right for what it
+bounds: every marker `check_of_output` looks for — a denied lint's name,
+"is not red," "survived" — is written where the failing tool reports its
+own verdict, the last thing it writes, so keeping only the tail keeps the
+part that matters and costs nothing at the front. A compile break is the
+opposite case for the two channels this section bounds: rustc's *first*
+error is the one a reader fixes, and the tail carries only the count and
+the "could not compile" line — useful for knowing how much is left, not
+for knowing what to fix first. Keeping both ends is what a synchronous
+check's own failure needs that a step's own verdict-shaped failure does
+not. Between the two kept ends, `bounded_text` splices an elision marker
+naming how many bytes it cut — not a bare gap, because an agent reading a
+capture that simply stops mid-line has no way to tell a truncated answer
+from a complete one, which is exactly the property `bounded_output`'s own
+closing line gives its callers today by naming a path; this one gives it
+by naming a count instead, since there is no path to name. `bounded_text`
+is a no-op when the text already fits the combined budget — nothing
+elided, no marker, and the two ends are not sliced from a text short
+enough that they would overlap — which is its own decision, not a side
+effect of `first_bytes`/`last_bytes` alone: a text at or under
+`TAIL_BYTES` returns unchanged, and a text over it is cut at both ends
+with the marker between them, two arms of one dispatcher, not a leaf
+with a branch in it, and a mutant collapsing either arm into the other
+must fail independently (Decisions, below). One caveat the two-arm split
+does not by itself cover: the only real decision either `first_bytes` or
+`last_bytes` holds is where a character boundary actually falls, and no
+claim states that by name — a boundary mutant dies only if `bounded_text`'s
+own two validators use a fixture whose cut point lands inside a
+multi-byte character, not an all-ASCII one, so Phase 5 must write at
+least one such fixture for either arm's validator to be worth anything
+against it.
+
+**What `checked`'s own captures expose to `check_of_output`, checked
+rather than assumed.** The synchronous path never runs clippy (above),
+so a `checked` failure carries no `clippy::` lint name at all; a Phases
+One-through-Four compile error correctly falls through `refusal_for`'s
+own fallback, "No gate row names this failure: it is a plain compile or
+test error" — the right answer for a compile error, not the
+misclassification it would be for a clippy or red-run failure (A
+`Done(Err(..))` must not carry what the file already holds, above,
+names that exact failure mode for the detached path, which does carry
+clippy and mutation output). Phase Five's own `Step::Red` is the one
+case that can produce a marker `check_of_output` looks for, and it is
+narrower than it first appears: `red_verdict` (`mod.rs:1779`) writes
+exactly *one* occurrence of `"is not red"`, inside its own fixed prefix
+— `format!("phase 5 is not red:\n  {}", problems.join("\n  "))` — not
+once per unvalidated claim or green validation the way the problem list
+that follows it is. `main`'s own error path is a bare `eprintln!(
+"{message}")` (`main.rs:12`) with nothing ahead of it, so the marker
+sits at byte 8 of the captured text regardless of how long the problem
+list that follows it grows. `bounded_text`'s head (`HEAD_BYTES`, 2 KiB)
+keeps this marker with enormous margin no matter how many claims are
+unvalidated; the exposure a marker-drop could create for this channel is
+not spread through the output the way it would be for a clippy report,
+and is smaller than it might look without reading `red_verdict`'s own
+source directly.
+
+**Where the bound is applied, and why not inside `refusal_for`.**
+`poll_refusal` already bounds its own output through
+`gate_job::bounded_output` *before* calling `refusal_for`. `checked`'s
+own failure is composed by a new leaf, `synchronous_refusal(project,
+phase, crates, text: &str) -> String`, which bounds `text` through
+`gate_job::bounded_text` before calling `refusal_for` the same way —
+`checked`'s own last line becomes `.ok_or_else(|| synchronous_refusal(
+project, phase, crates, text.trim()))` — and `synchronous_refusal` is
+the seam a Phase 5 fixture drives directly, with a string built for the
+purpose rather than a real subprocess capture, exactly as `poll_refusal`
+is already driven with a fixture `output: &str` rather than a real
+detached child (Shape, below). `clippy_verdict` bounds its own returned
+diagnostics through the same function, with no `refusal_for` involved at
+all — a channel `refusal_for` never touches, so an inside-`refusal_for`
+bound could not have reached it regardless.
+
+Bounding once, inside `refusal_for` itself, was considered and
+rejected — not because the two budgets collide (they do not; the row
+below shows a second bound stacked on `bounded_output`'s own output is
+nearly harmless), but because `refusal_for`'s own gated claim,
+`ARefusalCarriesTheOutputTheRuleAndThePermittedMoves` ("the refusal's
+reason shall be, in order, the failing step's output…"), already names
+what `refusal_for` does with the `output` it is handed. Changing that
+body to bound `output` itself, rather than trusting each caller to have
+already bounded it, changes what "the failing step's output" means for
+every existing caller at once — `poll_refusal` included — which is a
+rewording of an already-gated claim, not a documentation fix in place
+(the companion-seat precedent, Decisions, above, is the test this
+document already uses to tell the two apart, and this fails it: the
+claim's existing validator would still pass unchanged, but the sentence
+beside it would stop describing what the body does for a caller that
+had already bounded its own output before handing it in). Bounding at
+each call site instead touches no existing claim: `refusal_for`'s own
+body, and the claim beside it, are exactly what they were before this
+section, for every caller old and new. `clippy_verdict` was never a
+candidate for the inside-`refusal_for` alternative regardless — it does
+not call that function, which is this decision's own independent second
+leg, needing no arithmetic at all.
+
+**The arithmetic for the rejected alternative, checked rather than
+assumed — and corrected from an earlier draft's wrong conclusion.** Had
+the bound moved inside `refusal_for`, `bounded_output`'s own
+already-bounded output would pass through `bounded_text` a second time
+on every Phase 7 poll. That output is: a short header (a step's `Debug`
+name plus `" failed: "`, well under 100 bytes), then `bounded_output`'s
+own last-8-KiB tail, then a closing line — `WHOLE_CAPTURE_AT` (38 bytes,
+counted directly from the constant rather than estimated) plus a
+`target/lid-rs/gate/<hash>/result.json`-shaped path — comfortably under
+8.4 KB in total. `bounded_text`'s own combined budget is `TAIL_BYTES`
+itself, 8 KiB, smaller than that ~8.4 KB total — but the closing line
+sits at the very *end* of the string, well inside the last 6 KiB
+(`TAIL_BYTES - HEAD_BYTES`) `bounded_text`'s own tail keeps, with
+several kilobytes of the kept tail to spare before reaching it. A second
+application would not clip the closing line at all: it would elide on
+the order of 150-200 bytes from the *middle* — the tail end of
+`bounded_output`'s own kept content, never its header and never its
+closing line. An earlier draft of this section recorded the opposite,
+that stacking would clip the path; that was wrong, checked and corrected
+here rather than carried forward. Stacking the two bounds is nearly
+harmless, which is exactly why the call-site decision above does not
+rest on this arithmetic at all: it rests on the claim-rewording argument
+and on `clippy_verdict`'s own independence from `refusal_for`, neither
+of which this correction disturbs.
+
+**A related exposure this section does not close: `bounded_output`'s own
+header is unbounded by construction, not by the function's own logic.**
+`bounded_output`'s `boundary = output.find(FAILURE_MARKER).map_or(0, |at|
+at + FAILURE_MARKER.len())` caps nothing of its own — a match found late
+in `output` would carry an arbitrarily long header into the result. It
+is safe today only because `execute_with`'s own `format!("{step:?}
+failed: {e}")` places the marker a couple of dozen bytes in, a fact
+about the format string that builds the input, not about the function
+that claims to bound it. This change is what extends `TAIL_BYTES`'s
+reach to two more channels, so it is the place this gets recorded, but
+`bounded_output` itself sits outside this change's own row — no phase of
+this change edits it beyond widening `last_bytes`'s shared signature —
+and capping the header would be an edit to a mechanism a previous,
+already-gated change shipped. Deferred (item 26, below), on the same
+terms as the rest of this section: nothing in `execute_with`'s own fixed
+format string can make the marker appear late today, so the exposure is
+theoretical against current source, not demonstrated.
+
+**What the agent loses, and why this section accepts it for now.** With
+no `JobKey`, `bounded_text` has nowhere to write what it elides — the
+bytes are simply gone, not deferred to a file the way `bounded_output`'s
+own tail is. Building a spill path for these two channels would mean
+giving a synchronous, one-shot subprocess call an identity to persist
+against — a `JobKey` names a checkout, a tip, a base, a slice and a
+fingerprint precisely because a detached child outlives the call that
+started it and a later poll must find it again; `checked` and
+`clippy_output` start, run, and answer inside the one call that asked
+them, with nothing left running once `bounded_text` returns for a key to
+address. This section accepts the loss rather than build that, on the
+size evidence alone, asymmetric as it is: the per-edit channel's own
+demonstrated case, 12,606 bytes, is two orders of magnitude below the
+1.3 MB capture that is this shape's only actual incident; the per-stop
+channel has no demonstrated case at all, only an older, unreproduced 29
+KB figure carried as what it is (above). Neither rests on a rerun
+argument: `bounded_text` is a pure function of the text it is given, so
+a rerun that produces byte-identical input elides the identical bytes, a
+repeat of the same sample rather than a second one; and the two
+channels do not even share a trigger to rerun on the same turn —
+`clippy_output` runs only from `hook_post_edit`, `checked` only from a
+stop, so at most one of the two fires per turn, never both. What should
+reopen this is not an agent getting stuck — that is equally consistent
+with an elided fact having mattered and with an ordinary, unrelated
+failure, and this construction has no way to tell the two apart — but a
+reproduced case where the per-edit channel's own raw capture exceeds the
+combined budget by enough that the elided middle is shown, after the
+fact, to have held the fix; or a break whose call-site count reaches the
+hundreds, the same threshold Deferred item 22 (above) already names for
+reopening its own bound's size. Deferred item 25 (below) is where this
+stands until then.
+
 ### The trusted binary
 
 `cargo lid-rs` in a hook is the installed binary. In every consumer that
@@ -4954,8 +5282,10 @@ document does not imply it.
 | `tally::merged(replaced: Option<&Replaced>, this: &Tally, agent: &str) -> Tally` | One decision: this agent's tally alone when nothing was replaced, or when the replaced commit's agents already name `agent` — that tally counts both rounds — otherwise the replaced commit's counts added to this agent's. The id is a parameter because the decision is about *which* agent, and the counts do not carry one; `tally::agents` takes it for the same reason. The `Option` is read here and not in `commit_now`, which holds no decision |
 | `tally::agents(replaced: Option<&Replaced>, this: &str) -> Vec<String>` | The agents whose work the commit carries, in the order they worked, none of them twice: this agent alone when nothing was replaced, otherwise the replaced commit's agents with this one appended if it is not already among them |
 | `hook_pre_tool(project, phase, input)` | Policy verdict for editing tools, tally for every tool |
-| `hook_post_edit(project, input)` | Clippy, rendered as `additionalContext` |
-| `hook_stop(project, phase, input) -> Result<HookVerdict, String>` | Parse the message; `commit` → `commit_phase` → `gate_commit`: subject tag → `nothing_to_commit` (a no-op at Phase 7, above) → undo a replaceable tip → for Phases 1–5, straight to `after_undo` (sync → `hook_writes` (no-op) → `checked` → integrity → staged set) → stage → commit → allow; for Phase 7, the subject-version check (pure, against the manifest at `HEAD`) then `detached_gate` computes this stop's own key once and polls it — `Done(Ok(()))` folds into `after_undo`'s own path (its bump already `gate_job::start`'s and its check already the detached job's) → stage → commit → `gate_job::consume` spends *that same* key's own result now that the commit stands → allow, `Done(Err(output))` refuses through `refusal_for`, handed `gate_job::bounded_output(project, key, output)?` in place of `output` itself (A `Done(Err(..))` must not carry what the file already holds, above), `Started`/`Running` restores the tip and allows the stop `pending` (The gate runs detached) with integrity, staging, and commit all skipped — and any other failure after the undo → restore the tip → refuse; `stop` → allow; else refuse |
+| `hook_post_edit(project, input)` | Clippy, filtered by `is_progress` and bounded through `gate_job::bounded_text` (`clippy_verdict`, below), rendered as `additionalContext` — unbounded before this section (Bounding the synchronous channels, above) |
+| `checked(project, phase, crates, agent) -> Result<(), String>` | Tallies the check, runs `phase-check <n>` as a subprocess, and on failure hands the combined, trimmed stdout+stderr to the new `synchronous_refusal` (below) in place of calling `refusal_for` directly — its only change from before this section |
+| `synchronous_refusal(project, phase, crates, text: &str) -> String` | **New.** The seam `checked` calls, and a Phase 5 fixture drives directly with a string built for the purpose rather than a real subprocess capture: bounds `text` through `gate_job::bounded_text`, then composes the refusal through `refusal_for` — the keyless sibling of `poll_refusal`, which does the same with the keyed `gate_job::bounded_output` (Bounding the synchronous channels, above) |
+| `hook_stop(project, phase, input) -> Result<HookVerdict, String>` | Parse the message; `commit` → `commit_phase` → `gate_commit`: subject tag → `nothing_to_commit` (a no-op at Phase 7, above) → undo a replaceable tip → for Phases 1–5, straight to `after_undo` (sync → `hook_writes` (no-op) → `checked` → integrity → staged set) — `checked`'s own failure now built by `synchronous_refusal` in place of a raw, unbounded `refusal_for` call (Bounding the synchronous channels, above) — → stage → commit → allow; for Phase 7, the subject-version check (pure, against the manifest at `HEAD`) then `detached_gate` computes this stop's own key once and polls it — `Done(Ok(()))` folds into `after_undo`'s own path (its bump already `gate_job::start`'s and its check already the detached job's) → stage → commit → `gate_job::consume` spends *that same* key's own result now that the commit stands → allow, `Done(Err(output))` refuses through `refusal_for`, handed `gate_job::bounded_output(project, key, output)?` in place of `output` itself (A `Done(Err(..))` must not carry what the file already holds, above), `Started`/`Running` restores the tip and allows the stop `pending` (The gate runs detached) with integrity, staging, and commit all skipped — and any other failure after the undo → restore the tip → refuse; `stop` → allow; else refuse |
 | `integrity::synced_artifacts_match(project)` | `sync::check`, as a refusal reason |
 | `integrity::outside_policy_clean(project, phase, crates)` | `git status --porcelain` filtered against `staged_paths`; anything else is named |
 | `ExecutionClass::{Ordinary, CompileTime(reason)}`, `execution_class(project, crate_root)` | From `cargo metadata` target kinds: `proc-macro`, `custom-build` |
@@ -4963,6 +5293,11 @@ document does not imply it.
 | `Ending::{Commit(message), Stop(decisions)}`, `ending_of(message)` | The stop protocol, parsed from the final message |
 | `refusal_for(project, phase, crates, output) -> String` | Output + `gates.md` row for the check that fired + what the phase permits |
 | `gate_job::bounded_output(project, key: &JobKey, output: &str) -> Result<String, String>` | The header `execute_with`'s own `format!("{step:?} failed: {e}")` writes — up to and including the literal `" failed: "` marker, matched at its first occurrence, which is always the header's own — followed by the **last 8 KiB of `{e}`** and a closing line naming `result_path(project, key)?`'s own path for the rest. The tail, not the head, because every substring `check_of_output` looks for (`clippy::…`, `"is not red"`, `"survived"`) is emitted where the failing tool reports its own verdict — the last thing it writes. What `hook_stop`'s Phase 7 arm hands `refusal_for` in place of a `Done(Err(..))`'s raw capture, so `check_of_output`, run on this same bounded string inside `refusal_for`, still names the check that fired, and a pending poll's own refusal never reproduces what the keyed file already holds. It takes `project` and answers a `Result` for the one reason: the closing line names `result_path`'s own path, and that resolution is fallible now that it reads the build directory through `project` |
+| `gate_job::HEAD_BYTES` | **New.** `TAIL_BYTES / 4` (2 KiB): `bounded_text`'s own share of the front, derived from `TAIL_BYTES` rather than a second literal — one limit, split, not two (Bounding the synchronous channels, above) |
+| `gate_job::last_bytes(text: &str, n: usize) -> &str` | Cuts the last `n` bytes of `text` back to a character boundary, `n` the caller's own count rather than always `TAIL_BYTES` (Bounding the synchronous channels, above). `bounded_output` calls it unchanged in effect, `last_bytes(&output[boundary..], TAIL_BYTES)`; `bounded_text` (below) calls it with `TAIL_BYTES - HEAD_BYTES` for its own, smaller tail |
+| `gate_job::first_bytes(text: &str, n: usize) -> &str` | **New.** `last_bytes`'s mirror in guarantee, not in scan direction: the first *at most* `n` bytes of `text`, cut *back* from position `n` to the nearest character boundary at or before it — never forward past `n`, which would keep more than `n` bytes rather than fewer (Bounding the synchronous channels, above, gives the reason). The head half `bounded_output` never needed, because the marker its own header keeps is fixed and short, and a compile break's actionable line is not |
+| `gate_job::bounded_text(text: &str) -> String` | **New.** The keyless stand-in `synchronous_refusal` (above) and `clippy_verdict` (below) each bound their own text through, in place of an unbounded capture: text at or under `TAIL_BYTES` unchanged; text over it, `first_bytes(text, HEAD_BYTES)` and `last_bytes(text, TAIL_BYTES - HEAD_BYTES)` either side of a marker naming how many bytes sit between them — a marker that sits on top of the two budgets, not inside them, so a truncating call's own output can run past `TAIL_BYTES` itself (Bounding the synchronous channels, above). Takes no `JobKey` and writes nothing to disk — there is no address for the elided bytes to have, only the count of them |
+| `clippy_verdict(status, diagnostics: &str) -> String` | "cargo clippy: clean" on success; on failure, `gate_job::bounded_text(diagnostics)` in place of `diagnostics` whole — its only change from before this section (Bounding the synchronous channels, above) |
 | `check_of_lint(name) -> Option<Check>` | The lint → check mapping |
 | `stage_and_commit(project, paths, message, trailers)` | `git add -- <paths>`; `git commit -F` |
 | [`sync::artifacts()`](crate::sync::artifacts) | The mirror table: `skill/`, `workflow/`, `agent/` |
@@ -5008,7 +5343,7 @@ document does not imply it.
 | Where the phase check attaches | The phase agent's `Stop` hook, which also makes the commit | A git `commit-msg` hook keyed on the `phase N:` tag (the first design of this slice, on PR #2); a `PreToolUse` hook on `git commit`; the agent, as before | A git hook gates a commit but cannot narrow what the committer may do, needs `core.hooksPath` registered per clone (which cost this slice two CI failures), and runs whatever binary the working tree resolves. Attaching to the agent lets the agent hold no git at all, makes the commit an effect of the check, and puts the policy in the same file as the tool list. Its cost is that only Claude Code subagents are gated; a human at a terminal is gated by CI. Spiked 2026-08-26/27: `SubagentStop` receives `last_assistant_message`, exit 2 or a block decision keeps the subagent running with the reason as its next turn, and hooks fire for Workflow-spawned agents (`agent_type: workflow-subagent`). |
 | What the agent may run | Nothing: `tools:` has no Bash; compile feedback comes from the post-edit hook | An exact-string allowlist of `cargo check/clippy/test` through a `PreToolUse` hook; the LSP tool for diagnostics | The gate executes the agent's code anyway, so an allowlist adds no capability — but it adds a grammar to reason about and a command the agent chooses to run. A hook that runs clippy after every edit gives the same feedback with no choice involved, and the tally can prove `commands: 0`. The LSP tool has no diagnostics operation, and rust-analyzer's push reaches the main session only (spiked: a subagent saw nothing after a 10 s wait; the main session received the subagent's errors minutes later). |
 | What Phase 2's check runs | `cargo check --all-targets` alone | The build and clippy with warnings denied except `deprecated`, as it was; clippy narrowed to the slice's spec files | A phase must be able to commit its own artifact, and Phase 2 could not: a claim the design turns out to need once a skeleton exists faces a crate-wide lint whose `todo!()` warnings no edit inside `src/spec/` can clear, which is why two such claims in this workspace were committed by hand. Narrowing is not available — clippy lints a crate, not a file, and the mechanism that approximates it parses JSON diagnostics to preserve a step that enforces nothing here: `missing_docs` is a rustc deny, and none of the configured clippy lints can fire on a documented unit struct with a derive. What the step did catch on Phase 2's own two files — `unused_imports`, `non_camel_case_types`, `dead_code`, clippy's doc-comment lints, and `missing_docs_in_private_items`, which is warn-only and so denied by nothing else — now surfaces at Phase 7, on a file that phase may not edit; the remedy is Phase 2 again. |
-| Per-edit check | `cargo clippy --all-targets -- -D warnings` | `cargo check` alone; clippy plus the slice's validations | Measured after a small edit here: check 0.19 s, clippy 0.29 s; clippy sees checks 3, 6, 7, 8, 9 that check does not. Running tests per edit is seconds per edit for feedback the stop provides once. |
+| Per-edit check | `cargo clippy --all-targets -- -D warnings` | `cargo check` alone; clippy plus the slice's validations | Measured after a small edit early in this slice's own life, on a much smaller workspace: check 0.19 s, clippy 0.29 s; clippy sees checks 3, 6, 7, 8, 9 that check does not. Running tests per edit is seconds per edit for feedback the stop provides once. **Superseded for a whole-workspace run:** measured again 2026-09-16, the same command over today's much larger workspace runs 3 s warm with nothing touched, 4 s after touching one source file, 3 s on a second consecutive touch (Bounding the synchronous channels, above) — a whole-workspace clippy run scales with the workspace, not with the edit, and this workspace has grown by roughly an order of magnitude since the first figure was taken. Neither the command chosen nor the checks-3/6/7/8/9 argument changes; only the number attached to it does, and both numbers are kept here, dated, rather than the newer one silently replacing the older. |
 | Policy enforcement point | `PreToolUse` on the agent, with reasons quoted from `discipline.md` | Prose in the phase files (the 0.2.1 arrangement); a post-hoc diff check at the stop | A rule in prose is dropped exactly when it is inconvenient (skill LLD, evidence table); a diff check at the stop lets the agent spend a phase on work it must then discard. Refusing at the call is immediate, and quoting the discipline row keeps one source of truth for the rule's wording. |
 | Confused-deputy scope | Writes are bounded; reads are not | Also restrict what the agent may read | The boundary is about what an instruction — from the prompt or from a file — can make the agent *do*; hiding files would make the reviewer's cold reading impossible and gains nothing once writes are bounded. |
 | Runtime tampering | Detected at the stop (synced artifacts and everything outside the policy must be unchanged) and refused; prevented only by isolation | Sandbox every check from the hook (`bwrap`, `sandbox-exec`); ignore it | Detection is cheap, deterministic, and names the event; a sandbox is a control of its own with platform rules, deferred rather than implied. Ignoring it would let a Phase 5 test rewrite the policy the next session loads. |
@@ -5208,6 +5543,15 @@ its own red set is exactly the two new claims named in the table below.
 | Whether `gate_job::status` should also take a precomputed key, for symmetry with `poll` | No — examined and left computing its own, exactly as it does today | Narrow it the same way, so the two read paths agree | `poll`'s own caller, `detached_gate`, already holds a key it computed moments earlier for the same stop; `status`'s own caller, `cargo lid-rs gate-status`, holds no such thing — it is a cold, standalone CLI invocation with no stop, no undo, and no `gate_commit` in progress to have computed one. Narrowing `status` to match would ask every future caller to compute a key by hand before asking a read-only question, for a symmetry that costs a duplicate `gate_job::key` call at the one call site that actually has the machinery to avoid it and nothing at the one that does not. The asymmetry is examined and accepted, not an oversight this row failed to close. **Claims:** none; recorded so a later reader does not propose narrowing `status` to match `poll` without rereading this. |
 | Why `gate_job::poll`, `detached_gate`, `settled_or_pending` and `poll_refusal`'s Shape rows still show today's signature, not the narrowed one this section describes | **Superseded** (this section's Phase 3 landed at `2236a7e`; a hand commit has since updated all four rows' first cells to the narrowed signatures, following the convention this row records) — while it applied: left as today's, each row's own first cell stating the signature `mod.rs`/`gate_job.rs` actually declared then, with the narrowing this section chose stated in the row's own text rather than its checked fragment | Write each row with the narrowed signature directly, matching the shape the other three sections of this narrowing already assume | `ShapeAgrees` is not a record of intent; it parses the *current* source and compares it against a row's own signature fragment, and it runs under `Step::LldChecks`, which `plan` gives to `Phase::One` alone (`TheMissingSliceFailureNamesTheConventionAndNoPhase`, above) — this document's own Phase 1 commit, not some later one. Writing the narrowed signature at Phase 1 would have made `lld-check --slice phase` fail on exactly these four rows the first time it was run against this section, each reporting the row's fragment against the unchanged source it did not yet match; `gate_base`'s row (above) already carried the precedent for the alternative — a Shape row states what source currently declares, and is corrected by a hand commit once the phase that actually narrows the signature lands, not by the LLD amendment that first proposes it. `nothing_to_commit`, `gate_job::consume` and `DetachedCheck`'s own rows (**New**, above) were not affected by this, since `ShapeAgrees` had no existing declaration to compare a **New** row against and raised nothing for a name source did not yet have. **Claims:** none; this row governs how the four rows above are written, not what they claim. |
 | What `PhasesWithoutACommitHaveNoCheck` should say, now that "no commit of its own" is the corrected premise (Deferred item 23, below) | Corrected in place, keeping the name: reworded to "When `phase-check` is given a phase with no check of its own — 0, 6, or any number above 7 — it shall fail naming the phases that have one" | Renamed to `PhasesWithoutACheckOfTheirOwnAreRefused`, with the old name kept beside it as a `#[deprecated]` alias — this amendment's own first draft, refuted by the Rationale cell | Decisions: "The companion seat's claims file" (above) already ruled this exact shape once and gives the mechanical reason directly: "correct `PhaseTwoMayWriteOnlyTheCompanionsSpecFiles` in place … a renamed claim would enter the red set with a validator that is green on arrival, which the red check refuses and no phase could then make red. A claim whose text is corrected to match behaviour another claim already gates is a documentation defect (tenet 1) and keeps its name." Both grounds hold here without adjustment. This claim's own `#[validates]` test (`mod.rs:2103`) already drives `phase-check 6` and asserts the true, corrected behaviour — the check's failure, not its old cause — so a renamed claim would enter the red set with that same validator green on arrival, exactly the case that row calls disqualifying; and the claim's own behaviour is not moving at all, `phase-check 6` failed before this correction and fails after it for the same reason, under a name whose text is merely brought into agreement with what it already gates, which is the documentation-defect shape that row's own last sentence names. This amendment's first draft proposed the rename anyway and predicted its own Phase 5 could not redden it, conceding the green-on-arrival outcome without reading that outcome as disqualifying (Deferred item 23, below, records the correction and the now-moot prediction in full); rereading that row is what refuted it, not new evidence. `#[lid(free)]` is kept on the corrected claim, unchanged: an in-place correction touches neither the mark nor check 14, since check 14 is not engaged by a claim that adds no `struct` line. **Claims:** none — a documentation defect corrected in place adds no `struct` line for `check_red`'s `added_structs` to find, the same shape "Whether adding `Step::ForcedEdits` to Phase 2's plan falsifies an existing claim" (above) already establishes for an identical correction. `spec.rs:9-10`'s doc comment is corrected at Phase 2, in place; no other phase of this change has claims work to do. |
+| The keyless bound's primitive (Bounding the synchronous channels, above) | Generalize `gate_job::last_bytes` to take its own byte count (`last_bytes(text, n)`) and add a symmetric `first_bytes(text, n)`, both spending shares of the existing `TAIL_BYTES` rather than a new constant; `gate_job::bounded_text(text) -> String` composes them, keyless | A second, independent size constant for these two channels alone; a new module or type wrapping the same idea; duplicating `last_bytes`'s char-boundary logic inline at each of the two new call sites rather than sharing it | Constrained-first: `TAIL_BYTES` is already "comfortably larger than any single clippy diagnostic block… and orders of magnitude smaller than" the incident that justified it (`bounded_output`'s own Shape row, above); a second constant sized for a different pair of channels would need its own justification for the same magnitude nobody has reason to pick differently. `last_bytes` already does the one piece of work — cut to a character boundary — that both the keyed and the keyless bound need; widening its signature is smaller than writing that logic twice, and duplicating it inline would be a second implementation of a shared idea, the same shape the companion-seat row (above) already argues against for a different pair of callers. **Claims:** the primitive itself (`bounded_text` existing, and `first_bytes`/the widened `last_bytes` carrying no claim of their own) is not where this document's claim count lives — "The red set for the synchronous-channels bound" (below) states the exact count once, rather than this row and the next each stating a different one. |
+| Head and tail, or tail alone, for the keyless bound | Both ends: `HEAD_BYTES` (`TAIL_BYTES / 4`) from the front through `first_bytes`, `TAIL_BYTES - HEAD_BYTES` from the back through the widened `last_bytes`, with an elision marker naming the cut byte count between them | Tail alone, matching `bounded_output`'s own shape exactly; head alone; an even split | `bounded_output`'s tail-only shape is right for what it bounds — every marker `check_of_output` looks for is written where a failing tool reports its own verdict, the last thing it writes — but a compile break's actionable line is its *first* error, and the tail there carries only the count and the "could not compile" summary; a tail-only bound for these two channels would keep the least useful half. Head alone would lose the verdict a clippy or test failure's own tail still carries. An even split spends more of the budget on the tail's own short summary line than it needs. The marker names a count rather than a path because neither channel has a `JobKey` to write a fuller capture under (below); an elided gap with nothing naming it would be indistinguishable from a complete answer that happened to end there. **Claims:** two, named in "The red set for the synchronous-channels bound" (below) — one per arm of `bounded_text`'s own dispatch, so a mutant collapsing either arm into the other is caught by a validator of the arm it was not; neither claim states the char-boundary rule itself (Bounding the synchronous channels, above, gives the reason and the fixture Phase 5 needs to make it count). |
+| `first_bytes`'s own cut direction, and whether the combined budget bounds `bounded_text`'s output or only its kept text | `first_bytes` cuts *back* from `n` to the nearest character boundary at or before it, the mirror of `last_bytes`'s own direction (shrinking either way, never growing past `n`); the budget bounds kept text only — the elision marker sits on top of it, so a truncating call's own output can run a few dozen bytes past `TAIL_BYTES`, and for an input just over the threshold, past the input's own length | A forward scan past `n` in `first_bytes`, mirroring `last_bytes`'s own forward scan literally rather than mirroring the guarantee it gives; reserving a fixed slice of the budget for the marker so total output never exceeds `TAIL_BYTES` | A forward scan past `n` would find a boundary *after* `n` and keep more than `n` bytes, growing what it keeps instead of shrinking it — the opposite of the one guarantee `last_bytes` exists to give, caught by a diff-scoped review rather than specified in this document's own first draft. Reserving budget for the marker was considered and rejected: the marker's own length varies with the digit count of the elided byte total, which is not known until after the two ends are already cut, so reserving for it would need either a fixed over-estimate (wasting budget on every call) or a second pass once the true count is known (rebuilding the cut). `bounded_output` already accepts the same looseness unconditionally — its own footer, `WHOLE_CAPTURE_AT` plus a path, grows every output past its own tail's bound on every call, not only near a threshold — so `bounded_text` bounding kept text rather than total output is not a new standard this document invents, only a narrower version of one it already keeps. **Claims:** none beyond the two named in "The red set for the synchronous-channels bound" (below), which already cover both of `bounded_text`'s arms; this row settles how those arms are specified, not a third behaviour. |
+| Where the two channels' captures are bound | At each call site: `checked`'s own failure is composed by a new leaf, `synchronous_refusal(project, phase, crates, text: &str) -> String`, which bounds `text` through `gate_job::bounded_text` before calling `refusal_for` — the same shape `poll_refusal` already uses with `gate_job::bounded_output` — and `checked` itself calls `synchronous_refusal` in place of `refusal_for` at its own last line; `clippy_verdict` bounds its own returned diagnostics the same way, never reaching `refusal_for` at all | Bounding once, inside `refusal_for` itself, so every caller is covered without each deciding its own bound | `refusal_for`'s own gated claim, `ARefusalCarriesTheOutputTheRuleAndThePermittedMoves` ("the refusal's reason shall be, in order, the failing step's output…"), already names what `refusal_for` does with the `output` it is handed; changing that body to bound `output` itself would change what "the failing step's output" means for every existing caller at once, `poll_refusal` included, which is a rewording of an already-gated claim, not a documentation fix in place (the companion-seat precedent, above, is the test this document uses to tell the two apart, and moving the bound inside `refusal_for` fails it). Bounding at the call site touches no existing claim: `refusal_for`'s own body is exactly what it was before this section, for every caller old and new. The two budgets stacking was also examined and found nearly harmless, not the reason this row decides the way it does (the row below); `clippy_verdict` never calling `refusal_for` at all is this decision's own independent second leg regardless of that arithmetic. A new leaf rather than an inline bound at `checked`'s own last line, because `checked` itself takes no text parameter — it spawns the subprocess and builds the capture internally — so a Phase 5 fixture has no seam to drive the bound through without one; `synchronous_refusal` is that seam, mirroring `poll_refusal`'s own existing shape (both above). **Claims:** one, named in "The red set for the synchronous-channels bound" (below), on `synchronous_refusal`; `clippy_verdict`'s own claim is the fourth named there, not a second instance of this one. |
+| Whether `bounded_output`'s own output survives a second, generic bound applied on top of it (examined only because the row above considered, and rejected, moving the bound inside `refusal_for` — not because the stacked bound is built) | It does, with margin: `bounded_output`'s own worst case — a short step header, its 8 KiB tail, and a closing line naming `result_path`'s path — runs to roughly 8.4 KB, and its closing line sits at the very *end* of that string, well inside the last 6 KiB (`TAIL_BYTES - HEAD_BYTES`) a second, generic bound would keep; stacking would elide on the order of 150-200 bytes from the *middle* of `bounded_output`'s own kept tail, never the header and never the closing line | Assuming the second bound clips the closing line because the two budgets are close in size, without locating where in the string the closing line actually sits — this row's own first draft, corrected here rather than carried forward; sizing `bounded_text`'s own budget larger than `TAIL_BYTES` so a second application would be a guaranteed no-op | Checked against `bounded_output`'s own composition (`gate_job.rs:738-741`) directly: the closing line is appended *after* the kept tail, not embedded within it, so a second bound applied to the whole already-bounded string keeps its own last `TAIL_BYTES - HEAD_BYTES` bytes, which is the closing line plus several kilobytes of `bounded_output`'s own tail ahead of it — the closing line is never at risk regardless of exactly how large the header or the path happens to be. This row's own first draft reasoned from the two totals' relative size alone and concluded the opposite; comparing the two *totals* is the wrong question when one of them is stacked on the end of the other, not the middle, of the first — the right question, asked here, is where inside the larger string the fact that matters sits. Sizing `bounded_text`'s budget purely to guarantee a no-op was rejected on the same grounds "Where the two channels' captures are bound" (above) already gives for not stacking at all: nothing needs the guarantee once bounding happens at the call site instead. **Claims:** none; this row is arithmetic supporting the row above's decision, corrected, not a decision of its own. |
+| Whether the two channels need a spill file for what `bounded_text` elides | Not now: elided bytes are simply gone, with the marker's own byte count the only trace of them | Give `checked` and `clippy_output` a `JobKey`-shaped identity and a spill file of their own, mirroring `result_path` | A `JobKey` names a checkout, a tip, a base, a slice and a fingerprint because a detached child outlives the call that started it and a later poll must find it again; `checked` and `clippy_output` start, run, and answer inside the one call that asked them, with nothing left running once `bounded_text` returns for a key to address, so building one would invent a persistence layer for a call that writes nothing to disk today. Decided on the size evidence alone, asymmetric as it is (Bounding the synchronous channels, above): the per-edit channel's own demonstrated case, 12,606 bytes, is two orders of magnitude below the 1.3 MB capture that is this shape's only actual incident; the per-stop channel has no demonstrated case at all, only an older, unreproduced 29 KB figure from a different, 47-call-site break (Deferred item 22, above), carried as what it is rather than as fresh evidence. Not decided on a rerun argument: `bounded_text` is a pure function, so a rerun of an unchanged input elides the same bytes again, not a new sample of them, and `clippy_output` and `checked` do not even share a trigger — one runs from a post-edit hook, the other from a stop, so at most one fires per turn. **Claims:** none; the question is left for Deferred item 25 (below), with a reopening condition this construction can actually tell apart from an agent merely stuck. |
+| The red set for the synchronous-channels bound, collected in one place | Four claims, no more: `TextOverTheBudgetKeepsItsFirstBytesItsLastBytesAndAnElidedByteCount` and `TextAtOrUnderTheBudgetPassesThroughBoundedTextUnchanged`, `bounded_text`'s two dispatch arms; `ASynchronousChecksFailureReachesRefusalForThroughTheKeylessBound`, on the new `synchronous_refusal`; `ClippyVerdictsFailureIsBoundedTheSameWayOnEveryEdit`, on `clippy_verdict` | Leaving the count implicit across the rows above, for Phase 2 to reconstruct by reading them all closely | `check_red` reddens every claim added since the last gate commit, so a reader deriving this change's actual Phase 2 claims needs the exact number, not one reconstructed from rows that disagreed with each other: an earlier draft of "The keyless bound's primitive" (above) said one new claim gave `bounded_text` "its combined-budget, no-op-when-it-fits shape," while "Head and tail, or tail alone" (above) said two, one per arm — the same function counted two different ways two rows apart, which `check_red` cannot resolve any better than a reader can. Both rows are corrected here to point at this one instead of stating a count of their own, the way "The red set for this change" and "This widening's own red set" already do for two earlier changes to this document (above). `first_bytes` and the widened `last_bytes` carry no claim of their own, the same reason `last_bytes`'s own fixed-`TAIL_BYTES` form carries none today; `checked` itself is unchanged in its own claims — only its last line's callee changes, from `refusal_for` to `synchronous_refusal`, which carries the new claim instead. |
+| The `last_bytes` Shape row's own hand-commit obligation | Recorded here, in Decisions, not only in the row's own prose | Leaving it only where "Why `gate_job::poll`… Shape rows still show today's signature" (above) states the general rule, trusting a future reader to notice this row is another instance of it | That row's own precedent is real and is what this row follows, but the row it corrected is marked **Superseded** — its own obligation already discharged, by the hand commit it names having landed — while `last_bytes`'s row (Shape, above) is *not yet* superseded and carries a live obligation forward. `ShapeAgrees` runs only under `Step::LldChecks`, which `plan` gives to `Phase::One` alone (`TheMissingSliceFailureNamesTheConventionAndNoPhase`, above), so Phase 3 narrowing `last_bytes`'s real signature will not fail any check of its own; the mismatch this leaves behind is caught only by the *next* Phase 1 amendment to this document, whose own `lld-check` run would report it as if it were that amendment's own defect rather than this one's unfinished business. This document already tracks exactly this shape of obligation in Decisions rather than leaving it to a Shape row's own prose alone — "`lld_review/lld.md`'s Deferred item 3, which this change makes false" and "`catalog/lld.md`'s shortened, now-stalest-yet reference to this claim" (both above) are the precedent for recording a hand-commit obligation here so a later reader checking this table finds it, rather than only a reader who happens to reread the Shape row's own text. **Claims:** none; the correction is prose, run once Phase 3 lands `last_bytes`'s widened signature, the same non-claim shape the precedent row above already is. |
+| Whether to cap `bounded_output`'s own unbounded-by-construction header, now that this change touches `last_bytes` beside it | No — deferred (Deferred item 26, below) | Bound `boundary` itself inside `bounded_output`, capping the header the same way `bounded_text`'s own head is capped | `bounded_output` sits outside this change's own row: no phase of this change edits it beyond widening the shared `last_bytes` signature it already calls, and capping `boundary` would be an edit to a mechanism a previous, already-gated change shipped — the same reason Deferred item 11 narrows a different aspect of `bounded_output` without fixing it there either. The exposure is real in principle (`output.find(FAILURE_MARKER)` caps nothing) but theoretical in practice today: `execute_with`'s own fixed format string, `"{step:?} failed: {e}"`, is what keeps the marker a couple of dozen bytes in, not any bound `bounded_output` itself enforces, and nothing in that format string can make the marker appear late. **Claims:** none; recorded rather than fixed, on the same "not a crisis" terms as the rest of this section. |
 
 ## Open Questions & Future Decisions
 
@@ -5526,13 +5870,19 @@ The defect blocks **two** of the remaining slices, not one: slice 18
     check — every slice's LLD checked at once, needing no branch-derived
     slice — is what closing that gap would need; nobody has designed or
     costed it, and this change does not attempt to.
-22. The synchronous check path hands `refusal_for` its output whole,
-    unbounded by anything like `gate_job::bounded_output` — only Phase 7's
-    detached poll, `poll_refusal` (`mod.rs:739`), routes through that
-    bound. The only other `refusal_for` caller is `checked`
-    (`mod.rs:1146-1155`), which still runs `phase-check <n>` as a
-    subprocess, concatenates its whole stdout and stderr at line 1154,
-    and hands that text to `refusal_for` unbounded at line 1155 — one
+22. **Closed by "Bounding the synchronous channels" (above), with one
+    narrower question spun off as Deferred item 25 rather than answered
+    here.** The synchronous check path hands `refusal_for` its output
+    whole, unbounded by anything like `gate_job::bounded_output` — only
+    Phase 7's detached poll, `poll_refusal` (`mod.rs:821`, corrected here
+    from `739`, which this same amendment's own source had already moved
+    past — verified against the checked-out tree rather than trusted, the
+    discipline Deferred item 23 names for exactly this mistake), routes
+    through that bound. The only other `refusal_for` caller is `checked`
+    (`mod.rs:1231-1241`, corrected here from `1146-1155` the same way),
+    which still runs `phase-check <n>` as a
+    subprocess, concatenates its whole stdout and stderr at line 1239,
+    and hands that text to `refusal_for` unbounded at line 1240 — one
     call site, named exactly, not "every synchronous call site." Measured
     on this tree, not assumed: `phase-check 3`, run after changing
     `Project::root`'s signature to `root(&self, _extra: bool)` — 47 call
@@ -5582,13 +5932,26 @@ The defect blocks **two** of the remaining slices, not one: slice 18
     call site suggests, which is part of why it is deferred rather than
     fixed alongside this change.
 
-    Out of scope, named rather than left unmentioned: `clippy_output`
-    (`mod.rs:1190-1201`) captures a whole-workspace `cargo clippy
-    --all-targets -- -D warnings`, and `hook_post_edit` hands its result
-    to the agent as `additionalContext` on every edit, not once at a
-    stop — a different, already-unbounded channel, at a much higher
-    frequency than any refusal, and a separate item from this one;
-    closing it is not attempted here.
+    Named out of scope when this item was first written, closed instead
+    by the same later change: `clippy_output` (`mod.rs:1275-1287`,
+    corrected here from `1190-1201`) captures a whole-workspace `cargo
+    clippy --all-targets -- -D warnings`, and `hook_post_edit` hands its
+    result to the agent as `additionalContext` on every edit, not once at
+    a stop — a different, already-unbounded channel, at a much higher
+    frequency than any refusal. "Bounding the synchronous channels"
+    (above) answers the routing question this item's own third paragraph
+    left open — where a synchronous check's whole capture would live with
+    no `JobKey` to write one under — by not writing it anywhere: `checked`
+    and `clippy_verdict` both now hand their callers `gate_job::
+    bounded_text`'s answer, which keeps a head and a tail with an elision
+    marker naming the cut byte count between them rather than a bare
+    fixed-size tail, and accepts the elided bytes as gone rather than
+    spilling them to a file no `JobKey` exists to address. That acceptance
+    is examined, not assumed (What the agent loses, above; Decisions:
+    "Whether the two channels need a spill file for what `bounded_text`
+    elides," below) and is not this item's own closing word: Deferred item
+    25 (below) is what reopens it if a real case, rather than a symmetry
+    argument, ever shows an elided middle costing a fix.
 23. **This document states a false premise, in four passages, and the
     source it describes states the same premise once more: that Phase 6
     has no commit of its own.** It has one routinely. The right instrument
@@ -5798,6 +6161,70 @@ The defect blocks **two** of the remaining slices, not one: slice 18
     two different times, sharing one identifier's worth of meaning across
     git history, a cost this document does not measure because no reader
     has yet had to pay it.
+25. Giving the synchronous channels — `checked` and `clippy_output` — a
+    spill file of their own, so what `gate_job::bounded_text` elides is
+    recoverable rather than gone (Bounding the synchronous channels,
+    above; Decisions: "Whether the two channels need a spill file for
+    what `bounded_text` elides," above). Not built, and not because it is
+    hard to name: it would need a key with no natural identity today, a
+    file location, a write on every call whether or not it fails, and a
+    cleanup policy nothing currently owns — a `JobKey` names a checkout, a
+    tip, a base, a slice and a fingerprint because a detached child
+    outlives the call that started it and a later poll must find it
+    again, and neither `checked` nor `clippy_output` outlives its own
+    call at all. Deferred on the size evidence alone, which is
+    asymmetric between the two channels rather than uniform: the per-edit
+    channel has a demonstrated case, 12,606 bytes, measured against the
+    same 15-call-site break this section measures throughout, two orders
+    of magnitude below the 1.3 MB capture that is this shape's only actual
+    incident; the per-stop channel has no demonstrated case reaching the
+    bound at all — the same break gives it 1,745 bytes, comfortably under
+    — and rests only on an older, unreproduced 29 KB figure from a
+    different, 47-call-site break (Deferred item 22, above), carried as
+    what it is rather than as fresh evidence. Both channels are still
+    deferred together, because both are unbounded by construction
+    regardless of which one has shown a case today; only the *urgency* of
+    either is asymmetric, not the underlying gap. Not deferred on a rerun
+    argument, which does not survive scrutiny: `gate_job::bounded_text` is
+    a pure function of the text it is given, so a rerun that reproduces
+    byte-identical input elides the identical bytes — a repeat of the same
+    sample, not a second one — and the two channels do not even share a
+    trigger to rerun on the same turn, since `clippy_output` runs only
+    from `hook_post_edit` and `checked` only from a stop hook, so at most
+    one of the two fires per turn. What would reopen this, stated so the
+    construction can actually distinguish it from an agent that is merely
+    stuck for an unrelated reason: a reproduced case where the per-edit
+    channel's own raw capture is shown, after the fact, to have had its
+    fix sitting in the elided middle — not a prediction that one might
+    exist, and not an agent failing repeatedly, which this construction
+    cannot tell apart from ordinary difficulty — or a break whose
+    call-site count is measured in the hundreds rather than the tens or
+    dozens seen here, the same threshold Deferred item 22 (above) already
+    named for reopening the bound's own size.
+26. `gate_job::bounded_output`'s own header is unbounded by construction,
+    not by anything the function itself enforces (Bounding the
+    synchronous channels, above, "A related exposure this section does
+    not close"). `boundary = output.find(FAILURE_MARKER).map_or(0, |at|
+    at + FAILURE_MARKER.len())` caps nothing of its own; a match found
+    late in `output` would carry an arbitrarily long header into the
+    result, unbounded the same way the two channels this amendment closes
+    were. It is safe today only because `execute_with`'s own fixed format
+    string, `"{step:?} failed: {e}"`, places the marker a couple of dozen
+    bytes in — a fact about the string that builds the input, not about
+    the function that claims to bound it. Found while drafting this
+    amendment, adjacent to what it does fix, and not fixed here:
+    `bounded_output` sits outside this change's own row, since no phase of
+    this change edits it beyond widening the `last_bytes` signature it
+    already calls, and capping `boundary` would be an edit to a mechanism
+    a previous, already-gated change shipped, the same reason Deferred
+    item 11 narrows a different aspect of `bounded_output` without fixing
+    it there either. What would reopen this: a step whose own `Debug`
+    representation is not a short, fixed name — `Step::Extra(Vec<String>)`
+    is the one variant already carrying data, and its own `Debug` output
+    grows with the entry's own word count, which is configuration
+    (`gate_extra`), not agent-controlled input, but is the one existing
+    path by which this item's theoretical exposure could stop being
+    theoretical without a code change at all.
 
 ## References
 

@@ -30,6 +30,11 @@ const FAILURE_MARKER: &str = " failed: ";
 /// smaller than the capture that killed a worker.
 const TAIL_BYTES: usize = 8 * 1024;
 
+/// [`bounded_text`]'s own share of the front: a quarter of [`TAIL_BYTES`],
+/// split out of the one limit this module already keeps rather than chosen a
+/// second time for a second pair of callers.
+const HEAD_BYTES: usize = TAIL_BYTES / 4;
+
 /// What the bounded stand-in's closing line says before the result file's own
 /// path, for whatever the bound cut off.
 const WHOLE_CAPTURE_AT: &str = "the whole of this step's output is at ";
@@ -738,15 +743,57 @@ fn keyed_mutants(project: &Project, key: &JobKey) -> Result<(), String> {
 pub fn bounded_output(project: &Project, key: &JobKey, output: &str) -> Result<String, String> {
     let boundary = output.find(FAILURE_MARKER).map_or(0, |at| at + FAILURE_MARKER.len());
     let path = result_path(project, key)?;
-    Ok(format!("{}{}\n{WHOLE_CAPTURE_AT}{}\n", &output[..boundary], last_bytes(&output[boundary..]), path.display()))
+    Ok(format!("{}{}\n{WHOLE_CAPTURE_AT}{}\n", &output[..boundary], last_bytes(&output[boundary..], TAIL_BYTES), path.display()))
 }
 
-/// The last [`TAIL_BYTES`] of a string, cut back to a character boundary — the
+/// The keyless bound a channel with no [`JobKey`] spends its own capture
+/// through: [`HEAD_BYTES`] kept from the front, `TAIL_BYTES - HEAD_BYTES` from
+/// the back, and a marker naming how many bytes stood between them — one
+/// limit, [`TAIL_BYTES`], split rather than a second one invented. Text that
+/// already fits that budget is answered unchanged, neither end sliced from a
+/// text short enough for the two to overlap.
+///
+/// Both ends, where [`bounded_output`] keeps only the tail, because these
+/// channels carry a compile break: the line a reader acts on is its first
+/// error, and its tail is only a count and a "could not compile". The marker
+/// names a byte count where `bounded_output`'s closing line names a path,
+/// because there is no key here for the elided bytes to have an address
+/// under — a capture that simply stopped mid-line would be indistinguishable
+/// from a complete one.
+#[implements(
+    spec::TextOverTheBudgetKeepsItsFirstBytesItsLastBytesAndAnElidedByteCount,
+    spec::TextAtOrUnderTheBudgetPassesThroughBoundedTextUnchanged,
+)]
+pub fn bounded_text(text: &str) -> String {
+    if text.len() <= TAIL_BYTES {
+        return text.to_string();
+    }
+    let head = first_bytes(text, HEAD_BYTES);
+    let tail = last_bytes(text, TAIL_BYTES - HEAD_BYTES);
+    let elided = text.len() - head.len() - tail.len();
+    format!("{head}\n[{elided} bytes elided]\n{tail}")
+}
+
+/// The last `n` bytes of a string, cut back to a character boundary — the
 /// tail, because the verdict a failing tool reports is the last thing it
-/// writes and the bound must not cut it off.
-fn last_bytes(text: &str) -> &str {
-    let start = text.len().saturating_sub(TAIL_BYTES);
+/// writes and the bound must not cut it off. The count is the caller's:
+/// [`bounded_output`] spends the whole of [`TAIL_BYTES`] here, [`bounded_text`]
+/// only what its own head leaves.
+fn last_bytes(text: &str, n: usize) -> &str {
+    let start = text.len().saturating_sub(n);
     &text[(start..text.len()).find(|at| text.is_char_boundary(*at)).unwrap_or(text.len())..]
+}
+
+/// The first at most `n` bytes of a string, cut *back* from `n` to the nearest
+/// character boundary at or before it — [`last_bytes`]'s mirror in the
+/// guarantee it gives rather than in the direction it scans. Each keeps within
+/// `n` bytes of its own end of the text, so each moves its own cut point the
+/// way that shrinks what it keeps; a forward scan past `n` for a boundary
+/// would keep more than `n` bytes, which is the opposite of what either
+/// function exists to promise.
+fn first_bytes(text: &str, n: usize) -> &str {
+    let end = n.min(text.len());
+    &text[..(0..=end).rev().find(|at| text.is_char_boundary(*at)).unwrap_or(0)]
 }
 
 #[cfg(test)]
@@ -1368,5 +1415,68 @@ mod tests {
         // through to the answer a bare header would have left it with.
         let refusal = refusal_for(&this_project(), Phase::Seven, &phase_crates(), &bounded);
         assert!(!refusal.contains("No gate row names this failure"), "{refusal}");
+    }
+
+    /// What stands in the middle of the capture below: far enough past the head
+    /// the bound keeps, and far enough ahead of the tail it keeps, that the only
+    /// way it survives is a middle that was never cut.
+    const THE_ELIDED_MIDDLE: &str = "the-middle-no-keyless-bound-keeps";
+
+    /// A capture past the combined budget whose *two* cut points both fall
+    /// inside a multi-byte character: three-byte characters throughout but for
+    /// that marker and one closing ASCII byte, which is what moves
+    /// `len - (TAIL_BYTES - HEAD_BYTES)` off a boundary as well as `HEAD_BYTES`.
+    ///
+    /// Neither arm's claim states the character-boundary rule, which is the only
+    /// decision [`first_bytes`] and [`last_bytes`] hold; against an all-ASCII
+    /// capture a boundary mutant survives with both arms' validators green, so
+    /// the fixture is the whole of what makes those two cutters testable here.
+    fn a_capture_cut_inside_a_character() -> String {
+        format!("{}{THE_ELIDED_MIDDLE}{}x", "€".repeat(1000), "€".repeat(3000))
+    }
+
+    #[test]
+    #[validates(spec::TextOverTheBudgetKeepsItsFirstBytesItsLastBytesAndAnElidedByteCount)]
+    fn text_over_the_budget_keeps_its_first_bytes_its_last_bytes_and_an_elided_byte_count() {
+        let text = a_capture_cut_inside_a_character();
+        let tail_cut = text.len() - (TAIL_BYTES - HEAD_BYTES);
+        assert!(text.len() > TAIL_BYTES, "over the budget: {} bytes of {TAIL_BYTES}", text.len());
+        assert!(!text.is_char_boundary(HEAD_BYTES) && !text.is_char_boundary(tail_cut), "and cut, at both ends, inside a character");
+        // Each end once cut to a boundary: the head's end moves back to the
+        // boundary at or before its count, the tail's start moves on to the one
+        // at or after its own, so each keeps within its count rather than past
+        // it. The two boundaries just outside those are what a cutter scanning
+        // the other way would have answered.
+        let head_end = (0..=HEAD_BYTES).rev().find(|&at| text.is_char_boundary(at)).expect("a boundary at or before the head's cut");
+        let tail_start = (tail_cut..=text.len()).find(|&at| text.is_char_boundary(at)).expect("a boundary at or after the tail's cut");
+        let past_the_head = (HEAD_BYTES..=text.len()).find(|&at| text.is_char_boundary(at)).expect("the boundary a forward scan would find");
+        let before_the_tail = (0..=tail_cut).rev().find(|&at| text.is_char_boundary(at)).expect("the boundary a backward scan would find");
+        let bounded = bounded_text(&text);
+        assert!(bounded.starts_with(&text[..head_end]), "the capture's own first bytes, cut to a boundary: {bounded}");
+        assert!(!bounded.starts_with(&text[..past_the_head]), "cut back from the head's count, never forward past it: {bounded}");
+        assert!(bounded.ends_with(&text[tail_start..]), "and its own last bytes, cut to a boundary: {bounded}");
+        assert!(!bounded.ends_with(&text[before_the_tail..]), "the tail's start moved on from its count, never back before it: {bounded}");
+        assert!(!bounded.contains(THE_ELIDED_MIDDLE), "with nothing of what stood between the two ends: {bounded}");
+        let elided = text.len() - head_end - (text.len() - tail_start);
+        assert!(bounded.contains(&elided.to_string()), "and a marker naming the {elided} bytes that stood there, so a reader can tell this answer from a whole one: {bounded}");
+    }
+
+    #[test]
+    #[validates(spec::TextAtOrUnderTheBudgetPassesThroughBoundedTextUnchanged)]
+    fn text_at_or_under_the_budget_passes_through_bounded_text_unchanged() {
+        // Exactly the budget, and cut inside a character at both ends had it
+        // been cut at all: an arm that truncated here would have to slice where
+        // neither cut point sits, which is a boundary away from either end.
+        let at_the_budget = format!("{}xy", "€".repeat(2730));
+        assert_eq!(at_the_budget.len(), TAIL_BYTES, "the budget itself, to the byte");
+        assert!(!at_the_budget.is_char_boundary(HEAD_BYTES), "whose head's cut would fall inside a character");
+        assert!(!at_the_budget.is_char_boundary(at_the_budget.len() - (TAIL_BYTES - HEAD_BYTES)), "and whose tail's cut would too");
+        assert_eq!(bounded_text(&at_the_budget), at_the_budget, "text at the budget is answered unchanged, marker and all");
+        // And a text short enough that the two ends would overlap: neither end
+        // is sliced from it, so nothing it holds comes back twice.
+        let overlapping = "€ a text the two ends would both reach across €";
+        assert!(overlapping.len() < TAIL_BYTES - HEAD_BYTES, "short enough for the head and the tail to overlap");
+        assert_eq!(bounded_text(overlapping), overlapping, "text under the budget is answered unchanged");
+        assert_eq!(bounded_text(""), "", "and so is a capture with nothing in it");
     }
 }

@@ -1752,3 +1752,70 @@ pub struct ARemaindersNonBlankLinesMustStillEachBeAnAdmittedRename;
 /// is.
 #[derive(Spec)]
 pub struct ABlankLineIsEmptyOrWhitespaceOnly;
+
+// ---- the synchronous channels are bounded --------------------------------------
+//
+// Two agent-visible channels hand over a captured tool output whole. One is the
+// synchronous `phase-check <n>` refusal, composed by `checked` at every phase
+// whose stop settles its check inline; the other is the clippy text
+// `clippy_verdict` returns as additional context after every edit. Neither has a
+// `JobKey`, so neither can spill what it cuts to a file the way the detached
+// gate's `bounded_output` does. What both reuse instead is `TAIL_BYTES` itself,
+// spent as one budget through the keyless `gate_job::bounded_text` —
+// `HEAD_BYTES` (`TAIL_BYTES / 4`) kept from the front, `TAIL_BYTES - HEAD_BYTES`
+// from the back, and an elision marker naming the cut byte count between them.
+// One limit, split, not a second limit invented for a second pair of callers.
+//
+// The four claims below are new, and they are this change's whole red set.
+//
+// Two of them are `bounded_text`'s two dispatch arms, and not one conjunction:
+// a mutant collapsing either arm into the other — truncating text that already
+// fits, or passing an oversized capture through whole — is caught by the
+// validator of the arm it was not, where a single claim over both would leave
+// one of those mutants nothing to fail. `first_bytes` and the widened
+// `last_bytes(text, n)` carry no claim of their own, for the reason
+// `last_bytes`'s own fixed-`TAIL_BYTES` form carries none today: each cuts to a
+// character boundary and decides nothing else.
+//
+// Neither arm's claim states that boundary rule, which is the only decision
+// either cutter holds. A boundary mutant therefore dies only against a fixture
+// whose cut point falls inside a multi-byte character; an all-ASCII fixture
+// leaves it alive with both validators green.
+//
+// `clippy_verdict`'s claim is collected here rather than beside the post-edit
+// clippy claim it joins, so that the set `check_red` reddens is countable in one
+// place instead of reconstructed from the places each claim would otherwise sit.
+// Each of the four gets its own validator, named for it, so none needs check
+// 14's exemption and none carries a mark.
+
+/// When [`bounded_text`](crate::phase::gate_job::bounded_text) is handed text
+/// longer than `TAIL_BYTES`, the string it answers with shall carry
+/// `first_bytes(text, HEAD_BYTES)`, then a marker naming how many bytes it
+/// elided, then `last_bytes(text, TAIL_BYTES - HEAD_BYTES)` — the capture's two
+/// ends with a count of what stood between them in place of the middle.
+#[derive(Spec)]
+pub struct TextOverTheBudgetKeepsItsFirstBytesItsLastBytesAndAnElidedByteCount;
+
+/// When [`bounded_text`](crate::phase::gate_job::bounded_text) is handed text no
+/// longer than `TAIL_BYTES`, the string it answers with shall be that text
+/// unchanged — no marker, and neither end sliced from a text short enough for
+/// the two ends to overlap.
+#[derive(Spec)]
+pub struct TextAtOrUnderTheBudgetPassesThroughBoundedTextUnchanged;
+
+/// When a failing synchronous `phase-check` reaches
+/// [`refusal_for`](crate::phase::ending::refusal_for) through
+/// `synchronous_refusal`, the text that call is handed shall be
+/// `gate_job::bounded_text`'s answer for the check's own captured output and
+/// never that capture whole, so the refusal an inline check produces is bounded
+/// however large that check's output is.
+#[derive(Spec)]
+pub struct ASynchronousChecksFailureReachesRefusalForThroughTheKeylessBound;
+
+/// When [`hook_post_edit`](crate::phase::hook_post_edit) hands the agent the
+/// verdict of a failing clippy run, the diagnostics `clippy_verdict` returns
+/// shall be `gate_job::bounded_text`'s answer for the filtered output and never
+/// that output whole, so a break re-reported on every edit of the cascade
+/// fixing it spends a bounded share of the context that fix needs.
+#[derive(Spec)]
+pub struct ClippyVerdictsFailureIsBoundedTheSameWayOnEveryEdit;

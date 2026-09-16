@@ -1225,8 +1225,9 @@ pub fn subject_version(subject: &str) -> Option<String> {
 
 /// The phase's check, tallied, in a fresh process of this binary so its
 /// output is captured whole (the gate's engines write to stdout, which is
-/// this hook's channel to Claude Code); a failure becomes the refusal,
-/// naming the permitted paths of both the slice's crates.
+/// this hook's channel to Claude Code); a failure becomes the refusal
+/// [`synchronous_refusal`] composes from the bounded capture, naming the
+/// permitted paths of both the slice's crates.
 #[implements(spec::ACommitBlockSettlesThePhasesCheckDirectlyOrThroughThePoll)]
 fn checked(project: &Project, phase: Phase, crates: &SliceCrates, agent: &str) -> Result<(), String> {
     tally::record(project, agent, Event::StopCheck)?;
@@ -1237,7 +1238,23 @@ fn checked(project: &Project, phase: Phase, crates: &SliceCrates, agent: &str) -
         .output()
         .map_err(|e| format!("running phase-check {n}: {e}"))?;
     let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-    output.status.success().then_some(()).ok_or_else(|| refusal_for(project, phase, crates, text.trim()))
+    output.status.success().then_some(()).ok_or_else(|| synchronous_refusal(project, phase, crates, text.trim()))
+}
+
+/// What a failing synchronous check refuses with: the capture bounded through
+/// the keyless [`gate_job::bounded_text`] first, then the refusal composed
+/// from that bounded text — the order [`poll_refusal`] already keeps with the
+/// keyed `gate_job::bounded_output`, at the one channel that has no key.
+///
+/// A leaf of its own rather than a bound written inline at [`checked`]'s last
+/// line, because `checked` takes no text: it spawns the subprocess and builds
+/// the capture itself, so a fixture has no seam to drive the bound through
+/// without one. This is that seam, and it is driven with a string built for
+/// the purpose, exactly as `poll_refusal` is driven with an `output` rather
+/// than a real detached child.
+#[implements(spec::ASynchronousChecksFailureReachesRefusalForThroughTheKeylessBound)]
+fn synchronous_refusal(project: &Project, phase: Phase, crates: &SliceCrates, text: &str) -> String {
+    refusal_for(project, phase, crates, &gate_job::bounded_text(text))
 }
 
 /// This binary, to run a subcommand in a fresh process. Under `cargo test`
@@ -1286,9 +1303,15 @@ fn clippy_output(project: &Project) -> Result<String, String> {
     Ok(clippy_verdict(output.status, &text.join("\n")))
 }
 
-/// What the agent is told: "clean" on success, else the diagnostics.
+/// What the agent is told: "clean" on success, else the diagnostics bounded
+/// through the keyless [`gate_job::bounded_text`] rather than handed over
+/// whole. This channel answers on *every* edit, so the cascade that is fixing
+/// a break re-delivers that break's own diagnostics on each edit inside it —
+/// an unbounded capture spends the agent's context fastest exactly where the
+/// fix needs the most room.
+#[implements(spec::ClippyVerdictsFailureIsBoundedTheSameWayOnEveryEdit)]
 fn clippy_verdict(status: std::process::ExitStatus, diagnostics: &str) -> String {
-    if status.success() { "cargo clippy: clean".to_string() } else { diagnostics.to_string() }
+    if status.success() { "cargo clippy: clean".to_string() } else { gate_job::bounded_text(diagnostics) }
 }
 
 /// Cargo's progress lines, which carry no diagnostic.
@@ -3159,6 +3182,26 @@ diff --git a/src/spec/hello.rs b/src/spec/hello.rs
     }
 
     #[test]
+    #[validates(spec::ClippyVerdictsFailureIsBoundedTheSameWayOnEveryEdit)]
+    fn clippy_verdicts_failure_is_bounded_the_same_way_on_every_edit() {
+        // Nothing in this crate constructs an `ExitStatus`, and this verdict
+        // takes one: the host's own `false`, run for its status and nothing
+        // else, is a failing one without reshaping the function to be given a
+        // bool instead.
+        let failed = std::process::Command::new("false").status().expect("the host's own `false`");
+        assert!(!failed.success(), "the status a clippy run that denied a lint answers with");
+        let first = "error: unused variable: `unused`";
+        let buried = "the-diagnostic-no-keyless-bound-keeps";
+        let filler = "filler ".repeat(2000);
+        let diagnostics = format!("{first}\n{filler}\n{buried}\n{filler}\nerror: could not compile `app` (lib) due to 400 previous errors\n");
+        let verdict = clippy_verdict(failed, &diagnostics);
+        assert_eq!(verdict, gate_job::bounded_text(&diagnostics), "the diagnostics bounded, in place of the diagnostics whole");
+        assert!(verdict.contains(first), "carrying the first error, which is the one the cascade is there to fix: {verdict}");
+        assert!(!verdict.contains(buried), "and never the report whole, which this channel re-delivers on every edit inside that cascade");
+        assert!(verdict.len() < diagnostics.len(), "bounded: {} bytes of {}", verdict.len(), diagnostics.len());
+    }
+
+    #[test]
     #[validates(spec::AStopBlockEndsThePhaseWithoutACommit)]
     fn a_stop_block_ends_the_phase_without_a_commit() {
         let (dir, project) = fixture::copy("stop-block");
@@ -3756,6 +3799,26 @@ version = \"0.2.8\"
         assert!(refusal.contains("16 mutant(s) survived"), "the stand-in's kept tail, which names the check that fired: {refusal}");
         assert!(!refusal.contains(head), "and never the raw capture, which the result file holds whole at an address the stand-in names");
         assert!(refusal.len() < capture.len(), "bounded however large the failing step's own output is");
+    }
+
+    #[test]
+    #[validates(spec::ASynchronousChecksFailureReachesRefusalForThroughTheKeylessBound)]
+    fn a_synchronous_checks_failure_reaches_refusal_for_through_the_keyless_bound() {
+        let workspace = fixture::workspace();
+        let crates = SliceCrates { slice: "phase".to_string(), own: PathBuf::from(env!("CARGO_MANIFEST_DIR")), companion: None };
+        // The capture a failing `phase-check <n>` hands over, built here rather
+        // than taken from a real subprocess: this leaf exists so a fixture has a
+        // seam to drive the bound through, exactly as `poll_refusal` above is
+        // driven with an `output` rather than a detached child of its own.
+        let first = "error[E0308]: mismatched types";
+        let buried = "the-error-no-keyless-bound-keeps";
+        let filler = "filler ".repeat(2000);
+        let capture = format!("{first}\n{filler}\n{buried}\n{filler}\nerror: could not compile `app` (lib) due to 400 previous errors\n");
+        let refusal = synchronous_refusal(&workspace, Phase::Three, &crates, &capture);
+        assert_eq!(refusal, refusal_for(&workspace, Phase::Three, &crates, &gate_job::bounded_text(&capture)), "the refusal composed from the bounded capture");
+        assert!(refusal.contains(first), "carrying the first error, which is the line a compile break is read from: {refusal}");
+        assert!(!refusal.contains(buried), "and never the capture whole, which no key here can spill to a file");
+        assert!(refusal.len() < capture.len(), "bounded however large the inline check's own output is: {} bytes of {}", refusal.len(), capture.len());
     }
 
     #[test]
