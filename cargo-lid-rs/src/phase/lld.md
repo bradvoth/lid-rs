@@ -69,11 +69,11 @@ narrowed for this one.
 
 | Phase | Check | What it proves |
 |---|---|---|
-| 1 | `cargo doc --no-deps --document-private-items` with broken intra-doc links denied; `cargo test --doc` | The LLD's links resolve and its code blocks compile — it is wired into its module from the first commit |
+| 1 | The LLD's mechanical checks (`lld-check`'s own ten, `lld_review/lld.md`); `cargo doc --no-deps --document-private-items` with broken intra-doc links denied; `cargo test --doc` | The LLD's links resolve, its code blocks compile, and it still agrees with its own code — it is wired into its module from the first commit |
 | 2 | `cargo check --all-targets`; every file in the forced-edit rule's scope that this phase actually changed, entirely accounted for by a forced edit (Forced edits, below) | The claims are documented items that build: `missing_docs` is denied for the workspace by rustc, so an undocumented claim fails without clippy's help, and a claim is a unit struct no configured clippy lint has an opinion about. A reworded claim's old name may still be cited, and those citations are the next phase's work list, not this phase's failure. A file in scope is checked only when this phase's own edit changed it; a file left as `HEAD` had it forces nothing this check must find, and a file Phase 2's own row already admitted today (the claims file itself, foremost) is never in scope at all |
 | 3, 4 | `cargo check --all-targets` | The skeleton, at this layer, type-checks (check 4) |
 | 5 | Every claim in the red set has at least one `#[validates]` test, and every such test **fails** | The validations are red against `todo!()` before implementation exists |
-| 7 | README §4.5, in order, first failure named | The slice passes the gate |
+| 7 | README §4.5's gate, in order, beginning with the LLD's mechanical checks; first failure named | The slice passes the gate, and its own document still agrees with the code Phases 3–6 may have moved under it (`Step::LldChecks` joins the gate, below) |
 
 There is one doc step, and Phases 1 and 7 share it, so the flag that lets
 rustdoc read private items is on at Phase 1 too: an LLD whose links resolve
@@ -987,6 +987,457 @@ a gate configured with a tool the machine lacks fails there and passes
 elsewhere — which is what an extensible floor means: the tool answers for
 the floor, and the project answers for the rest. An extra step is the project's, not the pipeline's, so
 it carries no catalog name and `cargo lid-rs catalog` does not list it.
+
+### `Step::LldChecks` joins the gate
+
+**The gap this closes was already named, twice.** `lld_review/lld.md`'s
+own Deferred item 3 states it and sets a condition: closing it "would put
+every document's agreement inside the gate's longest phase, so it is worth
+measuring the added time before it is added." And this document's own
+"Hazards specific to this change's own phases" passage, above, records the
+live instance: the `red_set` Shape row went stale between the phase that
+narrowed its signature to three parameters and the hand commit that
+corrected it, and "no gate step in that window will say so," because
+`ShapeAgrees` "runs only under `Step::LldChecks`, which `plan` gives to
+`Phase::One` alone — Phase 7's own plan (`gate`, above) carries no such
+step." Both passages are this section's reason to exist; neither is
+reopened here.
+
+**The condition is now met.** Measured 2026-09-15, three runs of `cargo lid-rs
+lld-check --slice phase`: 0.10 s, 0.08 s, 0.09 s — call it 0.09 s; three
+samples at this precision do not support a third significant figure. "The
+gate runs detached," below, measures the gate itself at 1087 s (measured
+2026-09-13): 854 of it is check 12, and the other seven floor steps together
+with this workspace's own `gate_extra` book build are about 233. The ten
+LLD checks add under a tenth of a percent to the gate's own length and shell
+out to nothing; their heaviest read, `lid_rs_shape::signatures`, is 70 ms
+over this workspace's largest crate (`lld_review/lld.md`'s own measurement,
+"How the code is read"). A deferred item closed by a condition should
+record the number that closed it, which is why both figures are stated here
+rather than left to the reader to trust.
+
+**Where it joins: first, before `Step::Check`.** Not appended after the
+existing floor, and not placed beside the other document-ish steps
+(`Step::SyncCheck`, which reads the synced skill artifacts, sits between
+`Step::Package` and `Step::Mutants`). A check that costs 90 ms and needs no
+build must not wait behind 854 seconds of mutation testing to tell a human
+their document has stopped describing their code — the floor already orders
+its own steps cheapest-and-most-specific first ("README §4.5's list is the
+floor," above), and this is that same rule applied to the one step this
+change adds. `gate()`'s floor keeps the single chain the dispatch/work rule
+holds it to, with one more link at its head:
+
+```text
+let floor = [Step::LldChecks, Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::LibTests]
+    .into_iter()
+    .chain((!publishing.is_empty()).then_some(Step::Package(publishing.to_vec())))
+    .chain([Step::SyncCheck, Step::Mutants]);
+floor.chain(extra.iter().cloned().map(Step::Extra)).collect()
+```
+
+`plan`'s signature, `Step`, `args_of` and `run_step` are all untouched — the
+same sentence the no-package fix's own narrative makes about its change,
+above, and true again here: only the literal `gate()` builds changes.
+
+**The one ordering cost this section's own ruling accepts, on the record.**
+Two of the ten LLD checks, `GuidelineNamesEveryCheck` and
+`ReaderObservesOnly`, read the project's own SYNCED `.claude/` artifacts —
+`.claude/skills/lid-rs/references/lld.md` and
+`.claude/agents/lid-rs-lld-review.md` respectively
+(`lld_review/mod.rs:460-465, 525-530`) — not the canonical `lid-rs/skill/`
+and `lid-rs/agent/` copies `sync` mirrors them from. A project whose
+`.claude/` copies have drifted from what its own `lid-rs` dependency ships
+is exactly what `Step::SyncCheck` exists to catch, with a message that says
+so directly: run `cargo lid-rs sync`. Placing `Step::LldChecks` first means
+such a project now meets that same drift at the gate's very first step
+instead, through one of these two checks, with an `lld_review` failure
+naming a stale checklist or an unexpected tool declaration — a symptom of
+the drift, not the drift itself named the way `Step::SyncCheck` names it.
+Cosmetic, since the underlying fact and the fix are the same either way, but
+it is the cost of putting the cheapest, most specific check first: the first
+failure a de-synced project sees is no longer the one step whose message
+tells it what to run.
+
+**The existing order claim is false about the position it never named, the
+same shape of defect the no-package fix's own claim carried.**
+`PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish`
+reads the gate's steps as beginning at `Step::Check`; once `Step::LldChecks`
+runs first, that is no longer where the sequence starts, and the sentence is
+false about the order rather than silent about a step it had not yet
+considered. It is therefore reworded and renamed, not corrected in place —
+renaming enrols it in this change's red set, which is satisfiable exactly as
+the no-package fix's own rename was: `gate()` returns to `todo!()` at this
+change's own Phase 3, so every call to `plan(Phase::Seven, ..)` panics until
+Phase 6 restores the real body, which is red for the reason Phase 5 needs.
+The new name is
+`PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish`,
+and its own name is where the first ambiguity a review of this section found
+lived: "the LLD checks first, then the gate" reads as two things in
+sequence, one of them outside README §4.5, when `Step::LldChecks` sits in
+`gate()`'s own floor (the code sketch, above) and is returned by
+`plan(Phase::Seven, ..)` exactly as `Step::Check` is. It is not a pass the
+tool runs *before* the real gate; it is the gate's own first step, and
+README §4.5 is revised to say so — a divergence between the README and what
+the tool does is a doc bug first (tenet 1), not a fiction kept to avoid
+editing the spec. The claim's sentence is written to say exactly that —
+the order *begins with* the LLD checks, not that the checks come first and
+the gate second:
+
+> When phase 7 is checked, the tool shall run the README §4.5 gate in its
+> order, beginning with the LLD checks, then check, clippy, doc, doctests,
+> lib tests, then, only when the workspace has a publishing member, one
+> `cargo package` naming all of them at once, then `sync --check`, then
+> `mutants` — and when the workspace has none, that same order with no
+> package step in it at all.
+
+`PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish`
+becomes the `#[deprecated]` alias, on the same form the file already uses
+twice over: `#[deprecated = "replaced by
+PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish"]
+pub type PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish
+= PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish;`.
+The mark stays: the sentence is still one multi-clause enumeration of steps
+in order, not one trigger and one response, which is the reasoning the
+no-package fix's own rename already gave for keeping it (Decisions, "Whether
+the phase-7 order claim is still true," above), and nothing about that
+reasoning changed by adding one more clause to the front.
+
+**The name accretes, and that is accepted.** At ninety-odd characters the
+new name is longer than any other claim in this file, and the next gate
+change will make it longer still. That is not cosmetic: a rename is the
+only mechanism that enrols a claim in a change's red set — check 14 gives
+Phase 5 no other lever, since a claim goes red by carrying a name Phase 5's
+validator must first fail against — and a rename requires a name that
+differs from the one before it. A claim whose SUBJECT is a whole ordered
+list is therefore renamed on every edit to that list, whatever naming style
+is chosen, because the list is exactly what changed; encoding the delta
+into the name, rather than choosing a shorter name that hides which step
+moved, is the honest option among what is available, not brevity for its
+own sake. Recorded rather than solved: a claim asserting a whole ordered
+list will keep churning its own name this way, once per list edit, and
+splitting it into one claim per step — so inserting a step renames nothing,
+or renames only the neighbours whose position moved — is the alternative
+nobody has costed against the churn this change accepts here (Deferred item
+18, below).
+
+**Both aliases are kept — reversed after review, not left unnoticed.** An
+earlier draft of this passage had this change delete the 0.3.13 alias,
+`PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce`, from `spec.rs`
+at the same moment it adds the new one, reasoning that grepping the crate
+found the bare 0.3.13 name cited nowhere but `spec.rs`'s own line and this
+document's prose. A review of that draft found it reverses a rule this
+document itself states in a dozen-plus places (for one instance among many,
+`TheRunningRecordCarriesTheBytesTheBumpWrote`'s own rename, above: "the
+retired name kept beside it as a `#[deprecated]` alias, by the rule this
+document already states for a reworded claim") — every other rename in
+this file keeps its retired name standing, without exception, and none of
+those rows asks first whether anything still cites the alias. It also found
+that this document has already assigned the general version of this
+question to a later slice: "The line this draws" (above) draws the boundary
+at exactly this case — "deleting a `#[deprecated]` alias no citation names
+any more" is named there as `cascade-seat`'s own forced edit to design,
+answerable from `cargo check`'s own diagnostics or a citation count taken
+after a rename, not from a grep run once by a phase document's author. A
+grep is not that mechanism: it answers what is true today, not what a
+compiler or a registry would still say after a further edit, and it is the
+same kind of second implementation of a fact `cargo check` already owns that
+this document's own line-drawing exists to keep phase documents from doing.
+**Decision: keep both.** This change adds the new `#[deprecated]` alias at
+the name it retires without touching the 0.3.13 alias already in `spec.rs`,
+so afterward the claim carries two retired names, each still pointing at the
+name live when it was added — `PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce`
+still at `...WhenAnyPublish`, and `...WhenAnyPublish` now at the name this
+change gives it. No exception is carved out for this claim's own case: the
+document's rule is followed as written, not re-derived from a grep this
+change happens to have already run.
+
+The real cost is recorded rather than solved. An ordered-list claim renamed
+on every edit to the list it asserts accretes one alias per rename with
+nothing yet removing any of them — observed twice in two days on this exact
+claim (0.3.13, then this change) — and `cascade-seat` already owns the
+general fix, named above before this section existed to need it. This
+change does not widen that slice's scope or invent a narrower one of its
+own; it leaves the accretion standing, as every other rename in this
+document already does, for `cascade-seat` to resolve once, generally, from
+the compiler's own answer rather than from a document author's grep
+(Deferred item 19, below).
+
+The renamed claim is cited on `gate()` alongside `AGateWithNothingToPackageNamesNoPackageStep`
+and `TheExtraStepsFollowTheMutationStepInTheOrderConfigured`, unchanged; and
+on the same eight sites the no-package fix's own rename repointed —
+`mod.rs`'s five `#[implements]` sites (`Step`, `plan`, `gate`, `run_step`,
+`args_of`) and its one `#[validates]` test, six sites in one file, plus
+`publishing_members` and `is_member` in `project.rs`. The six `mod.rs`
+sites are citation-only edits at whichever phase's row already gives it
+that file — throughout Phases 3, 4, 5 and 7 for the five `#[implements]`
+sites (`gate`'s own body changes there too, but for its own unrelated
+reason, not because its citation moved); the test at Phase 5 — the cascade
+this rename's own Phase 4 and Phase 5 walk.
+
+**`project.rs:128` and `:196` are, again, in no phase's row at all.**
+"The cascade plan, seat by seat" (above) already made this argument once,
+for the previous rename's own two sites at the same two lines: `phase`'s
+own crate is `cargo-lid-rs`, but `project.rs` sits outside `src/phase/`,
+the only directory `own_table`/`companion_table` ever admits beyond
+`src/lib.rs` (Phases 3/4 only) — no phase agent 3 through 7 of this change
+can write it either. Repointing them from `...WhenAnyPublish` to the new
+name is therefore a hand commit, in the same slot this workspace already
+uses for `Project::setting_node` and `pub mod spec;` (above): between this
+change's own Phase 2 and Phase 3, the moment the new name and its
+`#[deprecated]` alias exist in `spec.rs` for the attribute to name. Landing
+it there rather than waiting costs nothing — nothing in Phases 3–6 of this
+change reads or writes `project.rs` — and rules out forgetting it before
+Phase 7's clippy step fires on the standing deprecation warning, exactly
+the reasoning the previous rename's own row already gives for the same two
+lines.
+
+The renamed claim's own validator,
+`phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once`
+(`mod.rs:2198`), is rewritten to assert the fuller list —
+`vec![Step::LldChecks, Step::Check, Step::Clippy, Step::Doc, Step::DocTests,
+Step::LibTests, Step::Package(..), Step::SyncCheck, Step::Mutants]` — which
+is red against `gate()`'s `todo!()` from Phase 3 onward and green once Phase
+6 restores the body above.
+
+**A sibling claim needs no rename, only its validator's literal updated —
+the "Shared leaves on a Phase 8 edit" pattern, generalised.**
+`AGateWithNothingToPackageNamesNoPackageStep`'s own sentence is about the
+*absence* of a package step when nothing publishes, which
+`Step::LldChecks` joining the front does not touch; its SUBJECT is
+untouched and it is not renamed. But its validator,
+`a_gate_with_nothing_to_package_names_no_package_step` (`mod.rs:2239`),
+asserts the floor by literal equality — `vec![Step::Check, Step::Clippy,
+Step::Doc, Step::DocTests, Step::LibTests, Step::SyncCheck,
+Step::Mutants]` — and that literal goes stale the moment Phase 6 restores
+`gate()`'s real body with `Step::LldChecks` at its head, exactly as
+`phase_sevens_stop_bumps_the_patch_version_from_the_manifest_at_head` and
+the nothing-to-commit test went stale under the rework change (Decisions,
+"Shared leaves on a Phase 8 edit," above) without their own claims having
+changed. **The claim itself is never in this change's red set — that much
+is true — but its validator is not green throughout, and a review of an
+earlier draft of this passage found that stated wrong.** The validator calls
+`plan(Phase::Seven, ..)`, which calls `gate()`, which is `todo!()` from this
+change's own Phase 3 until Phase 6 restores the real body; the call panics
+across that whole window, exactly as the renamed order claim's own validator
+does, and `the_extra_steps_follow_the_mutation_step_in_the_order_configured`'s
+validator panics the identical way for the identical reason, being likewise
+driven through `plan(Phase::Seven, ..)`. Nothing about this stops a phase's
+check from passing: `check_red` (`phase::red_set`) consults only the red
+set's own validators when it decides what must fail, and neither
+`AGateWithNothingToPackageNamesNoPackageStep` nor
+`TheExtraStepsFollowTheMutationStepInTheOrderConfigured` is a member of this
+change's red set, so a validator of either panicking between Phase 3 and
+Phase 6 is not a validator `check_red` is watching — the ordinary
+Phase-3-to-Phase-6 window this document already accepts for claims outside
+a change's own red set (Decisions, "Shared leaves on a Phase 8 edit," above),
+not a gap in this design. Both validators' literals are corrected at Phase
+6, alongside the body they assert against, as green work — the same
+conclusion the earlier, wrong draft reached, from the right reason rather
+than the wrong one.
+
+**A third claim is corrected in place, for a gap that predates this change
+and one this change adds to it.** `TheMissingSliceFailureNamesTheConventionAndNoPhase`
+reads the shared `NO_SLICE` message as serving "`Step::ForcedEdits` at phase
+2 and `Step::Red` at phase 5 alike." `Step::LldChecks`'s own arm has taken a
+slice the identical way since `Phase::One`'s own `Step::LldChecks` was
+written, so the sentence already undercounted the message's users before
+this change touched anything; this change adds a second, new occasion —
+phase 7 — rather than a new mechanism. Nothing about `NO_SLICE` or the arm
+that returns it changes, so the correction is the `PhaseTwoChecksTheClaimsBuild`
+precedent (Forced edits, above): a text corrected to match behaviour the
+code already has is a documentation defect under tenet 1, not a rename, and
+Phase 5 rewrites the validator as green work outside the red set. The
+sentence becomes —
+
+> When `run_step` reaches a step that needs a slice and has none, the
+> failure `NO_SLICE` carries shall name the branch convention alone and no
+> phase in particular, one message serving `Step::LldChecks` at phase 1 and
+> phase 7, `Step::ForcedEdits` at phase 2, and `Step::Red` at phase 5 alike.
+
+`the_missing_slice_failure_names_the_convention_and_no_phase` (`mod.rs:2085`)
+gains a third comparison — `run_step(&this_project(), None,
+&Step::LldChecks)` — asserted equal to the existing two, and its two
+`assert!` lines widen from `!red.contains("phase 5") &&
+!red.contains("phase 2")` to also refuse `"phase 1"` and `"phase 7"`.
+
+**Examined and left uncited: `run_step`'s `Step::LldChecks` arm itself gets
+no claim of its own.** Its symmetry with `TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor`
+was considered — a claim naming the arm and the call it makes — and
+rejected: that arm's body (`mod.rs:1324`) is not edited by any phase of this
+change, only reached from a new caller, and check 12's mutation step diffs
+against the last gate commit ("Check 12's base is the last gate," above), so
+no mutant of an unedited arm is generated by this change's own gate run in
+the first place. Citing a claim there would ask Phase 3 to wipe a leaf this
+change gives no reason to touch, breaking `Phase::One`'s own already-green
+use of the same arm for no gain this change owns — the same reasoning
+"Shared leaves on a Phase 8 edit" already gives for never wiping a leaf a
+change does not motivate changing.
+
+**Phase 7 thereby requires a resolvable slice, and that is accepted rather
+than worked around.** `run_step`'s `Step::LldChecks` arm has always been
+`lld_checks(project, slice.ok_or(NO_SLICE)?)` (`mod.rs:1324`) — it is
+`Phase::One`'s own arm, unchanged by this section — so once `gate()` reaches
+it, a bare `phase-check 7` off no `lld/<slice>` branch and given no
+`--slice` fails naming the convention, before any step runs, where today it
+runs the whole floor with `slice: None` and only trips on one if `Step::Red`
+or `Step::ForcedEdits` happened to be in it, which Phase 7's plan never
+carries. Verified rather than assumed: `slice_of_branch` (`mod.rs:1455-1457`)
+cuts a branch's name at the first `--`, so `lld/phase--gate-runs-the-document-checks`
+— this branch — resolves to `phase`, and `cargo lid-rs lld-check` with no
+`--slice` exits 0 here. The detached path already requires a slice
+unconditionally: `run` hands `gate_job::run_job` `slice.ok_or(NO_SLICE)?`
+(`mod.rs:168`), and `gate_job::start` itself takes `slice: &str`, not
+`Option<&str>` (`gate_job.rs:407`) — a caller starting a detached Phase 7
+job has always had to resolve one first. And `.github/workflows/gate.yml`
+runs the seven cargo steps, `sync --check`, `mutants --diff-base
+origin/main` and `mdbook build book` directly, never `phase-check` — CI
+holds no `lld/<slice>` branch convention to fail and is unaffected either
+way. The alternative — `gate()` skipping `Step::LldChecks` when no slice
+resolves — is rejected: it would reintroduce, as a silent pass, exactly the
+hole this section closes, and a `phase 7:` commit made from a branch outside
+the `lld/<slice>` convention is already outside the methodology this gate
+exists to enforce.
+
+This new user-visible behaviour — `phase-check 7` off a non-`lld/` branch
+with no `--slice` now failing before any step runs, where before this
+change it ran the whole floor — is decided here, but it is gated by no claim
+of its own: no validation drives `plan(Phase::Seven, ..)` or `gate()` with
+`slice: None` and asserts the failure `run_step`'s existing `Step::LldChecks`
+arm now produces. A later change that reintroduced the rejected
+alternative — `gate()` skipping `Step::LldChecks` when no slice resolves —
+would therefore break no validator anywhere in this workspace's own suite.
+Recorded as a deferred item rather than invented as a claim now (Deferred
+item 20, below): the behaviour follows entirely from `Step::LldChecks`
+joining the floor and `run_step`'s pre-existing arm, neither of which this
+section's own red set needs a new claim to redden, and manufacturing one
+here for a fact this section merely exposes would misattribute it.
+
+**The change closes the gap for all ten checks, not only the three that
+read beside the document.** `lld_review::Check` (`lld_review/mod.rs:146-178`)
+has ten variants; `ShapeAgrees`, `ReuseRowsLinked` and `ReuseRowDeps` are the
+three the hazard above names, but `check_all` runs the whole set every time
+`lld_checks` runs, so a document hand-edited between this slice's own Phase
+1 and its Phase 7 to drop its `## Decisions & Alternatives` table, or to
+name a `## Shape` row with no backticked identifier, is caught here too — a
+reader who assumes only the Shape table was ever at risk has read this
+passage too narrowly.
+
+**A hazard this change leaves for a hand commit.** `lld_review/lld.md`'s own
+Deferred item 3 becomes false the moment this lands: `Step::LldChecks` no
+longer runs "at Phase 1 and nowhere else." That document is another slice's
+— `admits_file` refuses a `phase` phase agent's write to it exactly as it
+refuses this slice's own `lld.md` to every phase (Hazards specific to this
+change's own phases, above) — so correcting it is a main-session hand
+commit on this branch, after this slice's own Phase 7, the same seat the
+Shape-row correction above used. Until that commit lands, `lld_review/lld.md`
+states a limitation this change has already removed. Because `lld-check`
+resolves only the `phase` slice on this branch (`slice_of_branch` names
+`phase` alone, above), the commit must also run `cargo lid-rs lld-check
+--slice lld-review` by hand — the installed hook checks the branch's own
+slice, never a foreign one it edits in passing.
+
+**A second document, checked for the same reason, needs the same
+treatment.** `cargo-lid-rs/src/catalog/lld.md` names this claim in prose —
+"the `phase` slice's own claim `PhaseSevenRunsTheGateInOrder`, which states
+the step list *as a claim*" — a shortened form that already matched neither
+`...WhenAnyPublish` nor the bare pre-0.3.13 name in full, and now matches
+the renamed claim less, not more. Nothing `catalog`'s own gate reads
+depends on the exact text, so this change makes nothing there *false* the
+way it makes `lld_review/lld.md`'s Deferred item 3 false — but a claim name
+a reader cannot find by searching for it is a small defect in its own
+right, worth fixing while this rename's cascade is already being walked
+rather than left for whoever notices it next. `catalog/lld.md` is
+`catalog`'s document, not `phase`'s — the
+same `admits_file` refusal applies — so this, too, is a main-session hand
+commit, made alongside the `lld_review/lld.md` correction above, after this
+slice's own Phase 7, updating the quoted fragment to name the claim this
+change leaves live, and it must also run `cargo lid-rs lld-check --slice
+catalog` by hand, for the same reason the `lld_review/lld.md` commit runs it
+for `lld-review`: this branch's own `lld-check` never resolves either slice
+on its own.
+
+The same commit corrects one more thing in that file this change makes
+stale: `catalog/lld.md`'s own opening sentence, "Six places state a gate,"
+naming `CLAUDE.md`, README §4.5, the skill's `phase-7.md`,
+`.github/workflows/gate.yml`, `phase::plan` in Rust, and this slice's own
+claim (`catalog/lld.md:6-10`; the count is repeated at `catalog/lld.md:513`).
+That enumeration was drawn over what stated *the gate's* order; before this
+change the ten LLD checks were `Phase::One`'s own mechanism, never part of
+"the gate" `catalog/lld.md` is describing, so nothing about them belonged in
+that list. Once `Step::LldChecks` joins the floor, the checks' own order and
+membership — `lld_review::Check`'s ten variants and where `lld_review/lld.md`
+states them — is itself now a copy of a fact about the gate that the six
+named places do not include, and "six" undercounts by at least the one this
+change adds. Fixing the sentence and its count is `catalog`'s document to
+own, not this section's to resolve in full — recorded here as what makes it
+stale, corrected in the same hand commit as the shortened claim reference,
+since both land in the same file for the same underlying reason.
+
+**Four more copies of the list, verified against the tree rather than
+assumed, with their own landing slots.** README §4.5's own rule —
+"every copy of the list a project keeps must match" — reaches artifacts this
+section has not yet named, once the list it copies now begins with the LLD
+checks.
+
+1. **`lid-rs/skill/references/phase-7.md`** — the canonical copy; read in
+   full, it opens "In order, all gating (README §4.5 verbatim — a change to
+   either copy must reach both)" and lists the seven cargo-ish lines with no
+   LLD-checks line above them. Its own `.claude/skills/lid-rs/references/phase-7.md`
+   mirror is what `Step::SyncCheck` byte-compares it against — so this is the
+   one obligation among the four whose omission does not merely leave a
+   document stale, it **breaks this change's own gate**: correcting the
+   canonical file without following it with `cargo lid-rs sync` leaves the
+   mirrored copy under `.claude/` reading the old, LLD-checks-free list, and
+   `Step::SyncCheck` — already in the floor today, unconditionally, for
+   every slice — fails on that drift the first time this branch's own Phase
+   7 runs. This hand commit, canonical edit and `sync` run together, must
+   therefore land **before this slice's own Phase 7**, not after it with the
+   other three.
+2. **`CLAUDE.md`** — its own gate block (the fenced `bash` list this
+   workspace's CLAUDE.md carries) and the sentence "`phase-check 7` is the
+   floor." This is the copy the main session runs by hand for a Phase 1
+   commit and after a watchdog kill ("Phase 7 gate duration in a hook,"
+   Decisions, above), so a stale copy here leaves the hole open on exactly
+   the path the human personally takes, not only the automated one.
+3. **`README.md` §4.5** itself — the ordered `bash` block at `README.md:786-805`
+   gains the LLD-checks line at its head. `book/src/spec/gates.md` needs no
+   separate edit: it is `{{#include ../../../README.md:gates}}` (verified by
+   reading the file), so correcting the anchor `README.md` already carries
+   is what `mdbook build book` assembles from; treating the book as a
+   second copy to edit would itself be the mistake this rule exists to
+   catch.
+4. **`phase::gate`'s own doc comment**, `cargo-lid-rs/src/phase/mod.rs:1261-1270`
+   (verified by reading it) — "README §4.5 in order — the five cargo steps,
+   then... " — is stale the moment `Step::LldChecks` heads the floor it
+   describes. This one is not a hand commit: it sits inside `mod.rs`, which
+   this slice's own phases already own throughout Phases 3, 4, 5 and 7, so
+   it is corrected at **Phase 3**, alongside the signature and the `todo!()`
+   body the skeleton writes there — a doc comment is part of what a
+   layer-0 skeleton states, not something later phases catch up to. `Step`'s
+   own enum-level doc comment, `mod.rs:81-82` ("the closed set of things a
+   check runs, which is README §4.5's list and the red run"), was also
+   examined for the same staleness and needs none: it names the list
+   generically, without enumerating an order, and `Step::LldChecks` is
+   already one of its variants (`mod.rs:121`, landed by an earlier change)
+   — so nothing in its own text becomes false here, and it is recorded as
+   examined so a later reader does not re-raise it.
+
+**Two copies checked and found to need no change, with the reason on the
+record so a reviewer does not re-raise them.** `.github/workflows/gate.yml`
+and `cargo-lid-rs/templates/gate.yml` (read in full) both run the seven
+cargo-ish steps directly, as their own shell lines, never through
+`phase-check` or `lld-check` — neither file invokes the tool's own gate at
+all, so neither one *claims* to reproduce `phase-check 7`, and this change
+only touches what `phase-check 7` runs. And `lld-check` needs a resolvable
+slice (`Step::LldChecks`'s arm, `slice.ok_or(NO_SLICE)?`, above): a CI run
+on `main` checks out no `lld/<slice>` branch and is given none, so the LLD
+checks have no slice to run against even if CI called them. `cargo-lid-rs/templates/AGENTS.md`
+carries no gate list of its own either (its "The eight phases" section
+names the phases, not the gate's steps) and is likewise untouched. Recorded
+as a deferred item rather than solved here: a whole-workspace document
+check — every slice's LLD checked at once, needing no branch to resolve a
+slice from — is what CI would need before it could carry this step at all,
+and nobody has costed what that check would be (Deferred item 21, below).
 
 ### The phase agents
 
@@ -4338,6 +4789,14 @@ its own red set is exactly the two new claims named in the table below.
 | `SliceCrates::claims_seat`, versus a second inline test of `self.companion` | A new accessor beside `claims_crate`, citing the same claim, so `claims_file` asks the decision once through a name rather than matching `self.companion` itself | An inline `match &crates.companion { .. }` inside `claims_file` | The has-a-companion test is one decision, already made once for `claims_crate`; a second `match` over the same field inside `claims_file` would be a second implementation of it, and `claims_file` would then be doing a decision and a unit of work in the same function body, which the dispatch/work rule refuses. `TheCompanionSeatsClaimsFileIsItsModuleDirectorysSpec` already carries three implementers on the same principle (`seat_claims`, `seat_verdict`, `seat_workspace_paths`); this is the fourth instance of that pattern in this document, not a new one. **Claims:** none new; `claims_seat` is a second implementer of the existing `AProcMacroSlicesClaimsAreHeldByItsCompanion`, which has two existing validators, not one — `policy.rs:2208-2214`, testing `claims_crate` over `with_companion()` and an inline `SliceCrates { companion: None, .. }` (never `own_only()`, which no line of that test calls), and the end-to-end test at `mod.rs:2789-2807` (retargeted to `claims_file`, Behaviour above). `claims_seat` gains two assertions over the `policy.rs` one's own two arms — green work on a claim outside this change's own red set, not a red-set member. |
 | Where the two new claims are cited | `ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec` on `claims_file` *and* `check_red`; `ASlicesClaimsAreNeverAnotherCratesClaimsFile` on `slice_claims` alone | The first on the helper alone; the second also on `check_red` or `all_slice_claims` | Check 12's plan for a mutated function is exactly the validators of the specs that function itself cites. cargo-mutants replaces a function's return value wholesale, never a call argument and never an individual match arm, so the mutant at stake for `check_red` is its own whole-body replacement, `Ok(())` — already caught end-to-end by the existing validator at `mod.rs:2930-2940`, but only for the claims `check_red` already cites, not for the new resolution claim unless `check_red` also carries its citation ("A narrow citation narrows the mutant plan"). `check_red` implements no matching rule of its own, so citing the second claim there, or on `all_slice_claims`, would widen check 14's naming and check 12's plan on a false basis; that claim is `slice_claims`'s alone. **Claims:** as chosen. |
 | `gate_base`'s no-gate-commit short-circuit, and `layout::spec_file`'s crate-relative answer | Both examined, both untouched | Folding a companion adjustment into either | `gate_base` answering "every claim is red" when the history holds no gate commit is correct on a fresh slice regardless of this defect, and this change gives it no reason to change. `layout::spec_file`'s crate-relative answer is exactly what its own doc says it is — the caller's job to place — and this change is that placement finally happening, not a reason to move it. **Claims:** none; recorded so a later reader does not re-raise either. |
+| Where `Step::LldChecks` joins the gate | First, before `Step::Check` — inside `gate()`'s own floor, not a separate pass the tool runs ahead of README §4.5: README §4.5 is revised to begin its list with the LLD checks, not diverged from (Ruling, "`Step::LldChecks` is inside the gate," above) | Appended after the floor, beside `Step::Extra`; placed beside the other document-ish step, `Step::SyncCheck`; left as a passage read as running "before" the gate rather than as its first step | Measured 2026-09-15: `cargo lid-rs lld-check --slice phase` runs in 0.09 s total, against a gate measured at 1087 s ("The gate runs detached," above), 854 of which is check 12 alone. A check that costs nothing must not wait behind the one that costs most — the floor already orders itself cheapest-and-most-specific first, and a stale document should fail in the gate's first second rather than after its 854th. **Claims:** renamed, `PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish` → `PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish`, a new `#[deprecated]` alias added at the name just retired, alongside the 0.3.13 alias already there — both kept, reversed after review ("Both aliases are kept," above) — `#[lid(free)]` kept (`Step::LldChecks` joins the gate, above). |
+| Whether `project.rs:128` and `:196` repoint under a phase's row or a hand commit | A hand commit, between this change's own Phase 2 and Phase 3 — the same slot `Project::setting_node` and `pub mod spec;` already use | Treating them as part of the `mod.rs` cascade, repointed at whichever phase's row already owns that file | `project.rs` sits outside `src/phase/`, the only directory this slice's phases may write beyond `src/lib.rs`, exactly as "The cascade plan, seat by seat" (above) already found for the previous rename's own two sites at the same two lines — a fact about the seat, not about which rename is current, so it holds again here unchanged. **Claims:** none; a citation-only edit outside any phase's row ("`project.rs:128` and `:196` are, again, in no phase's row at all," above). |
+| Whether Phase 7 may run with no resolvable slice | No — `Step::LldChecks` needs one the same way `Step::Red` and `Step::ForcedEdits` already do, so a bare `phase-check 7` off no `lld/<slice>` branch and given no `--slice` now fails naming the convention before any step runs | `gate()` skipping `Step::LldChecks` when no slice resolves, running the rest of the floor silently | Skipping would reintroduce, as a silent pass, exactly the hole this change closes, and a `phase 7:` commit made from a branch outside the `lld/<slice>` convention is already outside the methodology. Verified rather than assumed: `slice_of_branch` (`mod.rs:1455-1457`) resolves this branch, `lld/phase--gate-runs-the-document-checks`, to `phase`, and `cargo lid-rs lld-check` with no `--slice` exits 0 here; `gate_job::start` (`gate_job.rs:407`) already takes `slice: &str`, not `Option`, so the detached path has always required one; `.github/workflows/gate.yml` runs the seven cargo steps, `sync --check`, `mutants` and `mdbook build book` directly and never `phase-check`, so CI is unaffected either way. **Claims:** none new; see the next two rows. |
+| `TheMissingSliceFailureNamesTheConventionAndNoPhase`'s own completeness | Corrected in place: the sentence names `Step::LldChecks` at phase 1 and phase 7 too, alongside the two it already named | Leave it naming only `Step::ForcedEdits` and `Step::Red`; rename | `Step::LldChecks`'s arm has taken a slice this way since `Phase::One`'s own `Step::LldChecks` was written, so the sentence undercounted the message's users before this change touched anything; this change adds a second, new occasion rather than a new mechanism. Nothing about `NO_SLICE` or the arm returning it changes, which is the `PhaseTwoChecksTheClaimsBuild` precedent (Forced edits, above) for correcting in place: a text corrected to match behaviour the code already has is a documentation defect under tenet 1, not a rename, and Phase 5 rewrites the validator as green work outside the red set. **Claims:** `TheMissingSliceFailureNamesTheConventionAndNoPhase`, corrected in place, no rename. |
+| Whether `AGateWithNothingToPackageNamesNoPackageStep` needs a rename too, since the concrete list its validator asserts changes | No — corrected in place: only the validator's `floor` literal gains `Step::LldChecks` at its head | Rename, since the list its test constructs by value is no longer accurate once `Step::LldChecks` joins | The claim's own SUBJECT — that no package step runs when nothing publishes — is untouched by where the LLD checks sit; only a validator's literal needs to keep up, which is the "Shared leaves on a Phase 8 edit" pattern (above) generalised: a validation whose claim did not change and whose behaviour moved under it is rewritten as green work at the phase the moved behaviour lands in (Phase 6, alongside `gate()`'s restored body), without re-entering the red set. **Claims:** `AGateWithNothingToPackageNamesNoPackageStep`, validator's literal corrected, no rename. |
+| Whether `run_step`'s `Step::LldChecks` arm (`mod.rs:1324`) needs a claim of its own now that the gate reaches it | No; examined and left uncited | A new claim, symmetric to `TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor`, naming the arm and the call it makes | That arm's body is not edited by any phase of this change, only reached from a new caller — `gate()` — and check 12's mutation step diffs against the last gate commit ("Check 12's base is the last gate," above), so no mutant of an unedited arm is even generated by this change's own gate run. Citing a claim there would ask Phase 3 to wipe a leaf this change gives no reason to touch, breaking `Phase::One`'s own already-green use of the same arm for no gain this change owns. **Claims:** none; recorded so a later reader does not propose one. |
+| `lld_review/lld.md`'s Deferred item 3, which this change makes false | Corrected by a main-session hand commit on this branch, after this slice's own Phase 7 | Leaving it, since it is another slice's document; widening this slice's own policy to admit writing it | It is another slice's document — `admits_file` refuses a `phase` phase agent's write to it exactly as it refuses this slice's own `lld.md` to every phase (Hazards specific to this change's own phases, above) — so no phase of this change may correct it, and leaving it uncorrected would ship a stated limitation this change has already removed. Widening the policy to admit a foreign slice's document is the confused-deputy door this document already keeps shut (Forced edits, Deferred item 14, above), so a hand commit is the seat this workspace already uses for exactly this shape of obligation (the Shape-row correction, above, is the precedent). **Claims:** none; the obligation is recorded here, not discharged here. |
+| `catalog/lld.md`'s shortened, now-stalest-yet reference to this claim | Corrected in the same main-session hand commit as `lld_review/lld.md`, after this slice's own Phase 7 | Leaving it, since the fragment was already inexact before this change and nothing `catalog`'s own gate reads depends on its exact text | The quoted fragment, `PhaseSevenRunsTheGateInOrder`, has never matched a real identifier in this crate, but this change makes it match less of the current name than it did before, and a name a reader cannot find by searching is the exact defect this document's own history keeps re-finding at cost. `catalog/lld.md` is `catalog`'s document, not `phase`'s, so `admits_file` refuses this slice's write to it the same as `lld_review/lld.md`'s — no phase of this change may correct it. **Claims:** none; the obligation is recorded here, not discharged here. |
 
 ## Open Questions & Future Decisions
 
@@ -4559,6 +5018,48 @@ The defect blocks **two** of the remaining slices, not one: slice 18
     claims happened to hold. Nothing in this document settles which of the
     two is the methodology's default; both are observed, neither is
     designed.
+18. Splitting a whole-ordered-list claim, such as this section's own
+    `PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish`,
+    into one claim per step, so that inserting a step renames nothing (or
+    renames only the neighbours whose position moved) instead of growing
+    the whole-list claim's own name by a clause every time the list
+    changes. Not costed: how many claims the split creates for a floor this
+    size, whether check 14's naming rule still reads cleanly against a
+    validator asserting one step's place among many rather than the list
+    once, and whether a per-step claim can state "runs before/after" at all
+    without silently reintroducing the whole list as an ordering nothing
+    then declares in one place. This change accretes the one whole-list
+    claim's name instead ("The name accretes, and that is accepted,"
+    above), leaving the split's cost unmeasured for the next reader who
+    proposes it.
+19. The alias-accretion cost this section's own reversal accepts rather than
+    solves ("Both aliases are kept," above): an ordered-list claim renamed on
+    every edit to the list it asserts accretes one `#[deprecated]` alias per
+    rename, with nothing yet removing any of them — observed twice in two
+    days on this file's own phase-7 order claim (the 0.3.13 rename, then
+    this one). `cascade-seat` ("The line this draws," above) already owns
+    the general fix — deleting an alias no citation names any more, answered
+    from `cargo check`'s own diagnostics or a citation count taken after a
+    rename, not from a grep run once by a phase document's author — and this
+    change leaves that fix uninvented rather than narrowing it to this one
+    claim's case.
+20. Whether `phase-check 7`'s new failure mode — off a non-`lld/` branch
+    with no `--slice`, failing before any step runs rather than running the
+    floor with `slice: None` — should carry a claim of its own ("Phase 7
+    thereby requires a resolvable slice," above). It is decided here and
+    gated by no validation: nothing drives `plan(Phase::Seven, ..)` or
+    `gate()` with no slice and asserts the failure `run_step`'s existing
+    `Step::LldChecks` arm now produces, so a later change reintroducing the
+    rejected silent-skip alternative would break no test in this workspace's
+    own suite. Left for whoever writes that claim, rather than manufactured
+    here for a fact this section merely exposes.
+21. Whether CI could ever carry `Step::LldChecks` ("Two copies checked and
+    found to need no change," above). `.github/workflows/gate.yml` runs its
+    seven steps directly and holds no `lld/<slice>` branch to resolve one
+    from, so `lld-check` cannot run there today. A whole-workspace document
+    check — every slice's LLD checked at once, needing no branch-derived
+    slice — is what closing that gap would need; nobody has designed or
+    costed it, and this change does not attempt to.
 
 ## References
 

@@ -4,6 +4,7 @@ In order, all gating (README §4.5 verbatim — a change to either copy must
 reach both):
 
 ```bash
+cargo lid-rs lld-check     # the LLD's own ten mechanical checks, first because they're cheapest
 cargo check --all-targets
 cargo clippy --all-targets -- -D warnings
 RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --no-deps --document-private-items

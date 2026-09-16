@@ -740,12 +740,19 @@ is not this amendment's to do (see Deferred).
    questions the reader raised and which of those a later phase would have
    stopped on. Until several slices have run under it, the list is this
    session's evidence and no more.
-3. The agreement checks run at Phase 1 and nowhere else, so a signature
-   changed at Phase 4 under a document nobody re-read is not refused
-   until that slice's next Phase 1. Closing it is `Step::LldChecks` in
-   `plan(Phase::Seven)`, which is the phase slice's commit — and it would
-   put every document's agreement inside the gate's longest phase, so it
-   is worth measuring the added time before it is added.
+3. **Closed in 0.3.16.** The agreement checks ran at Phase 1 and
+   nowhere else, so a signature changed at Phase 4 under a document
+   nobody re-read was not refused until that slice's next Phase 1.
+   `Step::LldChecks` now sits at the head of `gate()`'s floor, ahead
+   of `Step::Check` rather than behind the rest of it, in the phase
+   slice's commit that named this item as its reason: a check
+   costing nothing must not wait behind the one costing most. That
+   is the measurement this item's own condition asked for before it
+   was added: `cargo lid-rs lld-check --slice phase` runs in 0.09 s,
+   against a gate measured at 1087 s, of which check 12 alone is
+   854. The closure covers all three checks that read beside the
+   document — `ShapeAgrees`, `ReuseRowsLinked` and `ReuseRowDeps` —
+   not Shape rows alone.
 4. Parameter names are not compared, because the reading answers with
    types and the tables write names. A row whose argument names have
    drifted from the source's passes every check here. What would close it

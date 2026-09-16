@@ -100,23 +100,34 @@ pub struct PhasesThreeAndFourCheckTheSkeletonTypeChecks;
 // what `#[implements]` names as the implementer of both.
 
 /// When phase 7 is checked, the tool shall run the README §4.5 gate in its
-/// order — check, clippy, doc, doctests, lib tests, then, only when the
-/// workspace has a publishing member, one `cargo package` naming all of them
-/// at once, then `sync --check`, then `mutants` — and when the workspace has
-/// none, that same order with no package step in it at all.
+/// order, beginning with the LLD checks, then check, clippy, doc, doctests,
+/// lib tests, then, only when the workspace has a publishing member, one
+/// `cargo package` naming all of them at once, then `sync --check`, then
+/// `mutants` — and when the workspace has none, that same order with no
+/// package step in it at all.
 #[derive(Spec)]
 #[lid(free)]
-pub struct PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish;
+pub struct PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish;
 
 /// The name
-/// [`PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish`]
+/// [`PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish`]
+/// carried before the gate's own LLD checks joined its floor as its first
+/// step. The alias registers no claim, so the graph sees only the claim it
+/// points at; every citation of this name warns with its replacement, and
+/// those citations are the later phases' work list.
+#[deprecated = "replaced by PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish"]
+pub type PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish =
+    PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish;
+
+/// The name
+/// [`PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish`]
 /// carried while the package step was as unconditional a member of the gate's
 /// order as the steps around it. The alias registers no claim, so the graph
 /// sees only the claim it points at; every citation of this name warns with its
 /// replacement, and those citations are the later phases' work list.
-#[deprecated = "replaced by PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish"]
+#[deprecated = "replaced by PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish"]
 pub type PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce =
-    PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish;
+    PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish;
 
 /// When [`plan`](crate::phase::plan) is asked for phase 7 with no publishing
 /// member, the vector it answers with shall carry no `Step::Package` at all —

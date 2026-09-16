@@ -784,6 +784,7 @@ added a gate. Constraint 3 cuts both ways.
 ### 4.5 The gate, in order
 
 ```bash
+cargo lid-rs lld-check                            # the LLD's own mechanical checks (§8)
 cargo check --all-targets                        # 1, 4, 13, 14, Traceable
 cargo clippy --all-targets -- -D warnings        # 3, 6, 7, 8, 9
 RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" \
@@ -804,7 +805,11 @@ cargo lid-rs mutants                             # 12 (scope from metadata;
                                                  #     --full / --diff-base override)
 ```
 
-Cheapest and most specific first. Mutation runs last because it's the only step
+Cheapest and most specific first: `cargo lid-rs lld-check` leads because it
+costs milliseconds and builds nothing, reading only the slice's own LLD —
+resolved from the `lld/<slice>` branch name, or `--slice <name>` — for the
+mechanical properties [§8](https://bradvoth.github.io/lid-rs/spec/flow.html)'s
+Phase 1 discussion names. Mutation runs last because it's the only step
 that rebuilds. `cargo package` applies to crates that publish: it builds the
 tarball without the workspace around it, which is what catches an `include_str!`
 reaching outside a package root ([§11](https://bradvoth.github.io/lid-rs/spec/layout.html)).

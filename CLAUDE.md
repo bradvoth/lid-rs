@@ -64,6 +64,7 @@ cargo-lid-rs --locked` after merging): a worker here edits the hook's own
 source.
 
 ```bash
+cargo run -p cargo-lid-rs -- lld-check   # the ten LLD document checks; needs a resolvable slice (branch `lld/<slice>`, or `--slice <name>`)
 cargo check --all-targets
 cargo clippy --all-targets -- -D warnings
 RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --no-deps --document-private-items

@@ -3,17 +3,21 @@
 ## Context and Design Philosophy
 
 Every check this project runs is a shell line somewhere, and the copies have
-diverged. Six places state a gate: `CLAUDE.md`, README
-[§4.5](https://bradvoth.github.io/lid-rs/spec/gates.html),
-`lid-rs/skill/references/phase-7.md` (byte-gated against README by
-`sync --check`), `.github/workflows/gate.yml`, `phase::plan` in Rust, and the
-`phase` slice's own claim `PhaseSevenRunsTheGateInOrder`, which states the step
-list *as a claim*. Where they disagree nothing notices: `phase-check 7` runs
-`cargo package -p <crate>` per crate, which cannot resolve a sibling at a
-version not on crates.io, while `CLAUDE.md`'s single invocation can — and
-because `gate()` orders `Package` before `SyncCheck` and `Mutants` and stops at
-the first failure, **`sync --check` and check 12 have never run under the
-hook**, on any slice.
+diverged. Eight places state a gate: `CLAUDE.md`'s hand-run block; README
+[§4.5](https://bradvoth.github.io/lid-rs/spec/gates.html), which
+`book/src/spec/gates.md` follows by `{{#include}}`;
+`lid-rs/skill/references/phase-7.md` (mirrored into `.claude/`, which
+`sync --check` byte-gates — but nothing byte-gates this copy itself against
+README); `.github/workflows/gate.yml`; `cargo-lid-rs/templates/gate.yml`;
+`cargo-lid-rs/templates/AGENTS.md`; `phase::gate` in Rust; and the `phase`
+slice's own claim
+`PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish`,
+which states the step list *as a claim*. Where they disagree nothing notices:
+`phase-check 7` runs `cargo package -p <crate>` per crate, which cannot
+resolve a sibling at a version not on crates.io, while `CLAUDE.md`'s single
+invocation can — and because `gate()` orders `Package` before `SyncCheck` and
+`Mutants` and stops at the first failure, **`sync --check` and check 12 have
+never run under the hook**, on any slice.
 
 This slice makes a check a **command with a report**: one fixed invocation, one
 finding schema, `target/lid/<command>.json`, and a human rendering generated
