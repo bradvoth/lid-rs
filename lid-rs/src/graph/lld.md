@@ -210,6 +210,188 @@ variants) *and* carries a genuine unclaimed variant, then call
 any one claim it cites and this test's assertion is that claim's, reached
 through one more layer.
 
+## Check 26 joins `intent_graph!()`
+
+Burn-down 3.2, change B of two. Check 26's verdict — `trace::render`,
+`trace::document_path`, `trace::committed`, `trace::stale` — has existed as
+library code in `lid-rs/src/trace/` since the trace slice gated at `432acb4`,
+its emission withheld for a recorded reason (`lid-rs/src/trace/lld.md`,
+"What lands by hand", item 2): once `intent_graph!()` emits the freshness
+test, every slice's Phase 7 runs it, every slice's claims make its own
+crate's document stale, and no phase's own path row may write
+`docs/intent/trace.md` — so no later slice could reach a Phase 7 commit.
+
+**That blocker is gone.** `cargo-lid-rs` 0.3.23 (`f7d6118`, change A of this
+burn-down item) adds `Step::Regen` to the Phase 7 floor, immediately before
+`Step::LibTests`: it runs `cargo test --lib --locked -- --ignored regen`
+through the same `cargo_step` path every other floor step takes, and
+`policy::staged_paths` chains `policy::regenerated_document_paths`'s answer —
+every workspace library member's `docs/intent/trace.md` at Phase 7, none at
+any other phase — as a third term beside the phase's own allowed paths.
+Inert until a `regen` test exists to match `-- --ignored regen`: with
+nothing to run, the step exits 0 and writes nothing, which is why change A
+could land first, inert, ahead of this one. This change is the first time it
+does anything.
+
+### Two new leaves, not two compositions inside the macro
+
+The 3.4 pattern (`every_variant_has_a_claim` delegating to `outcome_orphans`,
+above) is followed rather than reopened. Check 26 needs two behaviours a
+`macro_rules!` body cannot hold: reading whether the crate's committed
+document agrees with what its registry renders, and writing the document.
+Composing either inline in `intent_graph!()`'s own tokens would put them
+where nothing can carry `#[implements]` — unclaimable, and, because Phase 5
+reddens a claim by calling the item that carries it, unreddenable. That is
+precisely the property check 26 exists to hold, so the composition gets an
+item, matching `outcome_orphans`'s own reasoning exactly rather than
+restating it as new: this repo's standing answer for behaviour with nowhere
+to be cited is to give it an item, not to accept that it has none.
+
+Two leaves, not one, because the two behaviours have different callers under
+the gate: `Step::LibTests` must reach the read half (a freshness test that
+only compares), and `Step::Regen` must reach the write half (an `#[ignore]`d
+test that writes) — `lid-rs/src/trace/lld.md`'s own Decisions table already
+drew this line ("`regen` is `#[ignore]`d; the freshness test is not... a
+self-repairing check is a check that never fails twice, so it is not a
+check") and it is not this slice's to redraw. Both leaves live in
+`lid-rs/src/graph/`, the macro's own module, the same home `outcome_orphans`
+took — not in `lid-rs/src/trace/`, which is not this branch's slice and
+whose LLD (this document's own sibling) draws its boundary at the generator,
+the committed document, and check 26's registry-only comparison, nothing
+about `intent_graph!()`'s own emission.
+
+`trace_is_stale(crate_name, specs, impls, validations, manifest_dir) ->
+Result<Option<String>, CanaryStripped>` composes `trace::render`,
+`trace::document_path` and `trace::committed` into `trace::stale`'s verdict,
+refusing wherever `render` does — the only way it can fail, since
+`trace::committed` reads an absent file as the empty string and does no
+failing I/O. `write_trace_document(crate_name, specs, impls, validations,
+manifest_dir) -> Result<(), String>` composes the same `render` and
+`document_path`, then creates the document's parent directory and writes
+it — real I/O that `create_dir_all` and the write itself can each fail on a
+read-only filesystem, a permissions problem, or a path that is not a
+directory, so this leaf's error carries a message rather than
+`CanaryStripped`: the canary refusal formatted with the same words the
+other emitted tests use, or the write failure naming the path it could not
+reach. The two leaves' error types are not the same, and deliberately —
+see Decisions, below. Both take `manifest_dir` beside the four registry
+slices, because both need `trace::document_path`, which `trace::render`
+alone does not.
+
+### The regen test's name, and the near miss it must not become
+
+`Step::Regen`'s own invocation is `cargo test --lib --locked -- --ignored
+regen` — a substring filter over `#[ignore]`d tests, fixed in shipped code
+(`cargo-lid-rs/src/phase/mod.rs:1505`). The write leaf's emitted test is
+therefore named `regenerate_trace_document`, which contains that substring;
+the read leaf's is named `trace_document_is_fresh`, which does not, so it is
+never selected by the filter regardless of whether it is `#[ignore]`d (it is
+not).
+
+The workspace's only other `#[ignore]`d test is
+`end_to_end_one_turn_on_a_real_door`
+(`cargo-lid-rs/src/headless_canopy_agent/turn.rs:1201`), gated on
+`CANOPY_KEY` and dialling a real network door. Its name carries no substring
+"regen", so `-- --ignored regen` does not select it; that is a fact about
+`regenerate_trace_document`'s own chosen name, not a coincidence to leave
+unstated, since a filter substring that did match it would put a live
+network call inside every Phase 7's `Step::Regen`.
+
+### Directory creation is unconditional, inside the write leaf
+
+`cargo-lid-rs`, `lid-rs-shape` and `xtask` hold no `docs/intent/` directory
+today. `write_trace_document` creates it every time, whether or not one
+exists, rather than checking first: `cargo-lid-rs/src/phase/lld.md`'s own
+Decisions table already settled that the regen "always writes something"
+and relies on the staging pipeline's two filters (`changed_within`,
+`stage_and_commit`) rather than a guard here to decide what changed — a
+guard inside this leaf would duplicate a check its only two callers already
+make. The same unconditional write applies to `render`'s empty-document
+case: a crate with no claims of its own still gets a file written
+(containing the empty string), matching `trace::render`'s own decision not
+to special-case that crate, rather than a written-or-not branch this leaf
+would have to justify separately.
+
+### Both leaves' failures are `.expect()`ed, not swallowed
+
+`trace_document_is_fresh` treats `Err(CanaryStripped)` exactly as
+`every_spec_has_an_implementer` and `every_variant_has_a_claim` already
+treat their own canary refusals: `.expect("canary triple missing - registry
+cannot be trusted (README §5.3)")`, so a stripped canary fails the test
+outright rather than being read as "nothing to check".
+
+`regenerate_trace_document` cannot use that same literal, because
+`write_trace_document`'s `Err(String)` is not always the canary — it may
+instead be a path `create_dir_all` or the write itself could not reach. It
+is `.expect()`ed too, with a message naming that the regen failed rather
+than naming which of the two happened; the `String` itself, surfaced by
+`.expect()`'s own `Debug` formatting of the `Err`, says which — the canary
+refusal formatted with the same words the read leaf's literal uses, or the
+write failure naming the path. Panicking in a test is correct for both, and
+swallowing either — silently declining to write over a stripped registry,
+or silently declining to write over an I/O failure — would be
+indistinguishable, at the next freshness check, from a regen that ran and
+wrote nothing because the crate genuinely has no claims. That is exactly the
+ambiguity `render`'s own refusal exists to prevent
+(`lid-rs/src/trace/lld.md`, "The generator is a pure function...").
+
+### Zero hand commits
+
+State this plainly because it reverses `lid-rs/src/trace/lld.md:454-471`'s
+own plan. That plan — run this branch's Phases 2 through 7 with no emission
+at all, then land the emission, the phase-policy answer, and the first five
+generated documents together in one hand commit followed by a hand gate run
+— was written before `Step::Regen` existed and had no other route to the
+tree open to it. It is superseded, not merely updated: with `Step::Regen` in
+the Phase 7 floor, this branch's own Phase 7 stop is the first time the step
+ever does anything. The floor runs `Step::Check` through
+`Step::Doc`/`Step::DocTests`, then `Step::Regen` — which now matches
+`regenerate_trace_document` and writes all five documents — then
+`Step::LibTests`, which now matches `trace_document_is_fresh` and compares
+each just-written document against a just-rendered one and passes, then the
+stop stages every one of the five through `staged_paths`'s
+`regenerated_document_paths` term and commits them alongside this slice's
+own code, in the ordinary Phase 7 commit. No phase of this branch writes
+`docs/intent/trace.md` by hand; no commit follows Phase 7 to do it either.
+`cargo-lid-rs/src/phase/lld.md`'s own Deferred item 27 records the same
+reversal from the other side.
+
+### The scaffolded-project consequence
+
+`cargo-lid-rs/templates/lib_footer.rs:7` wires `intent_graph!()` into every
+project `cargo lid-rs new` scaffolds, so `trace_document_is_fresh` and
+`regenerate_trace_document` land there too, unconditionally, the moment this
+change ships. A scaffolded project whose own claims are not empty is stale
+on its very first `cargo test --lib`, since nothing has written
+`docs/intent/trace.md` yet; `repair_message` names the exact invocation, and
+that project's own first Phase 7 self-heals it through its own
+`Step::Regen` — the same machinery, not a special case for a fresh scaffold.
+Already recorded, from the other side, as Deferred item 28 of
+`cargo-lid-rs/src/phase/lld.md`; recorded here too because this is the
+change that makes it true, and it belongs to the `init`/`new` slice that
+owns the scaffold, not to this one.
+
+### Notes for Phase 5's red set
+
+Two things a red test of this change gets wrong by default, beyond what the
+trace slice's own notes already cover for the leaves it wraps.
+
+1. **The write leaf is this slice's only filesystem writer**, the way
+   `trace::committed` is the trace slice's only filesystem reader. Redden
+   `write_trace_document` against a scratch directory outside the
+   repository, the way `trace`'s own tests do, and assert both that the
+   directory was created and that the file's bytes equal `render`'s own
+   answer — not merely that the call returned `Ok`, which a leaf that
+   created the directory and wrote nothing would also satisfy.
+2. **Neither leaf's answering branch is reached by any of `trace`'s existing
+   tests.** `trace::render`, `document_path`, `committed` and `stale` are
+   each tested directly and none of those tests calls through
+   `trace_is_stale` or `write_trace_document`. A dropped or reordered
+   argument on either leaf's one delegating line needs a test built here,
+   end to end, the same way
+   `a_variant_of_a_claimed_owner_that_no_unwanted_claim_names_is_reported`
+   is check 22's own only path through `outcome_orphans`.
+
 ## Shape
 
 | Item | Role |
@@ -218,8 +400,10 @@ through one more layer.
 | `orphaned_specs(crate_name, specs, edges) -> Vec<String>` | Work leaf: own-crate specs with no edge, formatted `name (file:line)`. |
 | `graph_orphans(crate_name, specs, impls, validations, kind) -> Result<Vec<String>, CanaryStripped>` | Dispatch node: canary-first guard over all three slices, then one `match` on `EdgeKind` delegating to the leaf. |
 | `outcome_orphans(crate_name, specs, owners, outcomes) -> Result<Vec<String>, OutcomeCanaryStripped>` | Dispatch node, E2's counterpart to `graph_orphans`: refuses when `outcome::canary::present(outcomes)` is false, otherwise answers with `outcome::unclaimed_variants(crate_name, specs, owners, outcomes)`'s report unchanged. The home for the vacuity guard a `macro_rules!` body cannot cite. New — no existing signature altered. |
-| `intent_graph!()` | `macro_rules!` emitting five `#[test]` fns: `registry_is_populated`, `every_spec_has_an_implementer`, `every_spec_has_a_validation` — each calling `graph_orphans` against the real registries via `$crate` — `every_variant_has_a_claim`, calling `outcome_orphans` against `env!("CARGO_CRATE_NAME")`, `$crate::SPECS`, `$crate::CLAIMED_OWNERS` and `$crate::OUTCOMES`, `.expect()`-ing the outcome canary and asserting the report empty, mirroring `every_spec_has_an_implementer`'s own `graph_orphans(...).expect(...)` shape — plus the inert `registry_dump_for_tooling` test the mutation xtask reads (`xtask/docs/intent/xtask/lld.md`). |
-| `CanaryStripped` | Error carried when the canary triple is absent: the registry cannot be trusted, so no orphan claim is made at all. |
+| `trace_is_stale(crate_name, specs, impls, validations, manifest_dir) -> Result<Option<String>, CanaryStripped>` | Dispatch node, check 26's read half: refuses over a stripped registry via `trace::render`, otherwise composes `trace::document_path`, `trace::committed` and `trace::stale` into the freshness verdict for one crate. The home for a composition a `macro_rules!` body cannot cite, the same reason `outcome_orphans` exists. New — no existing signature altered. |
+| `write_trace_document(crate_name, specs, impls, validations, manifest_dir) -> Result<(), String>` | Dispatch node, check 26's write half: refuses with a superset of what the read half can — `render`'s canary refusal, formatted with the same words the other emitted tests use, or a message naming the path `create_dir_all` or the write itself could not reach — otherwise renders, creates the document's parent directory unconditionally, and writes it at `trace::document_path`. `String`, not `CanaryStripped`, because this leaf does real I/O and `CanaryStripped` has no room for an I/O failure. Never special-cases the empty document — the crate with no claims of its own still gets a file, matching `render`'s own refusal to special-case it. New — no existing signature altered. |
+| `intent_graph!()` | `macro_rules!` emitting seven `#[test]` fns: `registry_is_populated`, `every_spec_has_an_implementer`, `every_spec_has_a_validation` — each calling `graph_orphans` against the real registries via `$crate` — `every_variant_has_a_claim`, calling `outcome_orphans` against `env!("CARGO_CRATE_NAME")`, `$crate::SPECS`, `$crate::CLAIMED_OWNERS` and `$crate::OUTCOMES`, `.expect()`-ing the outcome canary and asserting the report empty, mirroring `every_spec_has_an_implementer`'s own `graph_orphans(...).expect(...)` shape — `trace_document_is_fresh`, calling `trace_is_stale` against the same four registry slices plus `env!("CARGO_MANIFEST_DIR")`, `.expect()`-ing the canary and asserting the verdict `None` — the inert `registry_dump_for_tooling` test the mutation xtask reads (`xtask/docs/intent/xtask/lld.md`) — and `regenerate_trace_document`, `#[ignore]`d so `cargo test --lib` never writes into a source tree on its own, calling `write_trace_document` against the same arguments and `.expect()`-ing its `Result<(), String>` — the message names whichever of the canary or an I/O failure occurred — run by `Step::Regen` as `cargo test --lib -- --ignored regen`. |
+| `CanaryStripped` | Error carried when the canary triple is absent: the registry cannot be trusted, so no orphan claim is made at all. Reused unchanged by `trace_is_stale`, the same way `render` already reuses it — `write_trace_document` reaches the same refusal through `render` but reports it as a `String`, since its own return type must also carry an I/O failure `CanaryStripped` has no room for. |
 | `OutcomeCanaryStripped` | Error carried when the outcome canary (`outcome::canary::present`) is absent: `OUTCOMES` cannot be trusted, so `outcome_orphans` makes no unclaimed-variant report at all. Distinct from `CanaryStripped`, which names the original triple specifically. New — no existing signature altered. |
 
 Everything is parameterized over slices (the `triple_is_present` trick from
@@ -238,6 +422,12 @@ the emitted tests apply the same functions to the real registries.
 | E2 shares `intent_graph!()` rather than a second macro | `every_variant_has_a_claim` is the macro's fifth emitted test | A second `outcome_graph!()` macro, invoked separately | `unclaimed_variants` is a registry intersection exactly like `graph_orphans`, and `lid-rs/src/outcome/lld.md`'s own Shape table already names `every_variant_has_a_claim` as landing "in `lid-rs/src/graph/`". A second macro would ask every consumer to remember two invocations for one design. |
 | The vacuity guard is extracted into `outcome_orphans`, a citable function in this slice | `outcome_orphans(crate_name, specs, owners, outcomes) -> Result<Vec<String>, OutcomeCanaryStripped>`, called by the emitted test | Keep the canary assertion and the call to `unclaimed_variants` inline in `intent_graph!()`'s `macro_rules!` body, as checks 10/11's tests keep their own bodies plain | Inline reads more directly and matches checks 10/11's plain, uncited emitted tests — but those carry no vacuity guard of their own to protect (their guard is `graph_orphans`'s, already a citable function), and this check's whole reason for existing is that guard. A `macro_rules!` body cannot carry `#[implements]`, so a guard left inside it is unclaimable and — since Phase 5 reddens a claim by calling the item that carries it — unreddenable: it can regress to a vacuous pass (wrong static, dropped argument, reordered call) with nothing built to catch it. That is precisely the defect check 22 exists to close, so it cannot be the one part of this change left unguarded. This repo's standing answer for behaviour with nowhere to be cited is to give it an item, not to accept that it has none — the same move `registry::canary::present` and `outcome::canary::present` already are for their own registries. |
 | `outcome_orphans` gets one new claim, not zero | `TheOutcomeCheckRequiresThePresentCanary` (candidate name), covering the refusal branch, worded like `GraphChecksRequireThePresentCanary` | No new claim, reasoning that `unclaimed_variants` and `outcome::canary::present` are already fully claimed elsewhere | That reasoning held while the guard was unclaimable data-shaped wiring; it stopped holding the moment the guard got an item of its own. `unclaimed_variants` and `outcome::canary::present` are each claimed and validated already, but neither claims *the composition* — that absence refuses rather than answers empty, and that a mutant severing the guard from the call is caught. The answering branch is stated in prose (this document, above) and in `outcome_orphans`'s Shape row rather than as a second claim, matching how `GraphChecksRequireThePresentCanary` covers only the refusal side of `graph_orphans` and leaves the "answers normally" half to the tests of the claims `unclaimed_variants` already carries, reached one layer further in by the note above. |
+| Check 26's composition is two graph-slice leaves, not two compositions inside `intent_graph!()`'s tokens | `trace_is_stale` and `write_trace_document`, each `pub` in `lid-rs/src/graph/` | Compose `trace::render`/`document_path`/`committed`/`stale` (and the write) directly inside the macro's emitted tokens | Matches `outcome_orphans`'s own reasoning exactly: a `macro_rules!` body cannot carry `#[implements]`, so behaviour left in it is unclaimable and, since Phase 5 reddens a claim by calling the item that carries it, unreddenable — precisely the defect check 26 exists to close. Two leaves rather than one because `Step::LibTests` and `Step::Regen` are two different gate callers reaching two different halves (`lid-rs/src/trace/lld.md`, "`regen` is `#[ignore]`d; the freshness test is not"), a line this slice does not redraw. |
+| The write leaf always writes, and always creates its directory first | `write_trace_document` calls `create_dir_all` unconditionally before every write, including for the empty document | Guard the write on the document being non-empty; check whether the directory exists before creating it | `cargo-lid-rs`, `lid-rs-shape` and `xtask` hold no `docs/intent/` today. `cargo-lid-rs/src/phase/lld.md`'s own Decisions table ("Staging a document that does not yet exist") already rules that the regen always writes something and leaves what counts as changed to the staging pipeline's two filters, not to a guard in the leaf that writes — a second guard here would duplicate a check its only two callers already make. |
+| `write_trace_document` returns `Result<(), String>`, not `Result<(), CanaryStripped>` | `String`, naming whichever of the canary refusal or an I/O failure occurred, `.expect()`-ed by the emitted test | `Result<(), CanaryStripped>` with `create_dir_all`/the write `.unwrap()`- or `.expect()`-ed inside the leaf; a new two-variant error enum in the graph slice | `CanaryStripped` has room for only one of this leaf's two failure modes. `trace_is_stale` can only fail on the canary — `trace::committed` reads an absent file as the empty string and does no failing I/O — so `CanaryStripped` is right there. `write_trace_document` does real I/O: `create_dir_all` and the write itself can each fail on a read-only filesystem, a permissions problem, or a path that is not a directory. Unwrapping those inside a library item in `lid-rs/src/graph/` makes a recoverable I/O error a panic for every consumer of the crate, not only this workspace's gate. A two-variant enum was considered and rejected: the only caller is the emitted test's own `.expect()`, which surfaces whichever variant occurred either way — an enum is machinery for a distinction the single call site never reads apart. The two leaves' error types are therefore asymmetric, and deliberately: each names exactly what it can fail on; forcing symmetry would mean either giving the read leaf a failure it cannot produce or giving the write leaf one that cannot carry what it can. |
+| Both new emitted tests `.expect()` their leaf's failure rather than swallowing it | `trace_document_is_fresh` calls `.expect("canary triple missing - registry cannot be trusted (README §5.3)")` on `trace_is_stale`'s `Result`, exactly as `every_spec_has_an_implementer` and `every_variant_has_a_claim` already do; `regenerate_trace_document` calls `.expect(...)` on `write_trace_document`'s `Result<(), String>`, whose own message — not the test's literal — says whether the canary refused or an I/O failure occurred | Skip the test silently when the canary is absent; have the write leaf leave a stale document untouched rather than panicking | A silently skipped write is indistinguishable, at the next freshness check, from a crate that genuinely has no claims — the very ambiguity `render`'s own refusal exists to prevent (`lid-rs/src/trace/lld.md`, "The generator is a pure function..."). Matching the existing checks' own `.expect()` shape needs no new judgment call, and panicking in a test on either failure is correct. |
+| The write leaf's emitted test is named `regenerate_trace_document`; the read leaf's is named `trace_document_is_fresh` | Chosen so that `Step::Regen`'s filter, `-- --ignored regen`, selects the write test and nothing else | Any name for the write test containing "regen"; a name for the read test that also happens to contain it | `-- --ignored regen` is a substring filter over `#[ignore]`d tests, fixed in shipped code (`phase/mod.rs:1505`). The workspace's one other `#[ignore]`d test, `end_to_end_one_turn_on_a_real_door` (`cargo-lid-rs/src/headless_canopy_agent/turn.rs:1201`, dials a real door with `CANOPY_KEY`), carries no "regen" substring, so it is a near miss this slice must not create rather than one it must avoid by luck. |
+| The emission lands entirely inside this branch's ordinary Phase 3–7 flow; no hand commit follows Phase 7 | Two new emitted tests, landed by whichever phase writes `intent_graph!()`'s body, staged and committed by that phase's own stop | The hand commit `lid-rs/src/trace/lld.md:454-471` planned: run Phases 2–7 with no emission, then hand-land the emission, the phase-policy fix and the first five documents together | That plan predates `Step::Regen` and had no other route to the tree; `cargo-lid-rs` 0.3.23 (`f7d6118`) closes the precondition it was written against. With `Step::Regen` in the Phase 7 floor, this branch's own Phase 7 stop runs the newly emitted regen test, which writes all five documents, immediately before `Step::LibTests`, which now finds them and passes; `staged_paths` stages all five through `regenerated_document_paths` alongside this slice's own code. Zero hand commits. `cargo-lid-rs/src/phase/lld.md`'s Deferred item 27 records the same reversal from the machinery side. |
 
 ## Open Questions & Future Decisions
 
@@ -254,6 +444,17 @@ the emitted tests apply the same functions to the real registries.
    dump line open: `registry_dump_for_tooling` emits `SPEC`, `IMPL` and
    `VALID` lines today, and whether `cargo-lid-rs`'s mutation machinery needs
    a fourth kind is unanswered here and out of scope for burn-down item 3.4.
+4. **A scaffolded project's own `docs/intent/trace.md` is stale on its first
+   `cargo test --lib`.** Once this change ships, `intent_graph!()`'s
+   freshness test runs inside every project `cargo lid-rs new` scaffolds
+   (`cargo-lid-rs/templates/lib_footer.rs:7`), and a project whose own
+   claims are not empty has no document yet to compare against.
+   `repair_message` names the invocation, and that project's own first
+   Phase 7 self-heals it through its own `Step::Regen` — no special case.
+   Already recorded, from the machinery side, as Deferred item 28 of
+   `cargo-lid-rs/src/phase/lld.md`; recorded here too because this is the
+   change that makes it true. Belongs to the `init`/`new` slice that owns
+   the scaffold, not to this one.
 
 ## References
 
@@ -262,3 +463,12 @@ the emitted tests apply the same functions to the real registries.
 - `lid-rs/src/outcome/lld.md` — E2's design, the fourth and fifth distributed
   slices, the outcome canary, and the severity and scoping decisions this
   amendment inherits rather than reopens.
+- `lid-rs/src/trace/lld.md` — the generator and committed document this
+  amendment's two new leaves wrap; its Open Question 1 (how a phase keeps
+  `trace.md` fresh) and "What lands by hand" item 2, both resolved and
+  superseded by this amendment.
+- `cargo-lid-rs/src/phase/lld.md` — `Step::Regen`, `policy::regenerated_document_paths`
+  and `policy::staged_paths`, the Phase 7 machinery this amendment's
+  emission exercises for the first time; its Decisions rows "Where the
+  trace regen runs" and "Which crates' documents join the staged set", and
+  Deferred items 27 and 28.

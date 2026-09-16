@@ -111,9 +111,113 @@ pub fn outcome_orphans(
     Ok(crate::outcome::unclaimed_variants(crate_name, specs, owners, outcomes))
 }
 
-/// Expands to the four intent-graph tests (README §4.2, §4.7): canary
-/// presence, every-spec-implemented, every-spec-validated, and
-/// every-variant-claimed (E2, check 22) — each scoped to the invoking crate.
+/// Check 26's verdict for one crate: whether the trace document committed under
+/// that crate's manifest directory still says what that crate's registry says.
+///
+/// Composes [`trace::render`](crate::trace::render) over the three registry
+/// slices, [`trace::document_path`](crate::trace::document_path) and
+/// [`trace::committed`](crate::trace::committed) over the manifest directory,
+/// and [`trace::stale`](crate::trace::stale) over those two documents, carrying
+/// that verdict unchanged: [`Option::None`] where the two agree, and otherwise
+/// the message naming the line at which they part and the invocation that
+/// writes the document again.
+///
+/// Which two documents the verdict is over is this function's answer and
+/// nothing else's — a comparison of a rendering against a rendering, or against
+/// another directory's file, would falsify no claim of the trace slice, whose
+/// four leaves are each claimed and validated without reference to the other
+/// three.
+///
+/// The canary is the whole of its failure, reached through `render`, which
+/// refuses a registry whose triple was stripped rather than rendering it as a
+/// crate with no claims — a rendering that would report every row of a committed
+/// document as stale. [`trace::committed`](crate::trace::committed) reads an
+/// absent file as the empty string and does no failing I/O, so nothing else
+/// here can fail and [`CanaryStripped`] carries everything that can.
+///
+/// The composition lives in an item rather than in the tokens `intent_graph!`
+/// emits, for the reason [`outcome_orphans`] does: a `macro_rules!` body can
+/// carry no `#[implements]`, so a comparison written inline would be
+/// unclaimable and — since a claim is reddened by calling the item that carries
+/// it — unreddenable.
+///
+/// Parameterized over the slices and over the directory, as [`graph_orphans`]
+/// is over the slices, so a fresh crate and a stale one are both reachable from
+/// synthetic inputs while the emitted test applies this same function to the
+/// real registries and the real manifest directory.
+#[implements(
+    spec::TheFreshnessVerdictRefusesAStrippedRegistry,
+    spec::TheVerdictComparesTheCratesRegistryWithItsCommittedDocument,
+)]
+pub fn trace_is_stale(
+    crate_name: &str,
+    specs: &[SpecMeta],
+    impls: &[Edge],
+    validations: &[Edge],
+    manifest_dir: &str,
+) -> Result<Option<String>, CanaryStripped> {
+    let generated = crate::trace::render(crate_name, specs, impls, validations)?;
+    let path = crate::trace::document_path(manifest_dir);
+    let committed = crate::trace::committed(&path);
+    Ok(crate::trace::stale(&generated, &committed))
+}
+
+/// Check 26's repair for one crate: the document that crate's registry renders,
+/// written under that crate's manifest directory.
+///
+/// Renders with [`trace::render`](crate::trace::render), creates the parent
+/// directory of [`trace::document_path`](crate::trace::document_path), and
+/// writes the rendering there. The directory is created whether or not one
+/// stands there already, and the file is written whether or not its content
+/// changed and whether or not the rendering is the empty document a crate with
+/// no claims of its own renders: what counts as a change is settled by the
+/// staging that follows this, and a guard here would be a second answer to it.
+///
+/// Refuses with a message rather than with [`CanaryStripped`], because it can
+/// fail on more than the canary. The directory creation and the write each
+/// reach the filesystem, where a read-only mount, a permission, or a path that
+/// is not a directory are ordinary recoverable errors — and a library item that
+/// unwrapped them would make them a panic for every consumer of this crate, not
+/// only for the gate that calls it here. The message carries whichever occurred:
+/// the canary refusal in the words the emitted checks use for it, or the path
+/// that could not be written.
+///
+/// Lives beside [`trace_is_stale`] and for the same reason — a `macro_rules!`
+/// body carries no `#[implements]` — and apart from it because the two halves
+/// have two callers: a freshness check that only compares, and an `#[ignore]`d
+/// regeneration that writes.
+#[implements(
+    spec::TheRegenerationRefusesAStrippedRegistry,
+    spec::TheRegenerationWritesTheRenderedDocument,
+    spec::TheRegenerationNamesThePathItCouldNotWrite,
+)]
+pub fn write_trace_document(
+    crate_name: &str,
+    specs: &[SpecMeta],
+    impls: &[Edge],
+    validations: &[Edge],
+    manifest_dir: &str,
+) -> Result<(), String> {
+    let document = crate::trace::render(crate_name, specs, impls, validations).map_err(|_| {
+        "canary triple missing - registry cannot be trusted (README §5.3)".to_string()
+    })?;
+    let path = crate::trace::document_path(manifest_dir);
+    // `document_path` joins onto the manifest directory, so the parent is that
+    // directory itself: the `None` arm is unreachable for every input. The
+    // fallback is the manifest directory rather than an error arm, because an
+    // error arm no input can reach is a branch this leaf would carry for
+    // nothing — and were it ever reached, the manifest directory is a directory
+    // that already stands, so creating it again succeeds and changes nothing.
+    let parent = path.parent().unwrap_or(std::path::Path::new(manifest_dir));
+    std::fs::create_dir_all(parent)
+        .map_err(|e| format!("creating the directory for {}: {e}", path.display()))?;
+    std::fs::write(&path, document).map_err(|e| format!("writing {}: {e}", path.display()))
+}
+
+/// Expands to the six intent-graph tests (README §4.2, §4.7): canary presence,
+/// every-spec-implemented, every-spec-validated, every-variant-claimed (E2,
+/// check 22), and the trace document's freshness and its regeneration (check
+/// 26) — each scoped to the invoking crate.
 /// Invoke inside a `#[cfg(test)]` module of the library:
 ///
 /// ```
@@ -172,6 +276,19 @@ macro_rules! intent_graph {
             assert!(orphans.is_empty(), "claimed-owner variants with no claim:\n{orphans:#?}");
         }
 
+        #[test]
+        fn trace_document_is_fresh() {
+            let verdict = $crate::graph::trace_is_stale(
+                env!("CARGO_CRATE_NAME"),
+                &$crate::SPECS,
+                &$crate::IMPLEMENTATIONS,
+                &$crate::VALIDATIONS,
+                env!("CARGO_MANIFEST_DIR"),
+            )
+            .expect("canary triple missing - registry cannot be trusted (README §5.3)");
+            assert!(verdict.is_none(), "{}", verdict.unwrap_or_default());
+        }
+
         /// Registry dump for tooling. Validation edges exist only in this
         /// crate's own test binary (README §5.2), so `cargo xtask mutants`
         /// obtains them by running this test with `LID_DUMP=1` and parsing
@@ -191,13 +308,32 @@ macro_rules! intent_graph {
                 println!("LID-DUMP\tVALID\t{}\t{}\t{}", e.spec, e.item, e.file);
             }
         }
+
+        /// Check 26's repair, run as `cargo test --lib -- --ignored regen`:
+        /// this crate's trace document written again from its own registry.
+        /// `#[ignore]`d so an ordinary `cargo test --lib` never writes into a
+        /// source tree, and named so that filter selects it.
+        #[test]
+        #[ignore = "writes into the source tree; run by `cargo test --lib -- --ignored regen`"]
+        fn regenerate_trace_document() {
+            $crate::graph::write_trace_document(
+                env!("CARGO_CRATE_NAME"),
+                &$crate::SPECS,
+                &$crate::IMPLEMENTATIONS,
+                &$crate::VALIDATIONS,
+                env!("CARGO_MANIFEST_DIR"),
+            )
+            .expect("the trace document could not be written again");
+        }
     };
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::trace;
     use lid_rs::validates;
+    use std::path::{Path, PathBuf};
 
     /// Synthetic registration at a fixed location.
     fn meta(name: &'static str) -> SpecMeta {
@@ -384,6 +520,190 @@ mod tests {
         let report = outcome_orphans("lid_rs", &specs, &owners, &outcomes)
             .expect("the synthetic outcome registry carries the outcome canary");
         assert_eq!(report, ["lid_rs::synthetic::AuthError::Backend (synthetic.rs:1)"]);
+    }
+
+    // ---- Check 26, the two leaves that reach the filesystem -------------------
+
+    /// A fresh scratch directory outside the repository, for the two leaves
+    /// that reach the filesystem.
+    ///
+    /// Created empty, so it holds no `docs/intent` — the state `cargo-lid-rs`,
+    /// `lid-rs-shape` and `xtask` are in today. A case that wrote into the
+    /// checkout would pass or fail on the state of the tree, and one that wrote
+    /// into a directory already holding `docs/intent` would never exercise the
+    /// creation the write leaf owes.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join("lid-rs-graph-tests").join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        dir
+    }
+
+    /// A scratch path as the `&str` both leaves take for a manifest directory.
+    fn path_of(dir: &Path) -> &str {
+        dir.to_str().expect("a scratch path that is UTF-8")
+    }
+
+    /// A document standing under a directory the way a commit would leave it:
+    /// at [`trace::document_path`] of that directory, with the directories
+    /// above it made first.
+    fn commit_document(dir: &Path, document: &str) {
+        let path = trace::document_path(path_of(dir));
+        std::fs::create_dir_all(path.parent().expect("the document path has a parent"))
+            .expect("the committed document's directory");
+        std::fs::write(&path, document).expect("the committed document");
+    }
+
+    /// The same document with its last line replaced.
+    ///
+    /// The last line and not the first, so the verdict names a line far from
+    /// line one: a verdict reached over another directory's document — absent,
+    /// and so the empty string — parts from the rendering at line one, and
+    /// would not be this verdict.
+    fn with_the_last_line_edited(document: &str) -> String {
+        let mut lines: Vec<&str> = document.lines().collect();
+        *lines.last_mut().expect("a rendered document has lines") =
+            "| `lid_rs::synthetic::Retired` | Ubiquitous | free |  |  |";
+        lines.join("\n")
+    }
+
+    /// A document standing in the tree before either leaf is called, whose
+    /// survival is how "writing nothing" is observed.
+    const STOOD_BEFORE: &str = "# Intent trace\n\nthe document that stood before the canary went\n";
+
+    /// The read half refuses a registry whose canary triple is absent rather
+    /// than reading it as a crate with no claims — a rendering that would
+    /// report every row of a committed document as stale.
+    #[test]
+    #[validates(spec::TheFreshnessVerdictRefusesAStrippedRegistry)]
+    fn the_freshness_verdict_refuses_a_stripped_registry() {
+        let specs = [meta("lid_rs::synthetic::Fake")];
+        let dir = scratch("freshness-stripped");
+        let result = trace_is_stale("lid_rs", &specs, &[], &[], path_of(&dir));
+        assert!(
+            matches!(result, Err(CanaryStripped)),
+            "a stripped registry must refuse to answer a freshness verdict"
+        );
+    }
+
+    /// Which two documents the verdict is over: the one this crate's registry
+    /// renders, and the one standing at this directory's document path.
+    ///
+    /// Both directions, because neither alone says which two documents were
+    /// compared. A directory holding exactly the rendering is not stale; a
+    /// directory holding a document that parts from the rendering at its last
+    /// line carries [`trace::stale`]'s own verdict over those two documents,
+    /// which names that line and not line one.
+    ///
+    /// The implementation and validation edges are deliberately different sets:
+    /// a row names them in different columns, so a rendering that took one for
+    /// the other is a different document and the fresh case reads stale.
+    #[test]
+    #[validates(spec::TheVerdictComparesTheCratesRegistryWithItsCommittedDocument)]
+    fn the_verdict_compares_the_crates_registry_with_its_committed_document() {
+        let specs = [meta(CANARY), meta("lid_rs::synthetic::Fake")];
+        let impls = [edge(CANARY), edge("lid_rs::synthetic::Fake")];
+        let validations = [edge(CANARY)];
+        let rendered = trace::render("lid_rs", &specs, &impls, &validations)
+            .expect("the synthetic registry carries the canary triple");
+
+        let fresh = scratch("verdict-fresh");
+        commit_document(&fresh, &rendered);
+        let verdict = trace_is_stale("lid_rs", &specs, &impls, &validations, path_of(&fresh))
+            .expect("the synthetic registry carries the canary triple");
+        assert_eq!(
+            verdict, None,
+            "the document standing at the path is what the registry renders"
+        );
+
+        let parted = scratch("verdict-stale");
+        let committed = with_the_last_line_edited(&rendered);
+        commit_document(&parted, &committed);
+        let expected = trace::stale(&rendered, &committed);
+        assert!(
+            expected.is_some(),
+            "the fixture's committed document must part from the rendering"
+        );
+        let verdict = trace_is_stale("lid_rs", &specs, &impls, &validations, path_of(&parted))
+            .expect("the synthetic registry carries the canary triple");
+        assert_eq!(
+            verdict, expected,
+            "the verdict is stale's own verdict over the rendering and the committed document"
+        );
+    }
+
+    /// The write half refuses a registry whose canary triple is absent, and the
+    /// document that stood at the path still stands: a stripped registry
+    /// renders as a crate with no claims, so a write that proceeded would erase
+    /// every row of the committed document.
+    #[test]
+    #[validates(spec::TheRegenerationRefusesAStrippedRegistry)]
+    fn the_regeneration_refuses_a_stripped_registry() {
+        let specs = [meta("lid_rs::synthetic::Fake")];
+        let dir = scratch("regeneration-stripped");
+        commit_document(&dir, STOOD_BEFORE);
+
+        let result = write_trace_document("lid_rs", &specs, &[], &[], path_of(&dir));
+        assert!(result.is_err(), "a stripped registry must refuse to write the document");
+
+        let standing = std::fs::read_to_string(trace::document_path(path_of(&dir)))
+            .expect("the document that stood at the path");
+        assert_eq!(standing, STOOD_BEFORE, "nothing is written at the document path");
+    }
+
+    /// The file standing at the document path is the rendered document, written
+    /// into a directory holding no `docs/intent` at all.
+    ///
+    /// The scratch directory is empty, so the directories above the document
+    /// are made by this leaf or by nothing — the case that exercises the
+    /// creation the universal write claim entails. Reading the file back is the
+    /// whole point: a leaf that made the directory and wrote nothing would
+    /// satisfy a case asserting only that the call answered `Ok`.
+    #[test]
+    #[validates(spec::TheRegenerationWritesTheRenderedDocument)]
+    fn the_regeneration_writes_the_rendered_document() {
+        let specs = [meta(CANARY), meta("lid_rs::synthetic::Fake")];
+        let impls = [edge(CANARY), edge("lid_rs::synthetic::Fake")];
+        let validations = [edge(CANARY)];
+        let dir = scratch("regeneration-writes");
+        let path = trace::document_path(path_of(&dir));
+        assert!(!path.exists(), "the scratch directory holds no docs/intent: {}", path.display());
+
+        write_trace_document("lid_rs", &specs, &impls, &validations, path_of(&dir))
+            .expect("the synthetic registry carries the canary triple");
+
+        let written =
+            std::fs::read_to_string(&path).expect("a document standing at the document path");
+        let rendered = trace::render("lid_rs", &specs, &impls, &validations)
+            .expect("the synthetic registry carries the canary triple");
+        assert_eq!(written, rendered, "the file at the document path is the rendered document");
+    }
+
+    /// The refusal names the path it could not reach.
+    ///
+    /// The path is unreachable structurally and not by permission: the manifest
+    /// directory given is a regular file, so no directory can stand below it and
+    /// neither the creation nor the write can succeed — for any user, on any
+    /// filesystem, without a mode bit anyone has to set.
+    #[test]
+    #[validates(spec::TheRegenerationNamesThePathItCouldNotWrite)]
+    fn the_regeneration_names_the_path_it_could_not_write() {
+        let specs = [meta(CANARY), meta("lid_rs::synthetic::Fake")];
+        let impls = [edge(CANARY), edge("lid_rs::synthetic::Fake")];
+        let validations = [edge(CANARY)];
+        let dir = scratch("regeneration-unwritable");
+        let blocker = dir.join("a-file-where-a-directory-would-stand");
+        std::fs::write(&blocker, "").expect("a regular file standing in for a directory");
+
+        let manifest_dir = path_of(&blocker);
+        let message = write_trace_document("lid_rs", &specs, &impls, &validations, manifest_dir)
+            .expect_err("no document can stand below a regular file");
+        let path = trace::document_path(manifest_dir);
+        assert!(
+            message.contains(&path.display().to_string()),
+            "the refusal names the path it could not reach, {}: {message}",
+            path.display()
+        );
     }
 }
 
