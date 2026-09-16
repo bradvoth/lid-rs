@@ -73,18 +73,93 @@ what a group's run proved. Each group runs into a fresh output directory
 caller-supplied root otherwise (Scratch paths, below) — removed before the
 run so no earlier verdict can be read as this run's), and the tool judges the
 group's mutants — only those
-— from the `outcomes.json` the engine writes there: `CaughtMutant` and
-`Unviable` are fine, `MissedMutant` and `Timeout` are survivors, any other
-summary is an error, and a mutant the engine reports *no* verdict for is a
-failure, never a pass. Mutants the engine included that the group did not
-ask for are ignored in that run; they are judged in their own group. Every
-group runs before survivors are reported, so one run names them all, each
-with the tests it survived.
+— from the `outcomes.json` the engine writes there: `MissedMutant` and
+`Timeout` are survivors, any other summary but `CaughtMutant`/`Unviable` is
+an error, and a mutant the engine reports *no* verdict for is a failure,
+never a pass. `CaughtMutant` and `Unviable` both let a group pass, but they
+are not the same evidence — see "Reporting vacuity", below, for what a group
+made only of the latter means and how it is now surfaced. Mutants the engine
+included that the group did not ask for are ignored in that run; they are
+judged in their own group. Every group runs before survivors are reported,
+so one run names them all, each with the tests it survived.
 
 This exists because a consumer found the engine over-including: cargo-mutants'
 struct-literal field-deletion mutants are pushed without the `allows_mutant`
 check that applies `-F`, so every group's run carried them and the first
 group's tests — unrelated to them — "missed" them.
+
+## Reporting vacuity
+
+`CaughtMutant` and `Unviable` both let a group pass, but they are not the
+same evidence: the former is a mutant the tests killed, proving the citation
+is exercised; the latter is one the engine could not even build or run —
+proof of nothing, for or against. Collapsing both into `Ok(None)`, as
+`fate_of` (renamed from `survivor_of`; see Decisions) did, made a group
+where every mutant was `Unviable` indistinguishable downstream from one
+where every mutant was `CaughtMutant`: both produced an empty survivor list,
+and `run_groups` returned `Ok(())` for either, having proved nothing about
+the first. A real gate run on this repository (burn-down item 2.8) had 3
+caught, 5 unviable, and 5 of its 7 groups entirely vacuous — a legitimate,
+correct change whose gate passed having proved almost nothing about it —
+while another run (2.19) had 21 caught, 0 missed, 1 unviable. Check 12's
+purpose is non-vacuity by scoped mutation
+([§4.3](https://bradvoth.github.io/lid-rs/spec/gates.html)); a group that
+never challenges a citation with a buildable mutant does not satisfy that
+purpose, and until now the gate said nothing about it either way.
+
+`fate_of` returns which of the three outcomes happened (`Fate`) instead of
+erasing two of them into `None`, and `group_verdicts` returns the full
+`Vec<Fate>` for the group rather than filtering it down to survivors alone —
+the shape a caller needs in order to tell caught from unviable at all.
+`run_group` folds that `Vec<Fate>` into a `GroupOutcome` and returns it in
+place of the `Vec<Survivor>` it returns today, and `run_groups_with` carries
+one `GroupOutcome` per group, in group order, to `run_groups`, in place of
+the flattened pool of survivors it accumulates today — a flattened survivor
+list alone cannot tell `outcome_lines` or `gate_result` a caught mutant from
+an unviable one, only a survivor from neither. (These three signatures are
+not yet in the Shape table below: Phase 3 has not written them, and a row
+naming a return that does not exist yet is indistinguishable, to Phase 1's
+own check, from one that is simply wrong. They are added to Shape in the
+hand commit that follows Phase 3, once the signatures they describe are
+real — see Decisions, below.)
+
+**A group is vacuous when every one of its selected mutants came back
+`Unviable`** — `caught == 0` and no survivor (`GroupOutcome::is_vacuous`,
+Shape below). A group with some caught and some unviable mutants is *not*
+vacuous: at least one buildable mutant reached the tests and was killed,
+which is exactly what the citation is supposed to prove. A group that also
+carries a survivor is not called vacuous either, whatever its caught/unviable
+split — it already fails the gate on its own terms, and vacuous is a
+distinction among *passing* groups, not a second name for failing ones.
+
+A group with zero mutants selected at all cannot occur: `group_by_plan` only
+ever creates an entry when a mutant maps to it
+(`groups.entry(plan).or_default().push(...)`), so every `GroupOutcome` this
+tool produces has at least one mutant behind it. The only true zero-mutant
+case is the *whole run* having no groups at all — nothing anywhere mapped to
+any plan — and that is a different, top-level fact, not a degenerate group:
+"0 mutants in scope," worded to match the skill's own name for this case (a
+gate that prints nothing is a result to report, not silence).
+
+**An unviable-only group is reported, and does not fail the gate.**
+Unviability is a property of the mutant the engine could generate, not a
+defect in the author's work; failing the gate on it would have blocked
+2.8's correct change and taught authors to route around the gate — the
+rejected alternative recorded in Decisions, below. The defect being fixed is
+the silence, not the unviability: `run_groups` prints one line per group
+(`outcome_lines`, run after every group has finished but before the
+pass/fail decision, so it covers every group whether or not any survived)
+stating that group's full tally — caught, unviable, and survivors, always
+all three, never only the vacuous ones — and, only when the group is
+vacuous, that no mutant was viable against its citation. When there are no
+groups at all it prints the single line `"0 mutants in scope"` instead.
+`gate_result` makes the pass/fail decision from the same `GroupOutcome`s
+`outcome_lines` reports from: `Ok(())` when none carries a survivor, `Err`
+naming every one otherwise — extracted out of `run_groups` so the decision
+is a pure, unit-testable match, and so that printing the report could not by
+itself change what the gate decides. `Survivor` gains a `Clone` derive so
+`gate_result` can collect each group's survivors back out of the
+`GroupOutcome`s it was handed, which now own them.
 
 ## Registry collection
 
@@ -147,7 +222,13 @@ decide what those two paths, or what scope, should be.
 | `mutants::default_paths(target: &Path) -> (PathBuf, PathBuf)` | The pure leaf holding the two historical scratch names: returns `(target.join("lid-mutants.diff"), target.join("lid-mutants"))`, in the order `run` passes them to `run_at`. Takes the target directory rather than a `Project`, so it shells out to nothing and a plain unit test calls it directly. |
 | `mutants::run_at(project: &Project, args: &[String], diff_path: &Path, output_root: &Path) -> Result<(), String>` | The whole implementation: parses scope from `args` exactly as `run` always has, writes the diff to `diff_path` for `Diff` scope, lists and groups mutants, and runs the groups under `output_root`. The door a caller already holding a `Project` and both paths calls directly. |
 | `write_diff_file(scope: &Scope, project: &Project, path: &Path) -> Result<Option<PathBuf>, String>` | Writes `git diff <base>` to `path` for `Diff` scope, `None` for `Full`; `path` is the caller's own, no longer a join this function performs. |
-| `run_groups(project: &Project, groups: &BTreeMap<TestPlan, Vec<String>>, diff: Option<&Path>, output_root: &Path) -> Result<(), String>` | Runs every group under `output_root.join(<n>)`; `output_root` is the caller's own, no longer a join this function performs. |
+| `run_groups(project: &Project, groups: &BTreeMap<TestPlan, Vec<String>>, diff: Option<&Path>, output_root: &Path) -> Result<(), String>` | Runs every group under `output_root.join(<n>)`; `output_root` is the caller's own, no longer a join this function performs. Prints `outcome_lines`'s report before deciding pass/fail through `gate_result` — every group's tally is reported, whether or not it is vacuous. |
+| `mutants::Fate` (enum: `Caught`, `Unviable`, `Survivor(Survivor)`) | One mutant's fate from its own verdict — what `fate_of` used to collapse `Caught` and `Unviable` into a single `Ok(None)` now names, so a caller can tell the two apart. |
+| `mutants::fate_of(name: &str, verdict: Option<&str>, plan: &TestPlan) -> Result<Fate, String>` | Renamed from `survivor_of` (Decisions, below) — the same four-way match on the verdict string (no verdict → `Err`; `CaughtMutant`/`Unviable` → `Ok`; `MissedMutant`/`Timeout` → `Ok(Fate::Survivor(_))`; anything else → `Err`) — now returns which fate it was instead of erasing two of the three into one value. |
+| `mutants::GroupOutcome { caught: usize, unviable: usize, survivors: Vec<Survivor> }` | One group's tally, folded from its `Vec<Fate>`. |
+| `mutants::GroupOutcome::is_vacuous(&self) -> bool` | `caught == 0 && survivors.is_empty()` — every selected mutant came back `Unviable`; a group with any caught mutant, or any survivor, is not vacuous. |
+| `mutants::outcome_lines(groups: &BTreeMap<TestPlan, Vec<String>>, outcomes: &[GroupOutcome]) -> Vec<String>` | The report text: the single line `"0 mutants in scope"` when `groups` is empty, else one line per group giving its full tally and, only when `is_vacuous`, that no mutant was viable against its citation. Pure — a unit test reads the lines without running an engine. |
+| `mutants::gate_result(outcomes: &[GroupOutcome]) -> Result<(), String>` | The pass/fail decision, extracted out of `run_groups` so it is unit-testable without an engine: `Ok(())` when no `GroupOutcome` carries a survivor, `Err(survivor_report(...))` naming every one otherwise. Vacuity never changes this decision, only what `outcome_lines` prints. |
 
 ## Decisions & Alternatives
 
@@ -171,6 +252,10 @@ decide what those two paths, or what scope, should be.
 | Baseline handling | `--baseline skip` | Default baseline run per group | The gate runs the full suite before mutation ([§4.5](https://bradvoth.github.io/lid-rs/spec/gates.html) order); re-running it per group multiplies wall-clock for no information. |
 | Test scope per mutant | `--test-workspace true` | Engine default (test only the mutated package) | Found by a surviving mutant: a broken `derive` in the proc-macro crate is killed only by `lid-rs`'s tests, and the package-scoped default never runs them. Cross-crate kill paths are the norm. |
 | Where the diff file and the output root come from | `run_at(project, args, diff_path, output_root)` takes both as `&Path` parameters and holds the whole implementation; `run(args)` loads the project, asks `default_paths` for the pair of historical fixed paths under its target directory, and calls `run_at` with them | `--diff-file`/`--output-root` flags on `args`, parsed the way `--diff-base` already is; an `Option<&Path>` on each path that falls back to the fixed join when absent; a two-field struct bundling both paths; reloading the project inside the new function instead of taking the caller's | A caller that already holds two `PathBuf`s and calls this code as an ordinary function has no argv to put them on; a flag would only have it print each path to a string for this file to parse back, adding a way to mistype a path that today's one flag, `--diff-base`, does not have. `Option<&Path>` gives every leaf a branch neither of today's two callers exercises both sides of: one never supplies an override, the other always does — a decision kept for a caller that does not exist yet. A struct for two fields names the pair and nothing past it, worth adding at a third scratch value, not this one. Taking `&Project` rather than reloading avoids a second `cargo metadata` shell-out for a value the caller already fetched to decide what those paths, or what scope, should be — the same avoidance `dump_registry`'s and `collect_registries`' own `&Project` parameters already buy. The compatibility promise behind the historical names is itself a decision, and a decision needs a claim naming it; a claim needs an item a test can call, and two joins inline in an argument-parsing door that shells out to `cargo metadata` and then runs the whole mutation engine is not callable by any unit test. `default_paths` gives the promise a pure leaf: a plain unit test calls it directly, and a mutant over either string literal breaks an assertion on its return value instead of surviving unchallenged. **Claims:** `ScratchPathsComeFromTheCaller`, `TheDefaultsAreTheHistoricalScratchPaths`. |
+| Reporting an unviable-only group | Reported distinctly, per group (`GroupOutcome`/`outcome_lines`, Shape above), and does not fail the gate | Fail the gate on any all-`Unviable` group; keep `CaughtMutant`/`Unviable` merged as today and require a human to re-read the engine's raw `outcomes.json` by hand to notice one; report only a workspace-wide total (N caught, M unviable) with no per-group breakdown | Unviability is a property of the mutant the engine could generate, not a defect in the author's work — burn-down item 2.8 was a legitimate, correct change whose gate was 5-of-7 vacuous, and failing it would have blocked correct work and taught authors to route around the gate. But silence is also wrong: check 12 exists to prove a validating test depends on the code it cites, and a vacuous group proves nothing, so it must be visible. A workspace-wide total would hide exactly *which* citation is unproven, which is the only actionable fact a group-level report gives; failing outright would punish the author for a fact about the engine, not about their claim. |
+| `survivor_of`'s name | Renamed to `fate_of`, in place, no `#[deprecated]` alias | Keep the name `survivor_of` and have it return a type wider than a survivor; add a second, parallel function alongside it for the `Caught`/`Unviable` cases | The function's own doc comment already called what it computes "one mutant's fate from its verdict" — the behaviour genuinely widens, from erasing two of three cases into `None` to naming all three, so the old name would describe less than the function now does; "correct in place" (the default for a Phase 8 change) means correcting the name to the behaviour it already had in prose, not preserving a name that undersells it. It is a private `fn` cited by no `#[implements]`/`#[validates]` outside this file's own tests — not a `spec.rs` claim — so the standing Phase 2/8 claim-rename mechanics (a `#[deprecated]` type alias standing in for the old path, the check-14 forced-rename form for a reworded validator) do not apply to it: `cargo check` catches every call site the same commit updates, which is a stronger, mechanical safety net than a claim rename gets, not a weaker one. |
+| Shape rows for items the current source does not yet declare | Write them now, as the intended final shape, in this Phase 1 commit | Leave every row matching current source unchanged until Phase 3 lands, editing the LLD only afterward | `ShapeAgrees` only fires on a row whose first cell names a function the slice's own source *already declares*; a brand-new item (`Fate`, `GroupOutcome`, `GroupOutcome::is_vacuous`, `outcome_lines`, `gate_result`) or a name the source does not yet use at all (`fate_of`, a rename — `survivor_of` is what source still declares) has nothing in source to disagree with, so its row costs nothing to write now and carries the design a phase earlier than waiting would. Confirmed by running `cargo lid-rs phase-check 1 --slice cargo-lid-rs`: every one of these rows passed silently; the only failures were the three rows below, whose names already exist in source under a different return. |
+| Shape rows for `group_verdicts`, `run_group` and `run_groups_with` | Withheld from this amendment's Shape table entirely; added in the hand commit that immediately follows Phase 3 | Write them now with the intended (future) return, accepting the `ShapeAgrees` failure; write them now with today's (current) return, matching source but contradicting the prose | All three names already exist in source today, each returning something shaped like `Result<Vec<Survivor>, String>` — unlike the rows above, `ShapeAgrees` *does* have a real signature to compare these against, and a row stating the future return fails `phase-check 1` outright: found live, three failures, one at each of these rows' original lines. Writing the current return instead would pass the check but leave the table saying `Vec<Survivor>` while `## Reporting vacuity`'s prose says `Vec<Fate>` / `GroupOutcome` two paragraphs above it — a document contradicting itself is worse than one silent about a fact for two commits. Phase 2 derives claims from prose whether or not a Shape row exists for the item the claim is about, so nothing here goes unclaimable in the meantime. |
 
 ## Open Questions & Future Decisions
 
@@ -180,6 +265,13 @@ decide what those two paths, or what scope, should be.
 2. `--shard` support for large diffs (the engine supports `--sharding`; not
    needed at this repository's scale).
 3. Nextest as the test tool once a consumer needs it (`--test-tool` exists).
+4. Cargo-mutants cannot mutate a single `match` arm — replacing a whole
+   return value yields one `Unviable` mutant where a new arm would yield
+   none, so a vacuous group can be structurally unavoidable even over
+   fully-exercised code. This is an upstream engine limitation, not
+   something this tool's grouping or reporting can fix by construction; it
+   belongs in a README methodology note on how to read a vacuous group over
+   such code, not in this change.
 
 ## References
 

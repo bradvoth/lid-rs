@@ -233,7 +233,7 @@ fn group_by_plan(mutants: &[Mutant], registry: &Registry) -> BTreeMap<TestPlan, 
 }
 
 /// A mutant that outlived the tests chosen for it.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Survivor {
     /// The engine's mutant name.
     pub name: String,
@@ -243,8 +243,56 @@ pub struct Survivor {
     pub plan: TestPlan,
 }
 
-/// Runs every group under `output_root`, then fails if any mutant survived.
-/// `output_root` is the caller's own, not a location this function resolves.
+/// One mutant's fate in its own group's run: the tests killed it, the engine
+/// could not build or run it, or it outlived them.
+///
+/// `Caught` and `Unviable` both let a group pass and are not the same
+/// evidence — the first proves the citation is exercised, the second proves
+/// nothing either way — so a caller that must tell a vacuous group from a
+/// proven one needs all three named rather than two of them erased into one
+/// value.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Fate {
+    /// The tests chosen for the mutant killed it (`CaughtMutant`).
+    Caught,
+    /// The engine could not build or run the mutant (`Unviable`).
+    Unviable,
+    /// The mutant outlived the tests chosen for it (`MissedMutant` or
+    /// `Timeout`).
+    Survivor(Survivor),
+}
+
+/// One group's tally, folded from the [`Fate`] of every mutant that group
+/// selected.
+#[derive(Debug, PartialEq, Eq)]
+pub struct GroupOutcome {
+    /// How many of the group's mutants the tests killed.
+    pub caught: usize,
+    /// How many of them the engine could not build or run.
+    pub unviable: usize,
+    /// The ones that outlived the tests chosen for them.
+    pub survivors: Vec<Survivor>,
+}
+
+impl GroupOutcome {
+    /// Whether no viable mutant ever challenged this group's citation: every
+    /// mutant it selected came back `Unviable`, so the group passed having
+    /// proved nothing. A group with a caught mutant, or with a survivor, is
+    /// not vacuous.
+    #[implements(
+        spec::AGroupWithNoCaughtMutantAndNoSurvivorIsVacuous,
+        spec::AGroupWithACaughtMutantOrASurvivorIsNotVacuous,
+    )]
+    pub fn is_vacuous(&self) -> bool {
+        self.caught == 0 && self.survivors.is_empty()
+    }
+}
+
+/// Runs every group under `output_root`, reports what each group proved, then
+/// fails if any mutant survived. `output_root` is the caller's own, not a
+/// location this function resolves. The report is printed once every group has
+/// run and before the pass/fail decision, so it covers every group whether or
+/// not any of them survived.
 #[implements(spec::SurvivingMutantsFailTheGate, spec::ScratchPathsComeFromTheCaller)]
 fn run_groups(
     project: &Project,
@@ -252,41 +300,45 @@ fn run_groups(
     diff: Option<&Path>,
     output_root: &Path,
 ) -> Result<(), String> {
-    let survivors = run_groups_with(groups, |index, plan, names| {
+    let outcomes = run_groups_with(groups, |index, plan, names| {
         run_group(project, plan, names, diff, &output_root.join(index.to_string()))
     })?;
-    if survivors.is_empty() {
-        Ok(())
-    } else {
-        Err(survivor_report(&survivors))
+    for line in outcome_lines(groups, &outcomes) {
+        println!("{line}");
     }
+    gate_result(&outcomes)
 }
 
-/// Runs every group through `run` with its distinct index, accumulating
-/// survivors, so one run reports them all; only an engine failure (an `Err`
-/// from `run`) stops early.
-#[implements(spec::EveryGroupRunsBeforeSurvivorsAreReported, spec::AMutantsVerdictComesFromItsOwnGroupsRun)]
-fn run_groups_with(
+/// Runs every group through `run` with its distinct index, carrying one
+/// outcome per group in the order they ran, so one run reports them all; only
+/// an engine failure (an `Err` from `run`) stops early.
+#[implements(
+    spec::EveryGroupRunsBeforeSurvivorsAreReported,
+    spec::AMutantsVerdictComesFromItsOwnGroupsRun,
+    spec::EveryGroupsOutcomeIsCarriedInGroupOrder,
+)]
+pub fn run_groups_with(
     groups: &BTreeMap<TestPlan, Vec<String>>,
-    mut run: impl FnMut(usize, &TestPlan, &[String]) -> Result<Vec<Survivor>, String>,
-) -> Result<Vec<Survivor>, String> {
-    let mut survivors = Vec::new();
-    for (index, (plan, names)) in groups.iter().enumerate() {
-        survivors.extend(run(index, plan, names)?);
-    }
-    Ok(survivors)
+    mut run: impl FnMut(usize, &TestPlan, &[String]) -> Result<GroupOutcome, String>,
+) -> Result<Vec<GroupOutcome>, String> {
+    groups
+        .iter()
+        .enumerate()
+        .map(|(index, (plan, names))| run(index, plan, names.as_slice()))
+        .collect()
 }
 
 /// One engine invocation for a group into a fresh `output` directory, judged
-/// from the outcomes the engine writes there. The exit status is not
-/// consulted: it conflates the group's mutants with any the engine added.
+/// from the outcomes the engine writes there and folded into that group's own
+/// tally. The exit status is not consulted: it conflates the group's mutants
+/// with any the engine added.
 fn run_group(
     project: &Project,
     plan: &TestPlan,
     names: &[String],
     diff: Option<&Path>,
     output: &Path,
-) -> Result<Vec<Survivor>, String> {
+) -> Result<GroupOutcome, String> {
     let _ = std::fs::remove_dir_all(output);
     std::fs::create_dir_all(output).map_err(|e| format!("creating {}: {e}", output.display()))?;
     project
@@ -297,7 +349,25 @@ fn run_group(
     let path = output.join("mutants.out/outcomes.json");
     let json = std::fs::read_to_string(&path)
         .map_err(|e| format!("the engine left no outcomes at {} for {names:?}: {e}", path.display()))?;
-    group_verdicts(names, &verdicts(&json)?, plan)
+    let fates = group_verdicts(names, &verdicts(&json)?, plan)?;
+    Ok(tally(fates))
+}
+
+/// One group's tally, folded from the fate of every mutant that group selected:
+/// how many the tests killed, how many the engine could not build or run, and
+/// the ones that outlived the tests chosen for them. The three counters are the
+/// three [`Fate`]s and nothing else, so no mutant is dropped between the
+/// group's fates and its outcome.
+fn tally(fates: Vec<Fate>) -> GroupOutcome {
+    let mut outcome = GroupOutcome { caught: 0, unviable: 0, survivors: Vec::new() };
+    for fate in fates {
+        match fate {
+            Fate::Caught => outcome.caught += 1,
+            Fate::Unviable => outcome.unviable += 1,
+            Fate::Survivor(survivor) => outcome.survivors.push(survivor),
+        }
+    }
+    outcome
 }
 
 /// The engine's `outcomes.json` as mutant name → summary.
@@ -319,35 +389,45 @@ fn verdict_of(outcome: &serde_json::Value) -> Option<(String, String)> {
     Some((name.to_string(), summary.to_string()))
 }
 
-/// The group's own survivors, judged from the engine's verdicts; mutants the
-/// engine included but the group did not select are not judged here.
-#[implements(spec::AMutantsVerdictComesFromItsOwnGroupsRun)]
-fn group_verdicts(
+/// The fate of every mutant the group selected, judged from the engine's
+/// verdicts; mutants the engine included but the group did not select are not
+/// judged here.
+#[implements(spec::AMutantsVerdictComesFromItsOwnGroupsRun, spec::AGroupsFatesCoverEverySelectedMutant)]
+pub fn group_verdicts(
     names: &[String],
     verdicts: &BTreeMap<String, String>,
     plan: &TestPlan,
-) -> Result<Vec<Survivor>, String> {
+) -> Result<Vec<Fate>, String> {
     names
         .iter()
-        .filter_map(|name| survivor_of(name, verdicts.get(name).map(String::as_str), plan).transpose())
+        .map(|name| fate_of(name, verdicts.get(name).map(String::as_str), plan))
         .collect()
 }
 
-/// One mutant's fate from its verdict: caught or unviable is fine, missed or
-/// timed out survives, anything else — including no verdict at all — fails.
-#[implements(spec::AnEngineRunWithoutAVerdictIsAFailure, spec::SurvivingMutantsFailTheGate)]
-fn survivor_of(name: &str, verdict: Option<&str>, plan: &TestPlan) -> Result<Option<Survivor>, String> {
+/// One mutant's fate from its verdict: caught and unviable each pass and stay
+/// apart, missed or timed out survives, anything else — including no verdict
+/// at all — fails.
+#[implements(
+    spec::AnEngineRunWithoutAVerdictIsAFailure,
+    spec::SurvivingMutantsFailTheGate,
+    spec::ACaughtVerdictIsTheCaughtFate,
+    spec::AnUnviableVerdictIsTheUnviableFate,
+)]
+pub fn fate_of(name: &str, verdict: Option<&str>, plan: &TestPlan) -> Result<Fate, String> {
     match verdict {
-        None => Err(format!(
-            "the engine reported no verdict for `{name}`; a mutant without a verdict is not a caught mutant"
-        )),
-        Some("CaughtMutant" | "Unviable") => Ok(None),
-        Some(fate @ ("MissedMutant" | "Timeout")) => Ok(Some(Survivor {
+        Some("CaughtMutant") => Ok(Fate::Caught),
+        Some("Unviable") => Ok(Fate::Unviable),
+        Some(summary @ ("MissedMutant" | "Timeout")) => Ok(Fate::Survivor(Survivor {
             name: name.to_string(),
-            verdict: fate.to_string(),
+            verdict: summary.to_string(),
             plan: plan.clone(),
         })),
-        Some(other) => Err(format!("unrecognised engine verdict `{other}` for `{name}`")),
+        Some(other) => Err(format!(
+            "the engine reported the unrecognised verdict `{other}` for `{name}` against {plan:?}"
+        )),
+        None => Err(format!(
+            "the engine reported no verdict for `{name}` against {plan:?}"
+        )),
     }
 }
 
@@ -363,6 +443,88 @@ fn survivor_report(survivors: &[Survivor]) -> String {
         survivors.len(),
         lines.join("\n")
     )
+}
+
+/// The report [`run_groups`] prints before it decides: the single line
+/// `0 mutants in scope` when there are no groups at all, else one line per
+/// group naming that group's own count of caught mutants, of unviable mutants
+/// and of survivors — and, only for a vacuous group, that no mutant of it was
+/// viable against its citation. Pure, so a unit test reads the lines without
+/// running an engine.
+#[implements(
+    spec::EachGroupsLineNamesThatGroupsOwnTally,
+    spec::AVacuousGroupsLineReportsThatNoMutantWasViable,
+    spec::AGroupThatIsNotVacuousIsNotReportedAsOne,
+    spec::ARunWithNoGroupsReportsZeroMutantsInScope,
+)]
+pub fn outcome_lines(groups: &BTreeMap<TestPlan, Vec<String>>, outcomes: &[GroupOutcome]) -> Vec<String> {
+    if groups.is_empty() {
+        vec![NO_MUTANTS_IN_SCOPE.to_string()]
+    } else {
+        group_lines(groups, outcomes)
+    }
+}
+
+/// The whole run's report when nothing anywhere mapped to any plan: a result to
+/// report, not silence. A group with no mutants of its own cannot occur —
+/// `group_by_plan` creates an entry only when a mutant maps to it — so this is
+/// a fact about the run, never about a group.
+const NO_MUTANTS_IN_SCOPE: &str = "0 mutants in scope";
+
+/// One line per group, each written from that group's own outcome, paired with
+/// it by position: the groups in the order they ran, the outcomes in the order
+/// [`run_groups_with`] carried them back.
+fn group_lines(groups: &BTreeMap<TestPlan, Vec<String>>, outcomes: &[GroupOutcome]) -> Vec<String> {
+    groups
+        .keys()
+        .zip(outcomes)
+        .enumerate()
+        .map(|(index, (plan, outcome))| group_line(index, plan, outcome))
+        .collect()
+}
+
+/// One group's line: its tally always, and — only when the group is vacuous —
+/// that no mutant of it was viable against its citation.
+fn group_line(index: usize, plan: &TestPlan, outcome: &GroupOutcome) -> String {
+    if outcome.is_vacuous() {
+        format!("{} — no mutant was viable against its citation", tally_line(index, plan, outcome))
+    } else {
+        tally_line(index, plan, outcome)
+    }
+}
+
+/// One group's tally as text: which group it is, the tests it ran, and how many
+/// of its mutants were caught, how many were unviable and how many survived.
+fn tally_line(index: usize, plan: &TestPlan, outcome: &GroupOutcome) -> String {
+    format!(
+        "group {index} ({plan:?}): {} caught, {} unviable, {} survived",
+        outcome.caught,
+        outcome.unviable,
+        outcome.survivors.len()
+    )
+}
+
+/// The gate's pass/fail decision, over the same outcomes the report is written
+/// from: `Ok` when no group carries a survivor — however few of that group's
+/// mutants were viable — and the survivor report naming every one otherwise.
+/// Extracted out of [`run_groups`] so the decision is a pure, unit-testable
+/// match, and so that printing the report cannot by itself change what the
+/// gate decides.
+#[implements(spec::AVacuousGroupDoesNotFailTheGate, spec::SurvivingMutantsFailTheGate)]
+pub fn gate_result(outcomes: &[GroupOutcome]) -> Result<(), String> {
+    let survivors = surviving_mutants(outcomes);
+    if survivors.is_empty() {
+        Ok(())
+    } else {
+        Err(survivor_report(&survivors))
+    }
+}
+
+/// Every survivor every group carries, in group order — the only thing the
+/// gate's decision is made of. How few of a group's mutants were viable is not
+/// read here.
+fn surviving_mutants(outcomes: &[GroupOutcome]) -> Vec<Survivor> {
+    outcomes.iter().flat_map(|outcome| outcome.survivors.iter()).cloned().collect()
 }
 
 /// The `cargo mutants` argument list for one group — pure, so the pass-through
@@ -621,7 +783,7 @@ mod tests {
         let json = outcomes_json(&[("src/a.rs:1:1: replace f with ()", "CaughtMutant"), ("src/b.rs:9:9: delete field x", "MissedMutant")]);
         let verdicts = verdicts(&json).expect("outcomes parse");
         let group = vec!["src/a.rs:1:1: replace f with ()".to_string()];
-        assert_eq!(group_verdicts(&group, &verdicts, &plan()), Ok(vec![]), "the stowaway is not this group's verdict");
+        assert_eq!(group_verdicts(&group, &verdicts, &plan()), Ok(vec![Fate::Caught]), "the stowaway is not this group's verdict");
     }
 
     #[test]
@@ -630,16 +792,22 @@ mod tests {
         let json = outcomes_json(&[("m1", "CaughtMutant"), ("m2", "MissedMutant"), ("m3", "Unviable"), ("m4", "Timeout")]);
         let verdicts = verdicts(&json).expect("outcomes parse");
         let group: Vec<String> = ["m1", "m2", "m3", "m4"].iter().map(|m| (*m).to_string()).collect();
-        let survivors = group_verdicts(&group, &verdicts, &plan()).expect("all verdicts present");
-        let names: Vec<(&str, &str)> = survivors.iter().map(|s| (s.name.as_str(), s.verdict.as_str())).collect();
+        let fates = group_verdicts(&group, &verdicts, &plan()).expect("all verdicts present");
+        let names: Vec<(&str, &str)> = fates
+            .iter()
+            .filter_map(|fate| match fate {
+                Fate::Survivor(s) => Some((s.name.as_str(), s.verdict.as_str())),
+                Fate::Caught | Fate::Unviable => None,
+            })
+            .collect();
         assert_eq!(names, vec![("m2", "MissedMutant"), ("m4", "Timeout")]);
     }
 
     #[test]
     #[validates(spec::AnEngineRunWithoutAVerdictIsAFailure)]
     fn an_engine_run_without_a_verdict_is_a_failure() {
-        let missing = survivor_of("m9", None, &plan()).expect_err("no verdict must not pass");
-        let unknown = survivor_of("m9", Some("Failure"), &plan()).expect_err("an unrecognised verdict must not pass");
+        let missing = fate_of("m9", None, &plan()).expect_err("no verdict must not pass");
+        let unknown = fate_of("m9", Some("Failure"), &plan()).expect_err("an unrecognised verdict must not pass");
         assert!(missing.contains("m9") && unknown.contains("Failure"), "{missing}\n{unknown}");
     }
 
@@ -652,10 +820,249 @@ mod tests {
         let mut ran = Vec::new();
         let survivors = run_groups_with(&groups, |index, plan, names| {
             ran.push((index, names.to_vec()));
-            Ok(vec![Survivor { name: names[0].clone(), verdict: "MissedMutant".to_string(), plan: plan.clone() }])
+            Ok(GroupOutcome {
+                caught: 0,
+                unviable: 0,
+                survivors: vec![Survivor { name: names[0].clone(), verdict: "MissedMutant".to_string(), plan: plan.clone() }],
+            })
         })
         .expect("survivors are not engine failures");
         let indices: Vec<usize> = ran.iter().map(|(i, _)| *i).collect();
         assert_eq!((indices, survivors.len()), (vec![0, 1], 2), "both groups ran, each with its own index, and both survivors were kept");
+    }
+
+    // ---- Vacuity: caught and unviable told apart, and what the report says ---
+    //
+    // Nothing here observes a print. `run_groups` writes its report to standard
+    // output, so every test below reads the lines `outcome_lines` answers with
+    // and the result `gate_result` answers with.
+
+    /// The single mutant the first of [`two_groups`] selects. Neither mutant
+    /// name carries a digit, so every number in a report line came from a
+    /// tally.
+    const ALPHA_MUTANT: &str = "alpha_mutant";
+
+    /// The single mutant the second of [`two_groups`] selects.
+    const BETA_MUTANT: &str = "beta_mutant";
+
+    /// The sentence a vacuous group's line carries, in the words the LLD's
+    /// `## Reporting vacuity` uses for it: that no mutant was viable against
+    /// that group's citation.
+    const NO_VIABLE_MUTANT: &str = "no mutant was viable";
+
+    /// A missed mutant of [`plan`], for an outcome that carries a survivor.
+    fn survivor(name: &str) -> Survivor {
+        Survivor { name: name.to_string(), verdict: "MissedMutant".to_string(), plan: plan() }
+    }
+
+    /// Two groups, in the order a `BTreeMap` keyed by `TestPlan` runs them:
+    /// the `Traced` group first, the `FullSuite` group second.
+    fn two_groups() -> BTreeMap<TestPlan, Vec<String>> {
+        let mut groups: BTreeMap<TestPlan, Vec<String>> = BTreeMap::new();
+        groups.insert(
+            TestPlan::Traced(vec!["alpha::tests::only".to_string()]),
+            vec![ALPHA_MUTANT.to_string()],
+        );
+        groups.insert(TestPlan::FullSuite, vec![BETA_MUTANT.to_string()]);
+        groups
+    }
+
+    /// The tally one group's own run produced, keyed to the mutant that group
+    /// selected. The two tallies share no count, so a tally carried against the
+    /// wrong group — by a report line or by an out-of-order outcome list — is
+    /// visible.
+    fn tally_for(mutant: &str) -> GroupOutcome {
+        if mutant == ALPHA_MUTANT {
+            GroupOutcome {
+                caught: 23,
+                unviable: 31,
+                survivors: vec![survivor("alpha_survivor"), survivor("gamma_survivor")],
+            }
+        } else {
+            GroupOutcome { caught: 41, unviable: 53, survivors: Vec::new() }
+        }
+    }
+
+    /// The tally of each of [`two_groups`], in that order.
+    fn two_tallies() -> Vec<GroupOutcome> {
+        two_groups().values().map(|names| tally_for(&names[0])).collect()
+    }
+
+    /// The outcomes of [`two_groups`] when the first group is vacuous — every
+    /// mutant it selected came back unviable — and the second is not.
+    fn a_vacuous_then_a_proven_outcome() -> Vec<GroupOutcome> {
+        vec![
+            GroupOutcome { caught: 0, unviable: 4, survivors: Vec::new() },
+            GroupOutcome { caught: 2, unviable: 0, survivors: Vec::new() },
+        ]
+    }
+
+    /// Every number a report line names, in the order it names them.
+    fn numbers_in(line: &str) -> Vec<usize> {
+        line.split(|c: char| !c.is_ascii_digit()).filter_map(|run| run.parse().ok()).collect()
+    }
+
+    /// Asserts a report line names every count of its own group's tally and no
+    /// count that belongs only to the other group's.
+    fn assert_tally(line: &str, own: &[usize], other: &[usize]) {
+        let numbers = numbers_in(line);
+        assert!(
+            own.iter().all(|count| numbers.contains(count)),
+            "the line {line:?} must name its own group's tally {own:?}; it names {numbers:?}"
+        );
+        assert!(
+            other.iter().all(|count| !numbers.contains(count)),
+            "the line {line:?} must name no other group's tally {other:?}; it names {numbers:?}"
+        );
+    }
+
+    #[test]
+    #[validates(spec::ACaughtVerdictIsTheCaughtFate)]
+    fn a_caught_verdict_is_the_caught_fate() {
+        assert_eq!(
+            fate_of("m1", Some("CaughtMutant"), &plan()),
+            Ok(Fate::Caught),
+            "a mutant the tests killed is caught, not the other fate that lets a group pass"
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnUnviableVerdictIsTheUnviableFate)]
+    fn an_unviable_verdict_is_the_unviable_fate() {
+        assert_eq!(
+            fate_of("m1", Some("Unviable"), &plan()),
+            Ok(Fate::Unviable),
+            "a mutant the engine could not build is unviable, not the other fate that lets a \
+             group pass"
+        );
+    }
+
+    #[test]
+    #[validates(spec::AGroupsFatesCoverEverySelectedMutant)]
+    fn a_groups_fates_cover_every_selected_mutant() {
+        let json = outcomes_json(&[("m1", "CaughtMutant"), ("m2", "Unviable"), ("m3", "MissedMutant")]);
+        let verdicts = verdicts(&json).expect("outcomes parse");
+        let group: Vec<String> = ["m1", "m2", "m3"].iter().map(|m| (*m).to_string()).collect();
+        assert_eq!(
+            group_verdicts(&group, &verdicts, &plan()),
+            Ok(vec![
+                Fate::Caught,
+                Fate::Unviable,
+                Fate::Survivor(Survivor {
+                    name: "m3".to_string(),
+                    verdict: "MissedMutant".to_string(),
+                    plan: plan(),
+                }),
+            ]),
+            "one fate per selected mutant — caught, unviable and survivor alike, none dropped"
+        );
+    }
+
+    #[test]
+    #[validates(spec::EveryGroupsOutcomeIsCarriedInGroupOrder)]
+    fn every_groups_outcome_is_carried_in_group_order() {
+        let groups = two_groups();
+        let outcomes = run_groups_with(&groups, |_index, _plan, names| Ok(tally_for(&names[0])))
+            .expect("a tally is not an engine failure");
+        assert_eq!(
+            outcomes,
+            two_tallies(),
+            "one outcome per group, each the tally of that group's own run, in the order the \
+             groups ran"
+        );
+    }
+
+    #[test]
+    #[validates(spec::AGroupWithNoCaughtMutantAndNoSurvivorIsVacuous)]
+    fn a_group_with_no_caught_mutant_and_no_survivor_is_vacuous() {
+        let outcome = GroupOutcome { caught: 0, unviable: 3, survivors: Vec::new() };
+        assert!(
+            outcome.is_vacuous(),
+            "every mutant this group selected came back unviable: {outcome:?}"
+        );
+    }
+
+    #[test]
+    #[validates(spec::AGroupWithACaughtMutantOrASurvivorIsNotVacuous)]
+    fn a_group_with_a_caught_mutant_or_a_survivor_is_not_vacuous() {
+        let cases = [
+            GroupOutcome { caught: 1, unviable: 0, survivors: Vec::new() },
+            GroupOutcome { caught: 1, unviable: 3, survivors: Vec::new() },
+            GroupOutcome { caught: 0, unviable: 3, survivors: vec![survivor("m2")] },
+            GroupOutcome { caught: 1, unviable: 3, survivors: vec![survivor("m2")] },
+        ];
+        let vacuous: Vec<bool> = cases.iter().map(GroupOutcome::is_vacuous).collect();
+        assert_eq!(
+            vacuous,
+            vec![false; cases.len()],
+            "a caught mutant, or a survivor, is not a group nothing viable ever challenged: \
+             {cases:?}"
+        );
+    }
+
+    #[test]
+    #[validates(spec::AVacuousGroupDoesNotFailTheGate, spec::SurvivingMutantsFailTheGate)]
+    fn a_vacuous_group_does_not_fail_the_gate() {
+        assert_eq!(
+            gate_result(&[GroupOutcome { caught: 0, unviable: 4, survivors: Vec::new() }]),
+            Ok(()),
+            "a group whose every mutant was unviable proves nothing, but it carries no survivor"
+        );
+        assert_eq!(
+            gate_result(&[
+                GroupOutcome { caught: 0, unviable: 4, survivors: Vec::new() },
+                GroupOutcome { caught: 2, unviable: 0, survivors: Vec::new() },
+            ]),
+            Ok(()),
+            "a vacuous group alongside a proven one still carries no survivor"
+        );
+        let failed = gate_result(&[GroupOutcome {
+            caught: 0,
+            unviable: 0,
+            survivors: vec![survivor("m7")],
+        }])
+        .expect_err("a survivor fails the gate");
+        assert!(failed.contains("m7"), "the failure must name the survivor: {failed}");
+    }
+
+    #[test]
+    #[validates(spec::EachGroupsLineNamesThatGroupsOwnTally)]
+    fn each_groups_line_names_that_groups_own_tally() {
+        let groups = two_groups();
+        let lines = outcome_lines(&groups, &two_tallies());
+        assert_eq!(lines.len(), 2, "one line per group: {lines:?}");
+        assert_tally(&lines[0], &[23, 31, 2], &[41, 53]);
+        assert_tally(&lines[1], &[41, 53, 0], &[23, 31]);
+    }
+
+    #[test]
+    #[validates(spec::AVacuousGroupsLineReportsThatNoMutantWasViable)]
+    fn a_vacuous_groups_line_reports_that_no_mutant_was_viable() {
+        let lines = outcome_lines(&two_groups(), &a_vacuous_then_a_proven_outcome());
+        assert!(
+            lines[0].contains(NO_VIABLE_MUTANT),
+            "the line of a group whose every mutant was unviable must report {NO_VIABLE_MUTANT:?}: {lines:?}"
+        );
+    }
+
+    #[test]
+    #[validates(spec::AGroupThatIsNotVacuousIsNotReportedAsOne)]
+    fn a_group_that_is_not_vacuous_is_not_reported_as_one() {
+        let lines = outcome_lines(&two_groups(), &a_vacuous_then_a_proven_outcome());
+        assert!(
+            !lines[1].contains(NO_VIABLE_MUTANT),
+            "a group with a caught mutant must not be reported as one nothing viable challenged: \
+             {lines:?}"
+        );
+    }
+
+    #[test]
+    #[validates(spec::ARunWithNoGroupsReportsZeroMutantsInScope)]
+    fn a_run_with_no_groups_reports_zero_mutants_in_scope() {
+        assert_eq!(
+            outcome_lines(&BTreeMap::new(), &[]),
+            vec!["0 mutants in scope".to_string()],
+            "no group anywhere is a result to report, not silence"
+        );
     }
 }

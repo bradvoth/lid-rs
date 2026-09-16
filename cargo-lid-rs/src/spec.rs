@@ -107,6 +107,98 @@ pub struct AnEngineRunWithoutAVerdictIsAFailure;
 #[lid(free)]
 pub struct EveryGroupRunsBeforeSurvivorsAreReported;
 
+// ---- Vacuity: the group no viable mutant ever challenged ---------------------
+//
+// `CaughtMutant` and `Unviable` both let a group pass and are not the same
+// evidence: the first is a mutant the tests killed, proving the citation is
+// exercised; the second is one the engine could not build, proof of nothing.
+// The claims below are that distinction, the per-group tally it makes possible,
+// the definition of a vacuous group, and what the report and the pass/fail
+// decision each do with it. They are the first claims in this file written in
+// the controlled language rather than marked `#[lid(free)]`, and they link the
+// items `## Reporting vacuity` and `## Shape` name, several of which Phase 3
+// has yet to write.
+//
+// Nothing below is claimed about printing. `run_groups` writes the report to
+// standard output, which no in-process test can observe, so every claim here is
+// about the pure functions it prints from: the lines `outcome_lines` answers
+// with, and the result `gate_result` answers with. That the one is printed
+// before the other is consulted is stated in the LLD and held by no claim.
+
+/// When [`fate_of`](crate::mutants::fate_of) is given the verdict
+/// `CaughtMutant` for a mutant the group selected, the
+/// [`Fate`](crate::mutants::Fate) it carries shall be
+/// [`Caught`](crate::mutants::Fate::Caught).
+#[derive(Spec)]
+pub struct ACaughtVerdictIsTheCaughtFate;
+
+/// When [`fate_of`](crate::mutants::fate_of) is given the verdict `Unviable`
+/// for a mutant the group selected, the [`Fate`](crate::mutants::Fate) it
+/// carries shall be [`Unviable`](crate::mutants::Fate::Unviable).
+#[derive(Spec)]
+pub struct AnUnviableVerdictIsTheUnviableFate;
+
+/// When [`group_verdicts`](crate::mutants::group_verdicts) is given the
+/// engine's verdicts for a group, it shall carry one
+/// [`Fate`](crate::mutants::Fate) for each mutant that group selected, whether
+/// that mutant was caught, unviable, or a survivor.
+#[derive(Spec)]
+pub struct AGroupsFatesCoverEverySelectedMutant;
+
+/// When [`run_groups_with`](crate::mutants::run_groups_with) has run every
+/// group, it shall carry one
+/// [`GroupOutcome`](crate::mutants::GroupOutcome) per group, in the order it
+/// ran them.
+#[derive(Spec)]
+pub struct EveryGroupsOutcomeIsCarriedInGroupOrder;
+
+/// When a [`GroupOutcome`](crate::mutants::GroupOutcome) carries no caught
+/// mutant and no survivor,
+/// [`is_vacuous`](crate::mutants::GroupOutcome::is_vacuous) shall be true of it.
+#[derive(Spec)]
+pub struct AGroupWithNoCaughtMutantAndNoSurvivorIsVacuous;
+
+/// When a [`GroupOutcome`](crate::mutants::GroupOutcome) carries a caught
+/// mutant or a survivor,
+/// [`is_vacuous`](crate::mutants::GroupOutcome::is_vacuous) shall not be true of
+/// it.
+#[derive(Spec)]
+pub struct AGroupWithACaughtMutantOrASurvivorIsNotVacuous;
+
+/// When [`gate_result`](crate::mutants::gate_result) is given a
+/// [`GroupOutcome`](crate::mutants::GroupOutcome) that carries no survivor, it
+/// shall be `Ok` however many of that group's mutants were unviable and however
+/// few were caught.
+#[derive(Spec)]
+pub struct AVacuousGroupDoesNotFailTheGate;
+
+/// When [`outcome_lines`](crate::mutants::outcome_lines) is given several
+/// groups and a [`GroupOutcome`](crate::mutants::GroupOutcome) for each of
+/// them, it shall carry one line per group naming that group's own count of
+/// caught mutants, of unviable mutants, and of survivors.
+#[derive(Spec)]
+pub struct EachGroupsLineNamesThatGroupsOwnTally;
+
+/// When [`outcome_lines`](crate::mutants::outcome_lines) is given a
+/// [`GroupOutcome`](crate::mutants::GroupOutcome) whose
+/// [`is_vacuous`](crate::mutants::GroupOutcome::is_vacuous) is true, the line it
+/// carries for that group shall report that no mutant of that group was viable.
+#[derive(Spec)]
+pub struct AVacuousGroupsLineReportsThatNoMutantWasViable;
+
+/// When [`outcome_lines`](crate::mutants::outcome_lines) is given a
+/// [`GroupOutcome`](crate::mutants::GroupOutcome) whose
+/// [`is_vacuous`](crate::mutants::GroupOutcome::is_vacuous) is false, the line
+/// it carries for that group shall not report that no mutant of that group was
+/// viable.
+#[derive(Spec)]
+pub struct AGroupThatIsNotVacuousIsNotReportedAsOne;
+
+/// When [`outcome_lines`](crate::mutants::outcome_lines) is given no groups at
+/// all, it shall carry the single line `0 mutants in scope`.
+#[derive(Spec)]
+pub struct ARunWithNoGroupsReportsZeroMutantsInScope;
+
 // ---- Scratch paths ----------------------------------------------------------
 
 /// When `write_diff_file` or `run_groups` is given a scratch path, every file
