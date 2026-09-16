@@ -57,10 +57,11 @@ because the skill's evidence shows a waiver given once is reused.
 
 Runs the check for phase `n` (1–7) against the project located by `cargo
 metadata`, from any directory inside it. Exit status is the verdict; output
-names what failed. Phase 6 has no commit of its own (skill, working state),
-so `phase-check 6` is an error naming Phase 7. This is the check the stop
-hook runs; it also exists on its own for a human, CI, or the Phase 1 commit
-the human makes. From this section onward a bare `phase-check 2` needs a
+names what failed. Phase 6 has no check and no stop hook of its own — a
+`phase 6:` commit is ordinary, made by hand (Deferred item 23, below) — so
+`phase-check 6` is an error naming the phases that have one. This is the
+check the stop hook runs; it also exists on its own for a human, CI, or the
+Phase 1 commit the human makes. From this section onward a bare `phase-check 2` needs a
 slice the same way `phase-check 5` and `phase-check 7` already do (Forced
 edits, below): off an `lld/<slice>` branch and with no `--slice` given, it
 fails naming no slice rather than running the check at all — the human
@@ -1444,10 +1445,15 @@ and nobody has costed what that check would be (Deferred item 21, below).
 
 ### The phase agents
 
-The `lid-rs` crate ships one Claude Code agent definition per phase that
-commits — `agent/lid-rs-phase-2.md`, `-3`, `-4`, `-5`, `-7` (Phase 7's
-agent does Phase 6, which has no commit of its own) — and one reviewer,
-`agent/lid-rs-review.md`. `sync` mirrors them to `.claude/agents/`. An
+The `lid-rs` crate ships one Claude Code agent definition per phase with a
+check attached — `agent/lid-rs-phase-2.md`, `-3`, `-4`, `-5`, `-7`, Phase
+7's own agent being the one this design reads as implementing Phase 6's
+leaves within its turn before asking the gate about them — though a
+`phase 6:` commit landing them first, ahead of Phase 7's own turn, is
+equally ordinary (Deferred item 23, below) — and one reviewer,
+`agent/lid-rs-review.md`. Phase 6 itself has no check and no stop hook of
+its own to name an agent file after; whether it should get one is the same
+item's own seat question. `sync` mirrors them to `.claude/agents/`. An
 agent's frontmatter is its whole policy, readable in one screen:
 
 - `tools:` — a phase agent has `Read, Grep, Glob, LSP, Edit, Write` and
@@ -3030,8 +3036,9 @@ in front of it — whether Phase 7's own agent implements the leaves within
 its own turn, which "The phase agents" (above) still reads as the design,
 or whether they arrive already committed by whatever ran before it; only the
 stop's own instant matters here, editing set empty or not (Phase 7's leaves
-are working-tree edits until the commit, below, and "Phase 6 has no commit
-and no hook" (below) are both left exactly as they read). Measured properly, because a
+are working-tree edits until the commit, below, and "Phase 6 has no check
+and no stop hook of its own" (below) are both left exactly as they read).
+Measured properly, because a
 sentence claiming the hook itself has committed a bump-only Phase 7 is
 impossible under today's test — that is exactly what the test refuses:
 ninety-five `phase 7:` commits exist on this branch's own history, carrying
@@ -4245,11 +4252,15 @@ the staging this document already describes, exactly as an ordinary Phase
 whichever worker's turn asks next. Nothing here counts how many times a
 worker asked, or how
 many times an orchestrating session polled; the record answers, not the
-asking. Phase 7's own worker keeps doing what it always did — implementing
-the leaves, then asking the gate about them — and remains the agent
+asking. Phase 7's own worker keeps doing what it always did whenever
+nothing has already committed the leaves ahead of it — implementing them,
+then asking the gate about them — which remains the agent
 `lid-rs/skill/SKILL.md` and the four slices that reference
-`lid-rs-phase-7` expect it to be. What leaves the worker is not the phase;
-it is the blocking call, and the commit's timing with it.
+`lid-rs-phase-7` expect it to be by default; a `phase 6:` commit landing
+the leaves first, ordinary rather than rare (Deferred item 23, below),
+leaves this same worker nothing to implement, and its stop still asks the
+gate about whatever tree it is handed either way. What leaves the worker
+is not the phase; it is the blocking call, and the commit's timing with it.
 
 **The key, and what it must include.** A record answers a poll only when
 its key matches one computed fresh, `gate_job::key(project, phase, slice,
@@ -4271,7 +4282,17 @@ that only happens once the gate has passed, so an edit after the job
 starts changes nothing HEAD-shaped — which is why the fingerprint exists
 at all, and is also the answer to "what stops a worker from starting the
 job, editing, and stopping": the edit changes the fingerprint, so a done
-result computed before it is never read as if it applied after. A
+result computed before it is never read as if it applied after. This
+narrower case holds when Phase 7's own agent implements the leaves within
+its turn; when a `phase 6:` commit has already landed them instead, as
+ordinary a case as the other (Deferred item 23, below), the module paths
+`workspace_paths` fingerprints are already at their committed content by
+the time Phase 7's job starts, and this narrower scenario does not arise
+for the leaves themselves — there is no working-tree edit left for them to
+be. The fingerprint still stands guard regardless of which case obtains:
+whatever the source of a later edit, it changes the fingerprint the same
+way, so a done result computed before it is still never read as if it
+applied after. A
 rework's undo (`undo_tip`) does *not* move `HEAD` to anywhere new — it puts
 `HEAD` back at exactly the value the replaced attempt's own key already
 named, since that attempt's job started from the commit below the one the
@@ -4637,8 +4658,16 @@ decision to run a slice unattended.
   below). A compile-time slice without acceptance stops the run before any
   worker runs; the hooks refuse it regardless. The run starts at the first
   phase without a commit — resumption is reading the branch, as the skill
-  prescribes. No `phase 1:` commit means the run stops before doing
-  anything: the LLD is the human's.
+  prescribes. That reading already has one gap of its own (Deferred item
+  2, below); a second is left here rather than closed: "phase" in "the
+  first phase without a commit" must mean one of the five in the per-phase
+  list below — {2, 3, 4, 5, 7} — since a `phase 6:` commit is a routine,
+  if unscheduled, occurrence on this branch's own history (Deferred item
+  23, below). A resumption rule that instead walked phase numbers 1
+  through 7 looking for the first missing one could land on 6, for which
+  this workflow spawns no agent at all — the same seat question Deferred
+  item 23 defers, not answered here. No `phase 1:` commit means the run
+  stops before doing anything: the LLD is the human's.
 - **Per phase, 2, 3, 4, 5, 7**: the phase's agent (`agentType:
   "lid-rs-phase-<n>"`) works; its stop hook commits, refuses, or — at
   Phase 7 alone, while `gate_job::poll` answers `Started` or `Running` —
@@ -4737,7 +4766,9 @@ thing.
 
 The phase in the example is 4 and not 6 because `Lid-Rs-Phase` is rendered
 from the phase the hook is serving, and `Phase` is the closed set `One`–`Five`,
-`Seven`: Phase 6 has no commit and no hook, so no commit can carry it.
+`Seven`: Phase 6 has no check and no stop hook of its own, and a `phase 6:`
+commit — ordinary, made by hand (Deferred item 23, below) — never passes
+through either, so no hook-written commit ever carries the trailer for it.
 
 ## Security posture
 
@@ -5176,6 +5207,7 @@ its own red set is exactly the two new claims named in the table below.
 | The red set for the nothing-to-commit fix, collected in one place | Three claims: `NothingChangedInTheEditingSetIsARefusal`, renamed to `NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven` and narrowed to every phase but Seven; `APhaseSevenStopAsksNothingOfTheEditingSet`, new; `ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded`, new | Leaving the count implicit across the two rows above, for Phase 2 to reconstruct by reading them both closely | `check_red` reddens every claim added since the last gate commit, renamed ones included, so a reader deriving this change's actual Phase 2 claims needs the three named here and no more: no leaf of this change adds a fourth `struct` line anywhere, and `settled_pass`, `changed_within`, `detached_gate`, `settled_or_pending`, `poll_refusal`, `gate_job::poll`, and the two pre-existing validators this change repoints or gives a replaceable tip (`nothing_changed_in_the_editing_set_is_a_refusal`, `nothing_changed_in_the_editing_set_is_a_refusal_read_from_the_changes_within_it` → `a_phase_seven_stop_asks_nothing_of_the_editing_set`) are all green work — signature changes and repoints on claims the rows above already name or on claims outside this change entirely, never a fourth `struct` line. This is a small, deliberately un-thrilling row next to "The red set for this change" (above, twenty claims) and "This widening's own red set" (Forced edits, above, four claims): those two rows exist because a reader could otherwise undercount by a wide margin; this one exists so a reader does not go looking for a fourth claim that the two rows above's own **Claims:** notes already exhaust. |
 | Whether `gate_job::status` should also take a precomputed key, for symmetry with `poll` | No — examined and left computing its own, exactly as it does today | Narrow it the same way, so the two read paths agree | `poll`'s own caller, `detached_gate`, already holds a key it computed moments earlier for the same stop; `status`'s own caller, `cargo lid-rs gate-status`, holds no such thing — it is a cold, standalone CLI invocation with no stop, no undo, and no `gate_commit` in progress to have computed one. Narrowing `status` to match would ask every future caller to compute a key by hand before asking a read-only question, for a symmetry that costs a duplicate `gate_job::key` call at the one call site that actually has the machinery to avoid it and nothing at the one that does not. The asymmetry is examined and accepted, not an oversight this row failed to close. **Claims:** none; recorded so a later reader does not propose narrowing `status` to match `poll` without rereading this. |
 | Why `gate_job::poll`, `detached_gate`, `settled_or_pending` and `poll_refusal`'s Shape rows still show today's signature, not the narrowed one this section describes | **Superseded** (this section's Phase 3 landed at `2236a7e`; a hand commit has since updated all four rows' first cells to the narrowed signatures, following the convention this row records) — while it applied: left as today's, each row's own first cell stating the signature `mod.rs`/`gate_job.rs` actually declared then, with the narrowing this section chose stated in the row's own text rather than its checked fragment | Write each row with the narrowed signature directly, matching the shape the other three sections of this narrowing already assume | `ShapeAgrees` is not a record of intent; it parses the *current* source and compares it against a row's own signature fragment, and it runs under `Step::LldChecks`, which `plan` gives to `Phase::One` alone (`TheMissingSliceFailureNamesTheConventionAndNoPhase`, above) — this document's own Phase 1 commit, not some later one. Writing the narrowed signature at Phase 1 would have made `lld-check --slice phase` fail on exactly these four rows the first time it was run against this section, each reporting the row's fragment against the unchanged source it did not yet match; `gate_base`'s row (above) already carried the precedent for the alternative — a Shape row states what source currently declares, and is corrected by a hand commit once the phase that actually narrows the signature lands, not by the LLD amendment that first proposes it. `nothing_to_commit`, `gate_job::consume` and `DetachedCheck`'s own rows (**New**, above) were not affected by this, since `ShapeAgrees` had no existing declaration to compare a **New** row against and raised nothing for a name source did not yet have. **Claims:** none; this row governs how the four rows above are written, not what they claim. |
+| What `PhasesWithoutACommitHaveNoCheck` should say, now that "no commit of its own" is the corrected premise (Deferred item 23, below) | Corrected in place, keeping the name: reworded to "When `phase-check` is given a phase with no check of its own — 0, 6, or any number above 7 — it shall fail naming the phases that have one" | Renamed to `PhasesWithoutACheckOfTheirOwnAreRefused`, with the old name kept beside it as a `#[deprecated]` alias — this amendment's own first draft, refuted by the Rationale cell | Decisions: "The companion seat's claims file" (above) already ruled this exact shape once and gives the mechanical reason directly: "correct `PhaseTwoMayWriteOnlyTheCompanionsSpecFiles` in place … a renamed claim would enter the red set with a validator that is green on arrival, which the red check refuses and no phase could then make red. A claim whose text is corrected to match behaviour another claim already gates is a documentation defect (tenet 1) and keeps its name." Both grounds hold here without adjustment. This claim's own `#[validates]` test (`mod.rs:2103`) already drives `phase-check 6` and asserts the true, corrected behaviour — the check's failure, not its old cause — so a renamed claim would enter the red set with that same validator green on arrival, exactly the case that row calls disqualifying; and the claim's own behaviour is not moving at all, `phase-check 6` failed before this correction and fails after it for the same reason, under a name whose text is merely brought into agreement with what it already gates, which is the documentation-defect shape that row's own last sentence names. This amendment's first draft proposed the rename anyway and predicted its own Phase 5 could not redden it, conceding the green-on-arrival outcome without reading that outcome as disqualifying (Deferred item 23, below, records the correction and the now-moot prediction in full); rereading that row is what refuted it, not new evidence. `#[lid(free)]` is kept on the corrected claim, unchanged: an in-place correction touches neither the mark nor check 14, since check 14 is not engaged by a claim that adds no `struct` line. **Claims:** none — a documentation defect corrected in place adds no `struct` line for `check_red`'s `added_structs` to find, the same shape "Whether adding `Step::ForcedEdits` to Phase 2's plan falsifies an existing claim" (above) already establishes for an identical correction. `spec.rs:9-10`'s doc comment is corrected at Phase 2, in place; no other phase of this change has claims work to do. |
 
 ## Open Questions & Future Decisions
 
@@ -5557,6 +5589,215 @@ The defect blocks **two** of the remaining slices, not one: slice 18
     stop — a different, already-unbounded channel, at a much higher
     frequency than any refusal, and a separate item from this one;
     closing it is not attempted here.
+23. **This document states a false premise, in four passages, and the
+    source it describes states the same premise once more: that Phase 6
+    has no commit of its own.** It has one routinely. The right instrument
+    to show that is not `--grep`: `git log`'s pattern matches over the
+    whole commit object under `REG_NEWLINE`, so `^` anchors to the start
+    of every line the object holds, not only the subject — `--grep='^phase
+    6:'` would also match a body line that happens to start that way,
+    exactly the hazard `gate_base`'s own doc comment already names for the
+    identical `^phase 7:` case: "the subject alone is matched: `--grep`
+    would also match a body line that starts with the tag" (`mod.rs:1642-
+    1643`). The sound instrument reads `<hash> <subject>` pairs and
+    filters on the subject field alone, the way `gate_base` itself does:
+    `git log --all --format='%H %s'`, filtered to subjects whose text
+    actually begins `phase 6:`. Run that way, the count is unchanged —
+    twenty, across every branch this workspace has ever cut, and all
+    twenty genuine — two of them standing on `main` today: `a6df25f`
+    ("phase 6: leaves for claim") and `62f05ae` ("phase 6: leaves for
+    validate"). The `claim` slice shows the two-commit shape working end
+    to end, not merely existing: a real `phase 7:` commit, `7b1ea4b`, is
+    reachable from `a6df25f` with nothing between them but documentation
+    and Phase 8 migration work — a `phase 6:` commit genuinely preceded
+    and was gated by its own slice's `phase 7:`. And the change
+    immediately before this one made its own Phase 6 a hand commit for
+    the first time under a name this repository had never used that way
+    before: `fbd6ad0`, on the previous branch, squashed into `59a1381` at
+    the very tip this amendment branches from, whose own commit body
+    states the reason plainly — "Phase 6 lands the leaves as a hand
+    commit, so by the time Phase 7 runs there is nothing left for its
+    agent to edit."
+
+    Exactly four passages in this document asserted the false premise
+    directly, all four corrected by this amendment: `phase-check <n>`
+    (above), The phase agents (above), Phase 7 asks nothing of the
+    editing set (above), and What the commit body carries (above). One
+    doc comment in the source this document describes states the same
+    premise and is not corrected here: `mod.rs:44-45` — "A phase with a
+    commit of its own and a check attached — the closed set. Phases 0, 6,
+    and 8 have no commit (skill, working state) and no check." — sits
+    directly above the very enum this amendment's claim gates. It is
+    prose, not behaviour: no check compares it against the claim it
+    stands beside, so leaving it uncorrected fails no gate, but leaving a
+    corrected claim's own doc comment reading "no check" beside a Rust
+    comment on its own implementer reading "no commit" is the same
+    incoherence tenet 1 exists to close, one level down. No phase of this
+    change admits it: Phase 2's own row is the claims file alone (Forced
+    edits, above), not the code the claim implements, and — as the next
+    paragraph states in full — no phase of this change has any other edit
+    to make. Correcting `mod.rs:44-45` is therefore a main-session
+    `docs:` hand commit, the
+    same seat that already corrects `lld_review/lld.md` and
+    `catalog/lld.md` after this file's own Phase 7 (Decisions:
+    "`lld_review/lld.md`'s Deferred item 3, which this change makes
+    false," above) — named here as the work list this item leaves behind,
+    not discharged here. Beyond these five, the task that opened this
+    amendment found the premise stated in fifteen places across the
+    `phase` slice's own documents; this amendment audits and corrects
+    only `phase/lld.md` and names `phase/mod.rs`'s one instance — the
+    remaining locations, presumably spread across README, the skill,
+    CLAUDE.md, `references/discipline.md`, and the agent files, are not
+    enumerated or corrected here, and belong to the documentation cascade
+    this document already has a category for (Deferred item 3, above).
+
+    **The premise is false; the conclusion it was written to support is
+    not, and this amendment corrects only the premise, in place.**
+    `PhasesWithoutACommitHaveNoCheck` (`spec.rs:9-13`) keeps its name
+    (Decisions: "What `PhasesWithoutACommitHaveNoCheck` should say, now
+    that 'no commit of its own' is the corrected premise," above, and the
+    governing precedent it cites, "The companion seat's claims file,"
+    above) and still holds exactly as before: `phase-check 6` is still,
+    and remains, an error. What changes is *why*. Not because Phase 6
+    lacks a commit, which the paragraph above shows it plainly does not
+    lack, but because Phase 6 has no **check** and no **stop hook** of
+    its own to run one — exactly what `TryFrom<u8> for Phase`'s own error
+    text already says today ("phase {other} has no check of its own,"
+    `mod.rs:76`), and exactly what this document's prose, in the four
+    passages above, did not. Tenet 1 governs the correction's shape —
+    "the spec follows reality it failed to predict" — so this is a
+    documentation bug, fixed in the documentation, not a behaviour change
+    fixed in the code. This Phase 1 commit edits only this LLD. The
+    change as a whole needs two more: Phase 2, correcting `spec.rs:9-10`'s
+    doc comment in place, and Phase 7, the gate — no `struct` line is
+    added or renamed, so there is no red set entry, no Phase 3 skeleton,
+    no Phase 4, and no Phase 5 red run for this claim, and `mod.rs`'s own
+    doc comment is corrected separately, by hand, as the paragraph above
+    states. Nothing here needs the seat question below settled first.
+
+    **What is load-bearing, and what is merely prose — and this is the
+    reason the correction is safe.** `gate_base` (`mod.rs:1645-1652`),
+    `mutation_base` (`mod.rs:1660-1665`) and `red_set`
+    (`mod.rs:1629-1638`) all key off one fact alone: a commit reachable
+    from `HEAD` whose subject *starts* `"phase 7:"` exists
+    (`gate_base`'s own `subject.starts_with("phase 7:")`, `mod.rs:1650`)
+    — nothing downstream of that call ever reads what the commit's diff
+    contains. A `phase 7:` commit that carries only a version bump, as
+    twelve consecutive releases have (Phase 7 asks nothing of the editing
+    set, above), gates a slice exactly as one that also carries the
+    leaves would. Two passages above — The phase agents, and Phase 7's
+    own worker keeps doing what it always did (The gate runs detached,
+    above) — went further than the false premise and conflated that fact
+    with a second, different one: that the leaves themselves arrive
+    *inside* the `phase 7:` commit, because Phase 7's agent is read as the
+    one that writes them. Both are corrected by this amendment, to state
+    that reading as the ordinary case rather than the only one. That
+    second claim is a fact about which commit a slice's code happens to
+    land in; the first is a fact about what the gate's own bookkeeping
+    reads. The first is load-bearing; the second is not, and was never
+    true in general even before this amendment — a `phase 6:` commit can
+    and does carry the leaves instead, with `phase 7:` left to gate a
+    tree that was already complete when its own agent's turn began.
+    Nothing this document's checks depend on needed the second, false
+    claim to hold, which is what makes correcting it a doc fix and not a
+    design change.
+
+    **The seat question is explicitly out of scope.** Whether Phase 6
+    should become a formal `Phase::Six` variant — with its own check, its
+    own stop hook, and its own agent file — is a separate design question
+    this amendment does not answer: correcting the premise does not
+    require deciding it, since the corrected behaviour (`phase-check 6`
+    fails, naming the phases that have one) holds exactly as well under
+    today's shape as under a future one that gives Phase 6 a seat.
+    Fifteen concrete edit sites — a count independent of the two above,
+    about what a seat would cost rather than about where the premise was
+    stated — are what giving it one would touch, measured here so that
+    later decision starts from evidence rather than a guess: the `Phase`
+    enum (`mod.rs:48-61`); `CHECKED_PHASES` (`mod.rs:29`); `TryFrom<u8>
+    for Phase` (`mod.rs:63-79`); `nothing_to_commit`;
+    `subject_version_matches`; `detached_gate`; `plan()`
+    (`mod.rs:1335-1343`); `policy::number_of` (`policy.rs:875-884`);
+    `own_table`/`companion_table` (`policy.rs:518-543`, which today
+    groups `Phase::Five | Phase::Seven` as one match arm each and would
+    need a third arm apiece); the forced-paths match (`policy.rs:708-
+    710`); the `Lid-Rs-Phase` trailer's closed set (What the commit body
+    carries, above); the synced `references/discipline.md` table; a new
+    `lid-rs/agent/lid-rs-phase-6.md` plus its `.claude/agents/` mirror
+    (neither exists today — verified by listing the directory); `sync
+    --check` and whatever spawns per-phase agents; and the documentation
+    cascade every one of the other fourteen sites would trigger across
+    README, the skill, and CLAUDE.md. One consideration worth recording
+    as live rather than concluded, because it cuts against the seat
+    question's own obvious framing: the gate has already moved off the
+    Phase 7 worker and onto the orchestrating session, so the Phase 7
+    *agent's* seat — asking nothing of the editing set, delivering only a
+    verdict a detached job actually computes (Phase 7 asks nothing of the
+    editing set, above) — may be the more vestigial of the two, while
+    Phase 6 is the seat doing the work an agent would actually need to
+    do. The change that landed immediately before this one had both
+    Phase 6 and Phase 7 committed by hand, for two different reasons;
+    that is some evidence for this reading and none against it, but it is
+    evidence, not the decision.
+
+    **A prediction this amendment's own first draft made, now moot.**
+    That draft proposed renaming `PhasesWithoutACommitHaveNoCheck` to
+    `PhasesWithoutACheckOfTheirOwnAreRefused` and predicted, by the rule
+    this document already learned once (Deferred item 7, above), that a
+    reword with no observable behavioural delta could not be driven red:
+    `red_verdict` (`mod.rs:1772-1779` — corrected here from `1688-1695`,
+    the first draft's own citation, which named a line the source had
+    already moved past; verified directly against the checked-out source
+    rather than trusted) has exactly two failure branches, "claim {c} has
+    no `#[validates]` test" and "test {} passes before implementation
+    exists," and every real case Deferred item 7 measured tripped the
+    second, never the first, because the claim's validator already
+    existed and was already green. The first draft predicted the same
+    would happen here, since `PhasesWithoutACommitHaveNoCheck`'s existing
+    `#[validates]` test (`mod.rs:2103`) already drives `phase-check 6` and
+    asserts the true behaviour under the false name, and read the
+    resulting hand-made Phase 5 as a third genuine case of Deferred item
+    7's category. That prediction was sound *conditional on the rename*,
+    and is moot now that the rename itself is refuted (Decisions: "What
+    `PhasesWithoutACommitHaveNoCheck` should say, now that 'no commit of
+    its own' is the corrected premise," above; "The companion seat's
+    claims file," above, is the governing precedent): there is no rename,
+    therefore no new `struct` line, no red set entry, no Phase 3
+    skeleton, no Phase 4, and no Phase 5 red run for anything to predict
+    an outcome of. Deferred item 7's count of genuine cases stays at two.
+
+24. **A claim whose name itself embeds a false premise cannot be corrected
+    by the in-place rule "The companion seat's claims file" (above)
+    establishes, because correcting the name is exactly the rename that
+    rule forbids.** `PhasesWithoutACommitHaveNoCheck` keeps that name
+    after Deferred item 23 (above), even though its own corrected doc
+    comment now says the opposite of what the name asserts: a check, not
+    a commit, is why `phase-check 6` fails, and the struct's own
+    identifier still reads as if it were the latter. This is not
+    cosmetic. A claim's name is what a reader sees at every citation site
+    without opening the doc comment at all — three in this crate today
+    (`mod.rs:47`, `mod.rs:67`, `mod.rs:2103`), plus the definition itself
+    (`spec.rs:13`), four appearances of the name in source — and this
+    document's own false-premise defect (Deferred item 23, above) spread
+    in part because the name itself asserted it beside every one of those
+    sites, not only because the surrounding prose did. Renaming would fix
+    exactly that, and is exactly what "The companion seat's claims file"
+    (above) already forbids: a rename puts the claim in the red set, and a validator
+    already exercising the true behaviour is green on arrival there,
+    which the red check refuses and no phase can then make red (Deferred
+    item 23, above, is this amendment's own instance of the trap). Every
+    future claim whose name turns out to state something false — not
+    merely imprecise, but false — meets this same wall the moment its
+    behaviour is otherwise unchanged: the in-place rule is right about
+    the text, and has nothing to say about the identifier the text sits
+    beside. Not solved here: closing it needs either a way to redden a
+    name-only change without reddening behaviour (a check-14-shaped
+    mechanism that treats a rename backed by a byte-identical validator
+    as its own, smaller red set), or an accepted convention that a false
+    name is a documentation defect too and is corrected in place exactly
+    like the prose beside it — which would mean two claims, briefly, at
+    two different times, sharing one identifier's worth of meaning across
+    git history, a cost this document does not measure because no reader
+    has yet had to pay it.
 
 ## References
 

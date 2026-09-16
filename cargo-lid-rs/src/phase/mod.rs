@@ -41,8 +41,9 @@ const WORKSPACE_PACKAGE_HEADER: &str = "[workspace.package]";
 /// How the version line under that header begins.
 const VERSION_PREFIX: &str = "version = \"";
 
-/// A phase with a commit of its own and a check attached — the closed set.
-/// Phases 0, 6, and 8 have no commit (skill, working state) and no check.
+/// A phase with a check of its own — the closed set `TryFrom<u8>` accepts.
+/// Phases 0, 6, and 8 have no check and no stop hook to run one; 6 and 8
+/// do have commits, made by hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[implements(spec::PhasesWithoutACommitHaveNoCheck)]
 pub enum Phase {

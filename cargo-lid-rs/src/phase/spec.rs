@@ -6,8 +6,8 @@ use lid_rs::Spec;
 
 // ---- phase-check: which phases have a check -----------------------------------
 
-/// When `phase-check` is given a phase with no commit of its own — 0, 6, or
-/// any number above 7 — it shall fail naming the phases that have a check.
+/// When `phase-check` is given a phase with no check of its own — 0, 6, or
+/// any number above 7 — it shall fail naming the phases that have one.
 #[derive(Spec)]
 #[lid(free)]
 pub struct PhasesWithoutACommitHaveNoCheck;
