@@ -145,3 +145,22 @@ One word, one meaning, within a document. A slice that invents vocabulary —
 "shed", "settle", "wound" — defines it where it first appears. Near-synonyms
 for one concept are the most common way two sections come to disagree without
 either being wrong.
+
+## Citations
+
+A line number written into prose is a volatile fact with no maintainer.
+Measured on `cargo-lid-rs/src/phase/lld.md`: 153 `file.rs:NNN` citations,
+every one pointing inside its own file, so no bounds check finds anything
+wrong with any of them — the failure mode is a line that exists and names
+something else. `check_red`, cited at `mod.rs:1401-1409`, was exactly right
+at the commit that wrote it, one line off at the next, and is at 1510 now;
+`slice_claims` drifted the same way. None of these citations were sloppy —
+ordinary edits above the cited line invalidated them, including edits the
+citing document itself was making. A checker would fire on nearly every
+insertion below any citation, taxing every later change instead of fixing
+this one; removing the failure mode beats detecting it. Cite the identifier,
+which does not drift; add a line number only where it is genuinely
+load-bearing, and expect to re-check it. Apply this opportunistically, not
+by mass edit: drop a stale number when a passage is already being touched
+for another reason; do not open a change just to re-cite every site, which
+would invalidate citations elsewhere in the same stroke.
