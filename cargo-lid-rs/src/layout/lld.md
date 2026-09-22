@@ -368,6 +368,134 @@ resolvers each take a slice name and could pass it alongside, but
 it, and that is the one place the fact has no other source. So `Form` carries
 the slice name it was resolved for.
 
+### The set of a crate's slice `mod.rs` files — rule B's door
+
+The shape pass (`lid-rs-shape`, checks 15–18) states its own limit: "'A
+slice's `mod.rs`' is a layout question, and `cargo_lid_rs::layout` is the one
+place that answers it. The pass can see that a file is *named* `mod.rs`; it
+cannot know whether it is a slice's. The caller passes the set."
+(`lid-rs-shape/src/lld.md:148-169`). `lid_rs_shape::check`'s `slice_mods:
+&[PathBuf]` parameter is that set (`lid-rs-shape/src/lib.rs:326-332`), and
+today no door answers it: `slices_of` answers slice *names*, per crate, and
+is private; `slice_dir` answers one slice's directory, publicly, but one
+slice at a time. Rule B's caller — the `shape` command landing on the
+catalog slice (Deferred 3.3b) — wants every `mod.rs` of one crate's slices in
+a single call, because the pass classifies one crate's source at a time
+(`classify`'s own doc: "Every function of **a crate**").
+
+**The door answers paths, not names, for the same reason `own_crate` does.**
+A door that answered names and left the caller to compute `src/<name>/mod.rs`
+or `src/lib.rs` for itself would hold a second copy of the Module/CrateRoot
+distinction `Form` exists to keep in one place — the exact objection
+`own_crate`'s own doc raises against a caller matching `Form`'s variants
+itself: "One that matched `Form`'s variants for itself would hold a second
+copy of the decision the four shapes are told apart by, and would have to
+rebuild the refusal sentence — one rule in two places" (`layout/mod.rs:288-292`).
+So:
+
+```text
+pub fn slice_mod_files(project: &Project, crate_root: &Path) -> Vec<PathBuf>
+```
+
+one crate at a time, matching `classify`'s own scope and `slices_of`'s
+existing shape. The caller wanting every member's set — the `shape` command —
+loops `project.member_manifest_dirs()` and flattens, the way every other
+per-crate answer in this codebase is already turned into a workspace-wide one;
+a second, workspace-wide door would be a second way to ask the same question.
+
+This is layout's first door to answer a slice's own module file rather than a
+document, a claims file, or an intent file beside it — the file rule B
+inspects is the code, not an artifact about it.
+
+**Built on the same two enumerations `slices_of` already composes, not a new
+walk, and not a second pass through `Form`.** `slices_of` is
+`slice_names_in(&crate_src(crate_root))` (module slices) chained with
+`crate_root_slice(project, crate_root)` (the crate-root slice, if the crate's
+own `src/lld.md` names one) — `layout/mod.rs:596-600`. `slice_mod_files`
+reuses exactly those two enumerations, mapping each to a path instead of a
+name at the point it is found, rather than taking `slices_of`'s names back
+through `Form::of_slice` to rediscover which shape each one has — that second
+lookup is the redundant-decision shape `own_crate`'s doc already warns
+against:
+
+- each name `slice_names_in(&crate_src(crate_root))` finds →
+  `crate_root/src/<module>/mod.rs`, `module` from `module_of(name)`;
+- `crate_root_slice(project, crate_root)`, when it answers a name →
+  `crate_root/src/lib.rs` (below);
+- each name `slice_names_in(&crate_root.join(INTENT_DIR))` finds (old form) →
+  no path (below).
+
+**A crate-root slice's `lib.rs` counts as its slice mod.** Rule B's claim
+reads "every `pub fn` in a slice's `mod.rs`", and a crate-root slice has
+none — `Form::CrateRoot`'s directory is the crate's `src`, and `dir()` names
+no module file for it at all (`layout/mod.rs:161-169`). But every other
+resolver in this document already treats `lib.rs` as the file a crate-root
+slice keeps in the position a module slice keeps `mod.rs`: its document is
+`src/lld.md`, included by `lib.rs`'s `#![doc]`, exactly as a module slice's
+`mod.rs` includes its own `lld.md` (§"Where a slice's `lld.md` goes"); its
+claims file is `src/spec.rs`, beside `lib.rs`, exactly as a module slice's is
+`spec.rs` beside its `mod.rs` (§"The files with no slice directory", below).
+Rule B exists to catch an unmarked public leaf sitting where a slice states
+its public surface, and for a crate-root slice that surface is declared in
+`lib.rs` — the one file with the `pub fn`s and the `pub mod`s, which is what
+`mod.rs` and `lib.rs` are both for. Reading rule B as skipping every
+crate-root slice's public leaves — measured by counting `find . -path
+'*/src/lld.md'` (five: `cargo-lid-rs`, `lid-rs-macros`, `lid-rs-pipeline`,
+`lid-rs-shape`, `xtask`) against `find . -path '*/src/*/lld.md'` (sixteen) —
+is **five of twenty-one slices**, not a rounding error: nearly a quarter of
+them, and including `cargo-lid-rs`, the largest crate in the workspace. That
+would make the rule's coverage turn on which of the four shapes a slice
+happens to have, which is exactly the kind of shape-dependent gap the
+four-shape rule exists to name rather than leave implicit. So `lib.rs` is in
+the set for a `CrateRoot` slice.
+
+**An old-form slice contributes no path — absence, not exclusion.** A slice
+whose document `slice_names_in` finds only under `docs/intent` has not
+moved: its code is `src/<slice>.rs`, a flat file, and the pre-colocation
+shape has no file named `mod.rs` anywhere for it (§"A slice's artifacts are
+scattered across three trees today"). Rule B is stated over `mod.rs`, by
+name, so an old-form slice is outside what the claim covers until it moves;
+this door does not paper over that with a substitute path, because
+`<slice>.rs` is not the file the claim names and answering it would make the
+door decide a question rule B does not ask. In this workspace today the
+point is moot: only `book`, `publish` and `skill` remain unmigrated, and all
+three are workspace-only slices with no crate and so no `mod.rs` under any
+form (verified: no `mod.rs` outside a crate's `src`, and the only remaining
+`docs/intent/*/lld.md` files are theirs) — but the both-forms resolvers exist
+for the migration window generally, and the door is honest about what it
+answers in it.
+
+**A companion's slice directory does not count, and needs no exclusion to
+say so.** `lid-rs/src/claim/mod.rs` is real code — `ClaimMeta`, `Pattern`,
+`Language`, and more — and it is, textually, a `mod.rs`. But
+`slice_names_in` never names it as `lid-rs`'s: it finds a directory only when
+it holds an `lld.md` (`layout/mod.rs:602-613`), and the companion directory
+carries none, by the same rule `Form::Companion`'s own doc states — "It is
+not a slice — it carries no `lld.md`" (`layout/mod.rs:62-66`) — which is what
+`ASlicesDocumentIsNeverUnderItsCompanion` already asserts. Building
+`slice_mod_files` on the same two enumerations `slices_of` uses means this
+fell out of the existing marker rule rather than needing a second one: no
+`Form::Companion` case appears in the mapping above because the enumerations
+that feed it never produce a companion's name in the first place. **The cost
+is real and is named here rather than left to be found later**: a companion
+directory's own public leaves — `lid-rs/src/claim/mod.rs`'s, when `lid-rs`
+is the crate classified — are outside rule B's reach for as long as the
+companion carries no document of its own. Reversing that would mean reading
+`[package.metadata.lid_rs] companion` from the other direction — every crate
+asking whose companion *it* is, rather than a slice naming its own — which is
+a walk nothing in `layout` does today and a question this door was not asked
+to answer. Recorded as Deferred 9 rather than solved unasked.
+
+**No slices, and an unreadable directory, answer the empty set — not a
+refusal.** Unlike `slice_dir` and `own_crate`, this door is not asked about
+one slice that might not exist; it is asked for a set, and a crate with no
+slices has a true, small answer: none. `slice_names_in` already treats an
+unreadable `src` or `docs/intent` as "holds none, which is a crate with no
+documents of that form rather than a fault" (`layout/mod.rs:602-604`), and
+`slice_mod_files` inherits that reading rather than restating it as an
+error — a crate scaffolded before its first slice's Phase 1 is not a fault
+either.
+
 ### The files with no slice directory
 
 Three files have no destination the target table computes, and each gets one
@@ -598,6 +726,11 @@ set, or a harness's report.
 | The `lld.md` marks the slice | A file's presence is the marker | A `[package.metadata.lid_rs] slices = [...]` list; a naming convention on the module; a registry entry | A list is a second place to forget, which is the fault the layout exists to fix. A convention cannot be checked. A registry entry is available only after the code compiles, and `lld-check` runs before it. |
 | The companion directory carries no `lld.md` | `spec.rs` + `mod.rs` only | An `lld.md` that includes the real one; a symlink | One slice has one document, or the two diverge. A symlink is not portable to a published tarball. `lld-check` learns the exception instead, and states it. |
 | Claims stay textually unchanged | Only paths move | Fold the burn-down into this slice, rewriting claims as they move | Two changes in one commit set, one of them 344 claims' meaning, with the compiler unable to distinguish a bad move from a bad rewrite. The HLD's ordering argument is exactly that these are separable. |
+| Rule B's set is a new door, `slice_mod_files(project, crate_root) -> Vec<PathBuf>`, one crate at a time | Paths, not names; built on the same two enumerations `slices_of` composes | A door answering slice names, converted by the caller; a workspace-wide door over every member | Answering paths keeps the Module/CrateRoot distinction in one place, as `own_crate`'s own doc already argues against a caller matching `Form` itself. One crate at a time matches `classify`'s own scope and `slices_of`'s existing shape; the caller loops `project.member_manifest_dirs()` for the workspace-wide answer, as every other per-crate door already expects its caller to. |
+| A crate-root slice's `lib.rs` is its slice mod, for rule B | Included in the set | Excluded, since `Form::CrateRoot` has no `mod.rs` | Every other resolver in this document already treats `lib.rs` as the file a crate-root slice keeps where a module slice keeps `mod.rs` — its document included there, its claims file beside it. Excluding it would silently drop rule B's coverage for five of twenty-one slices (`find . -path '*/src/lld.md'` against `find . -path '*/src/*/lld.md'`), including `cargo-lid-rs` itself, turning the rule's reach on a shape distinction its claim never mentions. |
+| A companion directory's `mod.rs` does not count | Excluded — falls out of reusing `slices_of`'s enumerations, which already read the marker rule | Walk `[package.metadata.lid_rs] companion` from the reading side, so a companion's own `mod.rs` counts too | `Form::Companion` and `ASlicesDocumentIsNeverUnderItsCompanion` already say a companion directory is not a slice; adding it back needs a second walk nothing in `layout` does today, and the resulting gap — a companion's own public leaves escape rule B — is named rather than silently accepted. Deferred 9. |
+| An old-form slice's flat file is not substituted for a missing `mod.rs` | No path — absence, not exclusion | Answer `src/<slice>.rs` in its place | Rule B is stated over a file named `mod.rs`; a pre-colocation slice has none, so answering its flat file would make the door decide a question rule B does not ask. Moot in this tree today — only the three workspace-only slices remain unmigrated, and none has a crate — kept honest for the general case the both-forms resolvers exist for. |
+| A crate with no slices, or an unreadable directory, answers the empty set | `Vec::new()`, not a refusal | A `Result`, refusing when the set is empty | This door is asked for a set, not about one slice that might not exist; `slice_names_in` already treats an unreadable directory as holding none rather than as a fault, and `slice_mod_files` keeps that reading rather than restating it as an error. |
 
 ## Open Questions & Future Decisions
 
@@ -686,6 +819,27 @@ set, or a harness's report.
    means the door knowing which crate joins its answer, which is the distinction
    §"Two crates, not one" deliberately kept out of it.
 
+9. Whether `slice_mod_files` should also count a companion directory's own
+   `mod.rs`. **The gap is exactly two directories today**, found by the set
+   of `*/src/*/` directories holding a `mod.rs` with no `lld.md` beside it.
+   They are `lid-rs/src/claim/`, the companion of `lid-rs-macros/src/claim/`
+   (`lid-rs-macros/Cargo.toml:28`, `companion = "lid-rs"`), and
+   `lid-rs/src/lid_rs_macros/`, the companion presence of the crate-root
+   `lid-rs-macros` slice's own claims — same manifest key, and its `mod.rs`
+   doc comment says so: "The `lid-rs-macros` slice's claims, held in its
+   companion".
+
+   Counting a companion's `mod.rs` in means reading
+   `[package.metadata.lid_rs] companion` from the crate being classified
+   outward, to find every crate that names it as a companion, rather than a
+   slice reading its own manifest key inward as every other resolver here
+   does. Nothing in this workspace asks that question today, so it is
+   recorded rather than answered (§"The set of a crate's slice `mod.rs`
+   files"). **The count is a property of this workspace today, not of the
+   design** — it grows by one with every new proc-macro slice, so a later
+   reader should re-run the search above rather than re-derive this number
+   from the argument.
+
 ## Shape
 
 | Item | Role |
@@ -698,6 +852,7 @@ set, or a harness's report.
 | `cargo_lid_rs::layout::lld_path` | A slice's `lld.md`, in either form: beside its code, or under `docs/intent/` when it has none. |
 | `cargo_lid_rs::layout::is_companion_dir` | Whether a slice directory is a companion's, read from `[package.metadata.lid_rs] companion` in the manifest — **not** from the directory's shape. A shape heuristic ("`spec.rs` and `mod.rs` with no `lld.md`") cannot distinguish a companion from a slice whose Phase 1 was genuinely skipped, which is the case `lld-check` exists to catch; the manifest already carries the fact. |
 | `cargo_lid_rs::layout::Form` | Which of the four shapes a slice has, so that every resolver branches once, here, rather than each inventing its own test. |
+| `cargo_lid_rs::layout::slice_mod_files` | The paths of one crate's slices' module files — a module slice's `src/<module>/mod.rs`, a crate-root slice's `src/lib.rs` — for rule B's (check 16) `slice_mods` argument to `lid_rs_shape::check`. Built on the same enumerations `slices_of` composes, so a companion directory (no `lld.md`) and an old-form slice (no `mod.rs` yet) are answered by their absence rather than by a second test. |
 
 ## References
 

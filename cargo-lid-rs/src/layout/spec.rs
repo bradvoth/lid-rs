@@ -95,6 +95,45 @@
 //! inside it, so a slice whose product is the workspace reaches the refusal
 //! here and its document through `lld_path`.
 //!
+//! `slice_mod_files` is the first door here to answer a *set*, and the two
+//! shapes that contribute to one contribute different files: a module slice
+//! its `mod.rs`, a crate-root slice its crate's `lib.rs`. One sentence
+//! covering both would need a parenthetical alternative, and the pair is the
+//! one the two directory claims above already stand apart for, so each shape
+//! is a claim here too. Neither is a branch the door makes: the set is two
+//! enumerations mapped to paths and joined, so each of the two claims holds
+//! whichever item its own enumeration is mapped in.
+//!
+//! A slice whose crate still holds its document under `docs/intent` is one of
+//! that crate's slices and contributes no path, and that is a claim rather
+//! than a consequence of the two above. Three enumerations name a crate's
+//! slices; this set is built from two of them, and the third — the documents
+//! not yet moved — is dropped. A set built from all three would answer a
+//! `src/<slice>/mod.rs` that such a slice does not have, and the two claims
+//! above both stay true of that answer, so without this sentence the door's
+//! likeliest wrong reading is the one no claim forbids.
+//!
+//! A directory with no document beside its `mod.rs` contributes no path, and
+//! that is the fourth claim, for the same reason the third is a claim: a set
+//! built by reading which of a crate's directories hold a `mod.rs`, rather
+//! than which hold a document, satisfies the three above it — a module
+//! slice's directory holds one, an old-form slice's holds none, and a
+//! crate-root slice's `lib.rs` is found by an arm of its own either way — and
+//! carries those directories anyway. It is the hazard
+//! `ACompanionIsNeverReadFromADirectorysShape` already names at another door,
+//! met here by the same rule — the document marks the slice, and a shape does
+//! not. That the exclusion falls out of the enumerations rather than from a
+//! guard is a fact about how the answer is produced and not a reason to leave
+//! the answer unstated; a claim says what the set carries, and this one is
+//! the cheaper to keep true for having no guard behind it.
+//!
+//! One reading of the set is deliberately unclaimed. A crate with no slices,
+//! or one whose directories cannot be read, answers the empty set because
+//! this door answers a set at all: that none is an answer rather than a
+//! refusal is what the signature says, and reading an unreadable directory as
+//! holding none belongs to the enumerations, where no claim states it either.
+//! A sentence for it would restate a return type.
+//!
 //! These claims are written in the controlled language from the first, like
 //! the claim slice's; none is marked free.
 
@@ -209,3 +248,37 @@ pub struct ACompanionDirectoryIsTheOneTheManifestNames;
 /// files that directory holds.
 #[derive(Spec)]
 pub struct ACompanionIsNeverReadFromADirectorysShape;
+
+// ---- The set of a crate's slice mod files, for rule B -----------------------
+
+/// When [`slice_mod_files`](crate::layout::slice_mod_files) is asked for a
+/// crate holding a directory named for a slice with that slice's `lld.md` in
+/// it, the set it answers with shall carry the `mod.rs` in that directory.
+#[derive(Spec)]
+pub struct AModuleSlicesModFileIsTheOneBesideItsDocument;
+
+/// When [`slice_mod_files`](crate::layout::slice_mod_files) is asked for a
+/// workspace member whose `src/lld.md` makes the member itself a slice, the
+/// set it answers with shall carry that member's `src/lib.rs`.
+#[derive(Spec)]
+pub struct ACrateRootSlicesModFileIsItsCratesLibRs;
+
+/// When [`slice_mod_files`](crate::layout::slice_mod_files) is asked for a
+/// crate holding a slice's document under `docs/intent` rather than beside
+/// that slice's code, the set it answers with shall carry no path for that
+/// slice.
+#[derive(Spec)]
+pub struct ASliceWhoseDocumentIsStillUnderDocsIntentContributesNoModFile;
+
+// Today's instances of a directory holding a `mod.rs` with no document beside
+// it are `lid-rs/src/claim/` and `lid-rs/src/lid_rs_macros/`, each the
+// presence in a companion crate of a slice whose own crate is the proc-macro
+// one. Two is a property of this workspace and not of the rule — it grows by
+// one with every proc-macro slice — so a reader wanting the set finds it
+// again rather than taking these for it.
+
+/// When [`slice_mod_files`](crate::layout::slice_mod_files) is asked for a
+/// crate holding a directory whose `mod.rs` no `lld.md` sits beside, the set
+/// it answers with shall carry no path for that directory.
+#[derive(Spec)]
+pub struct ADirectoryHoldingNoDocumentBesideItsModContributesNoPath;

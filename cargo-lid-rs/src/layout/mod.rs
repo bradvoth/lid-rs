@@ -599,6 +599,37 @@ fn slices_of(project: &Project, crate_root: &Path) -> Vec<String> {
     named_by_a_document.into_iter().chain(crate_root_slice(project, crate_root)).collect()
 }
 
+/// The module file of every slice one crate holds a document beside its code
+/// for — rule B's `slice_mods` argument to `lid_rs_shape::check`, one crate at
+/// a time, as the pass classifies one crate at a time
+/// (§ "The set of a crate's slice `mod.rs` files — rule B's door").
+///
+/// A module slice answers its `src/<module>/mod.rs`, and a crate-root slice
+/// its crate's `src/lib.rs`: the file each keeps its public surface in, and
+/// the one that includes its document. The answer is paths, not names, so
+/// that no caller holds a second copy of the distinction [`Form`] keeps.
+///
+/// Built on the enumerations `slices_of` composes, mapped to a path where
+/// each name is found: a slice whose document is still under `docs/intent`
+/// has no `mod.rs` and contributes nothing, and a directory with no `lld.md`
+/// beside its `mod.rs` — a companion's — is never named in the first place.
+/// A crate with no slices, or a directory that cannot be read, answers the
+/// empty set rather than a refusal.
+#[implements(
+    spec::AModuleSlicesModFileIsTheOneBesideItsDocument,
+    spec::ACrateRootSlicesModFileIsItsCratesLibRs,
+    spec::ASliceWhoseDocumentIsStillUnderDocsIntentContributesNoModFile,
+    spec::ADirectoryHoldingNoDocumentBesideItsModContributesNoPath,
+)]
+pub fn slice_mod_files(project: &Project, crate_root: &Path) -> Vec<PathBuf> {
+    let module_slices = slice_names_in(&crate_src(crate_root))
+        .into_iter()
+        .map(|name| module_dir(crate_root, &module_of(&name)).join("mod.rs"));
+    let crate_root_lib =
+        crate_root_slice(project, crate_root).into_iter().map(|_| crate_src(crate_root).join("lib.rs"));
+    module_slices.chain(crate_root_lib).collect()
+}
+
 /// The names of the directories directly under `dir` that hold an `lld.md` —
 /// the marker rule applied to a tree. A directory that cannot be read holds
 /// none, which is a crate with no documents of that form rather than a fault.
@@ -1376,6 +1407,106 @@ mod tests {
         let others =
             ["app/src/alpha", "mac/src/two_phase", "docs"].map(|dir| is_companion_dir(&project, &root.join(dir)));
         assert_eq!((shaped, others), ([false, false], [false, false, false]));
+    }
+
+    // ---- The set of a crate's slice mod files ----------------------------------
+
+    /// The one member of the slice-mod-files fixture: a library whose package
+    /// is named for the directory it is in, so that its `src/lld.md` makes the
+    /// crate itself a slice.
+    const SOLO: &[(&str, &str, Option<&str>)] = &[("solo", "lib", None)];
+
+    /// One crate holding every shape `slice_mod_files` tells apart at once, so
+    /// that each answer is read from a crate where the others are also present:
+    ///
+    /// | Directory | Shape | Its `mod.rs` in the answer |
+    /// |---|---|---|
+    /// | `solo/src/alpha` | module slice, `lld.md` beside `mod.rs` | yes |
+    /// | `solo/src` | crate-root slice, `src/lld.md` beside `lib.rs` | `lib.rs`, yes |
+    /// | `solo/docs/intent/bravo` | a slice not yet moved, its code `src/bravo.rs` | no path at all |
+    /// | `solo/src/charlie` | a companion's shape: `mod.rs`, `spec.rs`, no `lld.md` | no |
+    ///
+    /// No slice in the real tree is still in `bravo`'s state, which is why the
+    /// fixture holds one: the rule for it is otherwise never exercised.
+    const SOLO_TREE: &[(&str, &str)] = &[
+        ("solo/src/lld.md", "# solo\n"),
+        ("solo/src/lib.rs", "//! The solo crate.\n"),
+        ("solo/src/alpha/lld.md", "# alpha\n"),
+        ("solo/src/alpha/mod.rs", "//! The alpha slice.\n"),
+        ("solo/docs/intent/bravo/lld.md", "# bravo\n"),
+        ("solo/src/bravo.rs", "//! The bravo slice, in the old layout.\n"),
+        ("solo/src/charlie/mod.rs", "//! A companion's presence.\n"),
+        ("solo/src/charlie/spec.rs", "//! Claims held for another crate.\n"),
+    ];
+
+    /// The one-crate fixture at a scratch root of its own, with the project
+    /// whose metadata describes it, and the crate's root.
+    fn solo_workspace(name: &str) -> (PathBuf, Project) {
+        let root = fixture::scratch(name).canonicalize().expect("the scratch root");
+        for (relative, content) in SOLO_TREE {
+            write_at(&root, relative, content);
+        }
+        let project = Project::from_json(&metadata(&root, SOLO)).expect("the metadata document parses");
+        (root.join("solo"), project)
+    }
+
+    /// Whether a path names `component` as one of its components — the test
+    /// for "a path for that slice or directory", which a substring test would
+    /// make depend on the scratch root's own name.
+    fn mentions(path: &Path, component: &str) -> bool {
+        path.components().any(|part| part.as_os_str() == component)
+            || path.file_stem().is_some_and(|stem| stem == component)
+    }
+
+    #[test]
+    #[validates(spec::AModuleSlicesModFileIsTheOneBesideItsDocument)]
+    fn a_module_slices_mod_file_is_the_one_beside_its_document() {
+        let (crate_root, project) = solo_workspace("layout-mod-files-module");
+        let found = slice_mod_files(&project, &crate_root);
+        assert!(found.contains(&crate_root.join("src/alpha/mod.rs")), "the module slice's mod.rs is carried: {found:?}");
+    }
+
+    #[test]
+    #[validates(spec::ACrateRootSlicesModFileIsItsCratesLibRs)]
+    fn a_crate_root_slices_mod_file_is_its_crates_lib_rs() {
+        let (crate_root, project) = solo_workspace("layout-mod-files-crate-root");
+        let found = slice_mod_files(&project, &crate_root);
+        assert!(found.contains(&crate_root.join("src/lib.rs")), "the crate-root slice's lib.rs is carried: {found:?}");
+    }
+
+    #[test]
+    #[validates(spec::ASliceWhoseDocumentIsStillUnderDocsIntentContributesNoModFile)]
+    fn a_slice_whose_document_is_still_under_docs_intent_contributes_no_mod_file() {
+        let (crate_root, project) = solo_workspace("layout-mod-files-old-form");
+        // The old-form slice's code is on disk, at the path an old-form slice
+        // keeps it — so an answer naming it would not be an invented path.
+        assert!(crate_root.join("src/bravo.rs").is_file(), "the fixture holds the old-form slice's code");
+        let found = slice_mod_files(&project, &crate_root);
+        // Non-empty first: the crate holds two slices beside their code, so an
+        // empty answer is wrong here and cannot pass the negative below.
+        assert!(!found.is_empty(), "the crate's other slices are carried");
+        let for_bravo: Vec<&PathBuf> = found.iter().filter(|path| mentions(path, "bravo")).collect();
+        assert!(for_bravo.is_empty(), "no path for the slice still under docs/intent: {for_bravo:?}");
+    }
+
+    #[test]
+    #[validates(spec::ADirectoryHoldingNoDocumentBesideItsModContributesNoPath)]
+    fn a_directory_holding_no_document_beside_its_mod_contributes_no_path() {
+        let (crate_root, project) = solo_workspace("layout-mod-files-companion");
+        // The directory is built as a companion's is: a `mod.rs` and no
+        // `lld.md`, so that its absence from the answer is for that reason.
+        assert_eq!(
+            (crate_root.join("src/charlie/mod.rs").is_file(), crate_root.join("src/charlie/lld.md").exists()),
+            (true, false),
+            "the companion-shaped directory holds a module and no document"
+        );
+        let found = slice_mod_files(&project, &crate_root);
+        // The slice beside it is carried, so an empty answer cannot pass.
+        assert_eq!(
+            (found.contains(&crate_root.join("src/charlie/mod.rs")), found.contains(&crate_root.join("src/alpha/mod.rs"))),
+            (false, true),
+            "the companion-shaped mod.rs is absent and the module slice's is present: {found:?}"
+        );
     }
 }
 
