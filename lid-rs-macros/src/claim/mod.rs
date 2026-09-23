@@ -122,7 +122,7 @@ const VAGUE: [&str; 21] = [
 ///
 /// The error is reported at the struct that carries the claim, naming the rule
 /// and the offending text.
-pub fn expansion(item: &DeriveInput) -> syn::Result<Expansion> {
+pub(crate) fn expansion(item: &DeriveInput) -> syn::Result<Expansion> {
     if free_mark(&item.attrs).map_err(|m| error(item, &m))? {
         return Ok(Expansion { claim: free_claim(), free: true, unwanted: None });
     }
@@ -317,7 +317,7 @@ fn error(item: &DeriveInput, message: &str) -> syn::Error {
 /// left to the compiler, where the claims are: an attribute macro sees the
 /// cited paths and the identifier and nothing else, and whether those claims
 /// carry `#[lid(free)]` is an attribute on another item.
-pub fn validator_name(ident: &Ident, paths: &[Path]) -> TokenStream {
+pub(crate) fn validator_name(ident: &Ident, paths: &[Path]) -> TokenStream {
     if paths.iter().any(|path| admits(ident, path)) {
         TokenStream::new()
     } else {

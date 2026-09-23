@@ -811,6 +811,147 @@ swap" sequence above: that sequence governs
 `derive_spec`/`expansion`/`validator_name`, none of which this amendment
 touches.
 
+## Burn-down: the shape ramp's two rule-B findings are crate-visible
+
+**Amendment 2026-09-23, shape ramp burn-down.** `cargo run -q -p cargo-lid-rs
+-- shape 2>&1 | grep 'lid-rs-macros/src/claim/'` reports sixteen findings for
+this slice; two are rule B (check 16, "Opaque public surface"): `expansion`
+(`lid-rs-macros/src/claim/mod.rs:125`) and `validator_name` (`:320`). The
+other fourteen — four rule A (`at_most_once`, `object`, `opener`,
+`pattern_path`) and ten rule V (`&str`/`String` spacing) — are **out of
+scope**: rule A needs restructuring under the dispatch/work rule, rule V
+needs Stage 4's noun types, neither this amendment's business.
+
+**PO ruling: `pub` → `pub(crate)` on both, not `#[leaf]`.**
+
+(a) Rule B reads syntactic visibility only. `is_public`
+(`lid-rs-shape/src/verdict.rs:58-59`) is `matches!(vis,
+syn::Visibility::Public(_))` — a straight token match on the declaration, not
+a reachability question — so `pub(crate)` (`syn::Visibility::Restricted`) is
+not public to it, and stops being reported.
+
+(b) `lid-rs-macros` is `proc-macro = true`
+(`lid-rs-macros/Cargo.toml:15-16`), and `mod claim;` is private
+(`lid-rs-macros/src/lib.rs:5`, no `pub`). Neither function was ever public
+surface: a proc-macro crate exports only the `#[proc_macro_derive]` and
+`#[proc_macro_attribute]` items `lib.rs` declares (`derive_spec`,
+`derive_outcome`, `implements`, `validates`, `implements_module`, `flow`,
+`leaf`, `spec`), and `claim::expansion`/`claim::validator_name` sit two
+module levels below a private `mod`. `pub(crate)` states their real
+visibility and changes no API — this crate has none beyond the macros
+themselves.
+
+(c) `#[leaf]` is impossible here, for the reason the module's own doc already
+states (`lid-rs-macros/src/claim/mod.rs:8-9`): "a proc-macro crate links into
+no binary, so it registers nothing and can cite nothing, and its
+implementation edges are hand-authored at the re-export in `lid-rs`'s crate
+root." `leaf` is `lid_rs_macros::leaf`, defined in this very crate; applying
+it to an item inside the crate that defines it is not how a proc-macro
+crate's own attribute macros work, and `lid_rs::leaf` (the re-export
+`lid-rs/src/lib.rs:57` pins with) would need `lid-rs-macros` to depend on
+`lid-rs`, which depends on `lid-rs-macros` — the cycle the module doc
+above is written to avoid.
+
+**Call sites, verified within the crate.** `grep -rn` over
+`lid-rs-macros/src/` for both names outside `claim/mod.rs` itself finds
+exactly two, both inside the crate: `crate::claim::expansion(&item)`
+(`expand.rs:48`, `derive_spec`'s body) and
+`crate::claim::validator_name(ident, paths)` (`expand.rs:233`, inside
+`expand::citation`'s `Verb::Validates` arm). Both callers are private
+functions in the same crate (`expand.rs` is `mod expand;`, also unlisted in
+`lib.rs`'s re-exports); neither needs more than crate visibility.
+
+**Claim links: none through rustdoc, several through `claim_edge!`.** Grep
+for `` [`expansion`] `` / `` [`validator_name`] `` (real rustdoc intra-doc
+link syntax) across the workspace finds three hits, all inside
+`claim/mod.rs` itself (`:36`, `:55`, `:191`) — doc comments on the *private*
+items `Pattern`, `Parts` and `free_mark` linking their sibling `expansion`,
+never a link arriving from outside the module or from a `spec.rs`. Neither
+function carries `#[implements]`: **no function in this crate can**, for the
+same cycle as (c) — `#[implements]` is `lid_rs::implements`, and this crate
+cannot depend on `lid_rs`. Instead, `lid-rs/src/claim/spec.rs`'s claims are
+linked to their implementation by the hand-expanded `claim_edge!` macro
+(`lid-rs/src/lib.rs:119-133`, the bootstrap canary CLAUDE.md names), which
+registers an `Edge` from a `$spec:path` to an `$item:literal` **string**, not
+a compiler-resolved reference — `lid-rs/src/lib.rs` cites
+`"lid_rs_macros::claim::expansion"` eleven times (`:168-197`, e.g.
+`TheRegistrationCarriesTheClaimsParts`, `AFreeClaimCompilesWhateverItsText`,
+`TheProjectLexiconIsIncludedInTheExpansion`) and
+`"lid_rs_macros::claim::validator_name"` five times (`:174-178`, e.g.
+`AMisnamedValidatorFailsToCompile`, `AValidatorIsNamedForAnyOneCitedClaim`).
+Being a string literal rather than a doc link, `claim_edge!` cannot produce a
+`rustdoc::private_intra_doc_links` warning regardless of the cited item's
+visibility — confirmed empirically below.
+
+**Rejected: `#[leaf]`.** Impossible, reason (c).
+
+**Rejected: teaching rule B effective visibility (reachability through
+private modules).** That is name resolution — walking from a `pub fn` up
+through `mod claim;`'s own visibility to decide what is reachable from
+outside the crate — which README constraint 2 forbids the shape pass: it
+classifies one item's tokens and resolves nothing. Rule B's syntactic
+reading is the reason it fires here at all; teaching it resolution would
+fix this finding by building the machinery constraint 2 rules out.
+
+**Rejected: leaving them `pub`.** This is the status quo the finding
+objects to: it reports surface that does not exist. Neither function is
+reachable from outside `lid-rs-macros`, let alone from outside the crate's
+private `mod claim;`; `pub` overstates that by two levels.
+
+**The claim LLD's own Shape table states no visibility, so no row breaks.**
+Its rows write the fully-qualified path form, `` `lid_rs_macros::claim::expansion` ``
+and `` `lid_rs_macros::claim::validator_name` `` (below, "Shape" table), never
+`pub fn ...` — `pub` appears in no first cell. `ShapeAgrees`
+(`cargo-lid-rs/src/lld_review/mod.rs:994`) confirms this is moot regardless,
+the same finding the trace and validate burn-downs recorded: it compares a
+row's `Fragment` against a `Signature` with no visibility field at all. No
+row is affected by this amendment.
+
+**Verified before writing this document.** Both functions were changed to
+`pub(crate) fn` in `lid-rs-macros/src/claim/mod.rs` (no other line touched —
+same line count, so no citation-line shift and no `trace.md` regen needed).
+`cargo check -q --all-targets` exited 0. `cargo clippy -q --all-targets -- -D
+warnings` exited 0. `RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo
+doc -q --no-deps --document-private-items -p lid-rs-macros -p lid-rs` exited
+0 with empty stderr — no `private_intra_doc_links` warning, confirming the
+three intra-module links above tolerate the narrower visibility and the
+`claim_edge!` citations, being strings, were never at risk. `cargo test -q -p
+lid-rs --lib 2>&1 | grep 'test result'` reported `118 passed; 0 failed; 1
+ignored` — unchanged, since no citation line moved. `cargo run -q -p
+cargo-lid-rs -- shape` exited 0 and rewrote `lid-rs-macros/docs/intent/shape.md`
+to read `| claim | warn | 16 |` (was `| claim | warn | 18 |`) with `| claim |
+0 |` unchanged in the Pinned table — narrowing visibility pins nothing. A
+fresh `cargo run -q -p cargo-lid-rs -- shape 2>&1 | grep
+'lid-rs-macros/src/claim/'` printed only the four out-of-scope rule-A lines
+and ten out-of-scope rule-V lines — no rule-B finding left under this
+slice's path. Both files were then restored with `git checkout --`.
+
+**No claim changes, no behaviour change.** Both functions' bodies, callers
+and (absent, per above) citations are unchanged; only the visibility keyword
+moves. The Shape table below is unchanged: its rows already describe these
+functions' behaviour and state no visibility for any item to update.
+
+**Phases.** 1 (this amendment) → 7 (narrow both functions to `pub(crate)`,
+run the gate, commit; no Phase 2 claim edits — no claim's text or citation
+changes — no Phase 3 skeleton, no Phase 5 red set).
+
+**This slice cannot flip to `deny` while it does.** `claim`'s four rule-A and
+ten rule-V findings survive this amendment untouched — they need the
+dispatcher restructuring and Stage 4's noun types named above, both later
+work. `claim` stays under the workspace's `warn` default (it is not listed
+in `[workspace.metadata.lid_rs.shape.slices]`) until those findings clear
+too.
+
+**Deferred / Open Questions.** Rule B's syntactic `pub` over-reports any
+`pub fn` inside a private module: `is_public` never asks whether the
+enclosing module (or a chain of them) is itself reachable, so a function
+`pub` only to satisfy its private parent's internal wiring reads as opaque
+public surface it never was. This amendment's own evidence is an instance —
+`mod claim;` is private, so both functions were `pub` to nothing. Other
+slices may hold the same false positive; per the rejection above, the
+source-level remedy is the same one applied here, `pub(crate)` (or narrower),
+not a change to the rule.
+
 ## Shape
 
 | Item | Role |
