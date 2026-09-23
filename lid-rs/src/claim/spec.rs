@@ -295,6 +295,12 @@ pub struct TheMarkTakesOnlyTheWordFree;
 #[derive(Spec)]
 pub struct FreeEnumeratesTheMarkedClaims;
 
+/// When `free_in` is given a slice of [`SpecMeta`](crate::SpecMeta), it shall
+/// carry each entry of that slice whose language is `Free`, in the slice's
+/// order.
+#[derive(Spec)]
+pub struct FreeInCarriesTheFreeEntriesOfTheGivenSlice;
+
 // ---- The lexicon: base, project, and the walk ---------------------------------
 
 /// When a struct deriving [`Spec`](derive@crate::Spec) is built where no

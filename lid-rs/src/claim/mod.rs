@@ -83,9 +83,20 @@ pub struct ClaimMeta {
 /// The exemption from the controlled language is the one thing the registry
 /// counts: this is the enumeration a test asserts against, and the number that
 /// says how far a project is from having none.
-#[implements(spec::FreeEnumeratesTheMarkedClaims)]
+#[implements(spec::FreeEnumeratesTheMarkedClaims, spec::FreeInCarriesTheFreeEntriesOfTheGivenSlice)]
 pub fn free() -> impl Iterator<Item = &'static SpecMeta> {
-    crate::SPECS.iter().filter(|meta| is_free(meta))
+    free_in(&crate::SPECS).into_iter()
+}
+
+/// The entries of a given slice of registrations marked `#[lid(free)]`, in the
+/// slice's order.
+///
+/// The leaf [`free`] composes over [`SPECS`](crate::SPECS): taking the slice as
+/// an argument is what lets a test witness a marked claim being enumerated
+/// without one still being marked in the live registry.
+#[implements(spec::FreeInCarriesTheFreeEntriesOfTheGivenSlice)]
+pub fn free_in(specs: &[SpecMeta]) -> Vec<&SpecMeta> {
+    specs.iter().filter(|meta| is_free(meta)).collect()
 }
 
 /// Whether a registration's claim was marked free of the controlled language.
@@ -118,9 +129,9 @@ mod tests {
     //! siblings that fail — the cost the LLD names, and what makes them red
     //! before the derive enforces anything.
 
-    use super::{Language, free};
+    use super::{ClaimMeta, Language, Pattern, free, free_in};
     use super::spec;
-    use crate::{SPECS, Spec, validates};
+    use crate::{SPECS, SpecMeta, validates};
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
@@ -418,10 +429,12 @@ mod tests {
     /// The ramp, enumerated: `free` yields the registrations marked
     /// `#[lid(free)]`, in registry order, and nothing else.
     ///
-    /// A claim written in the controlled language — every claim of this slice —
-    /// is not among them, and a claim marked free is. That is the number the
-    /// burn-down is counted by, so the test says how far this workspace is from
-    /// having none.
+    /// Two independent expressions over `SPECS` — `free`, through `free_in`,
+    /// and a filter on the language written here — must agree, whatever the
+    /// count, including zero. That a marked claim is enumerated at all is
+    /// witnessed over a hand-built slice by
+    /// `free_in_carries_the_free_entries_of_the_given_slice`, so it does not
+    /// depend on a claim still being marked in the live registry.
     #[test]
     #[validates(spec::FreeEnumeratesTheMarkedClaims)]
     fn free_enumerates_the_marked_claims() {
@@ -429,15 +442,50 @@ mod tests {
         let registered: Vec<&str> =
             SPECS.iter().filter(|meta| meta.claim.language == Language::Free).map(|meta| meta.name).collect();
         assert_eq!(marked, registered, "`free` is the marked registrations, in registry order");
-        assert!(
-            !marked.contains(&<spec::FreeEnumeratesTheMarkedClaims as Spec>::NAME),
-            "a claim written in the controlled language is not an exemption from it"
-        );
-        assert!(
-            marked.contains(&<crate::lid_rs_macros::spec::DerivedSpecsCarryTheirDefinitionPath as Spec>::NAME),
-            "a claim marked `#[lid(free)]` is one: {} claims are still marked",
-            marked.len()
-        );
+    }
+
+    /// One registration built by hand, named `name`, whose claim is in
+    /// `language`. The other parts are empty: `free_in` asks an entry nothing
+    /// but its language.
+    fn built_entry(name: &'static str, language: Language) -> SpecMeta {
+        SpecMeta {
+            name,
+            file: "test",
+            line: 0,
+            claim: ClaimMeta {
+                language,
+                pattern: Pattern::Ubiquitous,
+                trigger: "",
+                verb: "",
+                negated: false,
+                object: "",
+                owner: "",
+                templates: &[],
+            },
+        }
+    }
+
+    /// `free_in` over a slice the test builds, not the live registry: of one
+    /// free entry and one controlled, it carries exactly the free one; of two
+    /// free entries with a controlled one between them, it carries both, in the
+    /// slice's order.
+    ///
+    /// No name here is one `SPECS` carries, so a body that answered from the
+    /// live registry instead of its argument fails both assertions.
+    #[test]
+    #[validates(spec::FreeInCarriesTheFreeEntriesOfTheGivenSlice)]
+    fn free_in_carries_the_free_entries_of_the_given_slice() {
+        let built = [built_entry("controlled_witness", Language::Controlled), built_entry("free_witness", Language::Free)];
+        let picked: Vec<&str> = free_in(&built).iter().map(|meta| meta.name).collect();
+        assert_eq!(picked, vec!["free_witness"], "`free_in` carries the free entry and not the controlled one");
+
+        let ordered = [
+            built_entry("first_free", Language::Free),
+            built_entry("between_controlled", Language::Controlled),
+            built_entry("second_free", Language::Free),
+        ];
+        let picked: Vec<&str> = free_in(&ordered).iter().map(|meta| meta.name).collect();
+        assert_eq!(picked, vec!["first_free", "second_free"], "`free_in` carries the free entries in the slice's order");
     }
 }
 

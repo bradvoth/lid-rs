@@ -342,7 +342,9 @@ from every rule of the language except the unit-struct rule; its `ClaimMeta`
 is `Free` with empty parts. The registry therefore counts the exemptions,
 and `lid_rs::claim::free()` — an iterator over the `SpecMeta` entries whose
 language is `Free`, in registry order — enumerates them: the enumeration a
-test asserts against, and the number the trace page will show. The attribute
+test asserts against, and the number the trace page will show. `free()` is
+`free_in(&SPECS)` applied to the live registry (Burn-down 3.5 below), so the
+same enumeration is answerable of any slice, not only `SPECS`. The attribute
 takes exactly the word `free`; any other content is malformed, naming it, so
 the exemption cannot grow a second meaning.
 
@@ -582,6 +584,233 @@ gate. Both are mechanical and neither changes a claim's meaning:
   test going red. Read the rule as: a fixture's claim is marked free unless the
   fixture is *about* the claim — its grammar or its name.
 
+## Burn-down 3.5: `free_in` gives the enumeration claim a witness that outlives the ramp
+
+**Amendment 2026-09-23.** `lid_rs::claim::free()` (`lid-rs/src/claim/mod.rs:87-89`)
+filters the live `crate::SPECS` with the private `is_free` (`:96-98`), and its
+validator `free_enumerates_the_marked_claims` (`:427-441`) needs at least one
+claim still marked `#[lid(free)]` in this crate's own registry to witness that
+a marked claim is enumerated. Burn-down 3.5 has already taken every free mark
+out of `lid-rs`'s own slices except six, all in one file
+(`lid-rs/src/lid_rs_macros/spec.rs:45,51,58,65,71,78`, verified by grep — no
+other `#[lid(free)]` struct attribute remains under `lid-rs/src`). The
+witness was already moved there once, by hand, when the registry slice's own
+reword (`7fea0ef`) used up the claim it had been pointing at: commit `87d71dc`
+repoints it to `crate::lid_rs_macros::spec::DerivedSpecsCarryTheirDefinitionPath`
+and states the PO decision this amendment now carries out — "3.5c removes the
+last free mark in lid-rs, leaving no workspace claim to witness with, so a
+claim-slice change must land first: free's behaviour validated over a
+registry slice the test builds, not over the live `SPECS`." This amendment is
+that change.
+
+**Facts, verified against this branch before writing this document:**
+
+- `pub fn free() -> impl Iterator<Item = &'static SpecMeta>` is three lines,
+  `lid-rs/src/claim/mod.rs:87-89`; `fn is_free(meta: &SpecMeta) -> bool` is
+  `:96-98`.
+- `free_enumerates_the_marked_claims` is `lid-rs/src/claim/mod.rs:427-441`;
+  its live-registry witness assertion is `:436-440`, naming
+  `crate::lid_rs_macros::spec::DerivedSpecsCarryTheirDefinitionPath`.
+- `SpecMeta { name, file, line, claim }` is `lid-rs/src/registry/mod.rs:5-21`;
+  every field is `pub`, so a test in this crate can build one with a struct
+  literal without a constructor. It derives only `Debug` — no `Clone`, no
+  `PartialEq` — which a struct-literal-per-entry fixture does not need.
+- `ClaimMeta { language, pattern, trigger, verb, negated, object, owner,
+  templates }` is `lid-rs/src/claim/mod.rs:56-78`, every field `pub`,
+  deriving `Debug, Clone, Copy, PartialEq, Eq`. `Language` (`:38-48`) and
+  `Pattern` (`:18-34`) derive the same four, so a `ClaimMeta` literal is
+  built entirely from `pub`, `Copy` parts.
+- `SPECS` is `#[distributed_slice] pub static SPECS: [SpecMeta];`
+  (`lid-rs/src/registry/mod.rs:40-41`); `free()`'s own body already calls
+  `crate::SPECS.iter()` directly, so the static coerces to `&[SpecMeta]`
+  wherever one is asked for.
+- `cargo run -q -p cargo-lid-rs -- lld-check --slice claim` and
+  `cargo clippy -q --all-targets -- -D warnings` both exit 0 on this branch
+  before this amendment, confirming the slice resolves through the
+  companion (`lid-rs-macros/Cargo.toml:28`, `companion = "lid-rs"`) and that
+  no doc lint is already firing for this document to inherit.
+- Phase 5's red set is the claims added since the last gate commit, by
+  `struct <Name>` line: `TheRedSetIsTheClaimsAddedSinceTheBase`
+  (`cargo-lid-rs/src/phase/spec.rs:400-405`). An empty red set is a named
+  refusal, not a pass: `AnEmptyRedSetAfterAGateFailsTheRedCheck`
+  (`spec.rs:430-434`), implemented by `require_red_set`
+  (`cargo-lid-rs/src/phase/mod.rs:1793-1803`), which returns
+  `Err(format!("no claim added since {base}: nothing for phase 5 to be red
+  about"))` when the diffed set is empty. A doc-comment-only reword of an
+  existing struct adds no `struct <Name>` line to that diff.
+
+**The new leaf.** `pub fn free_in(specs: &[SpecMeta]) -> Vec<&SpecMeta>` in
+`lid_rs::claim`, filtering the given slice with the existing `is_free`, in
+order — `specs.iter().filter(|meta| is_free(meta)).collect()`. `Vec<&SpecMeta>`
+rather than `impl Iterator<...>`: an `impl Trait` return cannot be
+skeletoned (`todo!()` under it does not compile, the hidden type infers as
+`!`), and `free_in`'s single input lifetime elides onto the borrowed output
+without an explicit lifetime parameter. `free()` keeps its public signature
+and becomes the composition
+
+```rust,ignore
+pub fn free() -> impl Iterator<Item = &'static SpecMeta> {
+    free_in(&crate::SPECS).into_iter()
+}
+```
+
+— two calls, no `match`, no `if`, satisfying the dispatch/work rule as a
+leaf that is pure composition. `free_in` carries
+`#[implements(spec::FreeInCarriesTheFreeEntriesOfTheGivenSlice)]`, the new
+claim below; `free()` carries both that and its own existing
+`#[implements(spec::FreeEnumeratesTheMarkedClaims)]`, unchanged — `free()` is
+a second implementer of the new claim's requirement, instantiated with
+`SPECS` as the given slice, so citing it there is what makes check 12's
+mutation plan for `free()` run the new claim's validator as well as the old
+one's.
+
+**A new claim, not a reword.** An earlier draft of this amendment reworded
+`FreeEnumeratesTheMarkedClaims` in place. Verifying that against the phase
+machinery showed it cannot pass Phase 5, so it is rejected — see "Why a new
+claim, not a reword in place" below. Instead, `free_in`'s requirement is a
+new claim, `FreeInCarriesTheFreeEntriesOfTheGivenSlice`:
+
+> When `` [`free_in`](crate::claim::free_in) `` is given a slice of
+> `` [`SpecMeta`](crate::SpecMeta) ``, it shall carry each entry of that
+> slice whose language is `Free`, in the slice's order.
+
+**The double backticks above are this document's own, not the pasted claim's.**
+This LLD is included at `lid_rs_macros::claim`'s own module doc
+(`lid-rs-macros/src/claim/mod.rs:1`), where `crate::claim::free_in` and
+`crate::SpecMeta` name nothing — those items live in the companion, `lid-rs` —
+so the blockquote wraps each link in a code span to keep it inert here
+(`RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc -p lid-rs-macros`
+confirmed: without the wrapping, both fail to resolve). Phase 2 pastes the
+sentence, as the doc comment of the new struct, with the wrapping code-span
+backticks removed from around each link, at which point the links are real
+and resolve inside `lid-rs/src/claim/spec.rs`, exactly as every other claim
+in that file already does.
+
+This parses under check 13: `When` opens an event-driven clause closed at
+the first comma, whose first link (`crate::claim::free_in`) is the trigger;
+`carry` is a behaviour verb (`lid-rs-macros/lexicon.toml`'s sixteen, "hold
+the named part or value, so a reader of the result finds it there"), so no
+object link is required and none is forced into the sentence.
+
+**Why a new claim, not a reword in place.** Phase 5's red set is *the
+claims added since the last gate commit*, found by diffing the slice's own
+claims file: `TheRedSetIsTheClaimsAddedSinceTheBase`
+(`cargo-lid-rs/src/phase/spec.rs:400-405`) — "the red set shall be those of
+the slice's registered claims whose `struct <Name>` line is an added line of
+`git diff <base>`" — and an empty result is not a pass but a named refusal,
+`AnEmptyRedSetAfterAGateFailsTheRedCheck` (`spec.rs:430-434`), implemented by
+`require_red_set` (`cargo-lid-rs/src/phase/mod.rs:1793-1803`): `if
+red.is_empty() { Err(format!("no claim added since {base}: nothing for
+phase 5 to be red about")) }`. Rewording `FreeEnumeratesTheMarkedClaims`'s
+doc comment in place changes no `struct <Name>` line — the struct
+declaration itself is untouched, only the lines above it — so `git diff`
+against the last gate commit shows no added `struct` line for it, the red
+set stays whatever else this change adds (nothing else, for a documentation
+plus one-new-function change), and Phase 5 refuses outright before any
+fixture is even considered. A rename with a `#[deprecated]` alias was also
+considered and rejected: `FreeEnumeratesTheMarkedClaims`'s own meaning is
+not changing (below), so a rename pays the alias-and-cascade cost check 14's
+own naming discipline exists to *avoid* paying when nothing requires it. A
+new struct is what actually lands an added `struct <Name>` line in the diff,
+giving Phase 5 real red against `free_in`'s `todo!()`.
+
+**`FreeEnumeratesTheMarkedClaims` is unchanged, and stays cited on `free()`.**
+Its sentence — "When `free` is called, it shall carry each `SpecMeta` in
+`SPECS` whose language is `Free`, in registry order" — is still exactly
+true: `free()` still enumerates the marked claims of `SPECS`, now by
+composing `free_in`. Nothing about what the claim says has changed, so
+nothing about its doc comment or its struct needs to.
+
+**The two validators.** A new test, named for the new claim,
+`free_in_carries_the_free_entries_of_the_given_slice`, builds a two-entry
+slice, one free and one controlled, and asserts that `free_in` returns
+exactly the free one:
+
+```rust,ignore
+let free_meta = SpecMeta {
+    name: "free_witness",
+    file: "test",
+    line: 0,
+    claim: ClaimMeta {
+        language: Language::Free,
+        pattern: Pattern::Ubiquitous,
+        trigger: "",
+        verb: "",
+        negated: false,
+        object: "",
+        owner: "",
+        templates: &[],
+    },
+};
+let controlled_meta = SpecMeta {
+    name: "controlled_witness",
+    file: "test",
+    line: 0,
+    claim: ClaimMeta {
+        language: Language::Controlled,
+        pattern: Pattern::Ubiquitous,
+        trigger: "x",
+        verb: "be",
+        negated: false,
+        object: "",
+        owner: "",
+        templates: &["*"],
+    },
+};
+let built = [controlled_meta, free_meta];
+let picked: Vec<&str> = free_in(&built).iter().map(|meta| meta.name).collect();
+assert_eq!(picked, vec!["free_witness"]);
+```
+
+This is red against `free_in`'s `todo!()` skeleton, and it is red for the
+right reason: a body that ignored its argument and answered from `SPECS`
+instead — the exact shape of implementation the old, `SPECS`-only assertion
+could never have distinguished from a correct one — fails it, because
+neither `"free_witness"` nor `"controlled_witness"` is a name `SPECS`
+carries. `SpecMeta`, `ClaimMeta`, `Language`, and `Pattern` are already
+`pub` and already constructible by literal (Facts above), so the fixture
+needs no new door opened into the registry.
+
+`free_enumerates_the_marked_claims`, the existing validator, keeps only the
+consistency assertion — `free().map(name) == SPECS.iter().filter(is_free)
+.map(name)` — and drops both the live-registry witness assertion (the one
+`87d71dc` repointed, and the one burn-down 3.5c would leave with nothing to
+point at) and the self-non-membership assertion (a fact about this claim's
+own registration, not about what `FreeEnumeratesTheMarkedClaims` itself
+states, and not needed to keep the assertion meaningful). **This is not
+vacuous by construction**: `free()`'s output and the registered filter are
+two independent expressions over `SPECS` — one goes through
+`free_in`/`is_free`, the other filters `meta.claim.language == Language::Free`
+directly — and a divergence between them (a broken `free_in`, a filter
+condition that drifted, a composition that reads the wrong slice) fails the
+assertion whatever the count, including zero. What Deferred 8 below names is
+a narrower, empirical fact about this workspace's *current* state, not a
+flaw in the assertion's structure: once burn-down 3.5c removes lid-rs's last
+six free marks, a mutant that only changes what `free()` returns when
+`SPECS` already has no free entries becomes indistinguishable from a correct
+answer, because both sides of this same independent comparison are then
+computing over a registry with nothing to disagree about — the state has
+become the trivial case, not the check.
+
+**Phases.** 1 (this amendment) → 2 (add
+`FreeInCarriesTheFreeEntriesOfTheGivenSlice` to the claims file with the
+sentence above; `FreeEnumeratesTheMarkedClaims` is untouched) → 3 (skeleton:
+`free_in` added beside `free` with `todo!()`, citing the new claim;
+`free()`'s existing body is left as it is today, since a working `free()`
+beside an unreachable `todo!()` compiles and Phase 3 asks nothing else of
+it; `free()` gains the new claim's citation alongside its existing one) → 5
+(add `free_in_carries_the_free_entries_of_the_given_slice`, confirm red
+against `free_in`'s `todo!()`; trim `free_enumerates_the_marked_claims` to
+the consistency assertion alone in the same commit — that edit needs no red
+confirmation of its own, since the assertion it keeps was already true and
+stays true throughout) → 6 (implement `free_in`'s body; swap `free()`'s body
+to `free_in(&crate::SPECS).into_iter()` in the same commit, since a `free()`
+still reading `SPECS` directly beside a working `free_in` is two answers to
+one claim) → 7 (gate and commit). No skeleton conflict with the "pin, then
+swap" sequence above: that sequence governs
+`derive_spec`/`expansion`/`validator_name`, none of which this amendment
+touches.
+
 ## Shape
 
 | Item | Role |
@@ -589,7 +818,8 @@ gate. Both are mechanical and neither changes a claim's meaning:
 | `lid_rs::claim::Pattern` | The five EARS patterns, as an enum a registration can name. |
 | `lid_rs::claim::Language` | `Controlled` or `Free`. |
 | `lid_rs::claim::ClaimMeta` | The extracted parts of one claim; the new field of `SpecMeta`. |
-| `lid_rs::claim::free` | The registered claims marked free, from `SPECS`, as an iterator. |
+| `lid_rs::claim::free_in` | The entries of a given slice marked free, in order — the leaf `free` composes over `SPECS` (Burn-down 3.5). |
+| `lid_rs::claim::free` | The registered claims marked free, from `SPECS`, as an iterator — `free_in(&SPECS).into_iter()`. |
 | `lid_rs::Spec::FREE` | Whether the claim carries `#[lid(free)]`, as a const a citation can project. The trait's second associated const, emitted by `derive(Spec)` from the same read of the mark that yields `ClaimMeta.language`. |
 | `lid_rs::claim` tests | The harness over `lid-rs/tests/ui/`, and the tests over `free()`. |
 | `lid_rs_macros::claim::expansion` | The derive's expansion, in this slice's module: reads `#[lid(free)]`, calls `parse` with the lexicon, and yields **both** what the registration carries — the `ClaimMeta` expression and the `include_str!` of the project lexicon — **and the mark it read, as the `bool` the trait's `FREE` is emitted from**. One read of the mark, two emissions; `derive_spec` names them in one line each. It does not yield the `ClaimMeta` alone, because then `FREE` could only be recovered by re-emitting that expression and matching on its `language`, which duplicates the literal and the `include_str!` in every one of this workspace's claims. |
@@ -632,6 +862,7 @@ gate. Both are mechanical and neither changes a claim's meaning:
 | Struct names are not checked for a verb | No rule on the identifier | README §3.2's "the derive checks that the name contains a lexicon verb" | Identifiers conjugate — *Stops*, *Refused* — so the check either admits a form list per verb or fires on good names. Constraint 3: a check with that false-positive rate is deleted before it is written; README §3.2 says the name *follows* the discipline. |
 | `should` and `may` | Not admitted | Admit and record; admit and relax checks 10 and 11 | Recording them without relaxing 10 and 11 makes a `may` claim fail check 11 for having no validator, which is the relaxation's job — and that is the intent-graph slice's LLD. Deferred with the relaxation, as one change; README §3.5 states the target. |
 | The workspace's migration edits | Hand-committed `phase 8:` edits between this slice's Phase 3 and Phase 5 | A migration subcommand; a phase agent with a widened policy | The edits are mechanical, one-time, and touch every slice; a subcommand is code with a lifetime of one use, and a widened policy is a hole in the thing the policy exists for. Precedent: the cross-slice fixes the canopy slice hand-committed. |
+| `free_in` over a given slice (Burn-down 3.5) | A new claim, `FreeInCarriesTheFreeEntriesOfTheGivenSlice`, cited on both `free_in` and `free`; `FreeEnumeratesTheMarkedClaims` left unchanged, still cited on `free()` alone, its validator trimmed to the consistency assertion; the live-registry witness assertion removed | Reword `FreeEnumeratesTheMarkedClaims` in place over `free_in`'s parameter, as `lid-rs/src/validate/lld.md`'s `enough_spans`/`min_inputs` amendment reworded two existing claims in place; rename it with a `#[deprecated]` alias | A reword changes no `struct <Name>` line, so `TheRedSetIsTheClaimsAddedSinceTheBase` finds nothing added, and, with nothing else in this change touching the claims file, `AnEmptyRedSetAfterAGateFailsTheRedCheck` refuses Phase 5 outright (`cargo-lid-rs/src/phase/spec.rs:400-405,430-434`; `mod.rs:1793-1803`). The `enough_spans` precedent is not a counter-example: that commit reworded two claims in place *and* added three new ones (`MinInputsFromDefaultsWhenUnset` and its two siblings, `lid-rs/src/validate/spec.rs`, commit `5564301`) in the same diff, so its red set was never empty — the new structs carried it. This change has no such companion claim to add one for free, so a bare reword here is exactly the empty-red-set case check 5 exists to catch, not an exception to it. A rename pays an alias-and-cascade cost for a claim whose meaning is not changing — `FreeEnumeratesTheMarkedClaims`'s sentence is still true of `free()` word for word — so nothing here calls for it. A new claim is what actually lands an added `struct <Name>` line and gives Phase 5 real red. |
 
 ## Open Questions & Future Decisions
 
@@ -665,6 +896,25 @@ gate. Both are mechanical and neither changes a claim's meaning:
    and cannot pay.
 7. `cargo lid-rs init` writing a project lexicon, once a scaffolded
    project's first claim needs a verb the base lacks.
+8. **This amendment's own gate is timing-bound to burn-down 3.5c, and the
+   cause is check 12, not the claim.** `free_in`'s own hand-built-slice
+   validator (Burn-down 3.5 above) catches a mutant of `free_in`'s body
+   directly, with no timing dependency. `free()`'s own new one-line body,
+   `free_in(&crate::SPECS).into_iter()`, has no fixture of its own — it is
+   covered only by the consistency assertion the same test keeps,
+   `free().map(name) == SPECS.iter().filter(is_free).map(name)`, which is
+   satisfiable by a mutant (for example, one that returns an empty iterator)
+   only when `SPECS` truly holds at least one free entry at gate time to
+   disagree with it. Today it does — the six in
+   `lid-rs/src/lid_rs_macros/spec.rs` (Facts above). Once burn-down 3.5c
+   removes them, both sides of that assertion are the empty list whatever
+   `free()`'s body does, and check 12's mutants of `free()` itself become
+   unviable — the same "vacuous once the count is zero" shape Deferred 3
+   already names for the ramp as a whole. So this amendment must gate before
+   3.5c, while a live free claim still exists to make the assertion
+   non-vacuous; after 3.5c, `free()`'s own composition is out of any later
+   diff's mutation coverage until a fixture is written that does not depend
+   on the live registry's count.
 
 ## References
 
@@ -683,3 +933,16 @@ gate. Both are mechanical and neither changes a claim's meaning:
   Requirements (vague terms), ASD-STE100 (a closed verb set) — the four
   standards the profile stacks; each is cited for its idea, none for its
   dictionary.
+- `lid-rs/src/registry/lld.md` and `lid-rs/src/graph/lld.md`, both
+  "Burn-down 3.5" — reword-in-place amendments that add no claim, and whose
+  own text says why that is safe for them: "no skeleton, no red set, no
+  leaves — nothing here changes a signature or a test," so Phase 5 is never
+  invoked and `AnEmptyRedSetAfterAGateFailsTheRedCheck` never has a chance to
+  refuse. Not this amendment's shape: `free_in` is new code needing a new
+  Phase 5 validator, so Phase 5 *does* run, and a reword alone would meet the
+  refusal those two never faced; commit `87d71dc` — the interim hand-repoint
+  of this slice's own witness that this amendment now supersedes.
+- `lid-rs/src/validate/lld.md`, `enough_spans`/`min_inputs` (commit
+  `5564301`) — reworded two existing claims in place *inside a commit that
+  also added three new ones*, so its red set was never empty; read carefully
+  rather than as a "reword needs no new claim" precedent, which it is not.
