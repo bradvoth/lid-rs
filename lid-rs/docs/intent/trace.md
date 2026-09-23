@@ -248,8 +248,8 @@ Claims: 5 controlled, 0 free, 5 total.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
-| `lid_rs::vocab::spec::AHandDeclaredTypeIsANoun` | EventDriven | held | lid_rs::vocab (lid-rs/src/vocab/mod.rs:68) | lid_rs::vocab::tests::a_hand_declared_type_is_a_noun (lid-rs/src/vocab/mod.rs:267) |
-| `lid_rs::vocab::spec::APrimitiveRecordsTheSpellingOfItsOwnType` | EventDriven | held | lid_rs::vocab::noun_of (lid-rs/src/vocab/mod.rs:118) | lid_rs::vocab::tests::a_primitive_records_the_spelling_of_its_own_type (lid-rs/src/vocab/mod.rs:232) |
-| `lid_rs::vocab::spec::NoPrimitiveIsANoun` | EventDriven | held | lid_rs::vocab (lid-rs/src/vocab/mod.rs:68) | lid_rs::vocab::tests::no_primitive_is_a_noun (lid-rs/src/vocab/mod.rs:292) |
-| `lid_rs::vocab::spec::NounOfCarriesTheNameItsTypeRecords` | EventDriven | held | lid_rs::vocab::noun_of (lid-rs/src/vocab/mod.rs:118) | lid_rs::vocab::tests::noun_of_carries_the_name_its_type_records (lid-rs/src/vocab/mod.rs:216) |
-| `lid_rs::vocab::spec::TheNounRefusalNamesTheTypeAsNotAVocabularyNoun` | EventDriven | held | lid_rs::vocab (lid-rs/src/vocab/mod.rs:68) | lid_rs::vocab::tests::no_primitive_is_a_noun (lid-rs/src/vocab/mod.rs:292) |
+| `lid_rs::vocab::spec::AHandDeclaredTypeIsANoun` | EventDriven | held | lid_rs::vocab (lid-rs/src/vocab/mod.rs:68) | lid_rs::vocab::tests::a_hand_declared_type_is_a_noun (lid-rs/src/vocab/mod.rs:268) |
+| `lid_rs::vocab::spec::APrimitiveRecordsTheSpellingOfItsOwnType` | EventDriven | held | lid_rs::vocab::noun_of (lid-rs/src/vocab/mod.rs:118) | lid_rs::vocab::tests::a_primitive_records_the_spelling_of_its_own_type (lid-rs/src/vocab/mod.rs:233) |
+| `lid_rs::vocab::spec::NoPrimitiveIsANoun` | EventDriven | held | lid_rs::vocab (lid-rs/src/vocab/mod.rs:68) | lid_rs::vocab::tests::no_primitive_is_a_noun (lid-rs/src/vocab/mod.rs:293) |
+| `lid_rs::vocab::spec::NounOfCarriesTheNameItsTypeRecords` | EventDriven | held | lid_rs::vocab::noun_of (lid-rs/src/vocab/mod.rs:118) | lid_rs::vocab::tests::noun_of_carries_the_name_its_type_records (lid-rs/src/vocab/mod.rs:217) |
+| `lid_rs::vocab::spec::TheNounRefusalNamesTheTypeAsNotAVocabularyNoun` | EventDriven | held | lid_rs::vocab (lid-rs/src/vocab/mod.rs:68) | lid_rs::vocab::tests::no_primitive_is_a_noun (lid-rs/src/vocab/mod.rs:293) |

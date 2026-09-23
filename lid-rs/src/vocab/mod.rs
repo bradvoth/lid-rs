@@ -1,5 +1,5 @@
 #![doc = include_str!("lld.md")]
-use lid_rs::implements;
+use lid_rs::{implements, leaf};
 
 /// The recording trait: what a type is recorded under when a span carries it.
 ///
@@ -119,6 +119,7 @@ impl Traceable for &str {
     spec::NounOfCarriesTheNameItsTypeRecords,
     spec::APrimitiveRecordsTheSpellingOfItsOwnType,
 )]
+#[leaf]
 pub fn noun_of<T: Traceable + ?Sized>() -> &'static str {
     T::NOUN
 }

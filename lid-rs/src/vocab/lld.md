@@ -281,6 +281,69 @@ has one; which slices gain one lands with Deferred 2. The two spellings
 collide, and the collision is inherited from README rather than introduced
 here; where this document means the file it says "vocabulary file".
 
+## Burn-down: the shape ramp's one finding is pinned
+
+**Amendment 2026-09-23, shape ramp burn-down.** `lid-rs/docs/intent/shape.md`
+reports one finding for this slice: `B lid-rs/src/vocab/mod.rs noun_of — a leaf
+under F1` — rule B, check 16, "Opaque public surface": "A slice exposes a
+non-prose function without `#[leaf]`" (`README.md:858`). `noun_of` is exactly
+what the shape pass already calls it, "a leaf under F1": it has no branch, and
+`lid-rs-shape/src/verdict.rs`'s `marked_leaf` (`:70`) is what the mark would
+satisfy — `attrs.iter().any(|attribute| attribute.path().is_ident("leaf"))`, a
+bare `#[leaf]` attribute path, nothing about its expansion.
+
+**PO ruling: pin it, don't hide it, don't exempt it.** `noun_of` must stay
+`pub`: `NounOfCarriesTheNameItsTypeRecords` and
+`APrimitiveRecordsTheSpellingOfItsOwnType` are cited on it
+(`#[implements(...)]` above), and a public doc link to a private item is a
+`rustdoc::private_intra_doc_links` warning this workspace does not suppress —
+the same reason the registry burn-down above rejected linking a private
+function. Making `noun_of` private is rejected for exactly that: it breaks the
+claim links, not the finding. Restating rule B to exempt a cited item is also
+rejected: the shape slice's own document states rule B with no such carve-out,
+and now that `#[leaf]` exists there is nothing left to build to avoid it —
+`noun_of` is a leaf, and the mark says so.
+
+**The mark exists and is reachable from inside `lid-rs`.** `#[flow]` and
+`#[leaf]` are attribute macros in `lid-rs-macros`, re-exported at the crate
+root: `pub use ::lid_rs_macros::{flow, leaf};` (`lid-rs/src/lib.rs:57`).
+`extern crate self as lid_rs;` (`lib.rs:6`) is what already lets this slice's
+own `mod.rs` write `use lid_rs::implements;` (`vocab/mod.rs:2`) rather than
+`use crate::implements;`; `use lid_rs::leaf;` resolves the same way, added to
+the same `use` line.
+
+**Verified before writing this document.** `use lid_rs::{implements, leaf};`
+replaced the existing import and `#[leaf]` was added directly above `pub fn
+noun_of` in `lid-rs/src/vocab/mod.rs`. `cargo check -q -p lid-rs --all-targets`
+exited 0; `cargo clippy -q --all-targets -- -D warnings` exited 0; `cargo run
+-q -p cargo-lid-rs -- shape` exited 0 and rewrote
+`lid-rs/docs/intent/shape.md` to read `| vocab | warn | 0 |` (was `1`), with
+the `noun_of` line no longer among rule B's findings. Both files were then
+restored with `git checkout --`.
+
+**No claim changes, no behaviour change.** `noun_of`'s signature, body and
+citations are unchanged; the mark changes no verdict
+(`lid-rs-shape/src/verdict.rs`'s own doc comment on `marked_leaf`: "The mark
+changes no verdict... it is carried on the shape"). Nothing here needs a
+skeleton or a red set, so the Shape table above is unchanged: its `noun_of` row
+already describes the item's behaviour and states no attribute list for any
+item to update.
+
+**Phases.** 1 (this amendment) → 7 (add `#[leaf]` and the import, run the
+gate, commit; no Phase 2 claim edits, no Phase 3 skeleton, no Phase 5 red
+set).
+
+**After this lands.** This slice's shape count is 0, and — as `noun_assertion`
+and `registry` did once their own counts reached 0 — it is expected to flip to
+`deny` in `[workspace.metadata.lid_rs.shape.slices]`, in a separate hand config
+commit, not this one.
+
+**A stale fact noted, not fixed here.** `lid-rs/src/trace/lld.md:85` and
+`:625` still say "`#[flow]` and `#[leaf]` do not exist" and read the shape pass
+as having no escape hatch for a rule B finding. Both pins now exist
+(`lib.rs:57`); that document is slice 21's, not this one's, and its correction
+is left for a docs cleanup rather than folded into this amendment.
+
 ## Decisions & Alternatives
 
 | Decision | Chosen | Alternatives Considered | Rationale |
@@ -294,6 +357,7 @@ here; where this document means the file it says "vocabulary file".
 | The message is shaped, not left to a bare `E0277` | `#[diagnostic::on_unimplemented]` on `Noun`, reading *"`{Self}` is not a vocabulary noun: a claim may name only a type carrying `derive(Traceable)`"* | Accept the raw trait error; put the message on `Declared` instead | Spiked today: the attribute on `Noun` produces exactly one error with that message for a `Traceable` non-noun (`String`), for a type implementing neither (`Plain`), and for a primitive (`u32`). Putting it on `Declared` would leave the common case — a claim naming an ordinary type — reporting a `#[doc(hidden)]` trait the author has never heard of. The attribute is stable since 1.78 and this workspace pins `rust-version = "1.97"` (`Cargo.toml:8`). |
 | The re-exports stand at the crate root beside `SPECS` | `pub use vocab::{Noun, Traceable};` in `lid-rs/src/lib.rs` | `lid_rs::vocab::Traceable` only; a prelude module | `derive(Traceable)`'s expansion addresses `::lid_rs::…` in every consumer crate, and `lid_rs::Outcome` already stands at the root beside its derive for the same reason (`lid-rs/src/lib.rs:40-42`). Without the re-export the derive is unusable from `lid-rs` itself, which is where its first noun will be. A prelude is a second import surface for two names. |
 | A noun's visibility is not this slice's rule | No rule | Require `pub`; deny `private_intra_doc_links` workspace-wide | The bound is a type error and not a lint, so the check holds for a private noun either way. What warns is the *document link* beside it, and `private_intra_doc_links` is warn-by-default and denied nowhere in this workspace. Denying it edits the workspace manifest, changes every crate, and fires on existing private doc links. No claim of this slice changes with the answer, so it does not block Phase 2. |
+| The shape ramp's one finding (`noun_of` under rule B) is pinned rather than routed around | `#[leaf]` on `noun_of`, `leaf` imported alongside `implements` from `lid_rs` | Make `noun_of` private; exempt cited items from rule B's document | A private `noun_of` breaks the two claims' intra-doc links and reintroduces the `private_intra_doc_links` warning this workspace refuses to carry ("Burn-down: the shape ramp's one finding is pinned," above). Exempting cited items would edit rule B's own document for one slice's convenience, and the mark this fix needs already exists (`lib.rs:57`) with nothing left to build. |
 
 ## Open Questions & Future Decisions
 
