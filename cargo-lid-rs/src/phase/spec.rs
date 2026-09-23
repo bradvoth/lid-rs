@@ -99,12 +99,19 @@ pub struct PhasesThreeAndFourCheckTheSkeletonTypeChecks;
 // `TheExtraStepsFollowTheMutationStepInTheOrderConfigured` is — though `gate` is
 // what `#[implements]` names as the implementer of both.
 
+// The claim below is also corrected in place, same name, no alias, and keeps
+// its mark: its sentence listed the floor without the regen step that had
+// already joined it, and the shape step would have widened that gap. It now
+// lists the floor as `gate` writes it. Nothing it names is new behaviour
+// beyond the shape step, which its validator's literal vector gains at Phase 5
+// under the same edit the floor itself needs.
+
 /// When phase 7 is checked, the tool shall run the README §4.5 gate in its
 /// order, beginning with the LLD checks, then check, clippy, doc, doctests,
-/// lib tests, then, only when the workspace has a publishing member, one
-/// `cargo package` naming all of them at once, then `sync --check`, then
-/// `mutants` — and when the workspace has none, that same order with no
-/// package step in it at all.
+/// shape, regen, lib tests, then, only when the workspace has a publishing
+/// member, one `cargo package` naming all of them at once, then `sync
+/// --check`, then `mutants` — and when the workspace has none, that same order
+/// with no package step in it at all.
 #[derive(Spec)]
 #[lid(free)]
 pub struct PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish;
@@ -182,6 +189,21 @@ pub struct AGateWithNothingToPackageNamesNoPackageStep;
 /// the check step before the regen's own build runs.
 #[derive(Spec)]
 pub struct TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor;
+
+// The claim below is new, a sibling of the regen's position claim above and no
+// rewording of it: the regen is still immediately before the lib tests and
+// still behind the four steps that claim names. Stated over `plan` and
+// implemented by `gate`, for the same reason. Written in the controlled
+// language and carrying no mark; its validator is named for it from the first
+// commit.
+
+/// When [`plan`](crate::phase::plan) is asked for phase 7, the vector it
+/// answers with shall carry [`Step::Shape`](crate::phase::Step::Shape)
+/// immediately before [`Step::Regen`](crate::phase::Step::Regen), so the two
+/// steps that write a crate's documents run side by side, after the doctests
+/// and ahead of the lib tests.
+#[derive(Spec)]
+pub struct TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor;
 
 /// When a step of a phase's sequence fails, the check shall stop there and
 /// fail naming that step, running no later step.
@@ -805,12 +827,30 @@ pub struct SyncedArtifactsMustMatchAtTheStop;
 // refusal and falsifies the exemption. Each therefore needs a validator of its
 // own, or a mutant collapsing the match to a single arm survives unnoticed.
 
+// The claim below is corrected in place, same name, no alias, and keeps its
+// mark: its sentence narrows by one exception rather than changing its
+// subject. A regenerated document a refused or by-hand Phase 7 left behind is
+// tolerated at every phase — not staged — so the next stop is not refused over
+// a file no phase agent may edit or revert. The tolerance is its own claim,
+// directly after, and the two are complementary halves of one filter, each
+// needing a validator of its own.
+
 /// When [`outside_policy_clean`](crate::phase::integrity::outside_policy_clean)
-/// finds a path outside the phase's staged set changed after the check, the
-/// stop shall be refused naming that path, and nothing committed.
+/// finds a path outside the phase's staged set, and outside
+/// [`tolerated_document_paths`](crate::phase::policy::tolerated_document_paths)'s
+/// own answer, changed after the check, the stop shall be refused naming that
+/// path, and nothing committed.
 #[derive(Spec)]
 #[lid(free)]
 pub struct ChangesOutsideTheStagedSetRefuseTheStop;
+
+/// When [`outside_policy_clean`](crate::phase::integrity::outside_policy_clean)
+/// finds a library member's `docs/intent/trace.md` or `docs/intent/shape.md`
+/// changed at a phase whose staged set does not carry it, the stop shall not be
+/// refused over that document — which, being outside the staged set, is still
+/// never committed there.
+#[derive(Spec)]
+pub struct ARegeneratedDocumentChangedOutsideItsStagedPhaseDoesNotRefuseTheStop;
 
 /// The name [`ChangesOutsideTheStagedSetRefuseTheStop`] carried while the set
 /// the integrity check filtered against was the phase's allowed paths alone.
@@ -943,6 +983,23 @@ pub struct TheBumpsRootFilesJoinTheStagedSetAtPhaseSevenOnly;
 /// wrote wherever in the workspace it wrote it.
 #[derive(Spec)]
 pub struct TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly;
+
+// The claim below is new, a sibling of the trace documents' claim above and no
+// widening of it: that sentence still says only what it says, of
+// `docs/intent/trace.md` alone, though the function it is cited on now answers
+// both documents. The shape step writes its documents under the same member
+// directories, at the same Phase-7-only stop, and the walk that finds them is
+// the same leaf given a different mapping. Written in the controlled language
+// and carrying no mark; its validator is named for it from the first commit.
+
+/// When [`staged_paths`](crate::phase::policy::staged_paths) is asked for Phase
+/// 7, the set it answers with shall carry each of `project.library_members()`'s
+/// own `docs/intent/shape.md`, under that member's manifest directory, beside
+/// the phase's allowed paths and the bump's root files, and at every other phase
+/// none of those documents — so the stop stages what the shape step wrote
+/// wherever in the workspace it wrote it.
+#[derive(Spec)]
+pub struct TheRegeneratedShapeDocumentsJoinTheStagedSetAtPhaseSevenOnly;
 
 /// When [`bumped_files_untouched`](crate::phase::integrity::bumped_files_untouched)
 /// finds `Cargo.toml` or `Cargo.lock` at the workspace root differing after
@@ -1368,6 +1425,22 @@ pub type TheRunningRecordCarriesTheBytesTheBumpWrote =
 #[derive(Spec)]
 pub struct AJobBeginsWithOneBumpAnUnwaitedChildAndTheRunningRecord;
 
+// The claim below is new and no rewording of the one above, which still says
+// exactly what `start` does: where the spawned child's own output goes is a
+// fact that sentence never made. A child that inherits the hook's streams
+// writes to a process that has already exited — blocking on an undrained pipe
+// or panicking on a closed one before it reaches its result file — so the
+// child's streams are the job's own log, beside `result.json` under the key's
+// directory. Written in the controlled language and carrying no mark.
+
+/// When [`start`](crate::phase::gate_job::start) spawns a job's child, that
+/// child's stdout and stderr shall be the one file
+/// [`job_log_path`](crate::phase::gate_job::job_log_path) answers for the
+/// job's key, created fresh for that spawn, and never the hook process's own
+/// streams.
+#[derive(Spec)]
+pub struct AJobsChildWritesItsOutputToTheJobsLogAndNeverToTheHooksStreams;
+
 /// When [`child_command`](crate::phase::gate_job::child_command) is asked for
 /// a phase, a slice and a key, the command it answers with shall carry
 /// `phase-check`, the phase's number, `--slice`, the slice, `--job-key` and
@@ -1767,6 +1840,21 @@ pub struct PhaseTwosPlanIsTheCheckThenTheForcedEditsStep;
 /// `SliceCrates` nor `SliceCode`, which are that call's own work at run time.
 #[derive(Spec)]
 pub struct TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor;
+
+// The claim below gives `run_step`'s `Step::Shape` arm the requirement every
+// other named arm of that match already carries, so an arm answering `Ok(())`
+// without running the pass is a falsifiable implementation rather than an
+// unwritten one. The pass runs in-process over the loaded project, as the sync
+// step's does; it invokes no cargo. Written in the controlled language and
+// carrying no mark.
+
+/// When [`run_step`](crate::phase::run_step) reaches
+/// [`Step::Shape`](crate::phase::Step::Shape) for a project, the step's answer
+/// shall be [`shape_report::report`](crate::shape_report::report)'s own result
+/// for that project — every library member's `docs/intent/shape.md` written
+/// afresh on the way, as that pass writes them.
+#[derive(Spec)]
+pub struct TheShapeStepRunsTheShapeReportOverTheProject;
 
 /// When [`forced_edits_account_for`](crate::phase::policy::forced_edits_account_for)
 /// resolves what one seat is judged by, the pair that reaches

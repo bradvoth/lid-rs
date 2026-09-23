@@ -23,10 +23,26 @@ pub fn synced_artifacts_match(project: &Project) -> Result<(), String> {
 /// is modified, untracked, or deleted; otherwise the offenders, named. The
 /// two root files are not this check's to judge: `bumped_files_untouched`
 /// holds them to what the bump wrote.
-#[implements(spec::ChangesOutsideTheStagedSetRefuseTheStop, spec::IntegrityFiltersAgainstBothCratesStagedPaths)]
+///
+/// A regenerated document — any library member's trace or shape document,
+/// `policy::tolerated_document_paths` — is tolerated at every phase, staged or
+/// not: one left changed by a regen outside its own Phase 7 stop is a file no
+/// phase agent's path policy admits an edit to and none can revert, so
+/// refusing over it would refuse every later stop. Tolerating is not staging:
+/// the staged set still carries these documents at Phase 7 alone. The filter
+/// is one set, the staged set joined with that list, so tolerating adds no
+/// decision here.
+#[implements(
+    spec::ChangesOutsideTheStagedSetRefuseTheStop,
+    spec::IntegrityFiltersAgainstBothCratesStagedPaths,
+    spec::ARegeneratedDocumentChangedOutsideItsStagedPhaseDoesNotRefuseTheStop,
+)]
 pub fn outside_policy_clean(project: &Project, phase: Phase, crates: &SliceCrates) -> Result<(), String> {
-    let staged = super::policy::staged_paths(project, phase, crates)?;
-    let outside: Vec<String> = changed_paths(project)?.iter().filter(|path| !under_any(path, &staged)).map(|path| path.display().to_string()).collect();
+    let admitted: Vec<PathBuf> = super::policy::staged_paths(project, phase, crates)?
+        .into_iter()
+        .chain(super::policy::tolerated_document_paths(project)?)
+        .collect();
+    let outside: Vec<String> = changed_paths(project)?.iter().filter(|path| !under_any(path, &admitted)).map(|path| path.display().to_string()).collect();
     outside
         .is_empty()
         .then_some(())
@@ -195,6 +211,41 @@ mod tests {
         let at_seven = outside_policy_clean(&project, Phase::Seven, &crates).expect_err("outside either table is named");
         let only_the_members_manifest = at_seven.contains("owner/Cargo.toml") && !at_seven.replace("owner/Cargo.toml", "").contains("Cargo.toml");
         assert!(only_the_members_manifest && at_seven.contains("owner/tests/ui/fail.rs") && at_seven.contains("app/src/lib.rs"), "{at_seven}");
+    }
+
+    #[test]
+    #[validates(spec::ARegeneratedDocumentChangedOutsideItsStagedPhaseDoesNotRefuseTheStop)]
+    fn a_regenerated_document_changed_outside_its_staged_phase_does_not_refuse_the_stop() {
+        let (dir, project) = fixture::two_member_workspace("integrity-tolerated-documents", "", "");
+        // Phase 5 of `m` in `owner`: `src/m.rs` and `src/m`, and no
+        // regenerated document — Phase 7's staged set is the only one that
+        // carries them.
+        let crates = SliceCrates { slice: "m".to_string(), own: dir.join("owner"), companion: None };
+        std::fs::write(dir.join("owner/src/m.rs"), "//! m\n").expect("the module that makes `m` a module of `owner`");
+        // What a refused or by-hand Phase 7 leaves behind: each member's trace
+        // document tracked and then rewritten, and each member's shape document
+        // written and never committed — changed both ways git can report.
+        for member in ["owner", "app"] {
+            std::fs::create_dir_all(dir.join(member).join("docs/intent")).expect("dirs");
+            std::fs::write(dir.join(member).join("docs/intent/trace.md"), "# the trace, as committed\n").expect("write");
+        }
+        fixture::git(&dir, &["add", "-A"]);
+        fixture::git(&dir, &["commit", "-q", "-m", "the trace documents a gate committed"]);
+        for member in ["owner", "app"] {
+            std::fs::write(dir.join(member).join("docs/intent/trace.md"), "# the trace, regenerated\n").expect("write");
+            std::fs::write(dir.join(member).join("docs/intent/shape.md"), "# Shape findings, regenerated\n").expect("write");
+        }
+        assert_eq!(
+            outside_policy_clean(&project, Phase::Five, &crates),
+            Ok(()),
+            "a regenerated document changed at a phase that does not stage it refuses nothing"
+        );
+        // The tolerance is those documents and nothing else: a change beside
+        // them, outside the staged set, is still refused naming it — and the
+        // documents are not named with it.
+        std::fs::write(dir.join("app/src/stray.rs"), "").expect("write");
+        let err = outside_policy_clean(&project, Phase::Five, &crates).expect_err("a change outside the staged set is still refused");
+        assert!(err.contains("app/src/stray.rs") && !err.contains("docs/intent"), "{err}");
     }
 
     #[test]

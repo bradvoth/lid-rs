@@ -96,6 +96,12 @@ pub enum Step {
     Doc,
     /// `cargo test --doc --locked`.
     DocTests,
+    /// The shape pass: `shape_report::report` over the project, run in-process
+    /// the way `SyncCheck` runs `sync::check`, writing every library member's
+    /// `docs/intent/shape.md`. Invokes no cargo, so `args_of` answers nothing
+    /// for it; placed in the phase 7 floor immediately before `Regen`, keeping
+    /// the floor's two document writers adjacent.
+    Shape,
     /// The trace regen: `cargo test --lib --locked -- --ignored regen`, one
     /// invocation at the workspace root that writes every member's
     /// `docs/intent/trace.md` afresh. An ordinary cargo step carrying no data
@@ -1363,6 +1369,7 @@ pub fn check(project: &Project, phase: Phase, slice: Option<&str>) -> Result<(),
     spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish,
     spec::TheExtraStepsFollowTheMutationStepInTheOrderConfigured,
     spec::TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor,
+    spec::TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor,
     spec::PhaseTwosPlanIsTheCheckThenTheForcedEditsStep,
 )]
 pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
@@ -1375,9 +1382,11 @@ pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<S
     }
 }
 
-/// README §4.5 in order, beginning with the LLD checks — then the five cargo
-/// steps, then, only when the workspace has a publishing member, one `cargo
-/// package` naming all of them at once, then the two library steps — and
+/// README §4.5 in order, beginning with the LLD checks — then the cargo
+/// steps, with the shape pass immediately before the regen step and the regen
+/// step immediately before the library tests, then, only when the workspace
+/// has a publishing member, one `cargo package` naming all of them at once,
+/// then the two library steps — and
 /// after that floor, one `Step::Extra` per entry of `extra`, in the order
 /// configured.
 ///
@@ -1391,9 +1400,10 @@ pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<S
     spec::AGateWithNothingToPackageNamesNoPackageStep,
     spec::TheExtraStepsFollowTheMutationStepInTheOrderConfigured,
     spec::TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor,
+    spec::TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor,
 )]
 fn gate(publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
-    let floor = [Step::LldChecks, Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::Regen, Step::LibTests]
+    let floor = [Step::LldChecks, Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::Shape, Step::Regen, Step::LibTests]
         .into_iter()
         .chain((!publishing.is_empty()).then_some(Step::Package(publishing.to_vec())))
         .chain([Step::SyncCheck, Step::Mutants]);
@@ -1431,12 +1441,14 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
     spec::AnExtraStepThatExitsNonZeroOrCannotRunFailsTheGateNamingTheEntry,
     spec::TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor,
     spec::TheMissingSliceFailureNamesTheConventionAndNoPhase,
+    spec::TheShapeStepRunsTheShapeReportOverTheProject,
 )]
 fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), String> {
     match step {
         Step::Check | Step::Clippy | Step::DocTests | Step::Regen | Step::LibTests | Step::Package(_) => cargo_step(project, &args_of(step), &[]),
         Step::Doc => cargo_step(project, &args_of(step), &[("RUSTDOCFLAGS", "-D rustdoc::broken_intra_doc_links")]),
         Step::SyncCheck => sync::check(project),
+        Step::Shape => crate::shape_report::report(project),
         Step::Mutants => mutants::run(&["--diff-base".to_string(), mutation_base(project)?]),
         Step::Extra(entry) => extra_step(project, entry),
         Step::Red => check_red(project, slice.ok_or(NO_SLICE)?),
@@ -1509,7 +1521,7 @@ pub fn args_of(step: &Step) -> Vec<String> {
             .chain(names.iter().flat_map(|name| ["-p".to_string(), name.clone()]))
             .chain(["--allow-dirty".to_string(), "--locked".to_string()])
             .collect(),
-        Step::SyncCheck | Step::Mutants | Step::Extra(_) | Step::Red | Step::LldChecks | Step::ForcedEdits => Vec::new(),
+        Step::SyncCheck | Step::Shape | Step::Mutants | Step::Extra(_) | Step::Red | Step::LldChecks | Step::ForcedEdits => Vec::new(),
     }
 }
 
@@ -2360,6 +2372,7 @@ mod tests {
             Step::Clippy,
             Step::Doc,
             Step::DocTests,
+            Step::Shape,
             Step::Regen,
             Step::LibTests,
             Step::Package(strings(&["a", "b"])),
@@ -2410,8 +2423,18 @@ mod tests {
         // And nothing else is omitted with it: the rest of the floor is intact,
         // in README §4.5's order, ending at the mutation step exactly as the
         // publishing shape's floor does.
-        let floor =
-            vec![Step::LldChecks, Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::Regen, Step::LibTests, Step::SyncCheck, Step::Mutants];
+        let floor = vec![
+            Step::LldChecks,
+            Step::Check,
+            Step::Clippy,
+            Step::Doc,
+            Step::DocTests,
+            Step::Shape,
+            Step::Regen,
+            Step::LibTests,
+            Step::SyncCheck,
+            Step::Mutants,
+        ];
         assert_eq!(nothing, floor, "the floor minus the package step, in order");
         // The regression guard, so the fix cannot be to drop the step: given
         // publishers, the one step naming all of them is still there, in its
@@ -2469,6 +2492,85 @@ mod tests {
                 assert!(position < at, "the regen runs behind {ahead:?}, which is at {position} against the regen's {at}: {seven:?}");
             }
         }
+    }
+
+    #[test]
+    #[validates(spec::TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor)]
+    fn the_shape_step_runs_immediately_before_the_regen_step_in_the_phase_seven_floor() {
+        // The regen's own position test's form: adjacency, never an ordinal,
+        // under both shapes the floor takes — with publishers and configured
+        // steps, and with neither — so neither the package step nor an extra
+        // step can move what is asserted here.
+        for seven in [plan(Phase::Seven, &strings(&["a"]), &[strings(&["mdbook", "build", "book"])]), plan(Phase::Seven, &[], &[])] {
+            // One shape step, and only one: a second elsewhere would satisfy
+            // the adjacency below while running the pass where the claim does
+            // not put it.
+            let shapes: Vec<usize> = seven.iter().enumerate().filter(|(_, step)| **step == Step::Shape).map(|(at, _)| at).collect();
+            assert_eq!(shapes.len(), 1, "one shape step in the phase 7 plan, and only one, at {shapes:?}: {seven:?}");
+            // Immediately before the regen, so the two steps that write a
+            // crate's documents run side by side.
+            let at = shapes[0];
+            assert_eq!(seven.get(at + 1), Some(&Step::Regen), "the step immediately after the shape step is the regen: {seven:?}");
+            // After the doctests, as the claim's own sentence places it; the
+            // lib tests follow the regen, which its own claim asserts.
+            assert_eq!(at.checked_sub(1).and_then(|before| seven.get(before)), Some(&Step::DocTests), "the step immediately before the shape step is the doctests: {seven:?}");
+        }
+        // No other phase's plan runs the pass at all.
+        for phase in [Phase::One, Phase::Two, Phase::Three, Phase::Four, Phase::Five] {
+            let steps = plan(phase, &[], &[]);
+            assert!(!steps.contains(&Step::Shape), "{phase:?}: {steps:?}");
+        }
+    }
+
+    /// The document `shape_report` writes for a library member named `name`
+    /// holding no finding, spelled out as `shape_report`'s own template has it
+    /// — written here, never rendered through `shape_report::document_for`.
+    fn empty_shape_document(name: &str) -> String {
+        format!(
+            "# Shape findings — {name}\n\
+             \n\
+             Generated by `cargo lid-rs shape`; do not edit.\n\
+             \n\
+             | Rule | Findings |\n\
+             |---|---|\n\
+             | A | 0 |\n\
+             | B | 0 |\n\
+             | V | 0 |\n\
+             | unparsable | 0 |\n\
+             | unreachable | 0 |\n"
+        )
+    }
+
+    #[test]
+    #[validates(spec::TheShapeStepRunsTheShapeReportOverTheProject)]
+    fn the_shape_step_runs_the_shape_report_over_the_project() {
+        // Two library members, each an empty library: the pass finds nothing in
+        // either, and writes each its own document all the same.
+        let (dir, project) = fixture::two_member_workspace("shape-step-runs", "", "");
+        for member in ["owner", "app"] {
+            assert!(!dir.join(member).join("docs/intent/shape.md").exists(), "{member}: no document before the step runs");
+        }
+        assert_eq!(run_step(&project, None, &Step::Shape), Ok(()), "warn, by default, and nothing found");
+        // Written, and not merely answered for: an arm that answered `Ok(())`
+        // without running the pass leaves neither file behind.
+        let written: Vec<String> = ["owner", "app"]
+            .iter()
+            .map(|member| std::fs::read_to_string(dir.join(member).join("docs/intent/shape.md")).unwrap_or_else(|e| format!("{member}: no document: {e}")))
+            .collect();
+        assert_eq!(written, [empty_shape_document("owner"), empty_shape_document("app")], "every library member's document, written afresh");
+        // And the step's answer is the pass's own, a refusal included: the same
+        // workspace configured to deny, holding one unmarked public leaf in a
+        // slice's `mod.rs`, is refused naming the total — so an arm that ran the
+        // pass and answered `Ok(())` regardless is no implementation either.
+        let (dir, _) = fixture::two_member_workspace("shape-step-denies", "", "");
+        std::fs::write(dir.join("Cargo.toml"), "[workspace]\nresolver = \"2\"\nmembers = [\"owner\", \"app\"]\n\n[workspace.metadata.lid_rs]\nshape = { level = \"deny\" }\n")
+            .expect("workspace manifest");
+        std::fs::write(dir.join("owner/src/lib.rs"), "pub mod hello;\n").expect("lib");
+        std::fs::create_dir_all(dir.join("owner/src/hello")).expect("slice dir");
+        std::fs::write(dir.join("owner/src/hello/lld.md"), "# hello\n").expect("lld");
+        std::fs::write(dir.join("owner/src/hello/mod.rs"), "pub fn counted() { let total = left + right; answer(total) }\n").expect("module");
+        let denying = Project::load_at(&dir.join("Cargo.toml")).expect("cargo metadata");
+        assert_eq!(run_step(&denying, None, &Step::Shape), Err("shape: 1 finding(s) across the workspace at level deny".to_string()));
     }
 
     #[test]
@@ -2641,7 +2743,7 @@ mod tests {
         // dropping the steps that answer with nothing. (`Step::Extra` answers
         // with nothing too, and is not one of these: its entry is its own
         // argument list, and a workspace may configure one that invokes cargo.)
-        for step in [Step::SyncCheck, Step::Mutants, Step::Red, Step::LldChecks, Step::ForcedEdits] {
+        for step in [Step::SyncCheck, Step::Shape, Step::Mutants, Step::Red, Step::LldChecks, Step::ForcedEdits] {
             assert!(args_of(&step).is_empty(), "{step:?}");
         }
     }

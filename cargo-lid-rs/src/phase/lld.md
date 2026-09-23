@@ -4106,6 +4106,86 @@ the diff, check 12 among it, and a real `hook stop <n>` a phase agent
 actually ends against a real checkout — the only thing that exercises the
 detached path at all.
 
+**BLOCKING, and latent since the whole plan was first detached: the
+child's own stdout and stderr are never redirected.** `start` spawns
+`child_command`'s line through a bare `Command::spawn()`
+(`gate_job.rs:414`), and `self_command()` (`mod.rs:1271-1285`) sets no
+`Stdio` on it either, so the child inherits whatever file descriptors the
+hook process itself had for stdout and stderr at the moment it spawned —
+descriptors belonging to a process that, being the *hook*, has already
+finished and exited by the time anything the child prints reaches them.
+This predates every change this document has made to the detached path:
+it was true the day the whole plan was first detached, and `Step::Mutants`
+already prints its own per-group findings inside that same child today,
+un-redirected, without having yet forced the issue — small volumes
+apparently fit through whatever the inherited descriptor tolerates. What
+this change adds, `Step::Shape`, does not: `shape_report::report` prints
+one line per finding across the whole workspace, on the order of 450 lines
+(~45 KB) today, minutes after the hook that spawned this child has already
+returned control and exited. Two failure modes follow from an inherited
+descriptor with nothing reading the other end: if it is a pipe still open
+but never drained, the writing `println!` blocks once the pipe's buffer
+fills, and the child — detached, unwaited, with a poll that only checks
+`alive(pid)` and a result file it will now never reach — hangs forever,
+answering every future poll `Running`; if the descriptor is already
+closed, the same `println!` receives `EPIPE` and panics, killing the
+child before it writes `result_path`, so the *next* poll's `settle` finds
+no result, `restart_or_running` finds the pid dead, and starts a fresh job
+under the same key — which prints the same findings and panics the same
+way, looping the restart forever rather than converging on a `Done`
+either way.
+
+The fix: `start` sends the child's stdout **and** stderr to one log file
+in the job's own directory, created fresh for this spawn, rather than
+inheriting either from the hook. `gate_job::job_log_path(project, key:
+&JobKey) -> Result<PathBuf, String>` is a sibling of `result_path`, in the
+same `gate_home(project, key)?` directory — `gate_home(...).join("gate.log")`
+beside `gate_home(...).join("result.json")` — so a poll reading `Done`
+already knows where to look without a new field on `JobKey` or the
+record. `start` creates that directory before spawning (`gate_home`'s own
+`create_dir_all`, the one `prepared_paths` already runs for
+`keyed_mutants`, called here for the same directory a step earlier),
+opens `job_log_path`'s file fresh — truncated, not appended, so a
+restarted job under the same key does not interleave a dead attempt's
+partial output with the fresh one's — and sets it as both `Stdio` handles
+on the command `child_command` built, before `.spawn()`. `start`'s own
+existing claim, `AJobBeginsWithOneBumpAnUnwaitedChildAndTheRunningRecord`,
+keeps its sentence unchanged: what it asserts — bump once, spawn unwaited,
+write the record — is still exactly what happens, and a new fact about
+*where the spawned command's own output goes* is not a clause that
+sentence ever made, so widening it would be inventing a fact to attach a
+fix to rather than stating what the fix actually is. A new claim,
+`AJobsChildWritesItsOutputToTheJobsLogAndNeverToTheHooksStreams`, carries
+it instead, cited on `start` beside the existing one: when `start` spawns
+a job's child, that child's stdout and stderr shall be the job's own log
+file, created fresh for the spawn, and never the hook process's own
+streams.
+
+Rejected: `Stdio::null()`, discarding both streams outright — this
+converts a hang or a panic into silent data loss instead, and a failed
+detached gate's only record of what a step actually printed (`Step::Mutants`'s
+own per-group findings today, `Step::Shape`'s findings from this change
+on) would simply be gone, which is strictly worse than the log file this
+section writes instead, itself no larger a commitment than `result_path`
+already is. Making `shape_report::report` stop printing to fix this for
+`Step::Shape` alone — the hazard is not `shape_report`'s; it is any
+step's, `Step::Mutants`'s prints today, and closes for every step this
+child ever runs, present or future, exactly the property `run_step`'s own
+dispatch is supposed to give a caller for free. It would also be an edit
+outside `cargo-lid-rs/src/phase/`, the same boundary "The document-path
+arguments `regenerated_document_paths` passes" (above) already declines
+to cross for a much smaller reason.
+
+Whether `gate-status` should point at a failed job's `gate.log` is left
+open (Deferred, below) rather than decided here: `status_line`'s own
+`Done(Err(output))` arm already names `result_path`'s structured failure,
+and whether it should also print `job_log_path`'s own path — which is
+never truncated by `bounded_output`'s own 8 KiB tail, unlike the failure
+text `result_path` holds — is a design question about how much of a
+failed job a person reads by default versus opens by hand, not one this
+section's own fix needs answered to close the hang and the panic it
+targets.
+
 **A `Done(Err(..))` must not carry what the file already holds.** A
 refusal built from a check's failure has always spliced the failing
 step's whole captured output into the message `refusal_for` composes,
@@ -4704,26 +4784,35 @@ free and asks no special-casing of its own — the trade that row accepted
 is obsolete, not merely superseded.
 
 What the regen writes joins the commit for every workspace member it
-touches, not only the slice's own crate. Two new leaves carry it:
-`policy::regenerated_document_paths(project, phase) -> Result<Vec<PathBuf>,
-String>` is the dispatch — the one decision of which phase's stop the
-regen's documents join, empty at every phase but Seven — delegating at
-Phase 7 to `policy::library_member_trace_documents(project) ->
-Result<Vec<PathBuf>, String>`, the work leaf that answers
-`lid_rs::trace::DOCUMENT` (`docs/intent/trace.md`) prefixed under the
-manifest directory of each of `project.library_members()`'s names
+touches, not only the slice's own crate. Two new leaves carried it, at the
+time this section was written: `policy::regenerated_document_paths(project,
+phase) -> Result<Vec<PathBuf>, String>` was the dispatch — the one decision
+of which phase's stop the regen's documents join, empty at every phase but
+Seven — delegating at Phase 7 to a work leaf, then named
+`library_member_trace_documents(project) -> Result<Vec<PathBuf>, String>`,
+that answered `lid_rs::trace::DOCUMENT` (`docs/intent/trace.md`) prefixed
+under the manifest directory of each of `project.library_members()`'s names
 (`project.rs:116`), resolved through `member_dir_named` (`project.rs:161`).
-The split is owed under the dispatch/work rule: the Phase 7 arm is real
-work, not data, where `hook_written_paths` beside it stays one leaf
-because both its arms are the same two literal file names and
-dispatching on phase decides nothing further. This
+**That work leaf is since renamed and widened to
+`policy::library_member_documents(project, document: fn(&Path) -> PathBuf)`,
+and `regenerated_document_paths`'s Phase 7 arm now reaches it through a
+third leaf, `policy::tolerated_document_paths(project)`, chaining trace's
+document and the shape step's own — the shape step's own arrival and the
+residue fix beside it, both below, are what widen this leaf beyond the
+regen's own single document, and this paragraph is corrected in place
+rather than left to describe a function that no longer exists under its
+original name.** The split was, and remains, owed under the dispatch/work
+rule: the Phase 7 arm is real work, not data, where `hook_written_paths`
+beside it stays one leaf because both its arms are the same two literal
+file names and dispatching on phase decides nothing further. This
 is the tightest set `Project` already answers without enumerating the
 five crates by name or scanning source for `intent_graph!()`: a member
 with no library target cannot hold the macro at all, and one that has a
 library target but never expands it simply has no document for the regen
 to write, closed by `changed_within` below rather than by narrowing this
-leaf further. `staged_paths` (`policy.rs:700-702`) chains it as a third
-term, beside `workspace_paths` and `hook_written_paths`. `hook_written_paths`
+leaf further. `staged_paths` (`policy.rs:700-702`) chains
+`regenerated_document_paths` as a third term, beside `workspace_paths` and
+`hook_written_paths`. `hook_written_paths`
 itself is untouched — its signature, `hook_written_paths(phase) ->
 Vec<PathBuf>` (`policy.rs:707-712`), answers the two workspace-root files
 the bump writes, which need no member list at all; the regen's documents
@@ -4772,29 +4861,113 @@ regen actually produced, and refusing to stage a real, workspace-wide
 side effect of a workspace-wide invocation is exactly the refusal that
 deadlocks the `graph` slice above.
 
-Nothing needs to filter for existence either. Before the `graph` slice
-lands there is no regen test, `cargo test --lib --locked -- --ignored
-regen` matches nothing, and no `docs/intent/trace.md` exists anywhere in the
-tree (verified) — so a naïve `git add` on `regenerated_document_paths`'s
-own answer would fail on a missing pathspec. But nothing here ever hands
-that answer to `git add` directly: `after_undo` (`mod.rs:858-865`) passes
-`staged_paths` through `changed_within`, which intersects it against
-`git status --porcelain` — a path that was never written is never a
-changed path, and is filtered out before `stage_and_commit` ever sees
-it; `stage_and_commit` (`ending.rs:213-221`) filters again, to paths that
-exist or are tracked, independently. `render`'s own guard — an empty
-document for a crate with no claims, never no document at all
-(`lid-rs/src/trace/mod.rs:103-108`) — is permanent for the same reason:
-once the `graph` slice lands, every crate's regen always writes
-*something*, and only the two staging filters above decide whether that
-something changed.
+Nothing needed to filter for existence either, at the time this was
+written. Before the `graph` slice landed there was no regen test, `cargo
+test --lib --locked -- --ignored regen` matched nothing, and no
+`docs/intent/trace.md` existed anywhere in the tree — so a naïve `git add`
+on `regenerated_document_paths`'s own answer would have failed on a
+missing pathspec. Nothing here ever hands that answer to `git add`
+directly, though: `after_undo` (`mod.rs:858-865`) passes `staged_paths`
+through `changed_within`, which intersects it against `git status
+--porcelain` — a path that was never written is never a changed path, and
+is filtered out before `stage_and_commit` ever sees it; `stage_and_commit`
+(`ending.rs:213-221`) filters again, to paths that exist or are tracked,
+independently. `render`'s own guard — an empty document for a crate with
+no claims, never no document at all (`lid-rs/src/trace/mod.rs:103-108`) —
+is permanent for the same reason: once the `graph` slice landed, every
+crate's regen always writes *something*, and only the two staging filters
+above decide whether that something changed.
 
-**This change is inert until the `graph` slice's freshness test exists.**
-With nothing to regenerate, `Step::Regen` runs `cargo test --lib --locked
--- --ignored regen`, matches zero tests, exits `0`, and writes nothing; a
-Phase 7 stop in this workspace, once the binary carrying this change is
-installed, finds nothing to stage beyond what it stages today and
-commits exactly as it does today.
+**Corrected in place: "this change is inert until the `graph` slice's
+freshness test exists" no longer describes this tree.** The `graph` slice
+has since landed — `lid_rs::intent_graph!()` is invoked from every library
+member's `lib.rs` today (`lid-rs`, `cargo-lid-rs`, `lid-rs-shape`,
+`lid-rs-pipeline`, `xtask`) — and every member's `docs/intent/trace.md` is
+real, regenerated content, not the empty stand-in this paragraph
+originally described: `cargo-lid-rs`'s own runs 598 lines, `lid-rs`'s 251
+(verified against this tree). `Step::Regen` has been finding a real
+freshness test to run, and real documents to rewrite, since before this
+shape-step change was drafted. The claim this paragraph once made —
+inertness — is retired as a fact about today's tree rather than corrected
+in its own wording, since nothing about `Step::Regen`'s own behaviour was
+ever wrong; only this document's account of when it takes effect was time-
+bound and has since expired.
+
+**That landing exposed a residue this document had not yet named: a
+refused or by-hand Phase 7 leaves a rewritten `docs/intent/trace.md`
+behind, and the next Phase 2–5 stop cannot recover from it.** The regen
+writes its documents to disk *before* the rest of that Phase 7 stop's own
+check can fail — `Step::Regen` sits ahead of `Step::LibTests` in the floor
+(above), and a later step's failure, or a by-hand `phase-check 7` a person
+simply stops reading after, leaves the freshly rewritten `trace.md` files
+sitting in the working tree, uncommitted. The next stop to run — Phase 2
+through 5, since none of them re-run the regen or stage its output — meets
+those files as paths `outside_policy_clean` (`integrity.rs:27-33`) filters
+against `staged_paths`, which admits them only at Phase 7; found changed
+outside that set, `ChangesOutsideTheStagedSetRefuseTheStop` refuses the
+stop unconditionally, naming a file no phase agent's own path policy
+admits an edit to (`policy::allowed` grants none of them outside Phase 7)
+and that no phase agent has git access to revert. This change doubles the
+files the same trap can leave behind: `docs/intent/shape.md` is
+regenerated the identical way, staged at the identical, Phase-7-only phase
+(Behaviour, "The shape pass joins the floor," above), so the fix below
+covers both documents at once rather than `shape.md` alone.
+
+**The fix: the regenerated documents are tolerated by `outside_policy_clean`
+at every phase, while staging them stays Phase-7-only, unchanged.**
+`outside_policy_clean` widens its filter from "outside `staged`" to
+"outside `staged` and outside `tolerated`": a changed path admitted by
+either set is not a refusal. The tolerated set is not a new walk —
+`regenerated_document_paths`'s own Phase 7 arm already computes exactly
+this list — so the split moves that arm's work into a new,
+phase-independent leaf, `policy::tolerated_document_paths(project) ->
+Result<Vec<PathBuf>, String>`, chaining `library_member_documents(project,
+trace_document_path)?` and `library_member_documents(project,
+shape_report::document_path)?` — the same pair `regenerated_document_paths`
+chained inline before this split, moved rather than duplicated — and
+narrows `regenerated_document_paths` itself to the one decision it was
+always meant to be: `Phase::Seven` delegates to `tolerated_document_paths`,
+every other phase still answers none. `outside_policy_clean` takes
+`tolerated_document_paths(project)?` as a second argument to its own
+filter, beside `staged`. Tolerating a path is not staging it: at Phases
+1–5, `staged_paths` still answers `workspace_paths` plus
+`hook_written_paths` alone, so a phase agent's own stop still stages
+nothing of these documents and commits nothing of them — a residue left
+tolerated at Phase 5 sits, uncommitted, exactly as it was left, until a
+real Phase 7 either finds it byte-identical to what the regen would write
+again (the ordinary case, "The safety the narrow reading was reaching
+for," above) or rewrites and commits it there, where staging already
+covers it.
+
+One new claim, `ARegeneratedDocumentChangedOutsideItsStagedPhaseDoesNotRefuseTheStop`,
+cited on `outside_policy_clean` beside its existing two.
+`ChangesOutsideTheStagedSetRefuseTheStop` is reworded, same name, no
+alias: its sentence gains one clause — a path outside the phase's staged
+set **and outside `tolerated_document_paths`'s own answer**, changed after
+the check, is what refuses the stop now, narrowing what was an
+unconditional refusal to the one exception this section adds, without
+touching what the name itself asserts (the same "correction, not a
+rename" test this document already applies elsewhere: the sentence
+narrows, the subject does not change).
+
+Rejected: an orchestrator reverting the stray file by hand between phases
+— the unattended pipeline (`lid-rs-pipeline`) has no orchestrator standing
+between phase agents to do this, and a human session doing it by hand is
+exactly the manual recovery step this fix exists to remove. Staging the
+documents at every phase, not only Phase 7 — this would let a Phase 2–5
+stop commit a `trace.md`/`shape.md` that is stale with respect to that
+stop's own edits, since only `Step::Regen`/`Step::Shape` ever refreshes
+them and neither runs outside the Phase 7 floor; a document committed by a
+phase that never regenerated it is a document the commit lies about.
+
+The cascade this leaves in `integrity.rs`: `outside_policy_clean`'s own
+existing tests exercise a changed path outside the staged set and expect a
+refusal; none of today's fixtures include a path shaped like a regenerated
+document under a member directory, so no existing assertion goes false —
+but Phase 5 owes this claim a validation that changes one of those
+documents outside Phase 7 and confirms the stop is *not* refused over it,
+the one case `outside_policy_clean`'s existing tests, built before this
+fix, never had reason to cover.
 
 One more fact worth stating rather than assuming: `gate_job::key`'s own
 fingerprint (`gate_job::fingerprint`) walks only `workspace_paths`'s
@@ -4802,6 +4975,120 @@ admitted entries, never `hook_written_paths` or
 `regenerated_document_paths` — a regenerated document changes what a
 commit carries, never what a job's key names, the same exemption the
 bump's own two root files already have.
+
+### The shape pass joins the floor, as `Step::Shape`
+
+Burn-down 3.3d-1. `cargo lid-rs shape` (0.3.26) already writes each crate's
+`docs/intent/shape.md` and exits by `shape.level` (`shape_report::report`,
+Shape, below) — six such documents, the shape table, and README §3.7 are
+already committed (055a0c7) — but the six documents on disk today were
+written by a hand invocation, not by any gate: nothing calls `report` from
+`phase`, and the checks README §3.7 and §4.6 describe the pass as gating
+(15, 16, 18) do not run at any phase. The fix takes the same shape
+`Step::Regen`'s own arrival above already took: one more link in the Phase 7
+floor, `Step::Shape`, placed immediately before `Step::Regen` — `[LldChecks,
+Check, Clippy, Doc, DocTests, Shape, Regen, LibTests, Package?, SyncCheck,
+Mutants]`, then `extra` (`gate`, `mod.rs:1395-1401`). Every other phase's
+plan is unchanged — `plan`'s `Phase::One`/`Two`/`Three`/`Four`/`Five` arms
+name no `Step::Shape`, for the reason `Step::Regen` names none of them
+either: the documents this step writes are staged only at Phase 7 ("Which
+crates' documents join the staged set," below), and a phase whose stop
+cannot stage a document has no use for the step that writes it.
+
+Unlike the regen, the shape step invokes no cargo at all: the pass builds
+nothing, and the hook is `cargo-lid-rs` itself with the `Project` already
+loaded, so `run_step`'s new arm calls `crate::shape_report::report(project)`
+in-process — the same shape `Step::SyncCheck => sync::check(project)`
+already takes beside it, not `Step::Regen`'s `cargo_step` path, and not a
+`cargo lid-rs shape` subprocess, which would re-resolve which
+`cargo-lid-rs` binary is on `PATH` rather than run the one already
+answering this hook call. `args_of(&Step::Shape)` answers nothing, joining
+`Step::SyncCheck`, `Step::Mutants`, `Step::Red`, `Step::LldChecks` and
+`Step::ForcedEdits` on the enumeration of steps that invoke no cargo
+(`every_cargo_step_is_locked`, `mod.rs:2625`, which does not yet name it) —
+`EveryCargoStepIsLocked` is unaffected, since it is a rule about `args_of`'s
+cargo-invoking arms and this step joins none of them. `job_step`
+(`gate_job.rs:696`) gains the same arm every other non-diverted step
+already has, delegating straight to `run_step` unchanged, beside
+`Step::Regen` and `Step::SyncCheck` in its own match.
+
+The step's failure is `report`'s own `Err` — a malformed
+`[workspace.metadata.lid_rs.shape]` table, an unresolvable workspace root,
+or a document `report` could not write — and, at whatever level the
+manifest configures, a workspace with any finding at `deny`. It refuses the
+gate exactly as every other step's failure already does: `execute_with`'s
+runner stops at the first one and composes it as `"{step:?} failed: {e}"`
+(`ACheckStopsAtTheFirstFailingStep`), with no special-casing of this step's
+failure, the same way `Step::Regen`'s is not special-cased either. At the
+level this workspace's own manifest carries today, `warn`
+(`Cargo.toml:47-49`), `WarnNeverFails` means the step fails only on the
+first three causes — a malformed table, an unresolvable root, or a failed
+write — never on a finding.
+
+**The consequence this section states plainly rather than leaves implicit.**
+A by-hand `cargo lid-rs phase-check 7` now writes six `docs/intent/shape.md`
+files afresh and prints every finding the pass sees across the workspace —
+on the order of 450 lines today — the same way `Step::Regen` already writes
+`docs/intent/trace.md` and the same way a broken build already prints its
+own diagnostic to the same channel. A consumer workspace with no
+`[workspace.metadata.lid_rs.shape]` table at all reads `AnAbsentLevelIsWarn`
+and gets `warn` by default, so its first Phase 7 stop under a binary
+carrying this change commits one freshly written `docs/intent/shape.md` per
+library member alongside whatever else that stop already commits — never a
+refusal, since `warn` never fails.
+
+**Staging what the shape step writes, with no edit outside `phase`.** What
+`Step::Regen` already stages is `policy::regenerated_document_paths`'s
+Phase 7 arm, `library_member_trace_documents(project)` — one document,
+`lid_rs::trace::DOCUMENT` joined under the root, resolved for every one of
+`project.library_members()`. The shape step needs the identical walk over
+the identical member list for a second, different document, and the
+dispatch/work rule gives one answer to two work leaves built the same way:
+parameterize the existing leaf rather than duplicate it. `library_member_trace_documents(project)
+-> Result<Vec<PathBuf>, String>` is renamed and widened to
+`library_member_documents(project, document: fn(&Path) -> PathBuf) ->
+Result<Vec<PathBuf>, String>` — a function pointer mapping a member's
+manifest directory to that document's absolute path, applied to each of
+`project.library_members()`'s directories before the leaf's own
+`crate_prefix` makes each answer workspace-relative exactly as it does
+today. `regenerated_document_paths`'s Phase 7 arm delegates to a third
+leaf, `policy::tolerated_document_paths(project)` (Behaviour, "The fix:
+the regenerated documents are tolerated by `outside_policy_clean` at every
+phase," above — that section's own residue fix reuses this exact leaf, so
+it is specified there rather than twice), which chains two calls: one with
+a new, small, private leaf, `policy::trace_document_path(crate_root:
+&Path) -> PathBuf`, joining `lid_rs::trace::DOCUMENT` under its argument —
+a named function rather than a closure, because a closure capturing
+nothing coerces to `fn(&Path) -> PathBuf` exactly as well, but a Shape row
+names an item, not an expression, and `trace_document_path` reads there the
+same way `shape_report::document_path` already reads beside it (Decisions:
+"The document-path arguments `regenerated_document_paths` passes," below)
+— and one with `crate::shape_report::document_path` itself, passed by name
+and unedited, since its own signature is already exactly `fn(&Path) ->
+PathBuf`. Neither call touches a file outside `cargo-lid-rs/src/phase/`: no
+constant is added to `shape_report`, and `document_path` is cited, not
+changed. A sibling `library_member_shape_documents` was rejected for the
+same reason `hook_written_paths` was kept apart from the regen's own
+documents when the regen slice landed (Decisions, "The new leaf's shape,
+and why `hook_written_paths` is not widened," above): the two facts here
+are one fact, not two — the same member list, the same directory-to-path
+mapping, only which mapping differs — so a second copy of the walk would be
+the second instance of the defect that section already found once.
+
+Two claims are proposed, parallel to the regen's own pair. `TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`
+(proposed; belongs to `plan`/`gate`, parallel to
+`TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor`) names
+`Step::Shape`'s position in the floor. `TheRegeneratedShapeDocumentsJoinTheStagedSetAtPhaseSevenOnly`
+(proposed; parallel to `TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly`)
+names that at Phase 7 each library member's own `docs/intent/shape.md`
+joins the staged set, and at every other phase none of those documents do.
+Neither existing claim of the regen's own pair is reworded: `TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly`
+still says only what it always said, about `docs/intent/trace.md` alone,
+even though the function it is cited on now answers a second document too
+under the new claim's name — the cascade this leaves behind for the
+existing validator that reads that function's answer as trace documents
+alone is spelled out in Decisions, "The cascade onto the regen's own
+validator," below.
 
 ### Bounding the synchronous channels
 
@@ -5365,6 +5652,7 @@ document does not imply it.
 | `execute`, `execute_with`, `run_step` | Runs steps in order; the first failure is the result |
 | `args_of(step: &Step) -> Vec<String>` | One step's cargo arguments as data — `--locked` on every one, `--document-private-items` on the doc step, `Step::LibTests`'s own list with `"--", "--ignored", "regen"` appended for `Step::Regen`, `package`'s member list and `--allow-dirty` — so what a step invokes is assertable without invoking it; a step that invokes no cargo, an extra step included, answers with nothing |
 | `Step::Regen` | The trace regen, as an ordinary cargo step in the Phase 7 floor, immediately before `Step::LibTests` (Behaviour: "Keeping each crate's `trace.md` fresh, as `Step::Regen` in the floor," above; Decisions: "Where the trace regen runs," below). Carries no data and needs none: `args_of` answers its list and `run_step`'s arm runs it through the same `cargo_step` path every other cargo step already takes, with no leaf of its own — `regenerate_trace_documents` is retired, its one invocation folded into `args_of` and the ordinary runner |
+| `Step::Shape` | **New.** The shape pass, in the Phase 7 floor immediately before `Step::Regen` (Behaviour: "The shape pass joins the floor, as `Step::Shape`," above; Decisions: "Where the shape step runs in the floor," below). Carries no data and needs none, and unlike every other step this table names, invokes no cargo at all: `run_step`'s arm calls `crate::shape_report::report(project)` in-process, the shape `Step::SyncCheck` already takes, and `args_of` answers nothing for it, joining `Step::SyncCheck`, `Step::Mutants`, `Step::Red`, `Step::LldChecks` and `Step::ForcedEdits` on the set of steps `args_of` answers with nothing. `run_step`'s arm cites `TheShapeStepRunsTheShapeReportOverTheProject`, proposed (Decisions: "The `Step::Shape` arm's own claim," below): a `Step::Shape => Ok(())` arm would satisfy every other rule this table names for the step and still fail this one |
 | `cargo_step(project, args, env)` | One cargo invocation of `args_of`'s list, its output captured into the failure |
 | `Step::Mutants` | The one step whose argument is not data. Never itself the thing a poll waits on — the *whole* plan is what runs detached (The gate runs detached, below), not this step alone. `run_step`'s own arm is unchanged by detachment: it always calls `mutants::run(&["--diff-base", mutation_base(project)?])` with the fixed default paths and blocks — a human's or CI's own bare `phase-check 7` reaches only this arm. The keyed paths belong to `gate_job::run_job` alone (below), which diverts this one step to `mutants::run_at` with `gate_job::prepared_paths(project, key)?`'s paths instead of calling `run_step` for it |
 | `Step::Extra(Vec<String>)` | One entry of the workspace's `gate_extra`: the program and its arguments, carried as data on the variant. `args_of` answers nothing for it, so no rule about a cargo invocation is asserted of a step that invokes no cargo |
@@ -5377,6 +5665,7 @@ document does not imply it.
 | `gate_job::paths_for(project, key: &JobKey) -> Result<(PathBuf, PathBuf), String>` | The formula for the keyed scratch pair — the diff file first, the output root second — at `<target>/lid-rs/gate/<key's hash>/…` — derived, not stored, so a record and the job it names always agree. `<target>` is `project.target_directory()?`, not a fixed root: a `JobKey` carries the checkout's canonical path, not its build directory, which `CARGO_TARGET_DIR` can put anywhere, so the path is resolved through `project` exactly as `tally::path` already resolves the tally's own directory, and fails the same way that lookup can. It touches no disk, so a validation can assert the formula against a project fixture with no directory ever made; `prepared_paths` is what a detached job actually calls |
 | `gate_job::prepared_paths(project, key: &JobKey) -> Result<(PathBuf, PathBuf), String>` | What `keyed_mutants` calls in place of `paths_for`: makes the key's own directory before answering the same pair `paths_for` derives, so the diff file and the output root already have somewhere to be written the moment `mutants::run_at` receives them. Needed because `mutants::run_at`'s own `write_diff_file` writes through the path it is given with a plain `std::fs::write` and fails if the parent is missing — under `Scope::Diff` alone, since `Scope::Full` returns `None` and writes nothing — while `run_group` makes its own output directory, and everything above it, through `create_dir_all`, but only once the engine's own turn comes; the diff file is the write with nowhere else to get a home made for it first. `paths_for` itself stays pure and unwritten to |
 | `gate_job::result_path(project, key: &JobKey) -> Result<PathBuf, String>` | The keyed file the detached child writes once, on its own, when the *whole plan* finishes — `<target>/lid-rs/gate/<key's hash>/result.json`, holding `Done(Result<(), String>)`, following `tally::to_json`/`tally::from_json`'s written/read precedent. Distinct from the mutation engine's own per-group `outcomes.json` evidence under `paths_for`'s output root, which no poll of this file reads. `<target>` is `project.target_directory()?`, the same door `record_path` already resolves the running record's directory through and `tally::path` resolves the tally's — a `JobKey` names the checkout, but not the build directory a shared `CARGO_TARGET_DIR` can put anywhere |
+| `gate_job::job_log_path(project, key: &JobKey) -> Result<PathBuf, String>` | **New.** A sibling of `result_path`, in the same `gate_home(project, key)?` directory: `gate_home(...).join("gate.log")`. Where `start` redirects the child's own stdout and stderr (Behaviour: "BLOCKING, and latent since the whole plan was first detached," above), so anything any step of the plan prints — `Step::Mutants`'s per-group findings today, `Step::Shape`'s workspace-wide findings from this change on — lands somewhere a person can open by hand instead of on a file descriptor nothing reads |
 | `gate_job::JobRecord::Running { key: JobKey, pid: u32, version_files: Vec<(PathBuf, Vec<u8>)> }`, `gate_job::record_path(project, slice) -> Result<PathBuf, String>` | The one record a *checkout* holds for a slice, at `<target>/lid-rs/gate/<checkout's canonicalised path, hashed>/<slice>.json` — nested by checkout, the way the tally's own `<target>/lid-rs/agents/<agent_id>.json` is nested by agent, so two worktrees on one slice hold two files and never clobber each other's `Running { key, pid, version_files }`. It only ever names a job as *running* — no leaf of `poll` writes a finished outcome back into it, since the finished outcome is `result_path`'s, not this file's. `version_files` is `integrity::contents_of`'s answer for `Cargo.toml` and `Cargo.lock`, built into the record by `running_record` from the key and the pid it is given, and carried on the record `write_record` writes; `bumped_files_untouched` reads it back from there at whichever later stop finds `Done`, rather than recomputing it — the one recompute `Cargo.lock` cannot support |
 | `gate_job::read_record(project, slice) -> Result<Option<JobRecord>, String>` | One file read: the current running record, or none |
 | `gate_job::child_command(phase, slice, key: &JobKey) -> Result<std::process::Command, String>` | The detached child's own command line, built and not run: `phase-check <n> --slice <slice> --job-key <key's hash>` — `n` `policy::number_of(phase)`'s answer — appended to whatever `self_command()` already carries, its own program and any leading arguments left unexamined. A fact about a string, holding no process and needing none to check it — the half of a detached child a caller can be held to |
@@ -5415,8 +5704,10 @@ document does not imply it.
 | `policy::seat_claims(seat, claims, code) -> PathBuf` | The claims file one seat is judged against and stages: the layout's answer (`claims`) for the own seat, `code.dir.join("spec.rs")` for the companion seat, whose `code` is the companion's module directory |
 | `policy::staged_paths(project, phase, crates) -> Result<Vec<PathBuf>, String>` | The staged set: `workspace_paths` plus `hook_written_paths` plus `regenerated_document_paths`. What the stop stages and the integrity check filters against — never what the editing verdict, `permitted_moves`, or the nothing-to-commit test consults, all of which stay `workspace_paths` |
 | `policy::hook_written_paths(phase) -> Vec<PathBuf>` | The workspace root's `Cargo.toml` and `Cargo.lock` at Phase 7; empty at every other phase |
-| `policy::regenerated_document_paths(project, phase) -> Result<Vec<PathBuf>, String>` | The phase decision alone, and nothing else: at Phase 7, delegates to `library_member_trace_documents(project)`'s own answer; at every other phase, none. Takes no `crates`: unlike `workspace_paths`, what it answers is not scoped to the slice, by design (Decisions: "Which crates' documents join the staged set," below). What `staged_paths` chains beside `hook_written_paths` |
-| `policy::library_member_trace_documents(project) -> Result<Vec<PathBuf>, String>` | **New.** The work half of `regenerated_document_paths`: `lid_rs::trace::DOCUMENT` (`docs/intent/trace.md`) joined under the manifest directory `member_dir_named` answers with for each of `project.library_members()`'s names, made workspace-relative through `crate_prefix` — the form every other staged path takes. Takes no `Phase` and names none: the list is the same whenever it is asked, and which phase asks is the caller's one decision. Fallible for the root lookup, for a member directory outside the root, and for a member name the same metadata document resolves to no directory — named in the failure, never dropped, since a document dropped here is one `outside_policy_clean` later refuses the stop over |
+| `policy::regenerated_document_paths(project, phase) -> Result<Vec<PathBuf>, String>` | The phase decision alone, and nothing else: at Phase 7, delegates to `tolerated_document_paths(project)`'s own answer; at every other phase, none. Takes no `crates`: unlike `workspace_paths`, what it answers is not scoped to the slice, by design (Decisions: "Which crates' documents join the staged set," below). What `staged_paths` chains beside `hook_written_paths` |
+| `policy::tolerated_document_paths(project) -> Result<Vec<PathBuf>, String>` | **New.** Phase-independent: chains `library_member_documents(project, trace_document_path)?` and `library_member_documents(project, shape_report::document_path)?` — the work `regenerated_document_paths`'s Phase 7 arm used to do inline, moved here so `outside_policy_clean` (below) can ask for the same list at any phase without asking what phase it is. `regenerated_document_paths` is this leaf's one caller at Phase 7; `outside_policy_clean` is its other, at every phase (Behaviour: "The fix: the regenerated documents are tolerated," above) |
+| `policy::library_member_documents(project, document: fn(&Path) -> PathBuf) -> Result<Vec<PathBuf>, String>` | **Renamed and widened**, from `library_member_trace_documents(project)` (Decisions: "The staged-set leaf's shape," below). The work half of `regenerated_document_paths`/`tolerated_document_paths` (below), parameterized over a mapping rather than a path: `document` applied to the manifest directory `member_dir_named` answers with for each of `project.library_members()`'s names, made workspace-relative through `crate_prefix` — the form every other staged path takes. Takes no `Phase` and names none: the list is the same whenever it is asked for a given `document`, and which phase asks, and which mapping, are the callers' own decisions. Fallible for the root lookup, for a member directory outside the root, and for a member name the same metadata document resolves to no directory — named in the failure by the member alone (`"no directory for library member \`ghost\`"`), not by a document name this leaf no longer knows, since a document dropped here is one `outside_policy_clean` later refuses the stop over. Cites both `TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly` and `TheRegeneratedShapeDocumentsJoinTheStagedSetAtPhaseSevenOnly`: this one body now answers for both documents, so a mutant of it must be caught by a validator of either claim, not only the one its call site happens to be nearest — the same reasoning "A narrow citation narrows the mutant plan" (a prior slice's own finding) already gives for citing a shared leaf under every claim its callers prove |
+| `policy::trace_document_path(crate_root: &Path) -> PathBuf` | **New.** The trace half of the two mappings `regenerated_document_paths` passes to `library_member_documents`: `crate_root.join(lid_rs::trace::DOCUMENT)`, the same join `library_member_trace_documents` used to make inline, now a named function so it can be passed by name where a fragment is expected (Decisions: "The document-path arguments `regenerated_document_paths` passes," below). The shape half needs no equivalent: `shape_report::document_path` already has exactly this signature and is passed unchanged |
 | `bump_workspace_version(project) -> Result<String, String>` | Phase 7's one bump: the manifest at `HEAD` through `bump_patch_version`, written to the working tree, then `cargo update --workspace --offline`; the new version. Run once, by `gate_job::start`, immediately before the detached child is spawned — never by `after_undo`, and never again while that job is running or once it is read `Done` — so the child gates the bumped tree and the bump itself never runs once per poll |
 | `bump_patch_version(manifest: &str) -> Result<String, String>` | The manifest text with its `[workspace.package]` version line raised one patch level: `version_line` locates, `next_patch` raises, the line is spliced back |
 | `version_line(manifest: &str) -> Result<(usize, String), String>` | The first line beginning `version = "` between `[workspace.package]` and the next line beginning `[`, and its quoted value; a failure names what it looked for |
@@ -5460,7 +5751,7 @@ document does not imply it.
 | `synchronous_refusal(project, phase, crates, text: &str) -> String` | **New.** The seam `checked` calls, and a Phase 5 fixture drives directly with a string built for the purpose rather than a real subprocess capture: bounds `text` through `gate_job::bounded_text`, then composes the refusal through `refusal_for` — the keyless sibling of `poll_refusal`, which does the same with the keyed `gate_job::bounded_output` (Bounding the synchronous channels, above) |
 | `hook_stop(project, phase, input) -> Result<HookVerdict, String>` | Parse the message; `commit` → `commit_phase` → `gate_commit`: subject tag → `nothing_to_commit` (a no-op at Phase 7, above) → undo a replaceable tip → for Phases 1–5, straight to `after_undo` (sync → `hook_writes` (no-op) → `checked` → integrity → staged set) — `checked`'s own failure now built by `synchronous_refusal` in place of a raw, unbounded `refusal_for` call (Bounding the synchronous channels, above) — → stage → commit → allow; for Phase 7, the subject-version check (pure, against the manifest at `HEAD`) then `detached_gate` computes this stop's own key once and polls it — `Done(Ok(()))` folds into `after_undo`'s own path (its bump already `gate_job::start`'s and its check already the detached job's) → stage → commit → `gate_job::consume` spends *that same* key's own result now that the commit stands → allow, `Done(Err(output))` refuses through `refusal_for`, handed `gate_job::bounded_output(project, key, output)?` in place of `output` itself (A `Done(Err(..))` must not carry what the file already holds, above), `Started`/`Running` restores the tip and allows the stop `pending` (The gate runs detached) with integrity, staging, and commit all skipped — and any other failure after the undo → restore the tip → refuse; `stop` → allow; else refuse |
 | `integrity::synced_artifacts_match(project)` | `sync::check`, as a refusal reason |
-| `integrity::outside_policy_clean(project, phase, crates)` | `git status --porcelain` filtered against `staged_paths`; anything else is named |
+| `integrity::outside_policy_clean(project, phase, crates)` | `git status --porcelain` filtered against `staged_paths` **or `tolerated_document_paths(project)`** (Behaviour: "The fix: the regenerated documents are tolerated," above); anything else is named. Cites `ARegeneratedDocumentChangedOutsideItsStagedPhaseDoesNotRefuseTheStop`, proposed, beside its existing `ChangesOutsideTheStagedSetRefuseTheStop` (reworded, same name) and `IntegrityFiltersAgainstBothCratesStagedPaths` |
 | `ExecutionClass::{Ordinary, CompileTime(reason)}`, `execution_class(project, crate_root)` | From `cargo metadata` target kinds: `proc-macro`, `custom-build` |
 | `compile_time_accepted(project, slice)` | Whether the slice's `compile-time-accepted` intent file exists — `layout::intent_file`'s answer |
 | `Ending::{Commit(message), Stop(decisions)}`, `ending_of(message)` | The stop protocol, parsed from the final message |
@@ -5732,6 +6023,120 @@ its own red set is exactly the two new claims named in the table below.
 | Staging a document that does not yet exist | No special-case guard inside `regenerated_document_paths`; rely on the two filters already in the staging pipeline | Filter `regenerated_document_paths`'s own answer to paths that exist on disk before returning it | Before the `graph` slice's freshness test exists, `cargo test --lib --locked -- --ignored regen` matches no test, writes nothing, and no `docs/intent/trace.md` exists anywhere in the tree (verified) — so a naïve `git add` on `regenerated_document_paths`'s own list would fail on a missing pathspec. But nothing in this workspace ever hands that list to `git add` directly: `after_undo` (`mod.rs:858-865`) passes `staged_paths` through `changed_within`, which intersects it against `git status --porcelain` (`integrity.rs:75-77`) — a path that was never written is never a changed path, and is filtered out before `stage_and_commit` ever sees it; `stage_and_commit` (`ending.rs:213-221`) filters again, to paths that exist or are tracked, independently. A guard inside `regenerated_document_paths` itself would duplicate a check the staging pipeline already makes twice, for a leaf whose only two callers are that same pipeline. `render`'s own guard — an empty document for a crate with no claims, never no document at all (`lid-rs/src/trace/mod.rs:103-108`) — is permanent for the same reason: once the `graph` slice lands, every crate's regen always writes *something*, and only the two staging filters decide whether that something changed. |
 | The regen's own diagnostic on a workspace that does not compile | **Made obsolete by the reversal** (Decisions: "Where the trace regen runs," above): under `Step::Regen`, the regen runs behind `Step::Check`, `Step::Clippy`, `Step::Doc` and `Step::DocTests` in the floor, so a workspace that does not compile is already refused by `Step::Check`'s own `cargo check --all-targets` diagnostic before the regen's `cargo test --lib` build ever runs — there is no worse diagnostic left to accept | Run `cargo check --all-targets` before the regen, so a broken build fails with the gate's own first-step message; make the regen tolerant of a build failure and skip straight to `Step::Check` | This row's original reasoning argued a trade that no longer exists. Under the retired reading, the regen ran directly inside `gate_job::start`, ahead of every gate step including `Step::Check`, because it had to precede `Step::LibTests` and could not be reordered into the floor itself as a `Step` — so a broken build surfaced first with `cargo test`'s own build diagnostic, a cost accepted at the time as paid only on an already-abnormal path. The reversal makes the regen a step in the floor's own ordinary place, fifth, immediately ahead of `Step::LibTests`, sixth — which puts `Step::Check` ahead of it for free, the ordering every other step in the floor already gets, and asks no special-casing. The two rejected alternatives this row named — a preliminary `cargo check` ahead of the regen, and a regen tolerant of build failure — are moot for the same reason: both existed only to buy back a better diagnostic the reversal now gets without either. |
 | The regen's invocation carries `--locked` | Yes — `cargo test --lib --locked -- --ignored regen` — but **subsumed by the reversal** (Decisions: "Where the trace regen runs," above) rather than argued for on its own terms any longer: once the regen is `Step::Regen`, `args_of` gives it `--locked` the same way it gives every other step's invocation `--locked`, and `EveryCargoStepIsLocked` (`spec.rs:153-157`), asserted of `args_of`, already covers it | The bare `cargo test --lib -- --ignored regen` this document's Shape row fixed and `lid-rs/src/trace/lld.md:551` still names | This row records what was true of the retired reading, kept rather than deleted because the decision it argued for was real at the time it was made. With the regen invoked directly by `gate_job::start`, outside any `Step`, `EveryCargoStepIsLocked` did not reach it, so the flag had to be argued for on its own terms: the regen ran immediately after `bump_workspace_version` had written `Cargo.lock`, and `running_record` read the bump's files back only *after* the regen had run, so an unlocked build's silent re-resolution would have been captured as if the bump alone had written it, unnoticed by `bumped_files_untouched`. The reversal reaches the same flag without that argument: `args_of` supplies it structurally, the same way it supplies `Step::LibTests`'s. The divergence from `repair_message` (`lid-rs/src/trace/mod.rs:461-466`) still holds and is still deliberate: that message names the bare invocation for a person regenerating in an arbitrary tree with no lock the gate has just bumped, where this hook's own invocation, now `Step::Regen`'s, runs behind `Step::Check` with the lock already current. **Claims:** none, before the reversal or after it. Before it, the flag was part of the one invocation `regenerate_trace_documents` carried under the now-retired `AJobRunsTheTraceRegenAfterTheBumpAndBeforeTheChild`; after it, the regen's invocation goes through `args_of` like every other step's, so `EveryCargoStepIsLocked` already covers it without widening. |
+
+The shape step (Behaviour, "The shape pass joins the floor, as
+`Step::Shape`," above) adds its own decisions, below.
+
+| Decision | Chosen | Alternatives Considered | Rationale |
+|---|---|---|---|
+| Where the shape step runs in the floor | Immediately before `Step::Regen` — `[…, Doc, DocTests, Shape, Regen, LibTests, …]` | Immediately after `Step::Regen`, ahead of `Step::LibTests`; early, immediately after `Step::LldChecks`, ahead of `Step::Check` | After `Step::Regen` makes `TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor` false for no gain the reordering would buy — that claim's own sentence names `Step::LibTests` as the regen's immediate successor, and nothing about the shape step needs to sit between them. Early, right after the LLD checks, buys fail-fast at a cost this ramp does not need: at the configured `warn`, the step never fails on a finding at all (`WarnNeverFails`), so failing fast saves nothing until burn-down 3.3d-2 flips a level to `deny`; keeping the two document writers, `Step::Shape` and `Step::Regen`, adjacent instead keeps the floor's writers in one place, which is the same reasoning that put the regen immediately ahead of the lib tests it feeds rather than at the front of the floor. Phase 7 only, for the same reason the regen is Phase 7 only: the documents this step writes are staged only at Phase 7 ("Which crates' documents join the staged set," above), and no other phase's stop can commit what it writes. **Claims:** `TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`, proposed, on `plan`/`gate`. |
+| How the shape step runs | In-process: `run_step`'s new arm calls `crate::shape_report::report(project)` directly, the way `Step::SyncCheck` already calls `sync::check(project)` | A `cargo lid-rs shape` subprocess, `cargo_step`'s own path with a bespoke argument list | The hook is `cargo-lid-rs` itself with the `Project` already loaded, and the pass builds nothing a subprocess would need to compile — a subprocess would only re-resolve which `cargo-lid-rs` binary happens to be on `PATH`, which can lag the tree ("Stale hook binary gap," a prior slice's own finding) rather than run the very binary already answering this hook call. `args_of(&Step::Shape)` therefore answers nothing, the same reason it answers nothing for `Step::LldChecks`, `Step::SyncCheck`, `Step::Mutants`, `Step::Red` and `Step::ForcedEdits` — none of those invoke cargo either, and `EveryCargoStepIsLocked` is unaffected, since it is a rule about `args_of`'s cargo-invoking arms and this step joins none of them. `job_step`'s exhaustive match gains the same delegating arm every other undiverted step already has. **Claims:** reversed — see "The `Step::Shape` arm's own claim," below: this row is mechanism, but the arm it describes is not exempt from carrying one. |
+| The staged-set leaf's shape | Parameterize the existing leaf over a mapping, not a path: `library_member_trace_documents(project)` renamed and widened to `library_member_documents(project, document: fn(&Path) -> PathBuf)`, applying `document` to each member's manifest directory before `crate_prefix` runs, and `regenerated_document_paths`'s Phase 7 arm chains it once for a new `policy::trace_document_path` and once for `shape_report::document_path` | A sibling `library_member_shape_documents(project)`, duplicating the walk over `project.library_members()` a second time | The dispatch/work rule gives one answer to two work leaves that are the same walk over the same member list, differing only in which directory-to-path mapping is applied to each member — a sibling function would be the second copy of exactly the defect "The new leaf's shape, and why `hook_written_paths` is not widened" (above) already found and fixed once, for the regen's own documents against the bump's root files. **Claims:** `TheRegeneratedShapeDocumentsJoinTheStagedSetAtPhaseSevenOnly`, proposed, cited by both `regenerated_document_paths` and `staged_paths` — the same pattern `TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly` and `TheBumpsRootFilesJoinTheStagedSetAtPhaseSevenOnly` already set; naming: at Phase 7, each of `project.library_members()`'s own `docs/intent/shape.md` joins the staged set, and at every other phase, none. |
+| The document-path arguments `regenerated_document_paths` passes | A function pointer parameter, `document: fn(&Path) -> PathBuf`; for trace, a new small private leaf, `policy::trace_document_path(crate_root: &Path) -> PathBuf`, joining `lid_rs::trace::DOCUMENT` under its argument; for shape, `crate::shape_report::document_path` passed by name, unedited | (a) A `pub const DOCUMENT` added to `shape_report`, parallel to `lid_rs::trace::DOCUMENT`, with `document_path` rewritten to join onto it; (b) calling `shape_report::document_path(Path::new(""))` and stripping the fake root back off; (c) a duplicated literal, `"docs/intent/shape.md"`, written a second time inside `phase` | (a) is an edit to a file outside `cargo-lid-rs/src/phase/` — `shape_report` is a different slice's module, and its own path policy is not this change's to presume — and it would leave two sources of the same path fact, `document_path`'s own join and a new constant feeding a second implementation of the same join for trace; the fn-pointer form needs neither, since it cites `document_path` itself rather than reconstructing what it does. (b) inverts the direction `document_path` already solves cleanly: it takes a root and answers a document, and asking it to answer a root-shaped fragment back out of a document it never received one for is solving the join backwards for a value the fn-pointer form never needs at all. (c) repeats a path three segments long in a second crate with nothing tying the two spellings together if either changes, the same objection a literal already drew before this reversal, now avoided entirely rather than merely relocated. `TheDocumentIsDocsIntentShapeMdUnderTheCrateRoot`, cited on `document_path`, is unaffected either way, since what that function answers does not change under any of the four readings. **Claims:** none; `trace_document_path` is a small, uncited work leaf exactly as `trace::DOCUMENT` itself is uncited data, and passing an existing function by name asserts nothing new. |
+| The cascade onto the regen's own validator | Recorded here rather than fixed: `the_regenerated_trace_documents_join_the_staged_set_at_phase_seven_only` (`policy.rs:2459-2507`) asserts `regenerated_document_paths(&project, Phase::Seven)` equals exactly the trace documents it computes by hand, and calls `library_member_trace_documents` by that name directly — both go false the moment this change lands, the first because Phase 7's answer becomes trace documents *and* shape documents, the second because the function it names no longer exists under that name | Loosen the existing assertion to a subset check now, in this document, so the validator would not need touching later | This document proposes claims and leaves and prescribes an existing validator's fate; it does not edit `policy.rs`, which is Phase 3/4/6's work once this amendment is approved. Loosening the assertion here would be code, not design. The claim the validator cites, `TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly`, is not reworded and stays true of trace documents alone; the validator's own exact-equality assertion is what breaks, and needs updating to check trace documents are present (still true) rather than that they are the whole answer (no longer true) — the same repair `check_13_dormant_until_phase_3`'s finding already names for a Shape row: caught by `cargo test --lib` failing to compile or to pass, at whichever of Phase 3/4/6 first reaches it, not by this document. **Claims:** none; both existing claims this validator cites (`TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly` and, by name, the renamed leaf) are unreworded — the validator's own assertion is what must change, not the claim it proves. |
+| Tolerating a regenerated document changed outside its staged phase | Widen `outside_policy_clean` to filter against `staged_paths` *or* a new, phase-independent `policy::tolerated_document_paths(project)` (chaining the same two `library_member_documents` calls `regenerated_document_paths`'s Phase 7 arm now delegates to, moved rather than duplicated); staging itself stays Phase-7-only (Behaviour: "The fix: the regenerated documents are tolerated," above, has the full design and the residue it closes) | An orchestrator reverting the stray file by hand between phases; staging the regenerated documents at every phase, not only Phase 7 | The unattended pipeline has no orchestrator standing between phase agents to revert anything by hand. Staging at every phase would let a stop commit a `trace.md`/`shape.md` stale with respect to that stop's own edits, since only `Step::Regen`/`Step::Shape` ever refreshes them and neither runs outside the Phase 7 floor. **Claims:** `ARegeneratedDocumentChangedOutsideItsStagedPhaseDoesNotRefuseTheStop`, proposed, cited on `outside_policy_clean`; `ChangesOutsideTheStagedSetRefuseTheStop` reworded, same name, no alias, gaining the "and outside `tolerated_document_paths`'s own answer" clause. |
+| The `Step::Shape` arm's own claim | Reversed: `run_step`'s `Step::Shape` arm is cited, `TheShapeStepRunsTheShapeReportOverTheProject` (proposed) — precedent `TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor`, cited on the same function's `Step::ForcedEdits` arm (`mod.rs:1432`) | *First taken*: "Claims: none beyond the row above; this row is mechanism, not a new obligation" ("How the shape step runs," above) | `run_step`'s own dispatch is one `match` with an arm per step, and every other named arm already carries a claim of its own reachable through `run_step`'s citation list (`Step::Doc`'s `RUSTDOCFLAGS` arm, `Step::Mutants`'s, `Step::ForcedEdits`'s) — an arm with none is the one branch nobody wrote a requirement for, exactly the dispatch/work rule's own warning. `Step::Shape => Ok(())` must fail whatever validates this claim, or the claim asserts nothing an implementation could get wrong. **Claims:** `TheShapeStepRunsTheShapeReportOverTheProject`, proposed: when `run_step` runs `Step::Shape` over a project, every library member's `docs/intent/shape.md` is written and the step answers `shape_report::report`'s own result. Cited on `run_step`. The "How the shape step runs" row above is corrected to remove its own "Claims: none" line, which this row supersedes. |
+| Where the detached child's own stdout and stderr go | One log file per job, `gate_job::job_log_path`, a sibling of `result_path` under the same keyed directory; `start` redirects both streams to it, fresh, before spawning (Behaviour: "BLOCKING, and latent since the whole plan was first detached," above, has the hang and the panic this closes) | `Stdio::null()`, discarding both streams; making `shape_report::report` stop printing | `Stdio::null()` trades a hang or a panic for silent data loss — a failed detached gate's only record of what a step printed would be gone, worse than the file this row writes instead. Silencing `shape_report` fixes only this change's own step and leaves the hazard live for `Step::Mutants`, which already prints per-group findings inside the same child today, and for whatever a future step prints; it is also an edit outside `cargo-lid-rs/src/phase/`. **Claims:** `AJobsChildWritesItsOutputToTheJobsLogAndNeverToTheHooksStreams`, proposed, cited on `start` beside its existing claim, which is unreworded — a new fact about where output goes, not a clause `AJobBeginsWithOneBumpAnUnwaitedChildAndTheRunningRecord`'s own sentence ever made. |
+
+### Cascade onto existing floor-order tests
+
+Four existing tests hard-code the Phase 7 floor's contents or count, found
+by grepping `Step::Regen` and `cargo_steps` in `cargo-lid-rs/src/phase/mod.rs`.
+Each is named here with what changes and why, so Phase 4/5 finds a list
+rather than a search.
+
+`phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once`
+(`mod.rs:2356`) builds its expected `gate` vector by hand, `Step::Regen`
+included, and asserts `plan(Phase::Seven, …)` equals it. It goes false the
+moment `gate` gains `Step::Shape`: the literal needs `Step::Shape` inserted
+immediately before `Step::Regen`, the same edit this change makes to `gate`
+itself. Reworded, not retired — the claim it validates,
+`PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish`,
+is itself reworded by this change (see the note below) and the test still
+proves the same thing, of a longer floor.
+
+`a_gate_with_nothing_to_package_names_no_package_step` (`mod.rs:2399`)
+builds an identical hand-written `floor` vector, minus the package step, for
+the no-publisher case, and fails the same way for the same reason: reworded
+to insert `Step::Shape` before `Step::Regen`.
+
+`the_regen_step_runs_immediately_before_lib_tests_in_the_phase_seven_floor`
+(`mod.rs:2437`) is, by contrast, **unaffected**. It asserts the regen sits
+immediately before `Step::LibTests` and behind `Step::Check`, `Step::Clippy`,
+`Step::Doc` and `Step::DocTests` as a set, read by position rather than by a
+literal floor — inserting `Step::Shape` between `Step::DocTests` and
+`Step::Regen` changes neither fact: the regen is still immediately before
+the lib tests, and still behind all four of the steps the test names. Left
+unchanged, and worth stating precisely because it looks, from the test's
+name alone, like a candidate for the same edit the two above need.
+
+`cargo_steps() -> [Step; 7]` (`mod.rs:2624`), the fixed-size array
+`every_cargo_step_is_locked` iterates to assert every cargo-invoking step
+carries `--locked`, is also **unaffected**: `Step::Shape` invokes no cargo
+at all (Decisions, "How the shape step runs," above), so it does not belong
+in this array and the array's own size, seven, does not change. The same
+test's second loop, over the steps `args_of` answers with nothing —
+`[Step::SyncCheck, Step::Mutants, Step::Red, Step::LldChecks,
+Step::ForcedEdits]` — is **incomplete but not false**: `Step::Shape`
+belongs on that list too, and its absence means the test does not yet
+assert `args_of(&Step::Shape)` is empty, though nothing about the test's
+current assertions becomes wrong. Phase 5 adds it there rather than
+leaving a step's own empty-arguments claim unvalidated.
+
+**Reworded (a pre-existing gap closed with this change).** `PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish`'s
+own sentence — "beginning with the LLD checks, then check, clippy, doc,
+doctests, lib tests, then…" — already omitted the regen from its own prose,
+a gap that predates this change: the regen joined the floor without this
+claim's wording being revised for it, and adding the shape step would only
+have widened that gap further. Phase 2 rewords the claim's sentence in
+place, same name, no alias, to list the floor as it now is — the LLD
+checks, then check, clippy, doc, doctests, shape, regen, lib tests, then,
+only when the workspace has a publishing member, one `cargo package`
+naming all of them at once, then `sync --check`, then `mutants` — closing
+both the regen's own gap and this change's at once, in the one claim whose
+sentence already names the floor's order start to finish. Its validator,
+`phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once`
+(`mod.rs:2356`, above), already asserts the literal vector this reworded
+sentence now matches and gains `Step::Shape` in it at Phase 5, the same
+edit that vector needs regardless of the claim's own wording — no second,
+separate validator edit for the rewording itself.
+
+### Cascade onto existing staged-set tests
+
+Three more tests hard-code the Phase 7 staged set's exact contents, and
+none of them is in this change's red set: each validates a claim this
+change does not touch (`TheStopStagesBothCratesStagedPaths`,
+`TheBumpsRootFilesJoinTheStagedSetAtPhaseSevenOnly`, and
+`TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly`, all
+unreworded), so `check_red` — which reddens only claims added or changed
+since the last gate — never asks Phase 5 to look at them, and nothing
+about the red run itself would catch them going stale. Phase 5 edits all
+three anyway, as bookkeeping outside the red set, so Phase 6 does not meet
+any of them red at `Step::LibTests` for a reason no claim named.
+
+`the_stop_stages_both_crates_staged_paths` (`policy.rs:2411-2419`) builds
+its expected `at_seven` list by hand, `owner/docs/intent/trace.md` and
+`app/docs/intent/trace.md` included, and asserts `staged_paths(&project,
+Phase::Seven, &crates)` equals it once sorted. It needs
+`owner/docs/intent/shape.md` and `app/docs/intent/shape.md` added beside
+their trace counterparts.
+
+`the_bumps_root_files_join_the_staged_set_at_phase_seven_only`
+(`policy.rs:2451-2454`) asserts `staged_paths` for a single-member fixture
+equals the literal `["src/hello.rs", "src/hello", "Cargo.toml",
+"Cargo.lock", "docs/intent/trace.md"]`, in order. It needs
+`docs/intent/shape.md` appended.
+
+The regen validator's own second exact assertion (`policy.rs:2493-2494`,
+inside `the_regenerated_trace_documents_join_the_staged_set_at_phase_seven_only`,
+named already above under "The cascade onto the regen's own validator")
+builds `at_seven` from `allowed`, the bump's two root files, and
+`documents` — the trace documents alone — and asserts `staged_paths`
+equals it. It needs the shape documents chained in beside `documents`, the
+same edit its own paragraph above already names in different words; this
+entry cross-references rather than repeats it, so a reader scanning this
+list for "which tests change" finds all four staged-set tests in one
+place.
 
 ## Open Questions & Future Decisions
 
@@ -6490,6 +6895,43 @@ The defect blocks **two** of the remaining slices, not one: slice 18
     any test matches `--ignored regen`. **The `graph` slice's own
     obligation is unaffected**: Deferred 27, the freshness test itself,
     is a separate item and stays open.
+32. Per-slice levels, and the first `deny` flip. `shape.level` is
+    workspace-wide today, at `warn`; burn-down 3.3d-2 is where a narrower
+    scope — a level per crate, or per slice — and the first flip to `deny`
+    for some scope belong, once `Step::Shape` has run in the gate long
+    enough to know what it finds against a real history of changes. Nothing
+    in this change reads `shape.level` as anything other than the one
+    workspace-wide value `shape_report::config_of` already resolves; a
+    per-slice reading is a `shape_report` change, not a `phase` one.
+33. Whether a scaffolded project's manifest should carry a
+    `[workspace.metadata.lid_rs.shape]` table. `cargo-lid-rs/templates/manifest_tables.toml`
+    scaffolds `[package.metadata.lid_rs]` with `mutation_scope` alone, and
+    carries no `[workspace.metadata.lid_rs]` table at all — no `gate_extra`,
+    and so no shape table either, which would sit inside it as
+    `[workspace.metadata.lid_rs.shape]`, the way this workspace's own root
+    manifest carries it (`Cargo.toml:47-52`). A project scaffolded from
+    today's templates therefore starts with no such table and reads
+    `AnAbsentLevelIsWarn`'s default the first time `Step::Shape` runs in its
+    own gate — consistent with never failing until the project's own owner
+    opts in, and consistent with the workspace's own history, whose table
+    was added by hand rather than scaffolded. Whether the template should
+    scaffold one anyway is listed here, not decided: it belongs to the
+    `init` slice, which owns `cargo-lid-rs/templates/`, the same way
+    Deferred item 28 above already routes a scaffolded project's `trace.md`
+    question there.
+34. Whether `cargo lid-rs gate-status`'s failure line should also print a
+    failed job's own `gate.log` path. `status_line`'s `Done(Err(output))`
+    arm already names `result_path`'s structured failure and the bounded
+    text `bounded_output` derives from it; `job_log_path`'s own file is
+    never truncated the way that bounded text is, so it can hold more of
+    what a step actually printed than a refusal ever quotes, but whether a
+    person reading `gate-status` by hand should be told that path by
+    default, or should already know the convention and open it unprompted,
+    is a design question about how much of a failed job's own record a
+    default answer owes its reader — left open rather than answered by
+    "BLOCKING, and latent since the whole plan was first detached" (above),
+    whose own fix does not need this question settled to close the hang
+    and the panic it targets.
 
 ## References
 

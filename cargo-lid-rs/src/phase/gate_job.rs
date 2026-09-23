@@ -267,6 +267,17 @@ pub fn result_path(project: &Project, key: &JobKey) -> Result<PathBuf, String> {
     Ok(gate_home(project, key)?.join("result.json"))
 }
 
+/// The file the detached child's own stdout and stderr are redirected to: a
+/// sibling of [`result_path`] under the same keyed directory, `gate.log`.
+///
+/// Whatever any step of the plan prints lands here, somewhere a person can
+/// open by hand, rather than on a hook's streams that nothing reads once the
+/// hook has returned.
+#[implements(spec::AJobsChildWritesItsOutputToTheJobsLogAndNeverToTheHooksStreams)]
+pub fn job_log_path(project: &Project, key: &JobKey) -> Result<PathBuf, String> {
+    Ok(gate_home(project, key)?.join("gate.log"))
+}
+
 /// Where a checkout keeps the running record for a slice: nested under the
 /// checkout's own canonicalised path, hashed, and named for the slice — the way
 /// the tally's own files are nested by agent.
@@ -400,18 +411,33 @@ pub fn write_record(project: &Project, slice: &str, record: &JobRecord) -> Resul
     write_file(&record_path(project, slice)?, record_to_json(record).as_bytes())
 }
 
-/// The one place a job begins, as five moves and no decision: the workspace
-/// version and its lock bumped once, so the child gates the bumped tree; the
-/// line [`child_command`] answers with, spawned unwaited, so the child outlives
-/// this process; and the record [`running_record`] makes of that key and that
-/// child's pid, handed to [`write_record`] before returning.
+/// The one place a job begins, as a sequence of moves and no decision: the
+/// workspace version and its lock bumped once, so the child gates the bumped
+/// tree; the key's own directory made and [`job_log_path`]'s file created
+/// fresh, truncating whatever a dead attempt under the same key left there;
+/// the line [`child_command`] answers with, its stdout and stderr both that
+/// file, spawned unwaited, so the child outlives this process and never writes
+/// to a hook's streams; and the record [`running_record`] makes of that key and
+/// that child's pid, handed to [`write_record`] before returning.
 ///
 /// Spawning a line, and leaving it running, are facts about a process — which
 /// is why the halves that are not are asked of leaves that need none.
-#[implements(spec::AJobBeginsWithOneBumpAnUnwaitedChildAndTheRunningRecord)]
+#[implements(
+    spec::AJobBeginsWithOneBumpAnUnwaitedChildAndTheRunningRecord,
+    spec::AJobsChildWritesItsOutputToTheJobsLogAndNeverToTheHooksStreams,
+)]
 pub fn start(project: &Project, phase: Phase, slice: &str, key: &JobKey) -> Result<(), String> {
     bump_workspace_version(project)?;
-    let child = child_command(phase, slice, key)?.spawn().map_err(|e| format!("spawning the gate job for {slice}: {e}"))?;
+    let home = gate_home(project, key)?;
+    std::fs::create_dir_all(&home).map_err(|e| format!("creating {}: {e}", home.display()))?;
+    let log_path = job_log_path(project, key)?;
+    let log = std::fs::File::create(&log_path).map_err(|e| format!("creating {}: {e}", log_path.display()))?;
+    let log_for_stderr = log.try_clone().map_err(|e| format!("duplicating {}: {e}", log_path.display()))?;
+    let child = child_command(phase, slice, key)?
+        .stdout(std::process::Stdio::from(log))
+        .stderr(std::process::Stdio::from(log_for_stderr))
+        .spawn()
+        .map_err(|e| format!("spawning the gate job for {slice}: {e}"))?;
     let record = running_record(project, key, child.id())?;
     write_record(project, slice, &record)
 }
@@ -703,6 +729,7 @@ fn job_step(project: &Project, slice: &str, key: &JobKey, step: &Step) -> Result
         | Step::LibTests
         | Step::Package(_)
         | Step::SyncCheck
+        | Step::Shape
         | Step::Extra(_)
         | Step::Red
         | Step::LldChecks
@@ -1160,6 +1187,54 @@ mod tests {
         write_record(&project, "hello", &record).expect("the record is written");
         assert_eq!(read_record(&project, "hello").expect("read"), Some(record), "read back from this checkout's own record for the slice");
         assert!(record_path(&project, "hello").expect("the record path").exists(), "which is the file it lies in");
+    }
+
+    /// Whether the process `pid` has exited: `ps` reports it gone, or as a
+    /// zombie — a child of this test process that has exited and that nothing
+    /// in it can wait on, since `start` keeps no handle; the zombie is reaped
+    /// when the test binary exits.
+    fn exited(pid: u32) -> bool {
+        let out = std::process::Command::new("ps").args(["-o", "stat=", "-p", &pid.to_string()]).output().expect("ps");
+        let stat = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        stat.is_empty() || stat.starts_with('Z')
+    }
+
+    #[test]
+    #[validates(spec::AJobsChildWritesItsOutputToTheJobsLogAndNeverToTheHooksStreams)]
+    fn a_jobs_child_writes_its_output_to_the_jobs_log_and_never_to_the_hooks_streams() {
+        // A checkout the bump can read, so `start` reaches the spawn.
+        let (_dir, project) = fixture::versioned("job-log");
+        // A key no tree computes: the child — this crate's binary, run through
+        // cargo from this test's own directory, as `self_command` answers under
+        // `cargo test` — takes `run_or_abandon`'s mismatch arm, runs no step,
+        // writes no result, and exits having printed its refusal, which names
+        // the hash it was given, to its stderr.
+        let job = a_key("a fingerprint no tree computes");
+        // The log is the key's own `gate.log`, beside its `result.json`.
+        let log = job_log_path(&project, &job).expect("the log path");
+        let home = project.target_directory().expect("the build directory").join("lid-rs/gate").join(job.hash());
+        assert_eq!(log, home.join("gate.log"), "the job's own log, under the key's own directory");
+        // A dead attempt's partial output, left under the same key: the spawn
+        // opens the file fresh, and none of it survives.
+        std::fs::create_dir_all(&home).expect("the key's own directory");
+        std::fs::write(&log, "a dead attempt's partial output\n").expect("a stale log");
+        start(&project, Phase::Seven, "phase", &job).expect("the job begins");
+        let Some(JobRecord::Running { pid, .. }) = read_record(&project, "phase").expect("read") else {
+            panic!("a job that began records its child's pid");
+        };
+        // The child is waited out rather than left running: bounded, and
+        // killed if the bound passes, so no test run leaves an orphan behind.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(900);
+        while !exited(pid) {
+            if std::time::Instant::now() > deadline {
+                let _ = std::process::Command::new("kill").arg(pid.to_string()).status();
+                panic!("the job's child {pid} did not exit within the bound");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        let written = std::fs::read_to_string(&log).expect("the log is on disk");
+        assert!(!written.contains("a dead attempt's partial output"), "created fresh for this spawn, not appended to: {written}");
+        assert!(written.contains(&job.hash()), "what the child printed — its refusal, naming the hash it was spawned under — is in the job's log: {written}");
     }
 
     #[test]
