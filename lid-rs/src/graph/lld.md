@@ -501,6 +501,139 @@ doc paragraph above, drop `#[lid(free)]` from the six structs, run `cargo
 lid-rs phase-check 2`) → 7 (gate and commit; no skeleton, no red set, no
 leaves — nothing here changes a signature or a test).
 
+## Burn-down: the shape ramp's four findings are pinned
+
+**Amendment 2026-09-23, shape ramp burn-down.** `lid-rs/docs/intent/shape.md`
+reports four rule-B findings for this slice:
+
+- `graph_orphans` (`lid-rs/src/graph/mod.rs`) — a leaf under F1
+- `outcome_orphans` (`lid-rs/src/graph/mod.rs`) — a leaf under F1
+- `trace_is_stale` (`lid-rs/src/graph/mod.rs`) — a leaf under F3
+- `write_trace_document` (`lid-rs/src/graph/mod.rs`) — a leaf under F3
+
+— rule B, check 16, "Opaque public surface": "A slice exposes a non-prose
+function without `#[leaf]`" (`README.md:858`).
+
+**Why F1, and why F3 — not a miscategorization.** `graph_orphans` and
+`outcome_orphans` each open with the canary guard `if !<canary present> {
+return Err(...); }`, an `if` with no `else`. `lid-rs-shape/src/rule.rs`'s
+`is_decision_structure` (`:33-39`) counts only a `match` or a two-way `if` as
+F2's admitted structure, so a one-armed `if` is neither that structure nor one
+of F1's three call forms, and `fails_f1` (`:72-74`) reports the body a leaf
+before its `match`/composition is ever reached — which is why these two are
+"under F1" rather than the higher-numbered rule their real dispatch shape
+might suggest. `trace_is_stale` and `write_trace_document` carry no such
+guard and pass F1, but neither's tail statement is a bare call:
+`Ok(trace::stale(&generated, &committed))` wraps one, and
+`std::fs::write(&path, document).map_err(|e| ...)` and the two `map_err`
+closures earlier in `write_trace_document`'s body chain one onto a closure.
+`is_admitted_argument` (`rule.rs:201-212`) admits a path, a field access, a
+reference to one of those, or an empty-argument method chain — never a nested
+call or a closure — so the outer call's own argument fails F3
+(`AnArgumentOutsideTheAdmittedFormsMakesTheBodyALeafUnderF3`, `rule.rs:126`)
+before F4's closure rule is reached. `graph_orphans` and `outcome_orphans`
+fail F3 for the same reason on their own `Ok(...)` tails, but a leaf's
+[`Shape`](https://docs.rs/lid-rs-shape) names the *lowest*-numbered rule
+failed (`lid-rs-shape/src/lib.rs:205`), and F1 already failed first for them.
+None of the four is a mechanical misfire: each genuinely fails the flow
+grammar, on the statement or the argument form the rule names.
+
+**README's own definition is what the pin answers, not only `rule.rs`'s
+mechanics.** README states flow as "iff its body satisfies F1–F6" and
+everything else as leaf — "Otherwise it's a **leaf**"
+(`README.md:531-540`) — and rule B requires "Every `pub fn` in a slice's
+`mod.rs` is flow, or carries `#[leaf]`, which is counted and reported"
+(`README.md:551-553`). So `#[leaf]` asserts exactly "this body does not
+satisfy F1–F6", never "this function has no branch" — the two readings
+happen to coincide for `noun_of` in the vocab burn-down but not here.
+`graph_orphans` genuinely holds two decisions in one function — the canary
+guard and the `match kind` that follows it — which the dispatch/work rule
+would ordinarily split into a flow function and a leaf beneath it. It is
+pinned as the leaf README's own definition already makes it, and splitting it
+into two functions is left as a follow-up for a later amendment, not settled
+by this one. Rule A does not fire on it regardless: its dispatch arity is 2,
+below `dispatch_arms = 3` (`README.md:1236`, `Cargo.toml:51`), so routing
+among two kinds is not yet the impure dispatcher rule A polices.
+
+**PO ruling: pin all four with `#[leaf]`, don't hide them, don't restate rule
+B.** All four stay `pub`, each carrying a claim's citation:
+`graph_orphans` carries `GraphChecksRequireThePresentCanary`; `outcome_orphans`
+carries `TheOutcomeCheckRequiresThePresentCanary`; `trace_is_stale` carries
+`TheFreshnessVerdictRefusesAStrippedRegistry` and
+`TheVerdictComparesTheCratesRegistryWithItsCommittedDocument`; and
+`write_trace_document` carries `TheRegenerationRefusesAStrippedRegistry`,
+`TheRegenerationWritesTheRenderedDocument` and
+`TheRegenerationNamesThePathItCouldNotWrite` (all six struct names as
+`lid-rs/src/graph/spec.rs` and `#[implements(...)]` above each function
+already have them). Making any of the four private would break every one of
+those doc links into a `rustdoc::private_intra_doc_links` warning this
+workspace does not suppress — the same reason the vocab burn-down rejected
+making `noun_of` private. It would also break every consumer crate's own
+tests: `intent_graph!()` (`lid-rs/src/graph/mod.rs:231-329`) expands to calls
+on all four, and is invoked from `lid-rs/src/lib.rs:25`,
+`cargo-lid-rs/src/lib.rs:64`, `lid-rs-pipeline/src/lib.rs:638`,
+`xtask/src/lib.rs:30`, `lid-rs-shape/src/lib.rs:343`, and
+`cargo-lid-rs/templates/lib_footer.rs:7` (the scaffold every `cargo lid-rs
+init`/`new` crate gets) — five real crates and one template.
+`lid-rs/src/lib.rs:25` is `lid-rs` itself, but the other four invoking crates
+are not `lid-rs`, so a private function would be unreachable from their own
+`intent_graph!()` expansions regardless of the doc links.
+Restating rule B with a carve-out for a cited item is also rejected: rule B's
+own document states the rule with no such carve-out, and the mark this fix
+needs already exists, so there is nothing left to build to avoid it.
+
+**The mark exists and is reachable from inside `lid-rs`.** As the vocab
+burn-down found: `pub use ::lid_rs_macros::{flow, leaf};` stands at the crate
+root (`lid-rs/src/lib.rs:57`), and `extern crate self as lid_rs;`
+(`lib.rs:6`) is what already lets `lid-rs/src/graph/mod.rs` write `use
+lid_rs::implements;` (`mod.rs:5`) rather than `use crate::implements;`; `use
+lid_rs::leaf;` resolves the same way, added to the same `use` line.
+
+**Verified before writing this document.** `use lid_rs::{implements, leaf};`
+replaced the existing import in `lid-rs/src/graph/mod.rs`, and `#[leaf]` was
+added directly below each of the four functions' `#[implements(...)]`
+attribute and directly above each `pub fn`, matching where the vocab
+burn-down placed it on `noun_of`. `cargo check -q -p lid-rs --all-targets`
+exited 0; `cargo clippy -q --all-targets -- -D warnings` exited 0; `cargo run
+-q -p cargo-lid-rs -- shape` exited 0 and rewrote
+`lid-rs/docs/intent/shape.md` to read `| graph | warn | 0 |` (was `| graph |
+warn | 4 |`), with `grep '| graph' lid-rs/docs/intent/shape.md` confirming the
+new row and a fresh `cargo run -q -p cargo-lid-rs -- shape 2>&1 | grep
+src/graph/` printing nothing — no finding left under this slice's path. Both
+files were then restored with `git checkout --`.
+
+**No claim changes, no behaviour change.** Each function's signature, body
+and citations are unchanged; the mark changes no verdict
+(`lid-rs-shape/src/lib.rs:210`: "`#[leaf]` is carried on the `Shape` as a mark
+and changes no verdict"). Nothing here needs a skeleton or a red set, so the
+Shape table above is unchanged: its four rows for these functions already
+describe their behaviour and state no attribute list for any item to update.
+
+**A gap the pin exposes, not fixed here.** README says a marked leaf "is
+counted and reported" (`README.md:551-553`), but `lid-rs-shape/src/lib.rs`'s
+own rule-B doc says the opposite of half that promise: "a marked leaf is a
+finding for no rule" (`:287-289`) — the count `lid-rs-shape` carries is
+`Shape::marked_leaf`, a field on the classification, not a `Finding` `check`
+reports. Nothing under `cargo-lid-rs/src` reads `marked_leaf`
+(`grep -rn marked_leaf cargo-lid-rs/src` finds nothing), so `cargo lid-rs
+shape`'s own `shape.md` — the document a human or the gate reads — drops a
+pinned function out of its count entirely rather than reporting it as a
+marked leaf. README's "counted and reported" is therefore unimplemented for
+the one caller that writes a document, and this amendment's four pins sit in
+exactly that gap, as vocab's one pin (`noun_of`) already does. Named here as
+a README↔implementation divergence under tenet 1, to be resolved by a later
+change — `shape.md` gaining a pinned-leaf count, or README's "counted" clause
+revised to match what ships — and not fixed by this amendment.
+
+**Phases.** 1 (this amendment) → 7 (add the four `#[leaf]` marks and the
+import, run the gate, commit; no Phase 2 claim edits, no Phase 3 skeleton, no
+Phase 5 red set).
+
+**After this lands.** This slice's shape count is 0, and — as `vocab`,
+`noun_assertion` and `registry` did once their own counts reached 0 — it is
+expected to flip to `deny` in `[workspace.metadata.lid_rs.shape.slices]`, in a
+separate hand config commit, not this one.
+
 ## Shape
 
 | Item | Role |
@@ -538,6 +671,7 @@ the emitted tests apply the same functions to the real registries.
 | The write leaf's emitted test is named `regenerate_trace_document`; the read leaf's is named `trace_document_is_fresh` | Chosen so that `Step::Regen`'s filter, `-- --ignored regen`, selects the write test and nothing else | Any name for the write test containing "regen"; a name for the read test that also happens to contain it | `-- --ignored regen` is a substring filter over `#[ignore]`d tests, fixed in shipped code (`phase/mod.rs:1505`). The workspace's one other `#[ignore]`d test, `end_to_end_one_turn_on_a_real_door` (`cargo-lid-rs/src/headless_canopy_agent/turn.rs:1201`, dials a real door with `CANOPY_KEY`), carries no "regen" substring, so it is a near miss this slice must not create rather than one it must avoid by luck. |
 | The emission lands entirely inside this branch's ordinary Phase 3–7 flow; no hand commit follows Phase 7 | Two new emitted tests, landed by whichever phase writes `intent_graph!()`'s body, staged and committed by that phase's own stop | The hand commit `lid-rs/src/trace/lld.md:454-471` planned: run Phases 2–7 with no emission, then hand-land the emission, the phase-policy fix and the first five documents together | That plan predates `Step::Regen` and had no other route to the tree; `cargo-lid-rs` 0.3.23 (`f7d6118`) closes the precondition it was written against. With `Step::Regen` in the Phase 7 floor, this branch's own Phase 7 stop runs the newly emitted regen test, which writes all five documents, immediately before `Step::LibTests`, which now finds them and passes; `staged_paths` stages all five through `regenerated_document_paths` alongside this slice's own code. Zero hand commits. `cargo-lid-rs/src/phase/lld.md`'s Deferred item 27 records the same reversal from the machinery side. |
 | The six free claims are reworded in place (burn-down 3.5) | Restate each of the six doc comments in the controlled language, keeping its struct name, `#[implements]`/`#[validates]` targets and behaviour unchanged, and drop `#[lid(free)]` | Split each into narrower claims with an explicit trigger per `EdgeKind` or per canary; rename with `#[deprecated]` aliases to differently-named claims | PO ruling: same struct names, same meaning, no behaviour change — so no rename, no alias, no new validator, and no red set. Splitting would manufacture a branch (`EdgeKind::Implementations` vs `Validations`) that `orphaned_specs` itself does not make, which is exactly the "leaf with a branch nobody wrote down" this workspace's dispatch/work rule forbids inventing backward from prose; renaming assumes a semantic change and pulls in the README [§3](https://bradvoth.github.io/lid-rs/spec/mapping.html) spec-retirement path this amendment does not need. Rewording in place needs only a doc-comment edit and dropping one attribute, verified by temporarily lifting `#[lid(free)]` and running `cargo check`/`cargo doc` before restoring — see "Burn-down 3.5" above. |
+| The shape ramp's four findings (`graph_orphans`, `outcome_orphans`, `trace_is_stale`, `write_trace_document` under rule B) are pinned rather than routed around | `#[leaf]` on all four, `leaf` imported alongside `implements` from `lid_rs` | Make one or more of the four private; exempt cited items from rule B's document; make `graph_orphans`/`outcome_orphans` genuinely flow by replacing their canary guard with a two-way `if` | Privacy breaks the claim links each function carries and is also moot for the four consumer crates that call them only through `intent_graph!()`'s expansion, never by name. Exempting cited items would edit rule B's own document for one slice's convenience, and the mark already exists (`lib.rs:57`) with nothing left to build. Reshaping the guard into a two-way `if` (an empty `else`) would satisfy F2's letter while adding a branch nobody's claim describes, for no reader's benefit — the guard is a refusal, not a choice between two things to do. |
 
 ## Open Questions & Future Decisions
 
@@ -565,6 +699,16 @@ the emitted tests apply the same functions to the real registries.
    `cargo-lid-rs/src/phase/lld.md`; recorded here too because this is the
    change that makes it true. Belongs to the `init`/`new` slice that owns
    the scaffold, not to this one.
+5. **`shape.md` does not count a marked leaf, though README says it is
+   "counted and reported" (`README.md:551-553`).** `lid-rs-shape`'s own
+   rule-B doc says a marked leaf "is a finding for no rule"
+   (`lid-rs-shape/src/lib.rs:287-289`) and carries the mark only on
+   `Shape::marked_leaf`, which nothing under `cargo-lid-rs/src` reads. This
+   slice's four pins and vocab's one (`noun_of`) are all invisible to
+   `shape.md`'s own count today. A tenet-1 divergence between README and
+   what ships, resolved by a later change to `cargo-lid-rs` or to README, not
+   by this amendment ("Burn-down: the shape ramp's four findings are
+   pinned," above).
 
 ## References
 

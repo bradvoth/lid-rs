@@ -2,7 +2,7 @@
 use crate::canary;
 use crate::outcome::{ClaimedOwner, OutcomeMeta};
 use crate::registry::{Edge, SpecMeta};
-use lid_rs::implements;
+use lid_rs::{implements, leaf};
 use std::collections::HashSet;
 
 /// Which edge set a graph check runs against.
@@ -39,6 +39,7 @@ pub struct OutcomeCanaryStripped;
 /// Parameterized over the slices so every failure branch is testable with
 /// synthetic inputs; `intent_graph!` applies it to the real registries.
 #[implements(spec::GraphChecksRequireThePresentCanary)]
+#[leaf]
 pub fn graph_orphans(
     crate_name: &str,
     specs: &[SpecMeta],
@@ -99,6 +100,7 @@ fn orphaned_specs(crate_name: &str, specs: &[SpecMeta], edges: &[Edge]) -> Vec<S
 /// reachable from synthetic inputs while the emitted test applies the same
 /// function to the real registries.
 #[implements(spec::TheOutcomeCheckRequiresThePresentCanary)]
+#[leaf]
 pub fn outcome_orphans(
     crate_name: &str,
     specs: &[SpecMeta],
@@ -149,6 +151,7 @@ pub fn outcome_orphans(
     spec::TheFreshnessVerdictRefusesAStrippedRegistry,
     spec::TheVerdictComparesTheCratesRegistryWithItsCommittedDocument,
 )]
+#[leaf]
 pub fn trace_is_stale(
     crate_name: &str,
     specs: &[SpecMeta],
@@ -191,6 +194,7 @@ pub fn trace_is_stale(
     spec::TheRegenerationWritesTheRenderedDocument,
     spec::TheRegenerationNamesThePathItCouldNotWrite,
 )]
+#[leaf]
 pub fn write_trace_document(
     crate_name: &str,
     specs: &[SpecMeta],
