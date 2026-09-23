@@ -71,11 +71,11 @@ requirement they serve.
 LID-rs extends the readability principle across the whole arrow and out the far
 end. The claim is written in a controlled language so it has one meaning — and
 because that language is also machine-readable, the claim's parts constrain the
-code: its trigger appears in the signature, its verb dictates the return shape,
-its named error variant must exist and be the only reason that variant exists
-([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)). The claim's
-nouns are types, so the design prose is hyperlinked to the code and flow
-signatures are made of glossary words ([§3.6](https://bradvoth.github.io/lid-rs/spec/mapping.html)).
+code: its actor is an operation that implements it, its subject appears in that
+actor's signature, its verb dictates the return shape, its named error variant
+must exist and be the only reason that variant exists ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)).
+Its nouns are types and its actors operations, so the design prose is hyperlinked
+to the code and flow signatures are made of glossary words ([§3.6](https://bradvoth.github.io/lid-rs/spec/mapping.html)).
 The test is named after the claim, so the test runner prints the requirements.
 The flow layer is identified by its shape and guaranteed to read as prose
 ([§3.7](https://bradvoth.github.io/lid-rs/spec/mapping.html)). Every
@@ -172,7 +172,7 @@ alert ([§6.7](https://bradvoth.github.io/lid-rs/spec/traced.html)).
 One more, which the controlled language ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html))
 makes possible: **a claim's content is structure, not prose.** The language was
 adopted to remove ambiguity for readers. It also makes every claim parseable
-into trigger, verb, response, and pattern — and each of those parts can be
+into actor, subject, verb, object, and pattern — and each of those parts can be
 compared to the code. A grammar that only humans read is half-used.
 <!-- ANCHOR_END: constraints -->
 
@@ -189,7 +189,7 @@ compared to the code. A grammar that only humans read is half-used.
 | **Spec ID** | The struct's own name, written descriptively | See [§3.2](https://bradvoth.github.io/lid-rs/spec/mapping.html). |
 | **Verb** | An entry in `lexicon.toml` with a definition **and a signature template** | The verb dictates the return shape of every implementer ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)). |
 | **Glossary** | A `vocab` module of `Traceable` newtypes | One word, one meaning, one logging policy — and the only types allowed at flow signatures ([§3.6](https://bradvoth.github.io/lid-rs/spec/mapping.html)). |
-| **Error taxonomy** | `#[derive(Outcome)]` enums whose variants are named by *unwanted* claims | The enum is implied by the claims, in both directions ([§4.7](https://bradvoth.github.io/lid-rs/spec/gates.html)). |
+| **Error taxonomy** | `#[derive(Outcome)]` enums whose variants are named by *failure* claims | The enum is implied by the claims, in both directions ([§4.7](https://bradvoth.github.io/lid-rs/spec/gates.html)). |
 | **`@spec` annotation** | `#[implements(spec::ValidCredentialsYieldScopedSession)]` | Emits a doc link and a registry entry whose `NAME` projection is a type assertion — a bad citation is a **type error**, not a broken link — and a span ([§6.4](https://bradvoth.github.io/lid-rs/spec/traced.html)). |
 | **Test → claim link** | `#[validates(spec::ValidCredentialsYieldScopedSession)]`, named after the claim | Same two emissions, on the test side, plus a capturing subscriber. |
 | **Flow layer** | Derived from body shape | A function *is* flow if its body reads as prose ([§3.7](https://bradvoth.github.io/lid-rs/spec/mapping.html)). |
@@ -214,8 +214,8 @@ compared to the code. A grammar that only humans read is half-used.
 
 use lid_rs::Spec;
 
-/// When a user submits valid [`Credentials`], the authentication service shall
-/// return a [`Session`] scoped to that user.
+/// When a user submits valid [`Credentials`], [`authenticate`](fn@super::authenticate)
+/// shall return a [`Session`] scoped to that user.
 #[derive(Spec)]
 pub struct ValidCredentialsYieldScopedSession;
 
@@ -395,42 +395,42 @@ prohibited-term list (vague vocabulary), and ASD-STE100's principle of a closed
 verb set with one meaning each (permitted vocabulary — with a project-local
 dictionary, since STE's own is for maintenance manuals).
 
-**The five EARS patterns**, with the shape each predicts for the implementation
-and for the validator's trace:
+**The five EARS patterns** — *A* is the ‹system› slot, which an actor fills — with
+the shape each predicts for the implementation and for the validator's trace:
 
 | Pattern | Form | Implementing shape | Validator's trace |
 |---|---|---|---|
-| Ubiquitous | *The X shall Y.* | a type invariant; a constructor | many short spans on the constructor |
-| Event-driven | *When T, the X shall Y.* | a function: T in, Y out | one path, closes `Ok(Y)` |
-| State-driven | *While S, the X shall Y.* | typestate, or a `match` on state | spans carry `state = S` |
-| Unwanted | *If C, then the X shall Y.* | an error variant | one path, closes `Err(Y)` |
-| Optional | *Where F, the X shall Y.* | a feature flag or enum variant | spans carry `feature = F` |
+| Ubiquitous | *A shall Y.* | a type invariant; a constructor | many short spans on the constructor |
+| Event-driven | *When T, A shall Y.* | A, a function: T in, Y out | one path, closes `Ok(Y)` — `Err(Y)` for a failure verb |
+| State-driven | *While S, A shall Y.* | typestate, or a `match` on state | spans carry `state = S` |
+| Unwanted | *If C, then A shall Y.* | an error variant | one path, closes `Err(Y)` |
+| Optional | *Where F, A shall Y.* | a feature flag or enum variant | spans carry `feature = F` |
 
 The "implementing shape" column began as a Phase 3 heuristic. Through the
 verb, it is checked (check 19).
 
-**What the derive extracts** into `SpecMeta`: pattern, modal, trigger noun (the
-vocab link in the trigger clause), response verb, response object (the link in
-the response clause), and the response object's *owner* when the link is a
-variant path (`AuthError` from `AuthError::InvalidCredentials`).
+**What the derive extracts** into `SpecMeta`: pattern, modal, verb, and the links
+that fill a claim's three roles (below) — *actor*, *subject*, and *object*, the
+response — with the object's *owner* when its link is a variant path
+(`AuthError` from `AuthError::InvalidCredentials`).
 
 **What the derive rejects** (check 13, a compile error at the spec struct,
 naming the offence): more than one sentence, or an opener whose clause is not
 closed as its pattern requires; more than one *shall* — a compound claim is two claims; a term from
 the INCOSE list or the project's `prohibited.extra`; a verb absent from the
-lexicon; a trigger or response slot that is not an intra-doc link to a
-vocabulary type; and, for an *unwanted* claim, a condition clause with no
-vocabulary link at all. SHOULD and MAY claims are permitted and tagged
-non-normative; checks 10 and 11 relax for them — a MAY needs no validator.
+lexicon; neither an actor nor a subject; an object not in its verb's form; and a
+subject that is not a `Noun`, which is what enforces the actor's prefix: an
+unprefixed function link fails as E0573, *expected type, found function*. SHOULD and
+MAY claims are tagged non-normative; checks 10 and 11 relax — a MAY needs no validator.
 
-**Condition clauses link a noun.** An *unwanted* claim's condition — *if C,
-then...* — must contain at least one vocabulary link: *if the
-[`CredentialStore`] is unreachable*, not *if the store is unreachable*.
-Without this, unwanted claims have no extractable trigger and check 20 is
-vacuous for them; with it, the noun the condition is *about* must appear in
-an implementer's signature, which also forces the dependency to be explicit
-rather than reached through `self`. The predicate — *is unreachable* — stays
-prose; that is the residual named in [§4.4](https://bradvoth.github.io/lid-rs/spec/gates.html).
+**A claim's links fill three roles**; it needs an actor or a subject, ideally both.
+The *actor* is the operation it is about, in the ‹system› slot or *When [`op`] …*,
+always marked `fn@`, `derive@`, `macro@`, or `method@` — a disambiguator check 2
+verifies. The *subject* is a noun, an unprefixed link to a `Noun`: *if the
+[`CredentialStore`] is unreachable*, its predicate prose ([§4.4](https://bradvoth.github.io/lid-rs/spec/gates.html)). Of this
+workspace's 559 claims in the language, trigger links resolve to 431 functions, 68
+proc-macros, 54 types, 3 statics, and a module; of 64 judged, 52% have a real type,
+22% a concept not yet typed, 27% only an operation, and none needs an invented type.
 
 **The lexicon** carries a definition and a signature template per verb:
 
@@ -466,19 +466,19 @@ extra = ["promptly", "gracefully", "robust"]
 ```
 
 A template is matched against the return type's tokens with `{object}` bound to
-the response object's type name and `{owner}` to the owning enum. `_` matches
-any single type; `*` means the verb constrains behaviour rather than shape. The
-match is syntactic — names, not resolution — and deliberately shallow:
-`Result<Session, AuthError>` matches `-> Result<{object}, _>` for `Session`;
-`Option<Account>` matches nothing a *reject* verb allows.
+the object's type name — a binding, never a wildcard — and `{owner}` to the owning
+enum, which makes the verb a *failure* verb and its object an `Outcome` variant.
+`_` matches any single type. The match is syntactic — names, not resolution — and
+deliberately shallow: `Result<Session, AuthError>` matches `-> Result<{object}, _>`
+for `Session`; `Option<Account>` matches nothing a *reject* verb allows.
 
 The definitions were always operational — *reject = produce as the Err value* —
 and the template is that definition written down mechanically. A verb whose
-meaning can't be expressed as a shape gets `*`; that's the honest marker of a
-verb that only a validator can check. The derive `include_str!`s the lexicon
-so Cargo tracks it, and the derive is where the lexicon is *executed*: a
-claim using a verb the lexicon doesn't define is a compile error, so adding a
-verb means defining it.
+meaning can't be expressed as a shape gets `*`: it constrains behaviour, not
+shape, takes no object, and is the honest marker of a verb only a validator can
+check. The derive `include_str!`s the lexicon so Cargo tracks it, and the derive
+is where the lexicon is *executed*: a claim using a verb the lexicon doesn't
+define is a compile error, so adding a verb means defining it.
 
 Six verbs will not survive contact with a real domain, and the list will feel
 restrictive during the first slice. The discipline isn't the small list — it's
@@ -502,24 +502,24 @@ definition:
 #[derive(Traceable)]                   pub struct Session { /* ... */ }
 ```
 
-The LLD is then written with intra-doc links — [`Credentials`] rather than
-"credentials" — and because the LLD is included via `include_str!`, rustdoc
-resolves those links (check 2). **The design document breaks if the code is
-renamed.** Click any noun in the design and land on its definition;
-signatures read as domain sentences — `verify_password(&Account, &Secret)`
-needs no doc to be understood. `Traceable` declares each noun's logging
-policy where the noun is defined ([§6.5](https://bradvoth.github.io/lid-rs/spec/traced.html)).
+The LLD is then written with intra-doc links — [`Credentials`], not "credentials" —
+and rustdoc resolves them (check 2), because the LLD is included via `include_str!`.
+**The design document breaks if the code is renamed.** Click any noun in the design
+and land on its definition; signatures read as domain sentences —
+`verify_password(&Account, &Secret)` needs no doc. `Traceable` declares each noun's
+logging policy where it is defined ([§6.5](https://bradvoth.github.io/lid-rs/spec/traced.html)). A claim links these nouns as
+its subjects, and operations as its actors ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)).
 
-**Rule V — a flow node's signature is made of vocabulary.** Parameter types
-and the `Ok` type may be vocab types, `Outcome` enums, or those wrapped in
-`&`, `&mut`, `Option`, `Result`, `Vec`, `Box`, `Arc`. Not `String`, `&str`,
-`bool`, integers, floats, `char`. Leaves are unconstrained.
+**Rule V — a flow node's signature is made of vocabulary.** Parameter types and
+the `Ok` type may be vocab types, `Outcome` enums, or those wrapped in `&`, `&mut`,
+`Option`, `Result`, `Vec`, `Box`, `Arc`. Not `String`, `&str`, `bool`, integers,
+floats, `char`. Leaves are unconstrained, so an actor that is a leaf escapes V.
 
 Two reasons. A `String` at a flow boundary could be anything; a `Username` is a
-noun the LLD defined and a product manager can read. And `Traceable` has impls
-for primitives, so a `String` parameter *compiles and gets recorded* — as text
-with no policy. Rule V is what guarantees every field on a flow span is a noun
-whose policy the glossary chose.
+noun the LLD defined and a product manager can read. And `Traceable` has impls for
+primitives, so a `String` parameter *compiles and gets recorded* — as text with no
+policy. Rule V guarantees every field on a flow span is a noun whose policy the
+glossary chose; hence the guideline, not a check, that a claim's actor be a flow node.
 
 ### 3.7 Flow and leaf, derived from shape
 
@@ -610,7 +610,7 @@ ledger of which are built.
 | # | Check | How | Failure means |
 |---|---|---|---|
 | 1 | **Unresolvable citation** | `cargo check` (const assertion) | Code cites a spec that was renamed or deleted. Also warns for `#[deprecated]` specs. |
-| 2 | **Broken doc link** | `cargo doc` with `-D rustdoc::broken_intra_doc_links` | A hand-written link in an LLD or doc comment dangles — an LLD noun, a claim's vocabulary link, a citation's doc line. Redundant with check 1 on purpose; this one also covers hand-written links. |
+| 2 | **Broken doc link** | `cargo doc` with `-D rustdoc::broken_intra_doc_links` | A hand-written link in an LLD or doc comment dangles — an LLD noun, a claim's subject or object, an actor whose disambiguator names the wrong kind of item, a citation's doc line. Redundant with check 1 on purpose; this one also covers hand-written links. |
 | 3 | **Undocumented item** | `missing_docs`, `clippy::missing_docs_in_private_items` | An item exists with no stated intent. |
 | 4 | **Skeleton incoherence** | `cargo check` at every refinement layer | The layer you just designed doesn't fit together — wrong error type, unsatisfiable borrow, missing lifetime. Caught before implementation. |
 | 5 | **Broken example** | `cargo test --doc` | A public-facing example no longer reflects the API. |
@@ -618,7 +618,7 @@ ledger of which are built.
 | 7 | **Undeclared decision** | `clippy::cognitive_complexity` | A function does dispatch *and* work, or contains a branch that never appeared in the design. **The structural drift detector.** |
 | 8 | **Flag argument** | `clippy::fn_params_excessive_bools`, threshold 0 | A `bool` parameter is a branch smuggled into a leaf — two functions in a trench coat. |
 | 9 | **Inlined concept** | `clippy::too_many_lines` | A coherent sub-thought was manually inlined instead of being named. |
-| 13 | **Malformed claim** | `#[derive(Spec)]` ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) | Compound sentence, unclosed pattern clause, prohibited term, unknown verb, unlinked noun, unlinked condition. |
+| 13 | **Malformed claim** | `#[derive(Spec)]` ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) | Compound sentence, unclosed pattern clause, prohibited term, unknown verb, neither actor nor subject, an object not in its verb's form, a subject that is not a `Noun` — an actor written without its prefix among them. |
 | 14 | **Misnamed validator** | `#[validates]` + `cargo check` (const assertion) | The test's name is not its claim's name in `snake_case`. |
 
 Plus the unnumbered type-system property: an untraceable noun at a traced
@@ -769,12 +769,12 @@ inside that agent's session at all ([§8](https://bradvoth.github.io/lid-rs/spec
 Two residuals, named precisely.
 
 **The condition clause.** Every extractable part of a claim is checked
-somewhere: pattern (24), trigger noun (20), verb (19), response object
-(19, 21, 24), owner (22). The one part that isn't is the *predicate* of an
-unwanted claim's condition — *is unreachable*, *matches no stored account*.
-The condition must link a noun ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)),
-so its *subject* is structural; its *predicate* is prose. A wording change from
-*matches no stored account* to *matches a locked account* keeps the noun, the
+somewhere: pattern (24), actor and subject (20), verb (19, 21), object
+(19, 21, 24), owner (22). The one part that isn't is the *predicate* of a
+trigger or condition clause — *is unreachable*, *matches no stored account*.
+Where the clause links its subject ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)),
+the *subject* is structural; the *predicate* is prose. A wording change from
+*matches no stored account* to *matches a locked account* keeps the subject, the
 pattern, the verb, and the variant, and no check fires. It does appear in the
 committed `trace.md` diff, in the same row as the claim's validators, which is
 where a reviewer is looking — but it is a reviewer's catch, not a gate's.
@@ -868,10 +868,10 @@ exists.
 
 | # | Check | Failure means |
 |---|---|---|
-| 19 | **Return shape contradicts the verb** (S1) | An implementer's return type matches none of the verb's templates. *Shall reject with `AuthError::X`* implemented as `-> Option<Account>` fails here. |
-| 20 | **Trigger absent from the entry** (S2) | For a claim with a trigger or condition clause, no implementer has the linked noun in its parameter types. The claim says *when `Credentials`...* and nothing that implements it accepts one. |
-| 21 | **Unwanted claim names a non-variant** (E1) | An *unwanted* claim's response object isn't a variant of an `#[derive(Outcome)]` enum. The claim promises an error that doesn't exist as one. |
-| 22 | **Variant with no claim** (E2) | A variant of a claim-owning error enum is the response object of no *unwanted* claim. **Someone added a way to fail that no requirement asked for.** |
+| 19 | **Return shape contradicts the verb** (S1) | An implementer's return type matches none of the verb's templates, with `{object}` bound to the claim's object type, never read as a wildcard. *Shall reject with `AuthError::X`* implemented as `-> Option<Account>` fails here; so does *shall return a [`Session`]* implemented as `-> Result<Account, _>`. |
+| 20 | **Actor not implementing, or subject not its input** (S2) | **S2-op:** the actor is not one of the claim's implementers — an entry point above leaf implementers cites the claim too, and [§4.3](https://bradvoth.github.io/lid-rs/spec/gates.html)'s citation rule then puts it under check 12. **S2-noun:** the subject is in none of the actor's parameter or receiver types — the dependency made explicit, not reached through `self`; with no actor, in none of an implementer's. *When [`Credentials`]…, [`authenticate`](fn@…) shall…* fails if `authenticate` does not cite the claim or accepts no `Credentials`. A function trigger was already its own implementer in 81% of this workspace's claims. |
+| 21 | **Failure names a non-variant** (E1) | A *failure* claim's object isn't a variant of an `#[derive(Outcome)]` enum. The claim promises an error that doesn't exist as one. Keyed to the verb, not to the *If …, then* pattern: none of this workspace's claims use that pattern, and 79 are written *When … shall fail* or *refuse*. |
+| 22 | **Variant with no claim** (E2) | A variant of a claim-owning error enum is the object of no *failure* claim. **Someone added a way to fail that no requirement asked for.** |
 
 **On S1's scope.** Every implementer of a claim is checked, not just the entry
 point. This is right because the verb describes the claim's response, and every
@@ -899,7 +899,7 @@ what it should have been all along. It also catches the lockout example
 boundary must have anyway, for span recording — also registers each variant into
 `OUTCOMES`. So E1 and E2 are registry intersections, no syntax needed. S1 and S2
 join `SpecMeta` with the shape pass's `signatures()`, which returns each
-function's parameter and return type tokens.
+function's parameter and return type tokens, a receiver among the parameters.
 
 **Known false positives**, hence the severity level: type aliases
 (`type AuthResult<T> = Result<T, AuthError>`) and `impl Trait` returns don't match
@@ -922,8 +922,8 @@ executions rather than one are held to many:
 
 | Pattern | Required across the validator's citing spans |
 |---|---|
-| Event-driven | at least one closes `Ok(<response type>)` |
-| Unwanted | at least one closes `Err(<response variant>)` |
+| Event-driven | at least one closes `Ok(<object type>)` — `Err(<object variant>)` for a failure verb; with no object there is nothing to compare, and one closing without a panic suffices |
+| Unwanted | at least one closes `Err(<object variant>)`; with no object, one closing without a panic suffices |
 | Optional | at least one carries `feature = <F>` |
 | Ubiquitous | **at least `min_inputs` spans with distinct recorded inputs, none panicking** |
 | State-driven | **at least two distinct `state` values — a transition actually occurred** |
@@ -1110,9 +1110,9 @@ the closure does. And enforcing it needs a call graph, meaning source parsing
 or rustc internals: both constraints violated, for a rule that leaks anyway.
 Mutation's participation test ([§6.1](https://bradvoth.github.io/lid-rs/spec/traced.html)) is stronger on both counts: a
 function can call traced code incidentally without carrying its behaviour,
-and can carry spec behaviour through a closure no call rule would see. And
-the call graph the rule would need exists after all — observed, not
-resolved ([§6.6](https://bradvoth.github.io/lid-rs/spec/traced.html)).
+and can carry spec behaviour through a closure no call rule would see. Nor
+does the observed call graph rescue the rule: only cited functions open spans,
+so an untraced caller never appears in it ([§6.6](https://bradvoth.github.io/lid-rs/spec/traced.html)).
 
 ### 6.3 Module-level tracing
 
@@ -1139,10 +1139,10 @@ Claims as spans make it real at runtime — every execution of the code is a
 trace of which requirements were satisfied, in what order, with what outcome.
 
 `#[implements]` wraps the body in a `tracing` span (`target = "lid"`, level
-configurable) carrying `lid.claims`, each parameter through its `Traceable`
-policy, and `lid.outcome` recorded on exit through the return type's
-`Outcome` impl. `async fn` delegates to `#[tracing::instrument]`, so span
-propagation across awaits is the ecosystem's, not ours.
+configurable) named for the function — a claim's actor — carrying `lid.claims`,
+each parameter through its `Traceable` policy — a subject among them — and
+`lid.outcome` on exit through the return type's `Outcome` impl. `async fn` delegates
+to `#[tracing::instrument]`, so span propagation across awaits is the ecosystem's.
 
 `#[validates]` installs a capturing subscriber for the test's duration,
 captures the span tree, and prints it on failure — the test's output *is* the
@@ -1177,10 +1177,10 @@ field on a flow span is a noun with a policy, since primitives have
 ### 6.6 The observed call graph
 
 The union of validator traces is the call graph — the one constraint 2 said
-could not be built statically. It is exact for the paths the validators took,
-shows untraced callees, and needs no resolution. Check 25 reads it for flow
-nodes nothing reached; the slice page ([§11.2](https://bradvoth.github.io/lid-rs/spec/layout.html))
-renders it.
+could not be built statically. It is exact for the paths the validators took
+through cited functions, needs no resolution, and omits untraced callees, which
+open no span. Check 25 reads it for flow nodes nothing reached; the slice page
+([§11.2](https://bradvoth.github.io/lid-rs/spec/layout.html)) renders it.
 
 ### 6.7 Production: the same spans, level-gated
 
@@ -1462,10 +1462,10 @@ pub mod auth;
 mod intent_graph;
 ```
 
-The vocabulary derives `Traceable` at birth: `Credentials`, `Username`,
-`Secret` (redacted), `Account`, `Session`, `CredentialStore`. The lexicon
-has `return`, `reject`, and `equal` with the templates in
-[§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html).
+The vocabulary derives `Traceable` at birth: `Credentials`, `Username`, `Secret`
+(redacted), `Account`, `Session`, `CredentialStore`, and `AuthError`, a noun as
+well as an `Outcome` because the fourth claim names it as its subject. The
+lexicon has `return`, `reject`, and `equal` with the templates in [§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html).
 
 ### Phase 2 — claims
 
@@ -1538,17 +1538,17 @@ skeleton, before any body exists:
   `Result<Session, _>` ✓. `UnknownCredentialsAreRejected` (verb *reject*,
   owner `AuthError`): all three implementers return `Result<_, AuthError>` ✓.
   `BackendFailureIsRejected` ✓.
-- **S2 (20).** Trigger `Credentials`: `authenticate` accepts `&Credentials` ✓.
-  The backend claim reads *if the [`CredentialStore`] is unreachable, then...*,
-  so its condition noun is `CredentialStore`, and `load_account` accepts one ✓.
-  Had the store been reached through `self`, S2 would have had nothing to
-  check; the condition-noun rule made the dependency a parameter, which is
-  better code and a checkable claim at once. The predicate — *is
-  unreachable* — remains prose; that's the residual in
-  [§4.4](https://bradvoth.github.io/lid-rs/spec/gates.html).
+- **S2-op (20).** The first claim's actor is `authenticate`, which cites it ✓; had
+  only `issue_session` cited it, S2-op would fail until the entry point did too.
+- **S2-noun (20).** Subject `Credentials`: `authenticate` accepts `&Credentials` ✓.
+  The backend claim names no actor, so its subject, `CredentialStore`, is sought
+  among its implementers, and `load_account` accepts one ✓. Had the store been
+  reached through `self`, S2 would have had nothing to check; the linked subject
+  made the dependency a parameter, which is better code and a checkable claim at
+  once. The predicate — *is unreachable* — remains prose ([§4.4](https://bradvoth.github.io/lid-rs/spec/gates.html)).
 - **E1 (21).** `AuthError::InvalidCredentials` and `AuthError::Backend` are
   both variants of an `Outcome` enum ✓.
-- **E2 (22).** `AuthError` has two variants; both are named by unwanted claims ✓.
+- **E2 (22).** `AuthError` has two variants; both are named by failure claims ✓.
 - **V (18).** `authenticate`'s signature is `&CredentialStore`,
   `&Credentials` → `Result<Session, AuthError>`: all vocabulary ✓.
 
@@ -1637,7 +1637,7 @@ Three layers catch it, in order of cost:
    precisely: dispatch with work. Suppose the agent restructures into a pure
    `match` with named leaves, including `reject_locked`.
 2. **E2 (22)** fires — `AuthError::Locked` is a variant of a claim-owning enum
-   and no unwanted claim names it. *Someone added a way to fail that no
+   and no failure claim names it. *Someone added a way to fail that no
    requirement asked for.* This stops the merge on `cargo test --lib`, and
    the diagnostic says what to do: write the claim or delete the variant.
 3. Had E2 somehow passed, the slice page would show a routing decision about
@@ -1745,7 +1745,7 @@ downstream crates.
 
 Then check 10 fires on the new spec until a handler implements it, and check 11
 until a test validates it. And if the handler adds a
-`SettingError::InvalidTimeZone` variant, E2 (22) fires until the unwanted
+`SettingError::InvalidTimeZone` variant, E2 (22) fires until the failure
 claim that names it exists — so the error variant and the requirement land
 together, or not at all. One design edit propagates to four separate
 failures, each naming the next thing to do.
@@ -1862,8 +1862,8 @@ after the first screen has the design. Flow bodies pass the no-descent test by
 construction ([§3.7](https://bradvoth.github.io/lid-rs/spec/mapping.html)).
 
 **Reference.** `cargo doc`: the HLD as the crate's front page, each LLD on its
-module with every noun a link, every citation a doc line, every vocabulary
-type's definition one click from the prose that uses it.
+module with every noun a link, every claim's actor a link, every citation a doc
+line, every vocabulary type's definition one click from the prose that uses it.
 
 **The site.** A generated book with **no content of its own** — every page is
 an LLD rendered verbatim or a page generated from the registry, so it cannot
@@ -1874,14 +1874,14 @@ side, its validators, the validator's captured trace as the worked example,
 the last test result, the last mutation verdict; the entry point's flow body;
 the observed flow graph ([§6.6](https://bradvoth.github.io/lid-rs/spec/traced.html));
 the slice's git history. A trace matrix over the whole graph, sortable, with
-the error taxonomy as a table — every variant, the unwanted claim that owns
+the error taxonomy as a table — every variant, the failure claim that owns
 it, the validators that produce it; a variant row with an empty claim column
-is check 22 about to fire. A glossary from the vocab modules. Test and
-mutation results are display, not checks: the gates already failed if any of
-those are red, and the site exists so that "is this claim actually held" is
-one click rather than a CI archaeology exercise. The generator runs inside the
-test binary, because `VALIDATIONS` exists nowhere else
-([§5.2](https://bradvoth.github.io/lid-rs/spec/registry.html)). What to resist:
+is check 22 about to fire. A glossary from the vocab modules, and beside it an
+index of the operations claims name as actors. Test and mutation results are
+display, not checks: the gates already failed if any of those are red, and the
+site exists so that "is this claim actually held" is one click rather than a CI
+archaeology exercise. The generator runs inside the test binary, because
+`VALIDATIONS` exists nowhere else ([§5.2](https://bradvoth.github.io/lid-rs/spec/registry.html)). What to resist:
 any hand-written page beyond the LLDs. If a slice needs a better introduction,
 the LLD needs a better introduction.
 
@@ -1938,9 +1938,9 @@ having independently of this system.
 - **Template matching is syntactic and shallow.** Type aliases and `impl Trait`
   need declaring in `conformance.aliases`. Generics need the noun to appear
   literally. Loud, not silent.
-- **S2 checks the condition's noun, not its predicate.** *If the
-  [`CredentialStore`] is unreachable* puts `CredentialStore` in a signature; it
-  says nothing about *unreachable*.
+- **S2 checks the subject, not its predicate.** *If the [`CredentialStore`] is
+  unreachable* puts `CredentialStore` in a signature; it says nothing about
+  *unreachable*.
 - **`min_inputs` is a floor, not a proof.** Sixteen distinct inputs through a
   constructor is evidence the invariant was exercised, not that the boundary was.
   Property-based generation is still the right way to produce them; the check
@@ -1996,18 +1996,18 @@ controlled language with its lexicon
 claim either written in the language or carrying a counted `#[lid(free)]`
 mark that the ramp burns down slice by slice — the colocated layout
 ([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)),
-`#[derive(Outcome)]` with E1 as a compile-time bound (check 21) and E2
-emitted at link time (check 22), `Traceable` as a trait with primitive
-impls (no derive yet), the shape pass as a library (`lid-rs-shape`: F1–F6,
-rules A/B/V, `signatures()`), the `tracing` span opened by `#[implements]`
-and the capturing subscriber in `#[validates]`, and the `trace.md`
-generator, emitted and freshness-gated (check 26). Exists but does not yet
-gate, each waiting on the step named: checks 23–24 (printed at warn;
-parameter recording not built). Not built: rule P (17) — `#[flow]`/`#[leaf]`
-exist but only `#[leaf]` gates rule B — S1/S2 (19–20), check 25,
-`derive(Traceable)`, the `conformance` table and `runtime.level` in
-[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html) (`shape`'s own
-table now exists), the site, and the pipeline beyond `status`.
+`#[derive(Outcome)]` with E1 as a compile-time bound keyed to the *unwanted* pattern
+(check 21) and E2 emitted at link time (check 22), `Traceable` as a trait with
+primitive impls (no derive yet), the shape pass as a library (`lid-rs-shape`: F1–F6,
+rules A/B/V, `signatures()`), the `tracing` span opened by `#[implements]` and the
+capturing subscriber in `#[validates]`, and the `trace.md` generator, emitted and
+freshness-gated (check 26). Exists but does not yet gate, each waiting on the step
+named: checks 23–24 (printed at warn; parameter recording not built), and S2 (20)
+as `cargo lid-rs conform` at `conformance.level`, reading each claim's one trigger
+link (no gate step yet). Not built: rule P (17) — `#[flow]`/`#[leaf]` exist but only
+`#[leaf]` gates rule B — S1 (19), the three roles' extraction, S2-op and S2-noun, E1
+keyed to the failure verbs, the noun assertion, check 25, `derive(Traceable)`,
+`conformance.aliases` and `runtime.level` in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline beyond `status`.
 <!-- ANCHOR_END: limits -->
 
 ---
@@ -2021,7 +2021,7 @@ definition of what they do.
 
 1. `cargo new --lib` plus a thin `bin`.
 2. `lid-rs` support crate: `Spec` trait, `Edge`, `SpecMeta` (pattern, modal,
-   trigger, verb, object, owner), `Variant`, the four
+   actor, subject, verb, object, owner), `Variant`, the four
    `#[distributed_slice]` declarations, `canary`, `Traceable`, `Outcome`,
    the capturing layer, `spawn`, `__private` re-export.
 3. `lid-rs-macros`: `derive(Spec)` (enforcing the language, extracting

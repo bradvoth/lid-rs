@@ -43,9 +43,9 @@ Three mechanisms carry it:
   rest specified and numbered by seam — every one failing the build
   when its property breaks; anything that can't gate gets deleted.
 - **Claims as structure, then as spans.** The controlled language (README [§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html))
-  makes a claim's parts comparable to signatures and enums; the runtime
-  (README [§6.4](https://bradvoth.github.io/lid-rs/spec/traced.html)) makes its satisfaction observable in a test's trace and in
-  production.
+  makes a claim's parts — its actor (the operation it is about), its subject (a
+  noun), its object (the response) — comparable to signatures and enums; the runtime
+  (README [§6.4](https://bradvoth.github.io/lid-rs/spec/traced.html)) makes its satisfaction observable in a test's trace and in production.
 
 ### Bootstrap staging
 
@@ -196,7 +196,7 @@ so the gate always exercises the working tree's tool.
 | 22 | "A check is a command with a finding" | **Delivered.** The `cargo lid-rs` catalog (pipeline §5): the command table over `Invocation`, the finding schema, `Status`, the two provenances, and five built commands — `check`, `lint`, `doc`, `package`, `sync`. **Not delivered, and deferred by that slice to `lld/phase--gate-from-metadata`:** the composites in workspace metadata, `fast`, and the `phase-check N` → `gate --phase N` rename. `--expect` and `validate --claims`/`--red` wait on slices 19 and 20 |
 | 17 | "A slice's nouns are types the LLD links to" | **Delivered** (Phase 7 gated): the `Traceable` trait with its primitive impls, the `Declared` seal and `Noun`, `vocab` modules, LLDs rewritten with vocabulary links (check 2 enforces them). **Deferred to the `noun_assertion` slice**, which waits on its `compile-time-accepted` file: `derive(Traceable)` and its policy attributes. Rule V is slice 18's |
 | 18 | "A function is flow or leaf by its shape" | **Delivered** (Phase 7 gated): `lid-rs-shape` as a library — F1–F6, rules A, B and V (V as a primitive deny-list), `signatures()`. **Not delivered:** rule P and the `#[flow]`/`#[leaf]` pins (a `lid-rs-macros` slice), the `cargo lid-rs shape` command and the emitted test that would make checks 15, 16 and 18 gate, `shape.level` (no metadata reader), and the complexity threshold re-measured with the classification in hand |
-| 19 | "A signature keeps the promise its claim makes" | **Delivered** (Phase 7 gated): `derive(Outcome)`, `OUTCOMES`, `CLAIMED_OWNERS`, E1 (check 21) as a compile-time bound, E2 (check 22) as a library function. **Not delivered:** E2's emission into `intent_graph!`, S1/S2 (checks 19–20) over `signatures()`, `conformance.level` and `aliases` |
+| 19 | "A signature keeps the promise its claim makes" | **Delivered** (Phase 7 gated): `derive(Outcome)`, `OUTCOMES`, `CLAIMED_OWNERS`, E1 (check 21) as a compile-time bound keyed to the *unwanted* pattern, E2 (check 22) emitted by `intent_graph!`, and S2 (check 20) as `cargo lid-rs conform`, over each claim's one trigger link at `conformance.level`, with no gate step yet. **Not delivered:** S1 (check 19), `aliases`, and the three-role claim (README [§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) — extracting actor, subject and object, S2 split into S2-op and S2-noun, E1 keyed to the failure verbs, and the noun assertion |
 | 20 | "A claim's satisfaction is observable at runtime" | **Delivered** through Phase 8, gated by hand (the record is on `lld/validate` at 8464f36): the `tracing` span opened by `#[implements]`, the capturing subscriber in `#[validates]`, checks 23–24 printed at warn. **Not delivered:** `Traceable` recording on spans (so check 24 cannot yet pass honestly), check 25, `lid_rs::spawn`, `runtime.level`, trace persistence |
 | 21 | "The intent graph is readable as a page" | **Delivered as `trace` only**: the generator and check 26 as library code, the emission withheld and no `trace.md` committed until a phase can regenerate it. `lid-rs-site` — claim cards, the observed flow graph, the trace matrix, the glossary — is a later slice |
 | 23 | "A slice builds itself from a draft PR" | `lid-rs-pipeline`: sessions from the canopy client, `fast`/`gate` dispatch, state and resumption, the phase reviewers' rubrics, adjudication and the registered question, publication, `CODEOWNERS` and the rulesets, the squash message |
