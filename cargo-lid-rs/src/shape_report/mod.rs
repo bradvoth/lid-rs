@@ -4,8 +4,8 @@ pub mod spec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use lid_rs::implements;
-use lid_rs_shape::Finding;
+use lid_rs::{implements, leaf};
+use lid_rs_shape::{Finding, Shape};
 use serde_json::{Map, Value};
 
 use crate::project::Project;
@@ -49,6 +49,10 @@ pub struct SliceRow {
     pub level: Level,
     /// The number of the crate's findings attributed to the slice.
     pub count: usize,
+    /// The number of the slice's pinned leaves — a public, non-flow function
+    /// marked `#[leaf]`, read only by the pinned table, never by
+    /// `slice_table_text`.
+    pub pinned: usize,
 }
 
 /// One library member: its name and its manifest directory.
@@ -66,6 +70,10 @@ pub struct Crate {
 pub struct Outcome {
     /// The crate's findings.
     pub findings: Vec<Finding>,
+    /// The crate's pinned leaves — a public, non-flow function marked
+    /// `#[leaf]` whose file is one of `slice_mods` — each file rebased
+    /// relative to the root exactly as a finding's file is.
+    pub pinned: Vec<PathBuf>,
 }
 
 /// How many of an [`Outcome`]'s findings fall under each rule.
@@ -281,7 +289,8 @@ pub fn crates_of(project: &Project) -> Vec<Crate> {
     spec::AnOutcomeCarriesAnUnparsableFile,
     spec::AnOutcomeCarriesAnUnreachableModule,
     spec::AFindingsFileIsCarriedRelativeToTheRoot,
-    spec::AFileOutsideTheRootIsCarriedUnchanged
+    spec::AFileOutsideTheRootIsCarriedUnchanged,
+    spec::APinnedLeafsFileIsCarriedRelativeToTheRoot
 )]
 pub fn outcome_of(project: &Project, config: &Config, member: &Crate, root: &Path) -> Outcome {
     let (classification, mut findings) = lid_rs_shape::classify(&member.root, &config.allow_macros);
@@ -294,7 +303,13 @@ pub fn outcome_of(project: &Project, config: &Config, member: &Crate, root: &Pat
         config.dispatch_arms,
         &config.wrappers,
     ));
-    Outcome { findings: findings.into_iter().map(|finding| relative_to(finding, root)).collect() }
+    let pinned = classification
+        .shapes
+        .into_iter()
+        .filter(|shape| is_pinned(shape, &slice_mods))
+        .map(|shape| rebased(&shape.file, root))
+        .collect();
+    Outcome { findings: findings.into_iter().map(|finding| relative_to(finding, root)).collect(), pinned }
 }
 
 /// The same finding, its file rewritten by [`rebased`].
@@ -313,6 +328,21 @@ fn relative_to(finding: Finding, root: &Path) -> Finding {
 #[implements(spec::AFindingsFileIsCarriedRelativeToTheRoot, spec::AFileOutsideTheRootIsCarriedUnchanged)]
 fn rebased(file: &Path, root: &Path) -> PathBuf {
     file.strip_prefix(root).map_or_else(|_| file.to_path_buf(), Path::to_path_buf)
+}
+
+/// Whether `shape` is a pinned leaf: public, not flow, marked `#[leaf]`, and
+/// its file one of `slice_mods` — rule B's own `violating` predicate with the
+/// mark's polarity flipped, not its complement.
+#[implements(
+    spec::APublicNonFlowMarkedLeafWhoseFileIsASliceModIsPinned,
+    spec::AFlowFunctionIsNotPinned,
+    spec::APrivateFunctionIsNotPinned,
+    spec::AnUnmarkedPublicNonFlowLeafInASliceModIsNotPinned,
+    spec::AMarkedLeafOutsideSliceModsIsNotPinned
+)]
+#[leaf]
+pub fn is_pinned(shape: &Shape, slice_mods: &[PathBuf]) -> bool {
+    shape.public && !shape.flow && shape.marked_leaf && slice_mods.contains(&shape.file)
 }
 
 /// One tally of an outcome's findings under each rule.
@@ -390,7 +420,7 @@ fn key_of(finding: &Finding) -> (u8, String, Option<String>, String) {
 pub fn sorted(outcome: Outcome) -> Outcome {
     let mut findings = outcome.findings;
     findings.sort_by_cached_key(key_of);
-    Outcome { findings }
+    Outcome { findings, pinned: outcome.pinned }
 }
 
 /// One finding as one bare line: its rule, file, item (`-` for an unparsable
@@ -475,9 +505,23 @@ pub fn write_document(crate_root: &Path, text: &str) -> Result<(), String> {
     spec::AFindingOutsideTheRootIsAttributedByItsUnchangedFile
 )]
 pub fn slice_of(project: &Project, crate_root: &Path, root: &Path, finding: &Finding) -> Option<String> {
+    slice_of_file(project, crate_root, root, parts_of(finding).file)
+}
+
+/// The slice owning `file` — a finding's or a pinned leaf's — reconstructed
+/// absolute under `root` and answered by
+/// [`layout::slice_owning`](crate::layout::slice_owning), shared attribution
+/// for both.
+#[implements(
+    spec::AFindingUnderTheRootIsAttributedByItsFileJoinedOntoTheRoot,
+    spec::AFindingOutsideTheRootIsAttributedByItsUnchangedFile,
+    spec::ASlicesPinnedCountIsTheNumberOfPinnedLeavesAttributedToIt,
+    spec::AMarkedLeafInASliceModMakesThatSlicesPinnedRowOne
+)]
+fn slice_of_file(project: &Project, crate_root: &Path, root: &Path, file: &Path) -> Option<String> {
     // `Path::join` onto an absolute path answers that path, so a file carried
-    // unchanged outside `root` is reconstructed as exactly as one under it.
-    crate::layout::slice_owning(project, crate_root, &root.join(parts_of(finding).file))
+    // unchanged outside `root` is reconstructed exactly as one under it.
+    crate::layout::slice_owning(project, crate_root, &root.join(file))
 }
 
 /// A crate's per-slice rows: one per slice the crate holds, plus one per other
@@ -490,7 +534,8 @@ pub fn slice_of(project: &Project, crate_root: &Path, root: &Path, finding: &Fin
     spec::EachSliceHasExactlyOneRow,
     spec::SliceRowsSortBySliceName,
     spec::ANamedSliceTakesItsConfiguredLevel,
-    spec::AnUnnamedSliceTakesTheWorkspaceLevel
+    spec::AnUnnamedSliceTakesTheWorkspaceLevel,
+    spec::ASlicesPinnedCountIsTheNumberOfPinnedLeavesAttributedToIt
 )]
 pub fn slice_table_of(
     project: &Project,
@@ -509,9 +554,22 @@ pub fn slice_table_of(
             *counts.entry(slice).or_default() += 1;
             counts
         });
+    let pinned: BTreeMap<String, usize> = outcome
+        .pinned
+        .iter()
+        .filter_map(|file| slice_of_file(project, crate_root, root, file))
+        .fold(BTreeMap::new(), |mut pinned, slice| {
+            *pinned.entry(slice).or_default() += 1;
+            pinned
+        });
     counts
         .into_iter()
-        .map(|(slice, count)| SliceRow { level: config.slices.get(&slice).copied().unwrap_or(config.level), slice, count })
+        .map(|(slice, count)| SliceRow {
+            level: config.slices.get(&slice).copied().unwrap_or(config.level),
+            pinned: pinned.get(&slice).copied().unwrap_or(0),
+            slice,
+            count,
+        })
         .collect()
 }
 
@@ -573,9 +631,19 @@ fn spelled(level: Level) -> &'static str {
     }
 }
 
+/// The pinned table's bytes: its header and separator, then one
+/// `| <slice> | <p> |` row per [`SliceRow`] in the order given, ending in
+/// exactly one newline, with no `(no slice)` row.
+#[implements(spec::ThePinnedTableHasOneRowPerSliceRowInTheOrderGiven)]
+#[leaf]
+pub fn pinned_table_text(rows: &[SliceRow]) -> String {
+    let lines: String = rows.iter().map(|row| format!("| {} | {} |\n", row.slice, row.pinned)).collect();
+    format!("| Slice | Pinned |\n|---|---|\n{lines}")
+}
+
 /// The whole of a crate's `shape.md`: [`document_for`]'s text, a blank line,
-/// then [`slice_table_text`]'s.
-#[implements(spec::TheSliceTableFollowsTheFindingDocumentAfterABlankLine)]
+/// [`slice_table_text`]'s, a blank line, then [`pinned_table_text`]'s.
+#[implements(spec::ThePinnedTableFollowsTheSliceTableAfterABlankLine)]
 pub fn document_text(
     name: &str,
     counts: &Counts,
@@ -584,7 +652,12 @@ pub fn document_text(
     workspace_level: Level,
     unattributed: usize,
 ) -> String {
-    format!("{}\n{}", document_for(name, counts, outcome), slice_table_text(rows, workspace_level, unattributed))
+    format!(
+        "{}\n{}\n{}",
+        document_for(name, counts, outcome),
+        slice_table_text(rows, workspace_level, unattributed),
+        pinned_table_text(rows),
+    )
 }
 
 /// What the run answers over every crate's rows, flattened, and the
@@ -655,7 +728,8 @@ fn status_of(denying: &BTreeMap<String, usize>) -> Result<(), String> {
     spec::EveryCrateGetsItsDocument,
     spec::DocumentsAreWrittenBeforeADenyRefusal,
     spec::EachCratesDocumentIsItsDocumentText,
-    spec::TheRunAnswersTheShapeStatusOfEveryCratesSliceRows
+    spec::TheRunAnswersTheShapeStatusOfEveryCratesSliceRows,
+    spec::AMarkedLeafInASliceModMakesThatSlicesPinnedRowOne
 )]
 pub fn report(project: &Project) -> Result<(), String> {
     let root = project.root()?;
@@ -845,6 +919,19 @@ mod tests {
         write_at(crate_root, "src/hello/mod.rs", &source);
     }
 
+    /// A crate at `crate_root` whose one module slice, `hello`, holds one
+    /// public, non-flow function marked `#[leaf]` — a pinned leaf, allowed
+    /// and counted, never a rule B finding.
+    fn with_marked_leaf(crate_root: &Path, leaf: &str) {
+        write_at(crate_root, "src/lib.rs", "pub mod hello;\n");
+        write_at(crate_root, "src/hello/lld.md", "# hello\n");
+        write_at(
+            crate_root,
+            "src/hello/mod.rs",
+            &format!("#[leaf]\npub fn {leaf}() {{ let total = left + right; answer(total) }}\n"),
+        );
+    }
+
     /// A crate at `crate_root` holding one flow function and nothing any rule
     /// reports.
     fn clean(crate_root: &Path) {
@@ -874,6 +961,21 @@ mod tests {
 
     fn unreachable(file: &str, module: &str, saw: &str) -> Finding {
         Finding::Unreachable { file: PathBuf::from(file), module: module.to_string(), saw: saw.to_string() }
+    }
+
+    /// A pinned-leaf candidate at `file`: public, not flow, marked `#[leaf]`
+    /// — every `is_pinned` test overrides the one field whose conjunct it
+    /// isolates, via `..pinnable(file)`.
+    fn pinnable(file: &str) -> Shape {
+        Shape {
+            file: PathBuf::from(file),
+            function: "f".to_string(),
+            public: true,
+            flow: false,
+            first_failed: Some(1),
+            dispatch_arity: 0,
+            marked_leaf: true,
+        }
     }
 
     /// Each finding of an outcome as its rule, its file and the item it
@@ -910,8 +1012,8 @@ mod tests {
         | unreachable | 0 |\n";
 
     /// The document `report` writes for the crate `clean`: its finding
-    /// document, a blank line, and a per-slice table of no row, since `clean`
-    /// holds no slice and no finding.
+    /// document, a blank line, a per-slice table of no row, a blank line, and
+    /// a pinned table of no row, since `clean` holds no slice and no finding.
     const REPORTED_DOCUMENT_OF_CLEAN: &str = "# Shape findings — clean\n\
         \n\
         Generated by `cargo lid-rs shape`; do not edit.\n\
@@ -925,11 +1027,15 @@ mod tests {
         | unreachable | 0 |\n\
         \n\
         | Slice | Level | Findings |\n\
-        |---|---|---|\n";
+        |---|---|---|\n\
+        \n\
+        | Slice | Pinned |\n\
+        |---|---|\n";
 
     /// The document `report` writes for the crate `dirty`, holding the one
     /// unmarked public leaf `counted` in its slice `hello`'s `mod.rs`, under
-    /// the workspace level `warn`.
+    /// the workspace level `warn` — `hello`'s Pinned row is `0`, since
+    /// `counted` carries no `#[leaf]` mark.
     const DOCUMENT_OF_DIRTY_UNDER_WARN: &str = "# Shape findings — dirty\n\
         \n\
         Generated by `cargo lid-rs shape`; do not edit.\n\
@@ -946,7 +1052,11 @@ mod tests {
         \n\
         | Slice | Level | Findings |\n\
         |---|---|---|\n\
-        | hello | warn | 1 |\n";
+        | hello | warn | 1 |\n\
+        \n\
+        | Slice | Pinned |\n\
+        |---|---|\n\
+        | hello | 0 |\n";
 
     /// The same crate's document under the workspace level `deny`: only the
     /// level of `hello`'s row differs.
@@ -966,7 +1076,11 @@ mod tests {
         \n\
         | Slice | Level | Findings |\n\
         |---|---|---|\n\
-        | hello | deny | 1 |\n";
+        | hello | deny | 1 |\n\
+        \n\
+        | Slice | Pinned |\n\
+        |---|---|\n\
+        | hello | 0 |\n";
 
     /// The per-slice table's header and separator rows.
     const SLICE_TABLE_HEADER: &str = "| Slice | Level | Findings |\n|---|---|---|\n";
@@ -1055,7 +1169,7 @@ mod tests {
 
     /// One per-slice row, spelled out.
     fn row(slice: &str, level: Level, count: usize) -> SliceRow {
-        SliceRow { slice: slice.to_string(), level, count }
+        SliceRow { slice: slice.to_string(), level, count, pinned: 0 }
     }
 
     /// Each row as its slice and its count, in the order given.
@@ -1066,6 +1180,17 @@ mod tests {
     /// Each row as its slice and its level, in the order given.
     fn slice_levels(rows: &[SliceRow]) -> Vec<(&str, Level)> {
         rows.iter().map(|row| (row.slice.as_str(), row.level)).collect()
+    }
+
+    /// Each row as its slice and its `pinned` field, in the order given.
+    fn slice_pinned(rows: &[SliceRow]) -> Vec<(&str, usize)> {
+        rows.iter().map(|row| (row.slice.as_str(), row.pinned)).collect()
+    }
+
+    /// One per-slice row for the pinned table alone: its slice and its
+    /// `pinned` field — `level` and `count` are irrelevant to it.
+    fn pinned_row(slice: &str, pinned: usize) -> SliceRow {
+        SliceRow { slice: slice.to_string(), level: Level::Warn, count: 0, pinned }
     }
 
     // ---- The subcommand takes no argument ------------------------------------------
@@ -1301,6 +1426,55 @@ mod tests {
         assert_eq!(named(&outcome), vec![("unparsable", elsewhere.join("app/src/bad.rs"), None)]);
     }
 
+    // ---- Burn-down: is_pinned -------------------------------------------------------
+
+    #[test]
+    #[validates(spec::APublicNonFlowMarkedLeafWhoseFileIsASliceModIsPinned)]
+    fn a_public_non_flow_marked_leaf_whose_file_is_a_slice_mod_is_pinned() {
+        let mods = [PathBuf::from("app/src/hello/mod.rs")];
+        assert!(is_pinned(&pinnable("app/src/hello/mod.rs"), &mods));
+    }
+
+    #[test]
+    #[validates(spec::AFlowFunctionIsNotPinned)]
+    fn a_flow_function_is_not_pinned() {
+        let mods = [PathBuf::from("app/src/hello/mod.rs")];
+        assert!(!is_pinned(&Shape { flow: true, ..pinnable("app/src/hello/mod.rs") }, &mods));
+    }
+
+    #[test]
+    #[validates(spec::APrivateFunctionIsNotPinned)]
+    fn a_private_function_is_not_pinned() {
+        let mods = [PathBuf::from("app/src/hello/mod.rs")];
+        assert!(!is_pinned(&Shape { public: false, ..pinnable("app/src/hello/mod.rs") }, &mods));
+    }
+
+    #[test]
+    #[validates(spec::AnUnmarkedPublicNonFlowLeafInASliceModIsNotPinned)]
+    fn an_unmarked_public_non_flow_leaf_in_a_slice_mod_is_not_pinned() {
+        let mods = [PathBuf::from("app/src/hello/mod.rs")];
+        assert!(!is_pinned(&Shape { marked_leaf: false, ..pinnable("app/src/hello/mod.rs") }, &mods));
+    }
+
+    #[test]
+    #[validates(spec::AMarkedLeafOutsideSliceModsIsNotPinned)]
+    fn a_marked_leaf_outside_slice_mods_is_not_pinned() {
+        let mods = [PathBuf::from("app/src/hello/mod.rs")];
+        assert!(!is_pinned(&pinnable("app/src/other.rs"), &mods));
+    }
+
+    #[test]
+    #[validates(spec::APinnedLeafsFileIsCarriedRelativeToTheRoot)]
+    fn a_pinned_leafs_file_is_carried_relative_to_the_root() {
+        let root = scratch("shape-report-pinned-relative");
+        let crate_root = root.join("app");
+        with_marked_leaf(&crate_root, "allowed");
+        let project = project(&root, &[("app", "lib")], None);
+        let member = Crate { name: "app".to_string(), root: crate_root };
+        let outcome = outcome_of(&project, &config(Level::Warn, &README_MACROS, 3, &README_WRAPPERS), &member, &root);
+        assert_eq!(outcome.pinned, vec![PathBuf::from("app/src/hello/mod.rs")], "no rule B finding either: {outcome:?}");
+    }
+
     // ---- Counts --------------------------------------------------------------------
 
     #[test]
@@ -1324,7 +1498,7 @@ mod tests {
             unreachable("src/lib.rs", "five", "#[path = x]"),
         ];
         assert_eq!(
-            counts_of(&Outcome { findings }),
+            counts_of(&Outcome { findings, pinned: Vec::new() }),
             Counts { a: 1, b: 2, v: 3, unparsable: 4, unreachable: 5 },
             "a different count under every rule, so no two fields can be swapped unseen",
         );
@@ -1341,7 +1515,7 @@ mod tests {
             rule_b("src/hello/mod.rs", "counted", "a leaf under F1"),
             unparsable("src/bad.rs", "expected `)`"),
         ];
-        let answered = sorted(Outcome { findings: given.clone() }).findings;
+        let answered = sorted(Outcome { findings: given.clone(), pinned: Vec::new() }).findings;
         let held: Vec<usize> =
             given.iter().map(|finding| answered.iter().filter(|kept| *kept == finding).count()).collect();
         assert_eq!(
@@ -1364,7 +1538,7 @@ mod tests {
             rule_a("e.rs", "e", "e"),
         ];
         assert_eq!(
-            sorted(Outcome { findings: given }).findings,
+            sorted(Outcome { findings: given, pinned: Vec::new() }).findings,
             vec![
                 rule_a("e.rs", "e", "e"),
                 rule_b("d.rs", "d", "d"),
@@ -1388,7 +1562,7 @@ mod tests {
             rule_b("src/a.rs", "gamma", "c"),
         ];
         assert_eq!(
-            sorted(Outcome { findings: given }).findings,
+            sorted(Outcome { findings: given, pinned: Vec::new() }).findings,
             vec![rule_b("src/a.rs", "gamma", "c"), rule_b("src/a/z.rs", "beta", "b"), rule_b("src/b.rs", "alpha", "a")],
         );
     }
@@ -1402,7 +1576,7 @@ mod tests {
             rule_a("src/lib.rs", "alpha", "c"),
         ];
         assert_eq!(
-            sorted(Outcome { findings: given }).findings,
+            sorted(Outcome { findings: given, pinned: Vec::new() }).findings,
             vec![rule_a("src/lib.rs", "alpha", "c"), rule_a("src/lib.rs", "beta", "b"), rule_a("src/lib.rs", "gamma", "a")],
         );
     }
@@ -1416,7 +1590,7 @@ mod tests {
             rule_v("src/lib.rs", "reads", "the `Ok` type written `bool`"),
         ];
         assert_eq!(
-            sorted(Outcome { findings: given }).findings,
+            sorted(Outcome { findings: given, pinned: Vec::new() }).findings,
             vec![
                 rule_v("src/lib.rs", "reads", "the `Ok` type written `bool`"),
                 rule_v("src/lib.rs", "reads", "the parameter written `String`"),
@@ -1488,7 +1662,8 @@ mod tests {
     #[test]
     #[validates(spec::TheDocumentOpensWithTheCratesHeaderAndTheGeneratedNotice)]
     fn the_document_opens_with_the_crates_header_and_the_generated_notice() {
-        let document = document_for("lid-rs-shape", &Counts::default(), &Outcome { findings: Vec::new() });
+        let document =
+            document_for("lid-rs-shape", &Counts::default(), &Outcome { findings: Vec::new(), pinned: Vec::new() });
         assert!(
             document.starts_with("# Shape findings — lid-rs-shape\n\nGenerated by `cargo lid-rs shape`; do not edit.\n\n| Rule"),
             "{document}",
@@ -1500,7 +1675,7 @@ mod tests {
     fn the_count_table_has_one_row_per_rule_in_a_fixed_order() {
         let counts = Counts { a: 1, b: 2, v: 3, unparsable: 4, unreachable: 5 };
         assert_eq!(
-            document_for("app", &counts, &Outcome { findings: Vec::new() }),
+            document_for("app", &counts, &Outcome { findings: Vec::new(), pinned: Vec::new() }),
             "# Shape findings — app\n\
              \n\
              Generated by `cargo lid-rs shape`; do not edit.\n\
@@ -1525,7 +1700,7 @@ mod tests {
         ];
         let counts = Counts { a: 1, b: 1, v: 0, unparsable: 1, unreachable: 0 };
         assert_eq!(
-            document_for("app", &counts, &Outcome { findings }),
+            document_for("app", &counts, &Outcome { findings, pinned: Vec::new() }),
             "# Shape findings — app\n\
              \n\
              Generated by `cargo lid-rs shape`; do not edit.\n\
@@ -1547,7 +1722,8 @@ mod tests {
     #[test]
     #[validates(spec::ADocumentWithNoFindingEndsAtItsTable)]
     fn a_document_with_no_finding_ends_at_its_table() {
-        let document = document_for("clean", &Counts::default(), &Outcome { findings: Vec::new() });
+        let document =
+            document_for("clean", &Counts::default(), &Outcome { findings: Vec::new(), pinned: Vec::new() });
         assert_eq!(document.lines().last(), Some("| unreachable | 0 |"));
         assert_eq!(document, EMPTY_DOCUMENT_OF_CLEAN);
     }
@@ -1555,11 +1731,15 @@ mod tests {
     #[test]
     #[validates(spec::TheDocumentEndsInExactlyOneNewline)]
     fn the_document_ends_in_exactly_one_newline() {
-        let empty = document_for("app", &Counts::default(), &Outcome { findings: Vec::new() });
+        let empty =
+            document_for("app", &Counts::default(), &Outcome { findings: Vec::new(), pinned: Vec::new() });
         let holding = document_for(
             "app",
             &Counts { b: 1, ..Counts::default() },
-            &Outcome { findings: vec![rule_b("app/src/hello/mod.rs", "counted", "a leaf under F1")] },
+            &Outcome {
+                findings: vec![rule_b("app/src/hello/mod.rs", "counted", "a leaf under F1")],
+                pinned: Vec::new(),
+            },
         );
         for document in [empty, holding] {
             assert!(document.ends_with('\n') && !document.ends_with("\n\n"), "{document:?}");
@@ -1668,8 +1848,24 @@ mod tests {
             |---|---|---|\n\
             | hello | warn | 1 |\n\
             | quiet | deny | 0 |\n\
-            | (no slice) | deny | 1 |\n";
+            | (no slice) | deny | 1 |\n\
+            \n\
+            | Slice | Pinned |\n\
+            |---|---|\n\
+            | hello | 0 |\n\
+            | quiet | 0 |\n";
         assert!(written.starts_with(opening) && written.ends_with(closing), "{written}");
+    }
+
+    #[test]
+    #[validates(spec::AMarkedLeafInASliceModMakesThatSlicesPinnedRowOne)]
+    fn a_marked_leaf_in_a_slice_mod_makes_that_slices_pinned_row_one() {
+        let root = scratch("shape-report-pinned-row-one");
+        with_marked_leaf(&root.join("app"), "allowed");
+        let project = project(&root, &[("app", "lib")], None);
+        assert_eq!(report(&project), Ok(()), "a pinned leaf is allowed, no finding");
+        let written = document_at(&root.join("app"));
+        assert!(written.contains("| hello | 1 |"), "{written}");
     }
 
     #[test]
@@ -1857,6 +2053,7 @@ mod tests {
                 rule_b("app/src/beta/mod.rs", "two", "a leaf under F1"),
                 rule_b("app/src/alpha/mod.rs", "three", "a leaf under F1"),
             ],
+            pinned: Vec::new(),
         };
         let rows = slice_table_of(&project, &at_level(Level::Warn, &[]), &root.join("app"), &root, &outcome);
         assert_eq!(slice_counts(&rows), vec![("alpha", 2), ("beta", 1)]);
@@ -1875,6 +2072,7 @@ mod tests {
                 unparsable("app/src/other.rs", "expected `)`"),
                 unparsable("app/build.rs", "expected `)`"),
             ],
+            pinned: Vec::new(),
         };
         assert_eq!(unattributed_count(&project, &root.join("app"), &root, &outcome), 3);
     }
@@ -1891,7 +2089,7 @@ mod tests {
             &at_level(Level::Warn, &[]),
             &root.join("app"),
             &root,
-            &Outcome { findings: Vec::new() },
+            &Outcome { findings: Vec::new(), pinned: Vec::new() },
         );
         assert_eq!(slice_counts(&rows), vec![("alpha", 0), ("lld_review", 0), ("two-phase", 0)]);
     }
@@ -1901,7 +2099,10 @@ mod tests {
     fn a_slice_of_another_crate_a_finding_is_attributed_to_has_a_row() {
         let (root, project) = companion_workspace("shape-report-other-crates-slice");
         let outcome =
-            Outcome { findings: vec![rule_b("host/src/host_macros/expand.rs", "expands", "a leaf under F1")] };
+            Outcome {
+                findings: vec![rule_b("host/src/host_macros/expand.rs", "expands", "a leaf under F1")],
+                pinned: Vec::new(),
+            };
         let rows = slice_table_of(&project, &at_level(Level::Warn, &[]), &root.join("host"), &root, &outcome);
         assert_eq!(slice_counts(&rows), vec![("host-macros", 1), ("mid", 0), ("zeta", 0)]);
     }
@@ -1917,6 +2118,7 @@ mod tests {
                 rule_b("app/src/alpha/mod.rs", "one", "a leaf under F1"),
                 rule_b("app/src/alpha/mod.rs", "two", "a leaf under F1"),
             ],
+            pinned: Vec::new(),
         };
         let rows = slice_table_of(&project, &at_level(Level::Warn, &[]), &root.join("app"), &root, &outcome);
         assert_eq!(slice_counts(&rows), vec![("alpha", 2), ("beta", 0)]);
@@ -1927,9 +2129,29 @@ mod tests {
                 rule_b("host/src/host_macros/expand.rs", "one", "a leaf under F1"),
                 rule_b("host/src/host_macros/mod.rs", "two", "a leaf under F1"),
             ],
+            pinned: Vec::new(),
         };
         let rows = slice_table_of(&project, &at_level(Level::Warn, &[]), &root.join("host"), &root, &outcome);
         assert_eq!(slice_counts(&rows), vec![("host-macros", 2), ("mid", 0), ("zeta", 0)]);
+    }
+
+    #[test]
+    #[validates(spec::ASlicesPinnedCountIsTheNumberOfPinnedLeavesAttributedToIt)]
+    fn a_slices_pinned_count_is_the_number_of_pinned_leaves_attributed_to_it() {
+        // Two pinned leaves in `alpha`, one in `beta` — a count of `1` for
+        // `alpha` would be wrong, and only a real tally, not a mere presence
+        // check, can tell the two rows apart.
+        let (root, project) = two_slice_app("shape-report-pinned-count");
+        let outcome = Outcome {
+            findings: Vec::new(),
+            pinned: vec![
+                PathBuf::from("app/src/alpha/mod.rs"),
+                PathBuf::from("app/src/alpha/mod.rs"),
+                PathBuf::from("app/src/beta/mod.rs"),
+            ],
+        };
+        let rows = slice_table_of(&project, &at_level(Level::Warn, &[]), &root.join("app"), &root, &outcome);
+        assert_eq!(slice_pinned(&rows), vec![("alpha", 2), ("beta", 1)]);
     }
 
     #[test]
@@ -1944,6 +2166,7 @@ mod tests {
                 rule_b("host/src/mid/mod.rs", "two", "a leaf under F1"),
                 rule_b("host/src/host_macros/expand.rs", "three", "a leaf under F1"),
             ],
+            pinned: Vec::new(),
         };
         let rows = slice_table_of(&project, &at_level(Level::Warn, &[]), &root.join("host"), &root, &outcome);
         assert_eq!(slice_counts(&rows), vec![("host-macros", 1), ("mid", 1), ("zeta", 1)]);
@@ -1953,7 +2176,7 @@ mod tests {
     #[validates(spec::ANamedSliceTakesItsConfiguredLevel)]
     fn a_named_slice_takes_its_configured_level() {
         let (root, project) = two_slice_app("shape-report-named-slice-level");
-        let empty = Outcome { findings: Vec::new() };
+        let empty = Outcome { findings: Vec::new(), pinned: Vec::new() };
         let raised = slice_table_of(&project, &at_level(Level::Warn, &[("alpha", Level::Deny)]), &root.join("app"), &root, &empty);
         let held = slice_table_of(&project, &at_level(Level::Deny, &[("alpha", Level::Warn)]), &root.join("app"), &root, &empty);
         assert_eq!(
@@ -1966,7 +2189,7 @@ mod tests {
     #[validates(spec::AnUnnamedSliceTakesTheWorkspaceLevel)]
     fn an_unnamed_slice_takes_the_workspace_level() {
         let (root, project) = two_slice_app("shape-report-unnamed-slice-level");
-        let empty = Outcome { findings: Vec::new() };
+        let empty = Outcome { findings: Vec::new(), pinned: Vec::new() };
         let under_warn =
             slice_table_of(&project, &at_level(Level::Warn, &[("alpha", Level::Deny)]), &root.join("app"), &root, &empty);
         let under_deny =
@@ -2050,9 +2273,25 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::TheSliceTableFollowsTheFindingDocumentAfterABlankLine)]
-    fn the_slice_table_follows_the_finding_document_after_a_blank_line() {
-        let outcome = Outcome { findings: vec![rule_b("app/src/hello/mod.rs", "counted", "a leaf under F1")] };
+    #[validates(spec::ThePinnedTableHasOneRowPerSliceRowInTheOrderGiven)]
+    fn the_pinned_table_has_one_row_per_slice_row_in_the_order_given() {
+        assert_eq!(
+            pinned_table_text(&[pinned_row("zulu", 3), pinned_row("alpha", 0)]),
+            "| Slice | Pinned |\n\
+             |---|---|\n\
+             | zulu | 3 |\n\
+             | alpha | 0 |\n",
+        );
+        assert_eq!(pinned_table_text(&[]), "| Slice | Pinned |\n|---|---|\n", "no row, and still the header");
+    }
+
+    #[test]
+    #[validates(spec::ThePinnedTableFollowsTheSliceTableAfterABlankLine)]
+    fn the_pinned_table_follows_the_slice_table_after_a_blank_line() {
+        let outcome = Outcome {
+            findings: vec![rule_b("app/src/hello/mod.rs", "counted", "a leaf under F1")],
+            pinned: Vec::new(),
+        };
         let counts = Counts { b: 1, ..Counts::default() };
         let rows = [row("hello", Level::Deny, 1), row("quiet", Level::Warn, 0)];
         assert_eq!(
@@ -2075,12 +2314,24 @@ mod tests {
              |---|---|---|\n\
              | hello | deny | 1 |\n\
              | quiet | warn | 0 |\n\
-             | (no slice) | warn | 2 |\n",
+             | (no slice) | warn | 2 |\n\
+             \n\
+             | Slice | Pinned |\n\
+             |---|---|\n\
+             | hello | 0 |\n\
+             | quiet | 0 |\n",
         );
         assert_eq!(
-            document_text("clean", &Counts::default(), &Outcome { findings: Vec::new() }, &[], Level::Deny, 0),
+            document_text(
+                "clean",
+                &Counts::default(),
+                &Outcome { findings: Vec::new(), pinned: Vec::new() },
+                &[],
+                Level::Deny,
+                0,
+            ),
             REPORTED_DOCUMENT_OF_CLEAN,
-            "a document with no finding and no slice still closes with the table's header",
+            "a document with no finding and no slice still closes with the pinned table's header",
         );
     }
 

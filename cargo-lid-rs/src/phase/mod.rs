@@ -2869,6 +2869,10 @@ mod tests {
         for slice in slices {
             doc.push_str(&format!("| {slice} | warn | 0 |\n"));
         }
+        doc.push_str("\n| Slice | Pinned |\n|---|---|\n");
+        for slice in slices {
+            doc.push_str(&format!("| {slice} | 0 |\n"));
+        }
         doc
     }
 

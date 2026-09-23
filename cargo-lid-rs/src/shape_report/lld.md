@@ -499,7 +499,11 @@ the one extra `\n` this concatenation adds is the blank line the per-slice
 table's own header wants, and `slice_table_text`'s own output (below) ends in
 exactly one newline too, so the whole file still ends in exactly one — the
 same invariant, now stated of `document_text` rather than of `document_for`,
-which is what `write_document` is actually handed (Behaviour, below).
+which is what `write_document` is actually handed (Behaviour, below). **As of
+this amendment alone** — the pinned-count burn-down, below, appends a
+further blank line and `pinned_table_text`'s own output after this
+concatenation, so `document_text`'s trailing newline is, once that
+amendment lands, `pinned_table_text`'s, not `slice_table_text`'s.
 
 **The per-slice table itself, `slice_table_text`'s bytes:**
 
@@ -551,8 +555,11 @@ is no longer the whole *file's* last content: `document_text` always appends
 the per-slice table after it (with no `(no slice)` row, since no finding
 exists to be attributed to none, but at least the header and separator row,
 even for a crate whose own `slices_of` is empty — Decisions, "An empty
-per-slice table"). The file's last content is therefore always
-`slice_table_text`'s own last line.
+per-slice table"). The file's last content, as of this amendment alone, is
+therefore always `slice_table_text`'s own last line — the pinned-count
+burn-down, below, appends a further table after it, so once that amendment
+lands the file's last content is `pinned_table_text`'s own last line
+instead.
 
 ### Exit status: `shape_status` supersedes `exit_status`, which is deleted
 
@@ -632,7 +639,7 @@ written," unchanged).
 | A name `library_members()` answers with no `member_dir_named` match | Skipped by `crates_of`'s `filter_map`; no refusal | `member_dir_named(name).expect(...)`, or `crates_of -> Result<Vec<Crate>, String>` | Both accessors read the same single `cargo metadata` document (`Project::load()`'s one fetch) with the same `is_member` predicate, so a name the first answers is always found by the second — this state cannot be constructed from real input. A `Result` or an `expect` would be a branch and an error path for something no test could ever put the code into. |
 | Where the workspace root is resolved | Once, in `report`, before any crate is visited; passed into `outcome_of` as a plain argument | `outcome_of -> Result<Outcome, String>`, resolving the root itself per crate; refusing a finding whose file does not lie under the root | Resolving once is one failure point instead of one per crate for a value that cannot change between crates in a single run. Refusing an out-of-root file would break a legal crate: `lid-rs-shape` follows a `#[path]` literal exactly as written and states no bound on where it points, so a crate using one legitimately would make this tool refuse to run over it — writing the file unchanged is the correct answer, not a fault. |
 | Output ordering | Rule, then file (its workspace-relative `/`-joined string), then function-or-module item, then `saw` — a total order with no ties | Sorting by rule, file and item alone | `trace.md`'s own claims sort a registry's rows before rendering for the same reason: "a freshness comparison requires that one registry render one byte sequence" (`lid-rs/src/trace/mod.rs:233-234`, `:274-275`). A three-key order can still tie when two findings agree on rule, file and item; `saw` as a fourth key removes even that. |
-| `shape.md`'s exact bytes | `document_for`'s own three parts unchanged, then a new function's output appended: a blank line and a three-column Markdown table of the row-set union (below), sorted by slice name, plus, only when some finding is attributed to none, a final `(no slice)` row — the whole file still ending in exactly one trailing newline | Widening `document_for` itself to render the per-slice table; appending it before the finding lines rather than after them | Phase 4's descent and Phase 5's failing-first tests both need one fixed shape to build a fixture against, and a correction landing only in prose while a governing table or a later phase's code keeps a different answer is a known failure in this workspace. A new function doing the appending, rather than `document_for` growing a fourth part, is what keeps `document_for` itself unwidened (Decisions, above); the per-slice table follows the rule-count table and finding lines exactly, which this LLD reads as *after* them, not between them. |
+| `shape.md`'s exact bytes | `document_for`'s own three parts unchanged, then a new function's output appended: a blank line and a three-column Markdown table of the row-set union (below), sorted by slice name, plus, only when some finding is attributed to none, a final `(no slice)` row — the whole file still ending in exactly one trailing newline. **As of this amendment alone** — the pinned-count burn-down, below, appends a fourth part, a further blank line and a second, two-column table, after this one. | Widening `document_for` itself to render the per-slice table; appending it before the finding lines rather than after them | Phase 4's descent and Phase 5's failing-first tests both need one fixed shape to build a fixture against, and a correction landing only in prose while a governing table or a later phase's code keeps a different answer is a known failure in this workspace. A new function doing the appending, rather than `document_for` growing a fourth part, is what keeps `document_for` itself unwidened (Decisions, above); the per-slice table follows the rule-count table and finding lines exactly, which this LLD reads as *after* them, not between them. |
 | The per-slice table's row set: the union of two sets, not one | `layout::slices_of(project, crate_root)` (this crate's own, zero included) *union* every other slice a finding of this crate's outcome is attributed to (e.g. `lid-rs-macros` in `lid-rs`'s own document) — sorted by name, plus a final `(no slice)` row only when needed | Rows only for `slices_of(crate_root)`; rows only for slices that appear in a finding | `slices_of(lid-rs)` never lists `lid-rs-macros`, so a row set drawn from it alone would silently drop the two live findings' own slice from `lid-rs`'s document even though those findings are counted in `lid-rs`'s own outcome. `slices_of` alone still supplies every zero-count slice a later flip needs to see holding at zero (Out of scope, below); neither set alone is both. |
 | The Level column's rendering | A small, private `Level -> &'static str` mapping `slice_table_text` owns, spelling exactly `warn`/`deny` as configured | `format!("{level:?}")`, `Level`'s `Debug` output | `Debug`'s spelling (`Warn`/`Deny`) is the enum's variant names, an implementation detail no claim may depend on; the document's own bytes must spell the level the same way a human wrote it in the manifest, and a rename of the enum's variants must not silently change a committed document's bytes. |
 | An empty per-slice table | A crate whose own `slices_of` is empty and which is credited with no other crate's finding still gets the header and separator row, with zero data rows | Omitting the per-slice table entirely for such a crate | Matches the existing "every crate gets a document" reasoning (below): a crate scaffolded before its first slice's Phase 1, or a workspace with only a handful of slices so far, is a true small answer, not a special case worth a second code path. No crate in this workspace is in this state today (every library member holds at least one slice), so it is stated rather than exercised. |
@@ -643,6 +650,8 @@ written," unchanged).
 | The `deny` refusal's exact wording | Names the total count of denying findings, then each denying slice with a finding, in sorted order, `(no slice)` included where it applies | Naming only the total, as `exit_status` did; naming slices in an unspecified or discovery order | A bare total tells an operator *that* something failed but not *where* to look; once `slices` can make one slice `deny` while the workspace reads `warn` (or the reverse), the total no longer identifies which slice's own ramp regressed. Sorted order is the same determinism reason `sorted`'s own four-key order exists for findings (Behaviour: "Sort order") — a message whose slice list could come out in a different order between two runs over the same input would be exactly the non-determinism that order exists to remove. De-duplication is needed first, before sorting, because the same slice's row can appear in more than one crate's `slice_table_of` (the two-live-findings case: `lid-rs-macros` holds a zero-count row in its own crate and a nonzero one in `lid-rs`'s). |
 | `run`'s shape | `run(args) -> Result<(), String>` rejects any argument, loads the project, and delegates to a testable core that takes an already-loaded `Project` | An injected `Runner`, as `catalog::run`/`catalog::run_with` and `phase::execute`/`execute_with` split | Those two splits exist because their commands really spawn a subprocess whose output a validation cannot observe without spawning one. `classify`, `signatures` and `check` are ordinary library calls over real files; `lid-rs-shape`'s own tests already exercise them against scratch directories with no process spawned (`lid-rs-shape/src/lib.rs:437-454`), and `Project::from_json` (`cargo-lid-rs/src/project.rs:83-86`) is the identical seam every other command in this crate is already tested through — Phase 5 writes its own metadata JSON through it rather than reusing another slice's test helper. Nothing here needs a second seam a fixture cannot already reach through. |
 | The `shape` subcommand's dispatch arm | Added at Phase 3, to `dispatch` in `cargo-lid-rs/src/lib.rs`, with a `shape` clause in `USAGE` — uncited routing under the existing `spec::UnknownSubcommandsFailWithUsage`, no new claim | A claim over the new arm itself | Every other command's arm is the same shape of uncited routing — `coach`'s arm was added the same way (`69e8dc9`) — and `phase::policy::own_table` already admits `src/lib.rs` at Phases 3 and 4 (`cargo-lid-rs/src/phase/policy.rs:524`, `:542`). The risk this carries: check 12 cannot see a *missing* match arm — a dropped arm still compiles and produces no mutant to flip — so the arm's presence is the Phase 7 reviewer's to confirm by reading, not the gate's to catch. |
+| Pinned-leaf count: a second table or a fourth column (burn-down "shape.md counts and reports a pinned leaf") | A second, separate two-column `Slice`/`Pinned` table after the existing one, blank-line separated; the existing table's bytes unchanged | A fourth `Pinned` column on the existing table | `cargo-lid-rs/src/phase/mod.rs`'s `shape_slice_rows` matches the existing header by an exact two-line string (`:1927`) and `shape_finding_count` requires exactly three cells (`:1943`); widening either silently empties the `Step::ShapeCounts` ratchet (a pass, not a refusal) and forces the `phase` slice's own amendment as this one's precondition. A second table touches neither. |
+| Whether the pinned table gets a `(no slice)` row | No | Mirroring the existing table's `(no slice)` row unconditionally | A pinned leaf's file is always one of the two forms `layout::slice_mod_files` itself names — a module slice's own `mod.rs` or a crate-root slice's `lib.rs` (`layout/mod.rs:635-641`), never a companion's presence file — and `slice_owning` resolves both before it ever reaches the companion case; only rule A, rule V, `Unparsable` or `Unreachable` findings — none sharing that constraint — can ever be unattributed, so nothing would ever populate the row. |
 
 ## Claims this change makes false
 
@@ -651,7 +660,10 @@ consequence of a design that keeps `Outcome`, `Finding` and `document_for`'s
 current signatures and behaviour exactly as they are, and deletes
 `exit_status`/`status_for` rather than widening or keeping them uncalled, so
 every claim about a function this change does not touch stays exactly as
-true as it was before.
+true as it was before. **As of this amendment alone** — the pinned-count
+burn-down, below, does later widen `Outcome`, `sorted`, `slice_of` and
+`document_text`, each noted at its own Shape-table row and its own "Claims
+this change makes false" sub-section, below.
 
 | Claim | Disposition | Why |
 |---|---|---|
@@ -771,6 +783,206 @@ Phase 3 is blocked on another slice's code any longer.
    deferred to whichever slice first builds `mutants`, `regen` or `site`'s
    own consumption of the classification, since only that slice can say what
    shape it needs the file in.
+10. **`phase`'s own `shape_slice_rows` reads a present `shape.md` with no
+    matching header as zero findings, silently, not as a refusal**
+    (`ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap`,
+    `cargo-lid-rs/src/phase/spec.rs:2318-2323`) — a *future* change to that
+    exact header string (`cargo-lid-rs/src/phase/mod.rs:1927`) would disable
+    `Step::ShapeCounts`'s ratchet across the whole workspace without ever
+    failing loudly. Not this amendment's own change — "Burn-down: shape.md
+    counts and reports a pinned leaf," below, avoids touching that header
+    entirely, which is why its own "Rejected" alternative is named there —
+    but the fragility is real and belongs to the `phase` slice's own Phase 1,
+    not to this one.
+
+## Burn-down: shape.md counts and reports a pinned leaf
+
+**Amendment 2026-09-23.** README states rule B as "Every `pub fn` in a
+slice's `mod.rs` is flow, or carries `#[leaf]`, which is counted and
+reported" (README.md:551-553). `Shape::marked_leaf`'s own doc says a marked
+leaf "is allowed *and counted*, and the count reaches a reader only through
+the `Classification` this shape sits in" (`lid-rs-shape/src/lib.rs:24-25`),
+but nothing under `cargo-lid-rs/src` reads it — `grep -rn marked_leaf
+cargo-lid-rs/src` finds nothing, recorded as `lid-rs/src/graph/lld.md`'s
+"Burn-down: the shape ramp's four findings are pinned," Deferred item 5, and
+again by `vocab`'s matching burn-down (`lid-rs/src/vocab/lld.md`).
+
+**PO ruling: a second, separate per-slice table, not a new column.**
+`shape.md` gains `| Slice | Pinned |` / `|---|---|`, one row per slice in
+the same order as the existing `| Slice | Level | Findings |` table, placed
+after it with one blank line between them. **The existing table's bytes do
+not change at all** — `slice_table_text` keeps rendering exactly its
+current output.
+
+**Rejected: a fourth column on the existing table (this LLD's own earlier
+draft).** `cargo-lid-rs/src/phase/mod.rs`'s `shape_slice_rows` locates that
+table by an *exact* two-line match, `pair == ["| Slice | Level | Findings
+|", "|---|---|---|"]` (`:1927`), and `shape_finding_count` then requires
+*exactly three* cells (`:1943`). Widening the header or a row would make
+that match fail forever — a silent pass, not a refusal
+(`ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap` already answers
+the empty map for a text with no matching header) — and would force
+`phase`'s own parser to change first, a second slice's amendment as this
+one's precondition. A separate table changes nothing this slice does not
+own.
+
+**The new table is invisible to the ratchet, by the same code the rejected
+design would have broken.** `shape_slice_rows` stops at the first line that
+is not `starts_with('|')` (`:1930`); the blank line before the new table is
+exactly such a line, so its row-collection never reaches the new table even
+though both tables are pipe-bounded. Independently, its header match
+(`:1927`) is exact-string comparison against `"| Slice | Level | Findings
+|"`, and `"| Slice | Pinned |"` is a different string that can never satisfy
+it. Neither guard is new — both already exist, for the reason "Rejected"
+states above.
+
+**Q1/Q2, unchanged from the prior draft.** The data: `outcome_of`
+(`cargo-lid-rs/src/shape_report/mod.rs:286-298`) already binds
+`classification` from `lid_rs_shape::classify`, uses it once for `check`,
+and drops it — `Classification.shapes: Vec<Shape>`'s `public`/`flow`/
+`marked_leaf` fields are already exactly what a pinned count needs, reached
+inside `outcome_of`'s own body, no `lid-rs-shape` change required. The
+predicate, given its own named leaf, `is_pinned` (Shape, below): rule B's own
+`violating` predicate (`lid-rs-shape/src/violations.rs:62`), `shape.public &&
+!shape.flow && !shape.marked_leaf && slice_mods.contains(&shape.file)`, with
+the mark's polarity flipped — not its complement, which would also negate
+the other three conjuncts — giving `shape.public && !shape.flow &&
+shape.marked_leaf && slice_mods.contains(&shape.file)`. Five claims follow:
+the positive case, and four negative companions, one per conjunct — a flow
+function is not pinned, a private function is not pinned, **an unmarked
+public non-flow leaf in a slice `mod.rs` is not pinned**, and a public
+non-flow `#[leaf]` function whose file is *not* one of `slice_mods` is not
+pinned. Neither of the last two is optional: without a validator for each,
+check 12 has nothing to catch a mutant that deletes `&& shape.marked_leaf`
+from `is_pinned`'s body (which would then silently count every ordinary rule
+B finding as pinned too) or one that deletes `&& slice_mods.contains(..)`
+(which would then pin every marked leaf in the crate, slice or not).
+
+**The design.**
+
+- `Outcome` gains `pinned: Vec<PathBuf>` — one entry per pinned leaf,
+  rebased relative to `root` exactly as a finding's file is. `outcome_of`'s
+  signature is unchanged; its body keeps `classification` alive one
+  statement longer, filters it through the new `is_pinned` (above), and
+  rebases each surviving file. `sorted`'s signature is unchanged too, but its
+  literal `Outcome { findings }` (`mod.rs:393`) must carry `pinned` through
+  untouched — `report` runs every outcome through `sorted` (`mod.rs:665`)
+  before either table is ever built (Shape, below).
+- `SliceRow` gains `pinned: usize`. `slice_table_of`'s signature is
+  unchanged; its body folds `outcome.pinned` through the same attribution
+  and union it already builds for `count`, via a new shared leaf,
+  `slice_of_file(project, crate_root, root, file: &Path) -> Option<String>`,
+  which `slice_of` is restated to call after reading a finding's file out of
+  it — one attribution rule for a finding and a pinned leaf, never two.
+- A new function, `pinned_table_text(rows: &[SliceRow]) -> String`, renders
+  the second table alone: the header and separator, then one
+  `| <slice> | <p> |` row per `SliceRow` in `rows`, in the order given,
+  ending in exactly one newline.
+- `document_text`'s signature is unchanged — it already takes `rows`. Its
+  body appends one more blank line and `pinned_table_text(rows)`'s output
+  after `slice_table_text`'s, itself called exactly as it is today.
+
+**Every `Outcome { .. }` literal in the file breaks, and none of it is a
+claim change.** `Outcome` gaining a required field is a compile-time cascade,
+not a semantic one: `grep -n 'Outcome {' cargo-lid-rs/src/shape_report/mod.rs`
+finds some 25 sites, `mod.rs:297` and `:393` (the two production
+constructions, inside `outcome_of` and `sorted`) alongside roughly twenty
+test literals, plus the `row()` helper (`mod.rs:1057-1059`, mirrored by a
+`pinned` parameter) and the three byte-exact document constants —
+`DOCUMENT_OF_DIRTY_UNDER_WARN`, `DOCUMENT_OF_DIRTY_UNDER_DENY` and
+`REPORTED_DOCUMENT_OF_CLEAN` (`mod.rs:900-970`, compared against at `:1614`,
+`:1629` and `:2082`) — which Phase 5 must extend with the new second table,
+exactly as the earlier amendment named `config()` (lld.md:663) for its own
+cascade. All of this is Phase 3/5 mechanics, not new claims: every literal
+still asserts what it always asserted, one field wider.
+
+```text
+| Slice | Level | Findings |
+|---|---|---|
+| <slice> | <level> | <n> |
+
+| Slice | Pinned |
+|---|---|
+| <slice> | <p> |
+```
+
+**Every slice gets a row, including one at `0`.** Symmetry with the
+existing table, where a slice with no finding still gets a `0` row. **The two
+tables align by slice name, not by position** — the pinned table carries no
+`(no slice)` row (below), so whenever the first table's own `unattributed >
+0` grows it a `(no slice)` row of its own, the first table has one more row
+than the second and a reader must match rows by name, never by index.
+
+**No `(no slice)` row in the pinned table.** A pinned leaf's file is, by the
+predicate above, always a `slice_mods` entry — the same constraint a `RuleB`
+finding is under. `slice_mods` (`layout::slice_mod_files`) names only two
+forms of file: a module slice's own `mod.rs` and a crate-root slice's
+`lib.rs` (`layout/mod.rs:635-641`) — **not** a companion directory's presence
+file, which `slice_mod_files`'s own doc comment excludes by name ("a
+directory with no `lld.md` beside its `mod.rs` — a companion's — is never
+named in the first place," `layout/mod.rs:626`). Both forms `slice_mods`
+does name are exactly the first and third questions `slice_owning` asks, in
+order, before it ever reaches the companion case — so a pinned leaf's file
+always resolves there, before attribution can fall through to `None`. An
+unattributed finding can only arise from rule A, rule V, `Unparsable` or
+`Unreachable`, none of which shares this constraint, so a pinned leaf cannot
+be unattributed and there is nothing for a `(no slice)` row to report.
+
+**Claims this change makes false.**
+`TheSliceTableHasOneRowPerSliceRowInTheOrderGiven` (`spec.rs:451-457`) is
+**not** falsified: `slice_table_text`'s own rendering is untouched, so its
+literal wording stays exactly true.
+`TheSliceTableFollowsTheFindingDocumentAfterABlankLine` (`spec.rs:485-492`)
+**is** falsified: it states `document_text`'s whole text as exactly
+`document_for`'s output, one blank line, then `slice_table_text`'s — a
+closed equality a fourth part (blank line, `pinned_table_text`) contradicts.
+`EachCratesDocumentIsItsDocumentText` (`spec.rs:568-576`) is unaffected: it
+states the written text equals `document_text`'s answer, not what that
+answer contains.
+
+**New claims proposed** (Phase 2's to state precisely):
+
+- `document_text`'s widened composition, as a **new struct with a new
+  name** — not `TheSliceTableFollowsTheFindingDocumentAfterABlankLine`
+  reworded in place. Phase 5's red set is anchored to struct lines added
+  since the last gate; a reworded struct keeps its old name and its old
+  validator, which would then assert the new wording without ever entering
+  that red set (a phase-check-5 false green with a stale-in-spirit pass).
+  `TheSliceTableFollowsTheFindingDocumentAfterABlankLine` becomes a
+  `#[deprecated]` alias to the new struct, at Phase 2, no alias chains
+  (the Phase-8 rename convention, applied here at Phase 2 because the rename
+  is the claim derivation itself, not a later cascade).
+- `pinned_table_text`'s own row and header shape (mirroring
+  `TheSliceTableHasOneRowPerSliceRowInTheOrderGiven` but for two cells and no
+  `(no slice)` case).
+- `is_pinned`'s five predicate claims: the positive case, and four negative
+  companions, one per conjunct — a flow function is not pinned, a private
+  function is not pinned, an unmarked public non-flow leaf in a slice
+  `mod.rs` is not pinned, and a public non-flow `#[leaf]` function outside
+  every `slice_mods` entry is not pinned.
+- `Outcome.pinned`'s rebasing — **one claim, not two.** Restated as the
+  under-the-root half of `AFindingsFileIsCarriedRelativeToTheRoot` alone.
+  Its outside-the-root counterpart, `AFileOutsideTheRootIsCarriedUnchanged`,
+  gets none: a pinned leaf's file is always a `slice_mods` entry under
+  `crate_root`'s own `src` (`layout::slice_mod_files`'s body joins every
+  path it builds onto `crate_root`, `layout/mod.rs:635-641`), so an
+  "outside the root" pinned file is not a case with no test yet — it is a
+  case with no possible input, which Phase 5 could never make red.
+- `SliceRow.pinned`'s own tally rule.
+- A new **report-level, end-to-end** claim on `report` itself: a crate whose
+  slice `mod.rs` holds a public, non-flow function marked `#[leaf]` reports
+  that slice's Pinned row as `1` in the written `shape.md`. Its fixture must
+  add a `#[leaf]`-marked function — `with_public_leaves` (`mod.rs:840-846`)
+  and every other report-level fixture write an *unmarked* public leaf on
+  purpose (a rule B finding, per its own doc comment), so none of today's
+  fixtures exercises the marked case at all.
+
+**Phases.** 1 (this amendment) → 2 (the claims above, plus the rename) → 3
+(skeleton: the two struct fields, `is_pinned`, `slice_of_file`,
+`pinned_table_text`) → 5 (failing-first tests over the widened fixtures,
+including the new `#[leaf]` fixture) → 7 (implement the leaves, gate,
+commit). No Phase 4: every changed or new item is already a leaf or a body
+edit to an existing one, not a new multi-layer call chain.
 
 ## Shape
 
@@ -794,23 +1006,26 @@ small, private `Level`-to-lowercase-`&str` step `slice_table_text` owns
 | `config_of(project) -> Result<Config, String>` | **Signature unchanged.** Reads `[workspace.metadata.lid_rs.shape]` through `Project::setting_node("shape")`, applies README's default to each key the table or the whole table omits, and refuses naming the key and the value as written for any of the five malformed cases (Behaviour: "Configuration") — new: a `slices` entry naming no slice of the workspace is also refused, naming it, checked against `workspace_slice_names` (below). |
 | `cargo_lid_rs::shape_report::Crate` | Unchanged: one library member: its `name: String` and its manifest directory `root: PathBuf`, the pair `crates_of` answers for each. |
 | `crates_of(project) -> Vec<Crate>` | Unchanged: `Project::library_members()`, each paired with `Project::member_dir_named`'s answer via `filter_map`, dropping a name with no match (which cannot arise) — the population, in `library_members()`'s own order. |
-| `cargo_lid_rs::shape_report::Outcome` | **Unchanged.** One crate's findings, all workspace-relative: `classify`'s own gap findings and `check`'s rule findings, together — still `findings: Vec<Finding>`, not a per-finding `Attributed` wrapper. |
-| `outcome_of(project, config, member, root) -> Outcome` | **Unchanged.** Runs `classify`, `signatures`, `layout::slice_mod_files` and `check` for one crate root, and rewrites every finding's file relative to `root`, unchanged where it does not lie under it — exactly as before this change. Attribution is computed afterward, from the `Outcome` this answers, never inside it. |
+| `cargo_lid_rs::shape_report::Outcome` | **Widening, once Phase 3 lands (was: unchanged, at the `slices` amendment).** Old cell: "One crate's findings, all workspace-relative: `classify`'s own gap findings and `check`'s rule findings, together — still `findings: Vec<Finding>`, not a per-finding `Attributed` wrapper." New: gains `pinned: Vec<PathBuf>`, one entry per pinned leaf (Burn-down: "shape.md counts and reports a pinned leaf," above), rebased relative to the root exactly as a finding's file is. |
+| `outcome_of(project, config, member, root) -> Outcome` | **Signature unchanged; body widening, once Phase 3 lands.** Old cell: "Runs `classify`, `signatures`, `layout::slice_mod_files` and `check` for one crate root, and rewrites every finding's file relative to `root`, unchanged where it does not lie under it — exactly as before this change. Attribution is computed afterward, from the `Outcome` this answers, never inside it." New: additionally keeps `classification` alive one statement longer, filters `classification.shapes` by the new `is_pinned` (below), and rebases each such file the same way. `outcome_of`'s own body only calls `is_pinned`; it carries none of the predicate's five claims itself, so its five existing validators stay green unchanged. |
+| `is_pinned(shape: &Shape, slice_mods: &[PathBuf]) -> bool` | New, once Phase 3 lands: `shape.public && !shape.flow && shape.marked_leaf && slice_mods.contains(&shape.file)` — rule B's own `violating` predicate (`lid-rs-shape/src/violations.rs:62`) with the mark's polarity flipped, not its complement: the same three conjuncts, `!shape.marked_leaf` read as `shape.marked_leaf`. Carries all five predicate claims — the positive case and its four negative companions, one per conjunct (Burn-down, above). |
 | `cargo_lid_rs::shape_report::Counts` | Unchanged. |
 | `counts_of(outcome) -> Counts` | Unchanged. |
-| `sorted(outcome) -> Outcome` | Unchanged. |
+| `sorted(outcome) -> Outcome` | **Body widening, once Phase 3 lands (was: unchanged).** Old cell: "Unchanged." New: its literal build, `Outcome { findings }` (`mod.rs:393`), must carry `pinned` through unchanged as well. `report` runs every outcome through `sorted` (`mod.rs:665`) before either table is built, and `Outcome { findings, pinned: Vec::new() }` compiles just as cleanly as `Outcome { findings, pinned }` — the compiler cannot tell the two apart, only the new report-level end-to-end claim (Burn-down, above) can. |
 | `line_for(finding) -> String` | Unchanged. |
 | `document_path(crate_root) -> PathBuf` | Unchanged. |
 | `document_for(name, counts, outcome) -> String` | **Unchanged — not widened.** The literal header, `counts`' five-row table, then — only when `outcome` holds a finding — a blank line and `sorted(outcome)`'s lines, each prefixed `- `. Exactly one trailing newline. Still the whole of what this function renders. |
 | `write_document(crate_root, text) -> Result<(), String>` | Unchanged: writes whatever text it is handed — `document_text`'s output now, in place of `document_for`'s directly (below) — at the crate's `docs/intent/shape.md`. |
 | ~~`exit_status(level, outcomes) -> Result<(), String>`~~ | **Deleted at Phase 6**, along with its private `status_for` (`mod.rs:380-391`), once `shape_status` supersedes it and nothing else cites either (Decisions: "`exit_status`/`status_for` are deleted, not kept as an unused-but-correct pair"). Not part of this slice's Shape once deleted; listed here only to mark its removal. |
-| `slice_of(project, crate_root, root, finding) -> Option<String>` | New: reconstructs `finding`'s absolute file as `root.join(parts_of(finding).file)` and answers `layout::slice_owning(project, crate_root, &that)` (Behaviour: "Attribution"). The six-case ownership rule itself is `layout`'s own claim, not restated here. |
-| `cargo_lid_rs::shape_report::SliceRow` | New: one row of the per-slice table — `slice: String`, `level: Level` (the effective level), `count: usize`. |
-| `slice_table_of(project, config, crate_root, root, outcome) -> Vec<SliceRow>` | New: the row-set union — `layout::slices_of(project, crate_root)` (this crate's own, zero included) plus every distinct `Some` answer `slice_of` gives across `outcome.findings` — each named once, its `count` the number of `outcome.findings` `slice_of` attributes to it, its `level` `config.slices.get(name).copied().unwrap_or(config.level)`, sorted by name (Decisions: "The per-slice table's row set"). |
-| `unattributed_count(project, crate_root, root, outcome) -> usize` | New: how many of `outcome.findings` `slice_of` answers `None` for — feeds the document's `(no slice)` row and `shape_status`'s total, and is `0` exactly when that row is omitted. |
+| `slice_of(project, crate_root, root, finding) -> Option<String>` | **Body widening, once Phase 3 lands (was: new, at the `slices` amendment).** Old cell: "reconstructs `finding`'s absolute file as `root.join(parts_of(finding).file)` and answers `layout::slice_owning(project, crate_root, &that)` (Behaviour: "Attribution"). The six-case ownership rule itself is `layout`'s own claim, not restated here." New: restated as `slice_of_file(project, crate_root, root, parts_of(finding).file)` — the reconstruction moves to the new leaf below, shared by a finding and a pinned leaf alike. |
+| `slice_of_file(project, crate_root, root, file: &Path) -> Option<String>` | New, once Phase 3 lands: `layout::slice_owning(project, crate_root, &root.join(file))` — the one line `slice_of` used to do inline, now shared with pinned-leaf attribution (Burn-down, above). Cites `slice_of`'s own attribution claim (unchanged) *and* `SliceRow.pinned`'s tally rule and the report-level end-to-end pinned-count claim (below): a mutant here that misattributes a pinned leaf breaks no finding-attribution validator, only those two, so check 12 needs both cited to plan against it. |
+| `cargo_lid_rs::shape_report::SliceRow` | **Widening, once Phase 3 lands (was: new, at the `slices` amendment).** Old cell: "one row of the per-slice table — `slice: String`, `level: Level` (the effective level), `count: usize`." New: gains `pinned: usize`, the number of the row's slice's pinned leaves — read only by the new second table (below), never by `slice_table_text`. |
+| `slice_table_of(project, config, crate_root, root, outcome) -> Vec<SliceRow>` | **Signature unchanged; body widening, once Phase 3 lands.** Old cell: "the row-set union — `layout::slices_of(project, crate_root)` (this crate's own, zero included) plus every distinct `Some` answer `slice_of` gives across `outcome.findings` — each named once, its `count` the number of `outcome.findings` `slice_of` attributes to it, its `level` `config.slices.get(name).copied().unwrap_or(config.level)`, sorted by name (Decisions: "The per-slice table's row set")." New: additionally folds `outcome.pinned` through the identical union and attribution, populating each row's `pinned` field the same way `count` is populated. |
+| `unattributed_count(project, crate_root, root, outcome) -> usize` | Unchanged — scoped to findings; no pinned counterpart is needed (Burn-down: "No `(no slice)` row in the pinned table," above). |
 | `workspace_slice_names(project) -> BTreeSet<String>` | New: the union of `layout::slices_of(project, &crate.root)` over every `crates_of(project)` — the registry `config_of`'s unknown-`slices`-name refusal checks against (Decisions: "The unknown-slice-name check's registry"). |
-| `slice_table_text(rows, workspace_level, unattributed) -> String` | New: the per-slice table's own bytes alone — the header and separator row, one row per `SliceRow` in `rows` (already sorted), each `level` spelled lowercase (a small private `Level -> &'static str` step this function owns, never `Level`'s `Debug`), then, only when `unattributed > 0`, a final `(no slice)` row at `workspace_level`, spelled the same way — ending in exactly one trailing newline, with no leading blank line (Behaviour: "The document"). |
-| `document_text(name, counts, outcome, rows, workspace_level, unattributed) -> String` | New: the whole file `write_document` is handed — `document_for(name, counts, outcome)`'s unchanged output, a separating blank line, then `slice_table_text(rows, workspace_level, unattributed)`'s — still ending in exactly one trailing newline overall. |
+| `slice_table_text(rows, workspace_level, unattributed) -> String` | **Unchanged — not widened, once Phase 3 lands.** The per-slice table's own bytes alone — the header and separator row, one row per `SliceRow` in `rows` (already sorted), each `level` spelled lowercase (a small private `Level -> &'static str` step this function owns, never `Level`'s `Debug`), then, only when `unattributed > 0`, a final `(no slice)` row at `workspace_level`, spelled the same way — ending in exactly one trailing newline, with no leading blank line (Behaviour: "The document"). This change adds no fourth cell to it (Decisions: "Pinned-leaf count: a second table or a fourth column"). |
+| `pinned_table_text(rows: &[SliceRow]) -> String` | New, once Phase 3 lands: the second table's bytes alone — the header and separator row, then one `| <slice> | <p> |` row per `SliceRow` in `rows`, in the order given, `<p>` its `pinned` field — ending in exactly one trailing newline, no `(no slice)` row (Burn-down, above). Cites its own row/header-shape claim alone. |
+| `document_text(name, counts, outcome, rows, workspace_level, unattributed) -> String` | **Signature unchanged; body widening, once Phase 3 lands.** Old cell: "the whole file `write_document` is handed — `document_for(name, counts, outcome)`'s unchanged output, a separating blank line, then `slice_table_text(rows, workspace_level, unattributed)`'s — still ending in exactly one trailing newline overall." New: appends one more blank line and `pinned_table_text(rows)`'s output after `slice_table_text`'s, itself called exactly as it is today. |
 | `shape_status(workspace_level, rows, unattributed_total) -> Result<(), String>` | New: the run's real pass/fail, superseding `exit_status`. `rows` is every crate's `slice_table_of` output, flattened (the same slice name may repeat across crates; counts sum, names de-duplicate). `Ok(())` unless some row's `level` is `Level::Deny` with `count > 0`, or `unattributed_total > 0` under a `Level::Deny` workspace level; otherwise a refusal naming the total denying count and each denying slice with a finding, in sorted order, `(no slice)` included where it applies (Behaviour: "Exit status"). |
 | `report(project) -> Result<(), String>` | **Signature unchanged.** Resolves `Project::root()` once, propagating its `Err`; `config_of`, `crates_of`, an `Outcome` per crate — all exactly as before; prints every finding exactly as before; for each crate, computes `slice_table_of` and `unattributed_count`, writes `document_text`'s output via `write_document` regardless of what the run will answer; then answers `shape_status`'s answer over the workspace `level`, every crate's `slice_table_of` flattened, and the summed `unattributed_count` — in place of calling `exit_status` last. Takes an already-loaded `Project`, so a fixture drives it with no subprocess spawned. |
 | `run(args) -> Result<(), String>` | Unchanged: the entry point rejects any argument by name, loads the project, and calls `report`. |

@@ -66,6 +66,19 @@
 //! `Project::setting_node`'s behaviour, not this slice's. What `report` prints
 //! reaches standard output directly, where no validation observes it.
 //!
+//! **Burn-down: shape.md counts and reports a pinned leaf.**
+//! `TheSliceTableFollowsTheFindingDocumentAfterABlankLine` is renamed to
+//! `ThePinnedTableFollowsTheSliceTableAfterABlankLine`, restated over
+//! `document_text`'s widened, four-part text; the old name is a
+//! `#[deprecated]` alias to the new one, no chain. Ten claims are new
+//! beside it: `pinned_table_text`'s own row and header shape; `is_pinned`'s
+//! five predicate claims — the positive case, and one negative companion per
+//! conjunct (flow, private, unmarked, outside `slice_mods`); the pinned
+//! half of a finding's under-the-root rebasing, restated for `Outcome`'s new
+//! `pinned` field; `SliceRow`'s new `pinned` field's own tally rule; and a
+//! report-level claim that a slice's Pinned row reads `1` once that slice's
+//! `mod.rs` holds one marked leaf.
+//!
 //! These claims are written in the controlled language; none is marked free.
 
 use lid_rs::Spec;
@@ -482,14 +495,25 @@ pub struct NoUnattributedFindingMeansNoNoSliceRow;
 #[derive(Spec)]
 pub struct TheSliceTableEndsInExactlyOneNewline;
 
-/// When [`document_text`](crate::shape_report::document_text) renders a crate's
-/// document, its text shall be
-/// [`document_for`](crate::shape_report::document_for)'s text for that crate's
-/// name, counts and outcome, then one blank line, then
-/// [`slice_table_text`](crate::shape_report::slice_table_text)'s text for the
-/// rows, workspace level and unattributed count it is given.
+/// When [`document_text`](crate::shape_report::document_text) renders a
+/// crate's document, its text shall be
+/// [`document_for`](crate::shape_report::document_for)'s text for that
+/// crate's name, counts and outcome, then one blank line, then
+/// [`slice_table_text`](crate::shape_report::slice_table_text)'s text for
+/// the rows, workspace level and unattributed count it is given, then one
+/// more blank line, then `pinned_table_text`'s text for those same rows.
 #[derive(Spec)]
-pub struct TheSliceTableFollowsTheFindingDocumentAfterABlankLine;
+pub struct ThePinnedTableFollowsTheSliceTableAfterABlankLine;
+
+/// The name [`ThePinnedTableFollowsTheSliceTableAfterABlankLine`] carried
+/// while `document_text`'s whole text ended at
+/// [`slice_table_text`](crate::shape_report::slice_table_text)'s own output,
+/// with no fourth part. The alias registers no claim, so the graph sees only
+/// the claim it points at; every citation of this name warns with its
+/// replacement, and those citations are the later phases' work list.
+#[deprecated = "replaced by ThePinnedTableFollowsTheSliceTableAfterABlankLine"]
+pub type TheSliceTableFollowsTheFindingDocumentAfterABlankLine =
+    ThePinnedTableFollowsTheSliceTableAfterABlankLine;
 
 // ---- The exit status, per slice: `shape_status` -------------------------------
 
@@ -584,3 +608,68 @@ pub struct EachCratesDocumentIsItsDocumentText;
 /// [`unattributed_count`](crate::shape_report::unattributed_count).
 #[derive(Spec)]
 pub struct TheRunAnswersTheShapeStatusOfEveryCratesSliceRows;
+
+// ---- Burn-down: shape.md counts and reports a pinned leaf ---------------------
+
+/// When [`is_pinned`](crate::shape_report::is_pinned) is given a
+/// [`Shape`](lid_rs_shape::Shape) that is public, not flow, and marked
+/// `#[leaf]`, whose file is one of `slice_mods`, the answer it gives shall
+/// be `true`.
+#[derive(Spec)]
+pub struct APublicNonFlowMarkedLeafWhoseFileIsASliceModIsPinned;
+
+/// When [`is_pinned`](crate::shape_report::is_pinned) is given a
+/// [`Shape`](lid_rs_shape::Shape) that is flow, the answer it gives shall be
+/// `false`, whatever its other fields carry.
+#[derive(Spec)]
+pub struct AFlowFunctionIsNotPinned;
+
+/// When [`is_pinned`](crate::shape_report::is_pinned) is given a
+/// [`Shape`](lid_rs_shape::Shape) that is not public, the answer it gives
+/// shall be `false`, whatever its other fields carry.
+#[derive(Spec)]
+pub struct APrivateFunctionIsNotPinned;
+
+/// When [`is_pinned`](crate::shape_report::is_pinned) is given a
+/// [`Shape`](lid_rs_shape::Shape) that is public, not flow, and not marked
+/// `#[leaf]`, whose file is one of `slice_mods`, the answer it gives shall
+/// be `false`.
+#[derive(Spec)]
+pub struct AnUnmarkedPublicNonFlowLeafInASliceModIsNotPinned;
+
+/// When [`is_pinned`](crate::shape_report::is_pinned) is given a
+/// [`Shape`](lid_rs_shape::Shape) that is public, not flow, and marked
+/// `#[leaf]`, whose file is not one of `slice_mods`, the answer it gives
+/// shall be `false`.
+#[derive(Spec)]
+pub struct AMarkedLeafOutsideSliceModsIsNotPinned;
+
+/// When [`outcome_of`](crate::shape_report::outcome_of) is given a root
+/// that a pinned leaf's file lies under, the
+/// [`Outcome`](crate::shape_report::Outcome) it answers shall carry that
+/// file, in `pinned`, as a path relative to the root.
+#[derive(Spec)]
+pub struct APinnedLeafsFileIsCarriedRelativeToTheRoot;
+
+/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the
+/// rows for an [`Outcome`](crate::shape_report::Outcome), the `pinned` of
+/// each [`SliceRow`](crate::shape_report::SliceRow) it answers shall be the
+/// number of that outcome's pinned leaves `slice_of_file` attributes to the
+/// row's slice.
+#[derive(Spec)]
+pub struct ASlicesPinnedCountIsTheNumberOfPinnedLeavesAttributedToIt;
+
+/// When [`pinned_table_text`](crate::shape_report::pinned_table_text)
+/// renders rows, its text shall be the rows `| Slice | Pinned |` and
+/// `|---|---|`, then one row `| <slice> | <p> |` for each
+/// [`SliceRow`](crate::shape_report::SliceRow) in the order given, `<p>`
+/// being that row's `pinned` field, and nothing else.
+#[derive(Spec)]
+pub struct ThePinnedTableHasOneRowPerSliceRowInTheOrderGiven;
+
+/// When [`report`](crate::shape_report::report) runs over a crate whose
+/// slice `mod.rs` holds one public, non-flow function marked `#[leaf]`, the
+/// `shape.md` it writes for that crate shall carry `1` in that slice's
+/// Pinned row.
+#[derive(Spec)]
+pub struct AMarkedLeafInASliceModMakesThatSlicesPinnedRowOne;
