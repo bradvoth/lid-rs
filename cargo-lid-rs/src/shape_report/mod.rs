@@ -83,6 +83,8 @@ pub struct Counts {
     pub a: usize,
     /// Rule B findings.
     pub b: usize,
+    /// Rule P findings.
+    pub p: usize,
     /// Rule V findings.
     pub v: usize,
     /// Files the pass could not parse.
@@ -318,6 +320,7 @@ fn relative_to(finding: Finding, root: &Path) -> Finding {
     match finding {
         Finding::RuleA { file, function, saw } => Finding::RuleA { file: rebased(&file, root), function, saw },
         Finding::RuleB { file, function, saw } => Finding::RuleB { file: rebased(&file, root), function, saw },
+        Finding::RuleP { file, function, saw } => Finding::RuleP { file: rebased(&file, root), function, saw },
         Finding::RuleV { file, function, saw } => Finding::RuleV { file: rebased(&file, root), function, saw },
         Finding::Unparsable { file, saw } => Finding::Unparsable { file: rebased(&file, root), saw },
         Finding::Unreachable { file, module, saw } => Finding::Unreachable { file: rebased(&file, root), module, saw },
@@ -357,6 +360,7 @@ fn counted(counts: Counts, finding: &Finding) -> Counts {
     match finding {
         Finding::RuleA { .. } => Counts { a: counts.a + 1, ..counts },
         Finding::RuleB { .. } => Counts { b: counts.b + 1, ..counts },
+        Finding::RuleP { .. } => Counts { p: counts.p + 1, ..counts },
         Finding::RuleV { .. } => Counts { v: counts.v + 1, ..counts },
         Finding::Unparsable { .. } => Counts { unparsable: counts.unparsable + 1, ..counts },
         Finding::Unreachable { .. } => Counts { unreachable: counts.unreachable + 1, ..counts },
@@ -365,7 +369,8 @@ fn counted(counts: Counts, finding: &Finding) -> Counts {
 
 /// A finding read as the parts both its sort key and its line are made of.
 struct Parts<'a> {
-    /// The rule's place in the order `A`, `B`, `V`, `unparsable`, `unreachable`.
+    /// The rule's place in the order `A`, `B`, `P`, `V`, `unparsable`,
+    /// `unreachable`.
     rank: u8,
     /// The rule as a line spells it.
     rule: &'static str,
@@ -379,25 +384,26 @@ struct Parts<'a> {
 
 /// The parts of one finding, by its variant.
 #[implements(
-    spec::FindingsSortFirstByRule,
-    spec::AFindingsLineIsItsRuleFileItemAndSaw,
+    spec::FindingsSortFirstByRuleIncludingRuleP,
+    spec::AFindingsLineIsItsRuleFileItemAndSawIncludingRuleP,
     spec::AnUnparsableFindingsLineCarriesADashForItsItem
 )]
 fn parts_of(finding: &Finding) -> Parts<'_> {
     match finding {
         Finding::RuleA { file, function, saw } => Parts { rank: 0, rule: "A", file, item: Some(function), saw },
         Finding::RuleB { file, function, saw } => Parts { rank: 1, rule: "B", file, item: Some(function), saw },
-        Finding::RuleV { file, function, saw } => Parts { rank: 2, rule: "V", file, item: Some(function), saw },
-        Finding::Unparsable { file, saw } => Parts { rank: 3, rule: "unparsable", file, item: None, saw },
+        Finding::RuleP { file, function, saw } => Parts { rank: 2, rule: "P", file, item: Some(function), saw },
+        Finding::RuleV { file, function, saw } => Parts { rank: 3, rule: "V", file, item: Some(function), saw },
+        Finding::Unparsable { file, saw } => Parts { rank: 4, rule: "unparsable", file, item: None, saw },
         Finding::Unreachable { file, module, saw } => {
-            Parts { rank: 4, rule: "unreachable", file, item: Some(module), saw }
+            Parts { rank: 5, rule: "unreachable", file, item: Some(module), saw }
         }
     }
 }
 
 /// A finding's sort key: rule, the file's `/`-joined string, item, `saw`.
 #[implements(
-    spec::FindingsSortFirstByRule,
+    spec::FindingsSortFirstByRuleIncludingRuleP,
     spec::FindingsOfOneRuleSortByTheirFilesSlashJoinedString,
     spec::FindingsAgreeingOnRuleAndFileSortByItem,
     spec::FindingsAgreeingOnRuleFileAndItemSortBySaw
@@ -412,7 +418,7 @@ fn key_of(finding: &Finding) -> (u8, String, Option<String>, String) {
 /// string, then item, then `saw`.
 #[implements(
     spec::SortingKeepsEveryFinding,
-    spec::FindingsSortFirstByRule,
+    spec::FindingsSortFirstByRuleIncludingRuleP,
     spec::FindingsOfOneRuleSortByTheirFilesSlashJoinedString,
     spec::FindingsAgreeingOnRuleAndFileSortByItem,
     spec::FindingsAgreeingOnRuleFileAndItemSortBySaw
@@ -425,7 +431,10 @@ pub fn sorted(outcome: Outcome) -> Outcome {
 
 /// One finding as one bare line: its rule, file, item (`-` for an unparsable
 /// file) and what the pass saw.
-#[implements(spec::AFindingsLineIsItsRuleFileItemAndSaw, spec::AnUnparsableFindingsLineCarriesADashForItsItem)]
+#[implements(
+    spec::AFindingsLineIsItsRuleFileItemAndSawIncludingRuleP,
+    spec::AnUnparsableFindingsLineCarriesADashForItsItem
+)]
 pub fn line_for(finding: &Finding) -> String {
     let parts = parts_of(finding);
     let item = parts.item.map_or_else(|| "-".to_string(), |name| format!("`{name}`"));
@@ -442,7 +451,7 @@ pub fn document_path(crate_root: &Path) -> PathBuf {
 /// finding exists — a blank line and one `- `-prefixed line per sorted finding.
 #[implements(
     spec::TheDocumentOpensWithTheCratesHeaderAndTheGeneratedNotice,
-    spec::TheCountTableHasOneRowPerRuleInAFixedOrder,
+    spec::TheCountTableHasOneRowPerRuleInAFixedOrderIncludingRuleP,
     spec::FindingLinesFollowTheTableInSortedOrder,
     spec::ADocumentWithNoFindingEndsAtItsTable,
     spec::TheDocumentEndsInExactlyOneNewline
@@ -459,12 +468,14 @@ pub fn document_for(name: &str, counts: &Counts, outcome: &Outcome) -> String {
          |---|---|\n\
          | A | {} |\n\
          | B | {} |\n\
+         | P | {} |\n\
          | V | {} |\n\
          | unparsable | {} |\n\
          | unreachable | {} |\n\
          {}",
         counts.a,
         counts.b,
+        counts.p,
         counts.v,
         counts.unparsable,
         counts.unreachable,
@@ -951,6 +962,10 @@ mod tests {
         Finding::RuleB { file: PathBuf::from(file), function: function.to_string(), saw: saw.to_string() }
     }
 
+    fn rule_p(file: &str, function: &str, saw: &str) -> Finding {
+        Finding::RuleP { file: PathBuf::from(file), function: function.to_string(), saw: saw.to_string() }
+    }
+
     fn rule_v(file: &str, function: &str, saw: &str) -> Finding {
         Finding::RuleV { file: PathBuf::from(file), function: function.to_string(), saw: saw.to_string() }
     }
@@ -975,6 +990,7 @@ mod tests {
             first_failed: Some(1),
             dispatch_arity: 0,
             marked_leaf: true,
+            marked_flow: false,
         }
     }
 
@@ -989,6 +1005,7 @@ mod tests {
             .map(|finding| match finding {
                 Finding::RuleA { file, function, .. } => ("A", file.clone(), Some(function.clone())),
                 Finding::RuleB { file, function, .. } => ("B", file.clone(), Some(function.clone())),
+                Finding::RuleP { file, function, .. } => ("P", file.clone(), Some(function.clone())),
                 Finding::RuleV { file, function, .. } => ("V", file.clone(), Some(function.clone())),
                 Finding::Unparsable { file, .. } => ("unparsable", file.clone(), None),
                 Finding::Unreachable { file, module, .. } => ("unreachable", file.clone(), Some(module.clone())),
@@ -1007,6 +1024,7 @@ mod tests {
         |---|---|\n\
         | A | 0 |\n\
         | B | 0 |\n\
+        | P | 0 |\n\
         | V | 0 |\n\
         | unparsable | 0 |\n\
         | unreachable | 0 |\n";
@@ -1022,6 +1040,7 @@ mod tests {
         |---|---|\n\
         | A | 0 |\n\
         | B | 0 |\n\
+        | P | 0 |\n\
         | V | 0 |\n\
         | unparsable | 0 |\n\
         | unreachable | 0 |\n\
@@ -1044,6 +1063,7 @@ mod tests {
         |---|---|\n\
         | A | 0 |\n\
         | B | 1 |\n\
+        | P | 0 |\n\
         | V | 0 |\n\
         | unparsable | 0 |\n\
         | unreachable | 0 |\n\
@@ -1068,6 +1088,7 @@ mod tests {
         |---|---|\n\
         | A | 0 |\n\
         | B | 1 |\n\
+        | P | 0 |\n\
         | V | 0 |\n\
         | unparsable | 0 |\n\
         | unreachable | 0 |\n\
@@ -1480,26 +1501,36 @@ mod tests {
     #[test]
     #[validates(spec::EachCountIsTheNumberOfFindingsUnderItsRule)]
     fn each_count_is_the_number_of_findings_under_its_rule() {
+        // `p` is no other field's count, so the `RuleP` arm and another arm
+        // tallying into each other's fields is seen; and it is not zero, so a
+        // `RuleP` arm multiplying its tally by one, which leaves it at zero, is
+        // seen too.
         let findings = vec![
             unreachable("src/lib.rs", "one", "#[path = x]"),
             unparsable("src/one.rs", "expected `)`"),
             rule_v("src/lib.rs", "one", "the parameter written `String`"),
+            rule_p("src/lib.rs", "dispatched_one", "a leaf under F1"),
             unreachable("src/lib.rs", "two", "#[path = x]"),
             rule_b("src/hello/mod.rs", "one", "a leaf under F1"),
             unparsable("src/two.rs", "expected `)`"),
             rule_v("src/lib.rs", "two", "the parameter written `String`"),
+            rule_p("src/lib.rs", "dispatched_two", "a leaf under F1"),
             unreachable("src/lib.rs", "three", "#[path = x]"),
             rule_a("src/lib.rs", "routes", "routing among 3 kinds as a leaf under F2"),
             unparsable("src/three.rs", "expected `)`"),
             rule_v("src/lib.rs", "three", "the parameter written `String`"),
             unreachable("src/lib.rs", "four", "#[path = x]"),
             rule_b("src/hello/mod.rs", "two", "a leaf under F1"),
+            rule_p("src/lib.rs", "dispatched_three", "a leaf under F1"),
             unparsable("src/four.rs", "expected `)`"),
+            rule_v("src/lib.rs", "four", "the parameter written `String`"),
             unreachable("src/lib.rs", "five", "#[path = x]"),
+            unparsable("src/five.rs", "expected `)`"),
+            unreachable("src/lib.rs", "six", "#[path = x]"),
         ];
         assert_eq!(
             counts_of(&Outcome { findings, pinned: Vec::new() }),
-            Counts { a: 1, b: 2, v: 3, unparsable: 4, unreachable: 5 },
+            Counts { a: 1, b: 2, p: 3, v: 4, unparsable: 5, unreachable: 6 },
             "a different count under every rule, so no two fields can be swapped unseen",
         );
     }
@@ -1526,22 +1557,25 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::FindingsSortFirstByRule)]
-    fn findings_sort_first_by_rule() {
+    #[validates(spec::FindingsSortFirstByRuleIncludingRuleP)]
+    fn findings_sort_first_by_rule_including_rule_p() {
         // Files, items and `saw`s all run against the rule order, so only the
-        // rule can put these in the expected order.
+        // rule can put these in the expected order — and a `P` ranked level
+        // with `B` or with `V` falls to that neighbour's other side.
         let given = vec![
             unreachable("a.rs", "a", "a"),
             unparsable("b.rs", "b"),
             rule_v("c.rs", "c", "c"),
-            rule_b("d.rs", "d", "d"),
-            rule_a("e.rs", "e", "e"),
+            rule_p("d.rs", "d", "d"),
+            rule_b("e.rs", "e", "e"),
+            rule_a("f.rs", "f", "f"),
         ];
         assert_eq!(
             sorted(Outcome { findings: given, pinned: Vec::new() }).findings,
             vec![
-                rule_a("e.rs", "e", "e"),
-                rule_b("d.rs", "d", "d"),
+                rule_a("f.rs", "f", "f"),
+                rule_b("e.rs", "e", "e"),
+                rule_p("d.rs", "d", "d"),
                 rule_v("c.rs", "c", "c"),
                 unparsable("b.rs", "b"),
                 unreachable("a.rs", "a", "a"),
@@ -1602,18 +1636,20 @@ mod tests {
     // ---- One finding, one line -----------------------------------------------------
 
     #[test]
-    #[validates(spec::AFindingsLineIsItsRuleFileItemAndSaw)]
-    fn a_findings_line_is_its_rule_file_item_and_saw() {
+    #[validates(spec::AFindingsLineIsItsRuleFileItemAndSawIncludingRuleP)]
+    fn a_findings_line_is_its_rule_file_item_and_saw_including_rule_p() {
         assert_eq!(
             [
                 line_for(&rule_a("app/src/lib.rs", "routes", "routing among 3 kinds as a leaf under F2")),
                 line_for(&rule_b("app/src/hello/mod.rs", "counted", "a leaf under F1")),
+                line_for(&rule_p("app/src/hello/mod.rs", "dispatched", "a leaf under F1")),
                 line_for(&rule_v("app/src/lib.rs", "reads", "the parameter written `String`, denied as `String`")),
                 line_for(&unreachable("app/src/lib.rs", "generated", "# [path = concat ! (\"a\" , \"b\")]")),
             ],
             [
                 "A `app/src/lib.rs` `routes` — routing among 3 kinds as a leaf under F2".to_string(),
                 "B `app/src/hello/mod.rs` `counted` — a leaf under F1".to_string(),
+                "P `app/src/hello/mod.rs` `dispatched` — a leaf under F1".to_string(),
                 "V `app/src/lib.rs` `reads` — the parameter written `String`, denied as `String`".to_string(),
                 "unreachable `app/src/lib.rs` `generated` — # [path = concat ! (\"a\" , \"b\")]".to_string(),
             ],
@@ -1671,9 +1707,11 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::TheCountTableHasOneRowPerRuleInAFixedOrder)]
-    fn the_count_table_has_one_row_per_rule_in_a_fixed_order() {
-        let counts = Counts { a: 1, b: 2, v: 3, unparsable: 4, unreachable: 5 };
+    #[validates(spec::TheCountTableHasOneRowPerRuleInAFixedOrderIncludingRuleP)]
+    fn the_count_table_has_one_row_per_rule_in_a_fixed_order_including_rule_p() {
+        // A different count under every rule, so a row reading another rule's
+        // field, or standing in another rule's place, is seen.
+        let counts = Counts { a: 1, b: 2, p: 3, v: 4, unparsable: 5, unreachable: 6 };
         assert_eq!(
             document_for("app", &counts, &Outcome { findings: Vec::new(), pinned: Vec::new() }),
             "# Shape findings — app\n\
@@ -1684,9 +1722,10 @@ mod tests {
              |---|---|\n\
              | A | 1 |\n\
              | B | 2 |\n\
-             | V | 3 |\n\
-             | unparsable | 4 |\n\
-             | unreachable | 5 |\n",
+             | P | 3 |\n\
+             | V | 4 |\n\
+             | unparsable | 5 |\n\
+             | unreachable | 6 |\n",
         );
     }
 
@@ -1698,7 +1737,7 @@ mod tests {
             unparsable("app/src/bad.rs", "expected `)`"),
             rule_a("app/src/lib.rs", "routes", "routing among 3 kinds as a leaf under F2"),
         ];
-        let counts = Counts { a: 1, b: 1, v: 0, unparsable: 1, unreachable: 0 };
+        let counts = Counts { a: 1, b: 1, p: 0, v: 0, unparsable: 1, unreachable: 0 };
         assert_eq!(
             document_for("app", &counts, &Outcome { findings, pinned: Vec::new() }),
             "# Shape findings — app\n\
@@ -1709,6 +1748,7 @@ mod tests {
              |---|---|\n\
              | A | 1 |\n\
              | B | 1 |\n\
+             | P | 0 |\n\
              | V | 0 |\n\
              | unparsable | 1 |\n\
              | unreachable | 0 |\n\
@@ -1836,6 +1876,7 @@ mod tests {
             |---|---|\n\
             | A | 0 |\n\
             | B | 1 |\n\
+            | P | 0 |\n\
             | V | 0 |\n\
             | unparsable | 1 |\n\
             | unreachable | 0 |\n\
@@ -2304,6 +2345,7 @@ mod tests {
              |---|---|\n\
              | A | 0 |\n\
              | B | 1 |\n\
+             | P | 0 |\n\
              | V | 0 |\n\
              | unparsable | 0 |\n\
              | unreachable | 0 |\n\

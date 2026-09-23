@@ -79,6 +79,18 @@
 //! report-level claim that a slice's Pinned row reads `1` once that slice's
 //! `mod.rs` holds one marked leaf.
 //!
+//! **Rule P: counted, and ranked between `B` and `V`.** Three claims named the
+//! rules one by one and so left `P` out: `FindingsSortFirstByRule`,
+//! `TheCountTableHasOneRowPerRuleInAFixedOrder` and
+//! `AFindingsLineIsItsRuleFileItemAndSaw` are renamed to the same names ending
+//! `IncludingRuleP`, each restated with `P` among its rules, and each old name
+//! is a `#[deprecated]` alias to its new one, no chain. The two order claims
+//! name `P`'s place against both neighbours, so a fixture holding `P` before
+//! `B` or after `V` falsifies either; the line claim names the letter a
+//! `Finding::RuleP` renders as. `EachCountIsTheNumberOfFindingsUnderItsRule`
+//! is not renamed: it names no field but `unreachable` and `unparsable`, so
+//! `P`'s tally already falls under it. No other claim is new.
+//!
 //! These claims are written in the controlled language; none is marked free.
 
 use lid_rs::Spec;
@@ -294,9 +306,18 @@ pub struct SortingKeepsEveryFinding;
 
 /// When [`sorted`](crate::shape_report::sorted) orders two findings of
 /// different rules, the one whose rule comes earlier in the order `A`, `B`,
-/// `V`, `unparsable`, `unreachable` shall be first.
+/// `P`, `V`, `unparsable`, `unreachable` shall be first, so a `P` finding
+/// sorts after a `B` finding and before a `V` finding.
 #[derive(Spec)]
-pub struct FindingsSortFirstByRule;
+pub struct FindingsSortFirstByRuleIncludingRuleP;
+
+/// The name [`FindingsSortFirstByRuleIncludingRuleP`] carried while the rule
+/// order it states held no `P`, running `A`, `B`, `V`, `unparsable`,
+/// `unreachable`. The alias registers no claim, so the graph sees only the
+/// claim it points at; every citation of this name warns with its
+/// replacement, and those citations are the later phases' work list.
+#[deprecated = "replaced by FindingsSortFirstByRuleIncludingRuleP"]
+pub type FindingsSortFirstByRule = FindingsSortFirstByRuleIncludingRuleP;
 
 /// When [`sorted`](crate::shape_report::sorted) orders two findings of one rule
 /// whose files differ, the one whose workspace-relative file sorts first as its
@@ -320,9 +341,19 @@ pub struct FindingsAgreeingOnRuleFileAndItemSortBySaw;
 /// When [`line_for`](crate::shape_report::line_for) renders a finding that
 /// names a function or module, the line it answers shall be
 /// `` <rule> `<file>` `<item>` — <saw> `` with no leading `- `, its `<rule>`
-/// being `A`, `B`, `V` or `unreachable` by the finding's variant.
+/// being `A`, `B`, `P`, `V` or `unreachable` by the finding's variant, `P` for
+/// a `Finding::RuleP`.
 #[derive(Spec)]
-pub struct AFindingsLineIsItsRuleFileItemAndSaw;
+pub struct AFindingsLineIsItsRuleFileItemAndSawIncludingRuleP;
+
+/// The name [`AFindingsLineIsItsRuleFileItemAndSawIncludingRuleP`] carried
+/// while the rules it listed for a line naming a function or module were `A`,
+/// `B`, `V` and `unreachable`, with no `P`. The alias registers no claim, so
+/// the graph sees only the claim it points at; every citation of this name
+/// warns with its replacement, and those citations are the later phases' work
+/// list.
+#[deprecated = "replaced by AFindingsLineIsItsRuleFileItemAndSawIncludingRuleP"]
+pub type AFindingsLineIsItsRuleFileItemAndSaw = AFindingsLineIsItsRuleFileItemAndSawIncludingRuleP;
 
 /// When [`line_for`](crate::shape_report::line_for) renders a
 /// [`Finding::Unparsable`](lid_rs_shape::Finding::Unparsable), the line it
@@ -363,10 +394,21 @@ pub struct TheDocumentOpensWithTheCratesHeaderAndTheGeneratedNotice;
 /// When [`document_for`](crate::shape_report::document_for) renders a crate's
 /// [`Counts`](crate::shape_report::Counts), the table after the preamble shall
 /// be the rows `| Rule | Findings |` and `|---|---|`, then one row
-/// `| <rule> | <n> |` for each of `A`, `B`, `V`, `unparsable` and
-/// `unreachable` in that order, `<n>` being that rule's count.
+/// `| <rule> | <n> |` for each of `A`, `B`, `P`, `V`, `unparsable` and
+/// `unreachable` in that order, `<n>` being that rule's count, so the `P` row
+/// stands after the `B` row and before the `V` row.
 #[derive(Spec)]
-pub struct TheCountTableHasOneRowPerRuleInAFixedOrder;
+pub struct TheCountTableHasOneRowPerRuleInAFixedOrderIncludingRuleP;
+
+/// The name [`TheCountTableHasOneRowPerRuleInAFixedOrderIncludingRuleP`]
+/// carried while the table it states held five rule rows, `A`, `B`, `V`,
+/// `unparsable` and `unreachable`, with no `P` row. The alias registers no
+/// claim, so the graph sees only the claim it points at; every citation of
+/// this name warns with its replacement, and those citations are the later
+/// phases' work list.
+#[deprecated = "replaced by TheCountTableHasOneRowPerRuleInAFixedOrderIncludingRuleP"]
+pub type TheCountTableHasOneRowPerRuleInAFixedOrder =
+    TheCountTableHasOneRowPerRuleInAFixedOrderIncludingRuleP;
 
 /// When [`document_for`](crate::shape_report::document_for) renders an
 /// [`Outcome`](crate::shape_report::Outcome) holding a finding, the table

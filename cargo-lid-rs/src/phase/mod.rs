@@ -2859,6 +2859,7 @@ mod tests {
              |---|---|\n\
              | A | 0 |\n\
              | B | 0 |\n\
+             | P | 0 |\n\
              | V | 0 |\n\
              | unparsable | 0 |\n\
              | unreachable | 0 |\n\

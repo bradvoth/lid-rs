@@ -16,14 +16,15 @@ use lid_rs::{implements, leaf};
 /// One function's verdict, as the source wrote it.
 ///
 /// Four of its fields are the verdict a reader wants — the name, whether it is
-/// flow, why not, and its dispatch arity — and three more are what a rule
+/// flow, why not, and its dispatch arity — and four more are what a rule
 /// reads. Rule B is stated over a `pub fn` in a slice's `mod.rs`, so the file a
 /// function was read from and whether its declaration says `pub` have to travel
 /// with the verdict: nothing else the caller of [`check`] hands over could
-/// supply them. The mark is the third addition and the one with a claim of its
-/// own: a public leaf that carries `#[leaf]` is allowed *and counted*, and the
-/// count reaches a reader only through the [`Classification`] this shape sits
-/// in.
+/// supply them. The two marks are the other two, each with a claim of its own:
+/// a public leaf that carries `#[leaf]` is allowed *and counted*, and the count
+/// reaches a reader only through the [`Classification`] this shape sits in; and
+/// a function that carries `#[flow]` is pinned, which rule P reads against the
+/// verdict.
 ///
 /// Nothing here is resolved. The name is the one the source wrote, the file is
 /// the one the tokens came from, and a `#[cfg]` gate over the module is not
@@ -51,10 +52,14 @@ pub struct Shape {
     /// Whether the source marks the function `#[leaf]` — rule B's escape,
     /// carried here so that the leaves the rule allowed can be counted.
     pub marked_leaf: bool,
+    /// Whether the source marks the function `#[flow]` — the pin rule P
+    /// checks against the verdict, carried here so a pin that acquired work
+    /// can be reported.
+    pub marked_flow: bool,
 }
 
 /// Every [`Shape`] of one crate: the whole a caller serialises as
-/// `shape-classify.json`, and the value [`check`] reads its three rules over.
+/// `shape-classify.json`, and the value [`check`] reads its four rules over.
 ///
 /// Serialisable rather than serialised, and by construction: every field of
 /// every part is public and plain, so a caller renders it in whatever schema it
@@ -137,6 +142,16 @@ pub enum Finding {
         /// What the pass saw — the rule of F1 through F6 that made it a leaf.
         saw: String,
     },
+    /// Rule P: a function marked `#[flow]` whose F1 through F6 verdict is a
+    /// leaf — a pin that has acquired work.
+    RuleP {
+        /// The file the function was read from.
+        file: PathBuf,
+        /// The function the rule is about.
+        function: String,
+        /// What the pass saw — the rule of F1 through F6 that made it a leaf.
+        saw: String,
+    },
     /// Rule V: a flow function whose written signature uses a name the rule
     /// denies, in a parameter or in the `Ok` type of its return.
     RuleV {
@@ -206,8 +221,9 @@ pub enum Finding {
 /// which is what a report names instead of the verdict.
 ///
 /// The classification is derived from the body and never declared: a mark that
-/// said "this function is routing" would be evaded by omitting it. `#[leaf]` is
-/// carried on the [`Shape`] as a mark and changes no verdict.
+/// said "this function is routing" would be evaded by omitting it. `#[leaf]` and
+/// `#[flow]`, bare or qualified as `lid_rs::`, are carried on the [`Shape`] as
+/// marks and change no verdict.
 ///
 /// Nothing is resolved, including `cfg`: a module the source gates is read for
 /// the tokens it wrote, and a function a macro would generate is not there to
@@ -274,7 +290,7 @@ pub fn signatures(crate_root: &Path) -> Vec<Signature> {
         .collect()
 }
 
-/// Rules A, B and V over one crate's classification: every violation as a
+/// Rules A, B, P and V over one crate's classification: every violation as a
 /// [`Finding`], and nothing else.
 ///
 /// **No level, and no exit status.** Nothing here decides whether a finding is
@@ -291,6 +307,10 @@ pub fn signatures(crate_root: &Path) -> Vec<Signature> {
 ///   — `cargo-lid-rs`'s shape report — reads `Shape::marked_leaf` off this
 ///   pass's `Classification` and reports it in `shape.md`'s own `Pinned`
 ///   table, resolved 2026-09-23 by 797490f.)
+/// - **P** — a function marked `#[flow]` whose verdict is a leaf is a finding:
+///   a pin over a body that has acquired work. Any function, public or not and
+///   in whatever file, because the pin is its author's promise about that
+///   function; and the rule reads the shape alone, taking no argument here.
 /// - **V** — a flow function whose parameter, or whose `Ok` type, is written as
 ///   a name the rule denies is a finding. The denied names are `String`,
 ///   `&str`, `bool`, the integer types, the float types and `char`, and no
@@ -315,15 +335,17 @@ pub fn signatures(crate_root: &Path) -> Vec<Signature> {
 /// `classification` and `signatures` are two answers about one crate, joined on
 /// a file and a function name.
 ///
-/// Every shape is put to every rule, and the findings of all three rules over
+/// Every shape is put to every rule, and the findings of all four rules over
 /// all of them are the answer: no rule is tried only where another was silent,
-/// and one function can be a finding under more than one rule. The claims here
-/// are the four that say a violation *shall be reported* — dropping one is this
-/// composition's wrong answer — while what makes a violation, and what name a
-/// rule tests, is answered a layer down, one item per decision.
+/// and one function can be a finding under more than one rule, reported in the
+/// order of the rules' check numbers. The claims here are the five that say a
+/// violation *shall be reported* — dropping one is this composition's wrong
+/// answer — while what makes a violation, and what name a rule tests, is
+/// answered a layer down, one item per decision.
 #[implements(
     spec::ALeafRoutingAmongTheGivenArmCountIsAFindingUnderRuleA,
     spec::AnUnmarkedPublicLeafInASliceModIsAFindingUnderRuleB,
+    spec::AFlowMarkedFunctionThatIsALeafIsAFindingUnderRuleP,
     spec::AFlowParameterWrittenAsADeniedNameIsAFindingUnderRuleV,
     spec::AFlowOkTypeWrittenAsADeniedNameIsAFindingUnderRuleV,
 )]
@@ -351,12 +373,18 @@ mod intent_graph {
 mod tests {
     //! The claims the crate's two entry points answer, put to them there.
     //!
-    //! Five of these are claims a leaf below decides and a composition here
+    //! Most of these are claims a leaf below decides and a composition here
     //! could still drop: [`check`] answering an empty vector, and
     //! [`signatures`] answering an empty one, are wrong answers that falsify
     //! the claim as surely as a wrong decision does. They are validated here
     //! rather than at the leaf so that both the decision and its propagation
-    //! are covered by the one test the claim is allowed.
+    //! are covered by the one test the claim is allowed. The order of one
+    //! function's findings is the composition's own, and so is observed here.
+    //!
+    //! That a `#[flow]` pin changes no verdict is here because [`classify`] is
+    //! where the verdict and the mark meet: each is read correctly on its own
+    //! a layer down, and only the shape the entry point answers shows whether
+    //! the one was let to override the other.
     //!
     //! The four claims about what the pass does where it cannot answer are
     //! here for the same reason and one more: a finding raised in place of a
@@ -390,6 +418,7 @@ mod tests {
             first_failed: Some(1),
             dispatch_arity: 0,
             marked_leaf: false,
+            marked_flow: false,
         }
     }
 
@@ -415,12 +444,13 @@ mod tests {
     }
 
     /// The rule each finding is under and what it names — a function for the
-    /// three rules, and the file or module for the two gaps in coverage, which
+    /// four rules, and the file or module for the two gaps in coverage, which
     /// name no function at all.
     fn under(finding: &Finding) -> (&'static str, String) {
         match finding {
             Finding::RuleA { function, .. } => ("A", function.clone()),
             Finding::RuleB { function, .. } => ("B", function.clone()),
+            Finding::RuleP { function, .. } => ("P", function.clone()),
             Finding::RuleV { function, .. } => ("V", function.clone()),
             Finding::Unparsable { file, .. } => ("unparsable", file.display().to_string()),
             Finding::Unreachable { module, .. } => ("unreachable", module.clone()),
@@ -518,6 +548,87 @@ mod tests {
             reported(&check(&classify(&root, &[]).0, &[], &[root.join(SLICE_MOD)], 3, &wrappers())),
             vec![("B", "counted".to_string())],
             "the visibility the rule is given is the one the pass read from the declaration, so the private leaf beside it is no finding",
+        );
+    }
+
+    /// A function that carries the `#[flow]` mark and is a leaf is reported
+    /// under rule P, once and by name — whether the classification is written
+    /// or read from a source that pins it beside a leaf nobody pinned.
+    #[test]
+    #[validates(spec::AFlowMarkedFunctionThatIsALeafIsAFindingUnderRuleP)]
+    fn a_flow_marked_function_that_is_a_leaf_is_a_finding_under_rule_p() {
+        let classification = Classification { shapes: vec![Shape { marked_flow: true, ..leaf("pinned", WORK) }] };
+        assert_eq!(
+            reported(&check(&classification, &[], &[], 3, &wrappers())),
+            vec![("P", "pinned".to_string())],
+            "a pin over a body that has acquired work is the rule's finding, and it reaches the caller",
+        );
+        let source = "#[flow]\nfn pinned() { let total = left + right; answer(total) }\n\
+                      fn unpinned() { let total = left + right; answer(total) }\n";
+        let root = crate_with("rule-p-pinned-leaf", &[("src/lib.rs", source)]);
+        assert_eq!(
+            reported(&check(&classify(&root, &[]).0, &[], &[], 3, &wrappers())),
+            vec![("P", "pinned".to_string())],
+            "the pin the rule reads is the one the pass read from the declaration, and the leaf beside it nobody pinned is no finding",
+        );
+    }
+
+    /// A pinned leaf whose declaration does not say `pub` is reported under
+    /// rule P as a public one is. Rule B's `pub` test borrowed into rule P
+    /// would go silent on the first; its opposite, on the second.
+    #[test]
+    #[validates(spec::RulePAppliesToAPrivateFunctionRegardlessOfVisibility)]
+    fn rule_p_applies_to_a_private_function_regardless_of_visibility() {
+        let classification = Classification {
+            shapes: vec![
+                Shape { marked_flow: true, ..leaf("hidden", WORK) },
+                Shape { public: true, marked_flow: true, ..leaf("shown", WORK) },
+            ],
+        };
+        assert_eq!(
+            reported(&check(&classification, &[], &[], 3, &wrappers())),
+            vec![("P", "hidden".to_string()), ("P", "shown".to_string())],
+            "the pin is its author's promise about the function, not about a slice's public surface",
+        );
+    }
+
+    /// One leaf that is a finding under rules A, B and P at once — routing
+    /// among the arm count given, public in a slice `mod.rs` with no `#[leaf]`,
+    /// and pinned `#[flow]` — is reported under all three, rule P's finding
+    /// after rule A's and rule B's.
+    #[test]
+    #[validates(spec::RulePFindingsFollowRuleBByCheckNumber)]
+    fn rule_p_findings_follow_rule_b_by_check_number() {
+        let broken = Shape { public: true, dispatch_arity: 3, marked_flow: true, ..leaf("broken", SLICE_MOD) };
+        let mods = vec![PathBuf::from(SLICE_MOD)];
+        assert_eq!(
+            reported(&check(&Classification { shapes: vec![broken] }, &[], &mods, 3, &wrappers())),
+            vec![("A", "broken".to_string()), ("B", "broken".to_string()), ("P", "broken".to_string())],
+            "check 17's finding follows checks 15 and 16's against the one function, in the checks' numbering",
+        );
+    }
+
+    /// A function pinned `#[flow]` whose body fails a rule is classified a
+    /// leaf and still carries the pin, in either spelling: a bare pin over a
+    /// body failing F1, and a qualified one over a body failing F3. A pin that
+    /// forced the verdict would leave rule P no pinned leaf to report, and one
+    /// lost from a leaf would leave it nothing to read.
+    #[test]
+    #[validates(spec::AFlowMarkIsAPinNotAClassification)]
+    fn a_flow_mark_is_a_pin_not_a_classification() {
+        let source = "#[flow]\nfn pinned() { let total = left + right; answer(total) }\n\
+                      #[lid_rs::flow]\nfn qualified() { record(read, 3)?; }\n";
+        let root = crate_with("flow-pin", &[("src/lib.rs", source)]);
+        let read: Vec<(String, bool, bool)> = classify(&root, &[])
+            .0
+            .shapes
+            .iter()
+            .map(|shape| (shape.function.clone(), shape.flow, shape.marked_flow))
+            .collect();
+        assert_eq!(
+            read,
+            vec![("pinned".to_string(), false, true), ("qualified".to_string(), false, true)],
+            "the verdict is the body's and the pin rides beside it, so a pinned body that has acquired work is a leaf carrying its pin",
         );
     }
 

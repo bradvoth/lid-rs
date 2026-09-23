@@ -5,12 +5,20 @@ use lid_rs::implements;
 use crate::{Shape, function::Function, rule, spec};
 
 /// One function's [`Shape`]: the verdict the six rules compose, beside the
-/// three readings of the declaration a rule is stated over.
+/// readings of the declaration a rule is stated over.
 ///
 /// Flow is the absence of a failure and nothing else — a body failing none of
 /// the six is flow, and one failing any is a leaf — so the verdict and the rule
 /// a report names are one answer read two ways.
-#[implements(spec::ABodyFailingNoneOfTheSixRulesIsFlow)]
+///
+/// The two marks are read beside the verdict and never into it. `flow` comes
+/// from the body alone and `marked_flow` from the attributes alone, in the one
+/// literal, so a `#[flow]` pin can neither make a leaf flow nor be lost from a
+/// leaf's shape — which is what leaves rule P a pinned leaf to report.
+#[implements(
+    spec::ABodyFailingNoneOfTheSixRulesIsFlow,
+    spec::AFlowMarkIsAPinNotAClassification,
+)]
 pub(crate) fn shape_of(function: &Function, allow_macros: &[String]) -> Shape {
     let failed = first_failed(&function.block, allow_macros);
     Shape {
@@ -21,6 +29,7 @@ pub(crate) fn shape_of(function: &Function, allow_macros: &[String]) -> Shape {
         first_failed: failed,
         dispatch_arity: rule::dispatch_arity(&function.block),
         marked_leaf: marked_leaf(&function.attrs),
+        marked_flow: marked_flow(&function.attrs),
     }
 }
 
@@ -59,21 +68,62 @@ fn is_public(vis: &syn::Visibility) -> bool {
     matches!(vis, syn::Visibility::Public(_))
 }
 
-/// Whether the declaration carries `#[leaf]`.
+/// Whether the declaration carries `#[leaf]`, bare or as `#[lid_rs::leaf]`.
 ///
 /// The mark changes no verdict — the classification is derived from the body,
 /// and a mark that could change it would be an opt-out of the derivation — but
 /// it is carried on the shape, because the public leaves rule B allowed are
-/// counted from the classification and nowhere else.
-#[implements(spec::TheShapeOfAMarkedFunctionCarriesTheMarkSoItIsCounted)]
+/// counted from the classification and nowhere else. Which spellings are the
+/// mark is [`attribute_named`]'s answer, given for both marks at once.
+#[implements(
+    spec::TheShapeOfAMarkedFunctionCarriesTheMarkSoItIsCounted,
+    spec::AQualifiedLidRsLeafMarkReadsAsMarkedLeaf,
+)]
 fn marked_leaf(attrs: &[syn::Attribute]) -> bool {
-    attrs.iter().any(|attribute| attribute.path().is_ident("leaf"))
+    attribute_named(attrs, "leaf")
+}
+
+/// Whether the declaration carries `#[flow]`, bare or as `#[lid_rs::flow]`.
+///
+/// The pin rule P reads against the verdict. Like `#[leaf]` it changes no
+/// verdict: a mark that made its function flow would be the opt-out the
+/// derivation exists to refuse, and would leave rule P no pinned leaf to
+/// report. So it is read from the attributes alone and carried on the shape
+/// beside the verdict.
+#[implements(
+    spec::ABareFlowMarkReadsAsMarkedFlow,
+    spec::AQualifiedLidRsFlowMarkReadsAsMarkedFlow,
+)]
+fn marked_flow(attrs: &[syn::Attribute]) -> bool {
+    attribute_named(attrs, "flow")
+}
+
+/// Whether any of the attributes is the mark `name`, written bare — `#[leaf]`
+/// — or on the path the pins are exported at — `#[lid_rs::leaf]`.
+///
+/// One reader for both marks, so that neither spelling can be read for one mark
+/// and missed for the other. The qualified spelling is two segments, `lid_rs`
+/// and the name, and no other path: a `use` that renamed a pin is a name this
+/// pass would have to resolve, and it resolves none.
+#[implements(
+    spec::TheShapeOfAMarkedFunctionCarriesTheMarkSoItIsCounted,
+    spec::AQualifiedLidRsLeafMarkReadsAsMarkedLeaf,
+    spec::ABareFlowMarkReadsAsMarkedFlow,
+    spec::AQualifiedLidRsFlowMarkReadsAsMarkedFlow,
+)]
+fn attribute_named(attrs: &[syn::Attribute], name: &str) -> bool {
+    attrs.iter().any(|attribute| {
+        let path = attribute.path();
+        path.is_ident(name)
+            || (path.segments.len() == 2 && path.segments[0].ident == "lid_rs" && path.segments[1].ident == name)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     //! The verdict over functions parsed from source: the rule a report names,
-    //! flow as the absence of a failure, and the mark the shape carries.
+    //! flow as the absence of a failure, and the two marks the shape carries,
+    //! each in both of the spellings a source can write it in.
     //!
     //! The functions are parsed whole rather than assembled field by field, so
     //! what a test states is what a source could write. The file is a fixture's
@@ -153,6 +203,61 @@ mod tests {
             (read_from_the_attributes, carried.marked_leaf, unmarked.marked_leaf),
             (true, true, false),
             "the mark is read from the attributes and reaches the classification, and an unmarked function carries none",
+        );
+    }
+
+    /// The shape of the flow body `ROUTES` with `attribute` written on its
+    /// declaration, so that fixtures differing in the mark differ in nothing
+    /// else.
+    fn marked_with(attribute: &str) -> Shape {
+        shape_of(&function(&format!("{attribute} {ROUTES}")), &[])
+    }
+
+    /// The bare `#[flow]` is read as the flow mark, and the same function
+    /// marked `#[leaf]` in its place is not — nor is one carrying an attribute
+    /// of another name, one whose `flow` sits under a path other than
+    /// `lid_rs`, or one carrying no attribute at all. A reading that set the
+    /// mark for every attribute, or that confused the two pins, answers one of
+    /// those as marked.
+    #[test]
+    #[validates(spec::ABareFlowMarkReadsAsMarkedFlow)]
+    fn a_bare_flow_mark_reads_as_marked_flow() {
+        let read = ["#[flow]", "#[leaf]", "#[inline]", "#[other::flow]", ""].map(|attribute| marked_with(attribute).marked_flow);
+        assert_eq!(
+            read,
+            [true, false, false, false, false],
+            "the bare pin is the flow mark; the leaf pin, an unrelated attribute, a `flow` under another path and no attribute are not",
+        );
+    }
+
+    /// `#[lid_rs::flow]`, the spelling the pins are exported at, is read as the
+    /// flow mark too, and the same function marked `#[lid_rs::leaf]` in its
+    /// place is not — nor is one whose `flow` sits under a path other than
+    /// `lid_rs`. A reading of the bare spelling alone misses the first, and one
+    /// that tested the path's last segment alone takes the third.
+    #[test]
+    #[validates(spec::AQualifiedLidRsFlowMarkReadsAsMarkedFlow)]
+    fn a_qualified_lid_rs_flow_mark_reads_as_marked_flow() {
+        let read = ["#[lid_rs::flow]", "#[lid_rs::leaf]", "#[other::flow]"].map(|attribute| marked_with(attribute).marked_flow);
+        assert_eq!(
+            read,
+            [true, false, false],
+            "the qualified pin is the flow mark; the qualified leaf pin and a `flow` under another path are not",
+        );
+    }
+
+    /// `#[lid_rs::leaf]` is read as the leaf mark, and the same function marked
+    /// `#[lid_rs::flow]` in its place is not — nor is one whose `leaf` sits
+    /// under a path other than `lid_rs`. The bare `#[leaf]` is the counted
+    /// mark's own validator's; this is the spelling it never writes.
+    #[test]
+    #[validates(spec::AQualifiedLidRsLeafMarkReadsAsMarkedLeaf)]
+    fn a_qualified_lid_rs_leaf_mark_reads_as_marked_leaf() {
+        let read = ["#[lid_rs::leaf]", "#[lid_rs::flow]", "#[other::leaf]"].map(|attribute| marked_with(attribute).marked_leaf);
+        assert_eq!(
+            read,
+            [true, false, false],
+            "the qualified pin is the leaf mark; the qualified flow pin and a `leaf` under another path are not",
         );
     }
 }

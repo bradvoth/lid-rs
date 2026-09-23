@@ -2,10 +2,10 @@
 //! shape (`lid-rs-shape/src/lld.md`).
 //!
 //! The slice builds one `syn` pass over one crate's source: the classification
-//! of every function against README `§3.7`'s six rules, the three rule checks
-//! (A, B and V) over that classification, the signature tokens rule V reads and
-//! slice 19 will consume, and what the pass does at the five places it cannot
-//! answer. The claims below are those four groups.
+//! of every function against README `§3.7`'s six rules, the four rule checks
+//! (A, B, P and V) over that classification, the signature tokens rule V reads
+//! and slice 19 will consume, and what the pass does at the five places it
+//! cannot answer. The claims below are those four groups.
 //!
 //! **Every claim is written as `Finding` production, never as a gate.** This
 //! crate has no `level`: `check` answers findings and takes none, and `cargo
@@ -44,6 +44,78 @@
 //! The Shape table's row for `Shape` lists four things and the mark is not among
 //! them, so this claim is the one place this phase proposes a field the document
 //! does not enumerate — see the commit's `Review:` block.
+//!
+//! **Rule P is six claims; reading the two marks is three more, and keeping the
+//! flow mark out of the verdict is a tenth.** Rule P — check 17, the broken pin
+//! — reports a function pinned `#[flow]` whose body has acquired work, so the
+//! pass reads `#[flow]` the way it reads `#[leaf]`: carried on the
+//! [`Shape`](crate::Shape), changing no verdict. A source can write either pin
+//! bare or qualified, as `#[lid_rs::flow]` and `#[lid_rs::leaf]`, and a reader
+//! of one spelling misses every use of the other, so each spelling is a claim.
+//! [`ABareFlowMarkReadsAsMarkedFlow`] and
+//! [`AQualifiedLidRsFlowMarkReadsAsMarkedFlow`] are the flow mark's two;
+//! [`AQualifiedLidRsLeafMarkReadsAsMarkedLeaf`] is the leaf mark's second,
+//! beside [`TheShapeOfAMarkedFunctionCarriesTheMarkSoItIsCounted`], whose
+//! meaning is unchanged: its validator writes only the bare `#[leaf]` spelling,
+//! which is why the qualified spelling has a claim of its own. Each of the three
+//! names the other pin as its contrast. One reader serves both marks, given the
+//! mark's name (`attribute_named`), and a claim stated only of the marked
+//! function is satisfied by a reading that sets the mark for every attribute or
+//! that confuses the two names; the function marked with the other pin in its
+//! place is the fixture that falsifies both.
+//!
+//! [`AFlowMarkIsAPinNotAClassification`] is what keeps rule P reachable. Every
+//! mark claim asks only that the shape carry the mark, and every rule P claim is
+//! stated over a shape [`check`](crate::check) is given, so a
+//! [`classify`](crate::classify) that let the pin force a flow verdict would
+//! satisfy all of them while no pinned function ever reached rule P as a leaf.
+//! The claim is stated of `classify` because the verdict and the mark are set
+//! there, together, and it asks for both at once: a `#[flow]` function whose
+//! body fails a rule is a leaf, and still carries the mark. No claim states the
+//! `#[leaf]` counterpart — that a `#[leaf]` function whose body fails none of
+//! the six rules is still flow — so this claim has no sibling to keep parallel
+//! and stands for the flow mark alone.
+//!
+//! In the claims stated of [`check`](crate::check), "the `#[flow]` mark" is the
+//! mark the shape carries, whichever spelling the source wrote — as "the
+//! `#[leaf]` mark" is in rule B's. The rule is a conjunction, the mark and a
+//! leaf verdict, and a conjunction has two wrong neighbours a positive claim
+//! cannot see: the connective flipped to "or", and a rule reporting every
+//! function it is given. [`AFlowMarkedFunctionThatIsALeafIsAFindingUnderRuleP`]
+//! states both conditions, and each boundary drops one:
+//! [`AFlowMarkedFunctionThatStaysFlowIsNoFindingUnderRuleP`] keeps the mark over
+//! a flow body, and [`AnUnmarkedLeafIsNoFindingUnderRuleP`] keeps the leaf
+//! without the mark. Either boundary alone contradicts both wrong neighbours.
+//! They are two claims because a rule that dropped one condition — reporting
+//! every pinned function, or every leaf — is contradicted by one of them and
+//! not by the other.
+//!
+//! [`RulePAppliesToAPrivateFunctionRegardlessOfVisibility`] is where rule P
+//! parts from rule B: README states check 17 of "a `#[flow]` function", so a
+//! rule P that borrowed rule B's `pub` test would go silent on every private
+//! pin. Location has no claim of its own, because the document gives rule P the
+//! shape alone and no slice `mod.rs` set to be restricted to.
+//! [`TheRulePFindingNamesTheLowestFailedFRule`] is what the finding says, and it
+//! says what rule B's does: the F-number is the one thing the shape carries that
+//! a reader of the finding could not reconstruct from the rule's name, and two
+//! leaves differing only in that number are the fixture a fixed text fails.
+//!
+//! [`RulePFindingsFollowRuleBByCheckNumber`] claims one function's order and
+//! only the part of it a fixture can observe: rule P's finding after rule A's
+//! and rule B's. Rule P needs a leaf and rule V a flow function, and `check`
+//! gathers findings one shape at a time, so no function is ever a finding under
+//! both and an order between P and V is one no test can see; P after A and B is
+//! seen on one leaf that breaks all three. A clause ordering P against V would be
+//! a clause no validator could falsify, so neither the claim nor its name states
+//! one.
+//!
+//! The flow mark on [`Shape`](crate::Shape) and rule P's variant of
+//! [`Finding`](crate::Finding) are public, but the items that answer these
+//! claims (`marked_flow`, `attribute_named`, `rule_p`) are private, and a claim
+//! in this sibling module cannot link a private item. So each of the ten is
+//! stated through [`classify`](crate::classify) or [`check`](crate::check),
+//! names the mark and the rule in prose, and links only public items, as the
+//! rule A, B and V claims do.
 //!
 //! **Rule V is five claims.** The document's one line — "a flow signature uses
 //! no primitive, wrappers unwrapped" — carries the deny set, the unwrapping, and
@@ -119,10 +191,10 @@
 //!
 //! **What has no claim here, and where it lives.** `level` and the exit status
 //! are `cargo-lid-rs`'s; `shape.json` and `shape-classify.json` are written by
-//! the same caller, which is why no claim mentions a file; rule P and check 17
-//! land with the pins on a `lid-rs-macros` slice, whose paths no phase of this
-//! slice may write; rule C is the reason the threshold re-measurement is
-//! meaningful and is not a check; and the `intent_graph!()` test form is
+//! the same caller, which is why no claim mentions a file; the `#[flow]` and
+//! `#[leaf]` pins themselves are defined in `lid-rs-macros`, whose paths no
+//! phase of this slice may write, and only reading them is this slice's; rule C
+//! is the reason the threshold re-measurement is meaningful and is not a check; and the `intent_graph!()` test form is
 //! dropped for the package cycle, so nothing here claims a second entry point.
 //! The re-measurement itself is a report taken at Phase 7, not shipped code.
 //!
@@ -227,6 +299,78 @@ pub struct APublicLeafMarkedLeafIsNoFindingUnderRuleB;
 /// leaves rule B allowed.
 #[derive(Spec)]
 pub struct TheShapeOfAMarkedFunctionCarriesTheMarkSoItIsCounted;
+
+/// When [`classify`](crate::classify) reads a function carrying the `#[leaf]`
+/// mark written as the qualified path `#[lid_rs::leaf]`, the
+/// [`Shape`](crate::Shape) it answers with shall carry that mark, which the shape
+/// of the same function marked `#[lid_rs::flow]` instead does not carry.
+#[derive(Spec)]
+pub struct AQualifiedLidRsLeafMarkReadsAsMarkedLeaf;
+
+// ---- Rule P (check 17): a function pinned flow that has become a leaf -------
+
+/// When [`classify`](crate::classify) reads a function carrying the bare
+/// `#[flow]` mark, the [`Shape`](crate::Shape) it answers with shall carry that
+/// mark, which the shape of the same function marked `#[leaf]` instead does not
+/// carry.
+#[derive(Spec)]
+pub struct ABareFlowMarkReadsAsMarkedFlow;
+
+/// When [`classify`](crate::classify) reads a function carrying the `#[flow]`
+/// mark written as the qualified path `#[lid_rs::flow]`, the
+/// [`Shape`](crate::Shape) it answers with shall carry that mark, which the shape
+/// of the same function marked `#[lid_rs::leaf]` instead does not carry.
+#[derive(Spec)]
+pub struct AQualifiedLidRsFlowMarkReadsAsMarkedFlow;
+
+/// When [`classify`](crate::classify) reads a function that carries the
+/// `#[flow]` mark in either of its two spellings and whose body fails one or
+/// more of F1 through F6, the [`Shape`](crate::Shape) it answers with shall be
+/// a leaf that still carries that mark, the pin changing no verdict.
+#[derive(Spec)]
+pub struct AFlowMarkIsAPinNotAClassification;
+
+/// When [`check`](crate::check) is given a function that both carries the
+/// `#[flow]` mark and is a leaf, it shall report a [`Finding`](crate::Finding)
+/// against that function under rule P, a pin over a body that has acquired work
+/// being a broken pin.
+#[derive(Spec)]
+pub struct AFlowMarkedFunctionThatIsALeafIsAFindingUnderRuleP;
+
+/// When [`check`](crate::check) is given a function that carries the `#[flow]`
+/// mark and is flow, it shall report no [`Finding`](crate::Finding) against that
+/// function under rule P, a pin its body still keeps being no broken pin.
+#[derive(Spec)]
+pub struct AFlowMarkedFunctionThatStaysFlowIsNoFindingUnderRuleP;
+
+/// When [`check`](crate::check) is given a function that carries no `#[flow]`
+/// mark and is a leaf, it shall report no [`Finding`](crate::Finding) against
+/// that function under rule P, a leaf nobody pinned being no broken pin.
+#[derive(Spec)]
+pub struct AnUnmarkedLeafIsNoFindingUnderRuleP;
+
+/// When [`check`](crate::check) is given a function whose declaration does not
+/// say `pub` and that both carries the `#[flow]` mark and is a leaf, it shall
+/// report a [`Finding`](crate::Finding) against that function under rule P, the
+/// mark being its author's promise about that function and not about a slice's
+/// public surface.
+#[derive(Spec)]
+pub struct RulePAppliesToAPrivateFunctionRegardlessOfVisibility;
+
+/// When [`check`](crate::check) is given a function that both carries the
+/// `#[flow]` mark and is a leaf, the [`Finding`](crate::Finding) it reports
+/// against that function under rule P shall name the lowest-numbered rule of F1
+/// through F6 that the function's [`Shape`](crate::Shape) names as failed, rather
+/// than one fixed text for every broken pin.
+#[derive(Spec)]
+pub struct TheRulePFindingNamesTheLowestFailedFRule;
+
+/// When [`check`](crate::check) is given a leaf that is a finding under rules A
+/// and B as well as under rule P, it shall report the rule P
+/// [`Finding`](crate::Finding) against that leaf after the rule A and rule B
+/// findings against it, check 17 following checks 15 and 16.
+#[derive(Spec)]
+pub struct RulePFindingsFollowRuleBByCheckNumber;
 
 // ---- Rule V (check 18): the deny clause, unwrapped, in two positions ---------
 

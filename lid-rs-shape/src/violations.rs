@@ -1,6 +1,6 @@
-//! Rules A, B and V over one function's shape.
+//! Rules A, B, P and V over one function's shape.
 //!
-//! Three rules, three answers, no level: each says whether what it was given is
+//! Four rules, four answers, no level: each says whether what it was given is
 //! a violation and what it saw, and nothing here weighs one answer against
 //! another or decides what a violation costs.
 
@@ -10,10 +10,16 @@ use lid_rs::implements;
 
 use crate::{Finding, Shape, Signature, spec};
 
-/// Every finding the three rules raise against one function.
+/// Every finding the four rules raise against one function, in the order of
+/// the rules' check numbers: A (15), B (16), P (17), V (18).
 ///
-/// The rules do not order or exclude one another: a function can be a rule A
-/// violation and a rule B violation at once, and each is reported.
+/// The rules do not exclude one another: a function can be a rule A violation,
+/// a rule B violation and a rule P violation at once, and each is reported.
+/// Their order is the one thing decided here, and it is the checks' numbering
+/// rather than the order the rules happen to be declared in, so the findings
+/// against one function read in the order the checks are numbered — as a
+/// leaf's shape names the lowest-numbered of F1 through F6 it failed.
+#[implements(spec::RulePFindingsFollowRuleBByCheckNumber)]
 pub(crate) fn findings_for(
     shape: &Shape,
     signatures: &[Signature],
@@ -24,6 +30,7 @@ pub(crate) fn findings_for(
     rule_a(shape, dispatch_arms)
         .into_iter()
         .chain(rule_b(shape, slice_mods))
+        .chain(rule_p(shape))
         .chain(rule_v(shape, signatures, wrappers))
         .collect()
 }
@@ -61,6 +68,30 @@ fn rule_a(shape: &Shape, dispatch_arms: usize) -> Option<Finding> {
 fn rule_b(shape: &Shape, slice_mods: &[PathBuf]) -> Option<Finding> {
     let violating = shape.public && !shape.flow && !shape.marked_leaf && slice_mods.contains(&shape.file);
     violating.then(|| Finding::RuleB {
+        file: shape.file.clone(),
+        function: shape.function.clone(),
+        saw: format!("a leaf under F{}", shape.first_failed.unwrap_or_default()),
+    })
+}
+
+/// **P** — a function marked `#[flow]` whose verdict is a leaf is a finding.
+///
+/// The pin is its author's promise that the function stays routing, and a leaf
+/// under it is a pin over a body that has acquired work. The mark and the
+/// verdict are both read from the shape, and nothing else is: unlike rule B
+/// this rule tests no visibility and no file, because the promise is about the
+/// function and not about a slice's public surface, and unlike rule A it is
+/// given no knob. What it saw is the rule of F1 through F6 that made the
+/// function a leaf, as rule B's finding says.
+#[implements(
+    spec::AFlowMarkedFunctionThatIsALeafIsAFindingUnderRuleP,
+    spec::AFlowMarkedFunctionThatStaysFlowIsNoFindingUnderRuleP,
+    spec::AnUnmarkedLeafIsNoFindingUnderRuleP,
+    spec::RulePAppliesToAPrivateFunctionRegardlessOfVisibility,
+    spec::TheRulePFindingNamesTheLowestFailedFRule,
+)]
+fn rule_p(shape: &Shape) -> Option<Finding> {
+    (shape.marked_flow && !shape.flow).then(|| Finding::RuleP {
         file: shape.file.clone(),
         function: shape.function.clone(),
         saw: format!("a leaf under F{}", shape.first_failed.unwrap_or_default()),
@@ -195,9 +226,11 @@ const DENIED: [&str; 18] = [
 
 #[cfg(test)]
 mod tests {
-    //! The three decisions this module makes that no composition above it
-    //! could make instead: the mark that is rule B's escape, the set of names
-    //! rule V denies, and the name a written type is tested by.
+    //! The decisions this module makes that no composition above it could make
+    //! instead: the mark that is rule B's escape, the set of names rule V
+    //! denies, the name a written type is tested by, the two conditions rule P
+    //! is a conjunction of — each boundary dropping one of them — and what a
+    //! broken pin's finding says it saw.
     //!
     //! The rules that the composition could also get wrong — by dropping a
     //! finding it was handed — are validated through [`crate::check`] instead,
@@ -221,6 +254,7 @@ mod tests {
             first_failed: Some(1),
             dispatch_arity: 0,
             marked_leaf: false,
+            marked_flow: false,
         }
     }
 
@@ -231,6 +265,16 @@ mod tests {
 
     /// The `mod.rs` a fixture's slice is in.
     const SLICE_MOD: &str = "src/hello/mod.rs";
+
+    /// A file of the fixture's slice that is no slice `mod.rs`.
+    const WORK: &str = "src/hello/work.rs";
+
+    /// A leaf carrying the `#[flow]` mark: a pin over a body that has acquired
+    /// work, which is rule P's finding and the neighbour each boundary is told
+    /// apart from.
+    fn pinned_leaf(function: &str) -> Shape {
+        Shape { marked_flow: true, ..leaf(function, WORK) }
+    }
 
     /// The mark is the escape from rule B's finding, and the absence of it is
     /// not: a pass that dropped every marked function would answer none for
@@ -286,6 +330,59 @@ mod tests {
             ),
             ("String".to_string(), "Report".to_string(), "Report".to_string(), "Registry<Kind>".to_string()),
             "the name inside every wrapper the caller named, and the written name where the wrapper is not one of theirs",
+        );
+    }
+
+    /// A pin whose body is still flow is no finding under rule P, and the same
+    /// pin over a leaf is. Reading the mark and the verdict with "or" in place
+    /// of "and", or reporting every function given, answers the first; a rule
+    /// that reported nothing would miss the second.
+    #[test]
+    #[validates(spec::AFlowMarkedFunctionThatStaysFlowIsNoFindingUnderRuleP)]
+    fn a_flow_marked_function_that_stays_flow_is_no_finding_under_rule_p() {
+        let kept = rule_p(&Shape { flow: true, first_failed: None, ..pinned_leaf("kept") });
+        let broken = rule_p(&pinned_leaf("broken"));
+        assert_eq!(
+            (kept, broken.is_some()),
+            (None, true),
+            "a pin its body still keeps is no broken pin, while the same pin over a leaf is the rule's finding",
+        );
+    }
+
+    /// A leaf nobody pinned is no finding under rule P, and the same leaf
+    /// pinned is. Reading the mark and the verdict with "or" in place of
+    /// "and", or reporting every function given, answers the first; a rule
+    /// that reported nothing would miss the second.
+    #[test]
+    #[validates(spec::AnUnmarkedLeafIsNoFindingUnderRuleP)]
+    fn an_unmarked_leaf_is_no_finding_under_rule_p() {
+        let unpinned = rule_p(&leaf("unpinned", WORK));
+        let pinned = rule_p(&pinned_leaf("pinned"));
+        assert_eq!(
+            (unpinned, pinned.is_some()),
+            (None, true),
+            "not every leaf is a broken pin, only one its author pinned",
+        );
+    }
+
+    /// What rule P saw names the rule of F1 through F6 the pinned leaf's shape
+    /// names as failed, and not another: two pinned leaves differing in that
+    /// rule alone — F1 for one, F4 for the other — are told apart, so no one
+    /// fixed text answers both.
+    #[test]
+    #[validates(spec::TheRulePFindingNamesTheLowestFailedFRule)]
+    fn the_rule_p_finding_names_the_lowest_failed_f_rule() {
+        let failing = |rule: u8| Shape { first_failed: Some(rule), ..pinned_leaf("pinned") };
+        let Some(Finding::RuleP { saw: under_f1, .. }) = rule_p(&failing(1)) else {
+            panic!("a pinned leaf failing F1 is rule P's finding")
+        };
+        let Some(Finding::RuleP { saw: under_f4, .. }) = rule_p(&failing(4)) else {
+            panic!("a pinned leaf failing F4 is rule P's finding")
+        };
+        assert_eq!(
+            [(under_f1.contains("F1"), under_f1.contains("F4")), (under_f4.contains("F1"), under_f4.contains("F4"))],
+            [(true, false), (false, true)],
+            "each finding names the F-rule its own shape names as failed, and not the other's",
         );
     }
 }

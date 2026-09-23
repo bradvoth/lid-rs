@@ -88,26 +88,158 @@ rather than the verdict.
 function must stay routing and check 17 fails when it acquires work. `#[leaf]`
 on a public function is rule B's escape: a public leaf is allowed and counted,
 which is what "counted and reported" means — the mark exists to be visible, the
-shape `#[lid(free)]` copied from it. **The pins are not this slice's** — see
-"The pins are a slice of another crate" below, which is why check 17 is not in
-this slice's row either.
+shape `#[lid(free)]` copied from it. **Defining the pins is not this slice's**
+— see "The pins are a slice of another crate" below — **but reading `#[flow]`
+for rule P is, as of this amendment (2026-09-23)**: the mark is read from
+already-parsed tokens exactly as `#[leaf]` already is, and reading it needs
+nothing the defining crate alone could supply (Decisions, "Check 17 (rule
+P)...").
 
-### The rules this slice carries, and the two that are not its own
+### The rules this slice carries
 
 - **A (check 15)** — routing among `shape.dispatch_arms` or more kinds must be flow.
 - **B (check 16)** — every `pub fn` in a slice's `mod.rs` is flow or carries `#[leaf]`.
+- **P (check 17)** — a function marked `#[flow]` whose F1–F6 verdict is leaf is
+  a finding. **Reversed into this slice, 2026-09-23** — see "Rule P,
+  mechanically" below and the Decisions row it corrects.
 - **V (check 18)** — a flow signature uses no primitive, wrappers unwrapped.
   **Narrowed to README's deny clause by this slice**, per the section above.
-
-**P (check 17) is not in this slice.** It reads `#[flow]`, which lives in
-`lid-rs-macros` and which the phase policy will not let this slice's phases
-write. It lands with the pins.
 
 README states a fifth rule, **C**: the complexity threshold is uniform,
 because flow nodes hold one decision structure by F2. It has no check number
 and is not in the HLD's row for this slice. It is not a check but the *reason*
 the re-measurement below is meaningful, and it is recorded here so a reader
 does not go looking for check 19 in the wrong place.
+
+### Rule P, mechanically
+
+`Shape` gains a second mark, `marked_flow: bool`. The field itself lands by a
+hand `cascade:` commit before Phase 3 (initialized `false` in `verdict.rs`'s
+`shape_of`), because a sibling crate's exhaustive matches need the type to
+exist before this slice may touch it — "What lands by hand", item 8, below.
+This slice's own Phase 3 then writes what reads it: a `marked_flow` function
+beside `marked_leaf` (`verdict.rs:69-70`) that reads the mark through a shared
+private leaf, `attribute_named` — "Two spellings, one reader," below, which
+also corrects `marked_leaf` itself to read through the same leaf. Nothing
+about *reading* either mark differs between the two — both are read from
+source, change no verdict, and the classification stays derived from the body
+alone (README §3.7).
+
+**The predicate.** Rule P fires when `shape.marked_flow && !shape.flow` — a
+function pinned `#[flow]` whose F1–F6 verdict is leaf, exactly README's "has
+acquired work". `rule_p(shape: &Shape) -> Option<Finding>` takes no other
+argument: unlike A (`dispatch_arms`), B (`slice_mods`) or V (`signatures`,
+`wrappers`), P needs no workspace knob and no second answer — everything it
+tests is already on the one `Shape` it is given.
+
+**`saw` names the first failed rule**, the choice rule B already makes:
+`format!("a leaf under F{}", shape.first_failed.unwrap_or_default())`. A
+report that only said "acquired work" would repeat what the rule already
+means; naming the F-number is the one thing `Shape` carries that a reader of
+the finding could not otherwise reconstruct.
+
+**No visibility or location restriction.** README's check 17 reads "a
+`#[flow]` function", not "a public one" or "one in a slice's `mod.rs`" —
+unlike rule B, rule P is not scoped to `slice_mods` and does not test
+`shape.public`. A private function pinned `#[flow]` that regresses to a leaf
+is exactly as much a broken pin as a public one; the mark is the author's own
+promise about that function, not a promise about the slice's surface.
+
+**Ordering.** `findings_for` chains `rule_p` between `rule_b` and `rule_v`,
+matching README's check numbering (15, 16, 17, 18) rather than the order the
+rules happen to be declared in, so a function violating more than one rule
+reports in check-number order — the same convention `first_failed` already
+uses for F1–F6.
+
+**Caution checked: this crate reads itself.** No function in `lid-rs-shape`'s
+own `src/` carries either spelling of `#[flow]` today (see the ratchet
+measurement below), so self-application raises no rule-P finding the way the
+rule-B burn-down found one for `classify`. `attribute_named` is a generic
+name-matching test with no function-name-based special case, and no fixture in
+`verdict.rs` or `violations.rs` names a real function, so adding it — and
+rewriting `marked_leaf` onto it — changes no existing test's verdict.
+
+**The conjunction, pinned by two boundary claims.** `marked_flow &&
+!shape.flow` has two wrong neighbours a claim must rule out on its own —
+`marked_flow || !shape.flow` (the connective flipped to `||`) and an
+always-`Some` `rule_p` that reads neither field. A pinned function that
+**stays** flow (`marked_flow: true, flow: true`) must give no finding: this is
+the boundary `lid-rs-macros/src/lld.md:595-597` already asked for — "a fixture
+function pinned `#[flow]`... beside a pinned flow body that it must not
+\[report\]" — and it is a finding the `||` reading would wrongly raise, so the
+same fixture also falsifies that mistake. An **unmarked** leaf
+(`marked_flow: false, flow: false`) must give no finding too: this is a
+second, independently-nameable boundary — "not every leaf is a broken pin,
+only one actually pinned" — and it independently falsifies both the `||`
+mistake and an always-`Some` `rule_p`, the same way the marked-and-flow case
+does from the opposite corner of the truth table. Two claims, not one,
+matching this document's own precedent for splitting independently
+falsifiable statements (Decisions, "F1–F6 are six claims, not one").
+
+**Two spellings, one reader.** The real pins are used in exactly one place in
+this tree, `lid-rs/tests/ui/pass/pins.rs`, and every use there — `:7`, `:12`,
+`:20`, `:27`, `:30`, `:37` — writes the **qualified** path,
+`#[lid_rs::flow]`/`#[lid_rs::leaf]`, never the bare form. `marked_flow`'s
+planned body, `attrs.iter().any(|a| a.path().is_ident("flow"))`, recognises
+only the bare spelling and misses every one of those six real uses — the same
+gap `marked_leaf` already has today, landed at `12ec913` before this
+qualified spelling was on anyone's radar. Both marks are corrected together,
+by one shared private leaf rather than two copies: `fn attribute_named(attrs:
+&[syn::Attribute], name: &str) -> bool`, matching a path against `name`
+either bare (`path.is_ident(name)`) or as the two-segment form
+`lid_rs::<name>` (`path.segments.len() == 2 && path.segments[0].ident ==
+"lid_rs" && path.segments[1].ident == name`) — one boolean expression inside
+one `.any()` closure, no `match`/`if`, so it stays a leaf with dispatch arity
+0 exactly as `marked_leaf` is today; shape-clean by the same argument.
+`marked_leaf` becomes `attribute_named(attrs, "leaf")` and `marked_flow`
+becomes `attribute_named(attrs, "flow")`. **Measured, so the fix is not a
+silent behaviour change to rule B's existing counts:** every `#[leaf]`/
+`#[lid_rs::leaf]` use in a crate `src/` —
+
+```console
+grep -rn '#\[leaf\]\|#\[lid_rs::leaf\]' --include='*.rs' */src
+```
+
+— is 28, every one of them the bare spelling; zero use the qualified form.
+`marked_leaf` recognising `#[lid_rs::leaf]` too therefore changes no existing
+finding or count, only closes a latent gap for a consumer who has not written
+one yet.
+
+**Shape-clean.** `marked_flow`, `rule_p` and the shared `attribute_named` are
+all private, non-routing leaves — a boolean expression and, for `rule_p`, one
+`.then()` call, dispatch arity 0 — classified exactly as `marked_leaf` and
+`rule_a` already are. None is `pub`, so rule B does not reach them; none
+routes among kinds, so rule A does not; none is flow, so rule V does not.
+Adding them raises this crate's own `ShapeCounts` by zero.
+
+### The ratchet: rule P adds zero findings today
+
+`ShapeCounts` refuses any rise in a slice's own findings count, so a new rule
+must be measured before it is built, not after. `#[flow]` reaches source only
+through the pins `lid-rs-macros` exports (`lid-rs-macros/src/lib.rs:75-81`),
+and the crates the shape pass classifies are `project.library_members()`'s —
+every workspace member with a library target, `xtask` excluded for having
+none (`Project::library_members`, `cargo-lid-rs/src/project.rs:116-122`).
+Verified 2026-09-23:
+
+```console
+grep -rn '#\[flow\]\|#\[lid_rs::flow\]' --include='*.rs' \
+  lid-rs/src lid-rs-macros/src lid-rs-shape/src cargo-lid-rs/src \
+  lid-rs-pipeline/src xtask/src
+```
+
+Two hits, both inside `lid-rs-macros/src/expand.rs` (`:387`, `:399`) — a `///`
+doc comment naming the attribute in prose, not an attribute written on a real
+function. There are **two** actual invocations anywhere in the tree, both in
+`lid-rs/tests/ui/pass/pins.rs`, a trybuild fixture under `tests/`, which the
+shape pass never reads (`classify` walks a crate's `src/`, not `tests/`) and
+which the population above excludes for the same reason: `:7` and `:30`, and
+both write the **qualified** form, `#[lid_rs::flow]`, never the bare
+`#[flow]` this grep also asks after — matching "Two spellings, one reader",
+below. **Zero functions in any member's `src/` carry either spelling, so
+rule P adds zero findings on landing** — this slice's own `ShapeCounts` row
+is unaffected and stays at `warn`, for the reasons the two other open rules
+(A and V) already give.
 
 ### What a signature carries, and whose function it is
 
@@ -210,7 +342,7 @@ catalog needs nothing: it derives `-p` from `publishing_members`
 
 ### The ramp, and what records it
 
-`level` makes the first landing honest: this slice's three checks denying
+`level` makes the first landing honest: this slice's four checks denying
 against a tree of unclassified functions would block the slice's own gate.
 The default when `shape.level` is absent — which is this workspace's state today, since the root
 `Cargo.toml` holds only `mutation_scope` and no
@@ -320,7 +452,8 @@ stop:
 | One entry point: `cargo lid-rs shape`, not `intent_graph!()` | `cargo-lid-rs` → `lid-rs-shape` → `lid-rs`, acyclic | (a) `lid-rs` takes `lid-rs-shape` as a **dev**-dependency — cargo permits dev cycles, but `$crate::` cannot reach it, so `intent_graph!` must emit an absolute `::lid_rs_shape::` path, making it **every consumer's** dev-dependency and requiring a line in `cargo-lid-rs/templates/manifest_tables.toml`. (b) `lid-rs-shape` carries no citations, so `lid-rs` may depend on it normally — rejected: a slice with no citations fails checks 10 and 11 and is outside the methodology. | Any crate with citations depends on `lid-rs` (`expand.rs:35`), and `intent_graph!`'s emitted test would make `lid-rs` depend back: a package cycle that fails at manifest resolution. The chosen direction adds no edge to any consumer and needs no absolute-path emission. The checks still gate at every phase through the pipeline's command tables. The cost is a README §3.7 narrowing, Deferred 7. |
 | Rule V is narrowed to README's **deny clause** | Primitive names and README's wrappers, as injected constants | Implement README's allow-list now; wait for slice 17 | README §3.6 states V as an **allow-list** (README.md:513-516), and an allow-list needs the set of vocabulary names, which nothing in the tree holds — slice 17 chose not to build a `TRACEABLES` registry. Constraint 2 forbids resolving a type token, so the deny clause is what a token pass can decide today. The narrowing is named in the claim and owed a README amendment (Deferred 6). |
 | The crate reads no workspace metadata; the caller injects it | `check` takes the three knobs and the set of slice `mod.rs` paths as arguments | Read the metadata in `lid-rs-shape`; hard-code README's defaults | `setting_in`, `workspace_setting` and `root_package_setting` are private and live in `cargo-lid-rs` (`project.rs:232`, `:238`, `:261`), which `lid-rs-shape` cannot depend on (HLD `SHAPE --> CARGO`). Injection is the only direction available, and it also gives rule B the layout knowledge the pass cannot derive. |
-| Check 17 (rule P) is **not** in this slice | Rules A, B and V here; P with the pins | Build all four here; defer B as well | `#[flow]` lives in `lid-rs-macros`, and `seat_of` refuses every path under it before any table is consulted: a companion exists only when the own crate is a proc-macro crate (`policy.rs:60-73`), and `lid-rs-shape` is a plain lib. No phase of this slice can write the pins, so a slice claiming check 17 cannot run its own phases. |
+| Whether check 17 (rule P) is this slice's | **Reversed 2026-09-23 (this amendment): P is in this slice.** `Shape` gains `marked_flow` (mirrors `marked_leaf`); `rule_p` (mirrors `rule_a`) fires when `shape.marked_flow && !shape.flow` | *Originally chosen*: rules A, B and V here, P landing with the pins on a `lid-rs-macros` change branch, on the argument that `#[flow]` "lives in `lid-rs-macros`" and no phase of this slice can write it. Also considered and rejected then: build all four here, deferring B as well. **Rejected today**: a separate `lid-rs-macros` slice to hold rule P | The original reasoning conflated *defining* the pin (genuinely `lid-rs-macros`'s, unaffected by this amendment: `seat_of` still refuses every phase-written path under it, `policy.rs:60-73`) with *reading* it, which needs no dependency on the defining crate at all. `marked_leaf` (`verdict.rs:69-70`, landed for rule B at `12ec913`) reads `#[leaf]` over already-parsed tokens; the pins already exist and are re-exported (`lid-rs-macros/src/expand.rs:387-400`, `lid-rs-macros/src/lib.rs:75-81`, `pub use ::lid_rs_macros::{flow, leaf};` at `lid-rs/src/lib.rs:57`), so nothing about *reading* `#[flow]` was ever blocked by phase policy — only *writing* the macro was, and rule P writes no macro. A separate `lid-rs-macros` slice for rule P would put one shape-pass rule in a different crate from its three siblings (A, B, V) for a reason — "no phase here can write the pin" — that was never actually about the rule, only about the pin's own definition. |
+| How the `shape_report` cascade lands | Two stacked branches — `lld/lid-rs-shape--rule-p` (this one), then `lld/shape_report--rule-p` on top — squashed into **one** commit on `main`, after the latter's own Phase 7 gate passes | (a) Land this slice alone once its own Phase 7 gate passes, then `shape_report`'s separately, keeping "one commit per slice" literal; (b) fold `shape_report`'s whole rework into this slice's own phases | Pipeline.md gives the reason for "one commit per slice" as legibility, not indivisibility: "`main` reads as one commit per slice and the `lld/*` branch keeps the refinement narrative forever" (`pipeline.md:30-32`) — itself in service of the workspace's harder constraint, tenet 2, "no development window where the repo would fail its own methodology." (a) violates that harder constraint directly: this slice's own main commit would ship the hand cascade's `Finding::RuleP { .. } => todo!()` arms in `cargo-lid-rs`, reachable and panicking the instant any consumer's own `#[flow]` pin regresses to a leaf — a non-deployable `main` for however long `shape_report`'s own slice takes. (b) is unavailable: `policy::allowed_paths` scopes a phase to its own slice, and `shape_report` is a different crate's module. The proc-macro companion mechanism already accepts the same trade at smaller scale — a slice's phases write both its own crate and its companion (`lid-rs-macros/src/lld.md`, "What Phase 3 writes in the companion"), landing as one slice's commits rather than two, because the two crates are not independently deployable mid-slice. This pair is two slices' worth of phases rather than one crate's companion, but the constraint has the same shape: the cascade's `todo!()` arms make this slice alone non-deployable until `shape_report`'s own Phase 7 replaces them, so the grouping rule treats the pair as one landing unit, exactly as `main gets one commit per slice` already yields to its own purpose — that every `main` commit builds, passes and is deployable — for a companion. |
 | The classification is derived, the marks only pin | F1–F6 from the body; `#[flow]`/`#[leaf]` as pins | Classify by attribute | README §3.7: a marker is "evaded by omitting it". A derived classification cannot be opted out of, which is the whole point of rule A. |
 | F1–F6 are six claims, not one | One claim per rule, plus one for the verdict they compose | One claim "a function is flow iff F1–F6", table-driven | Each F-rule is a decision, and §0's rule makes every decision a claim. Check 14 binds one validator per claim, so one claim over six rules forces a single table-driven test whose failure names the table row rather than the rule; six claims give six validators that each name their rule, which is what a report needs. |
 | The threshold is measured, not changed | This slice reports the warnings-at-1 join in its Phase 7 commit | Lower it to 1 here; leave it unmeasured | Six hundred warnings at 1 is what made the number a measurement. Applying a conclusion in the commit that produces the evidence leaves no step at which the evidence could have said otherwise. |
@@ -481,7 +614,7 @@ or verified against the source.
 | `lid_rs_shape` | The crate: a `syn` pass over one crate's source, resolving nothing, reading no workspace metadata. |
 | `lid_rs_shape::classify` | Every function of a crate to flow or leaf, with the F-number a leaf failed first, and the arm count and kind that rule A reads. |
 | `lid_rs_shape::Shape` | One function's verdict: its name, whether it is flow, why not, and its dispatch arity. |
-| `lid_rs_shape::check` | Rules A, B and V over a classification, with the knobs and the slice `mod.rs` set as arguments, answering every violation as a `Finding`. **No `level`:** whether a finding is fatal is the caller's, and this crate returns data. Rule P is not here — it lands with the pins. |
+| `lid_rs_shape::check` | Rules A, B, P and V over a classification, with the knobs and the slice `mod.rs` set as arguments, answering every violation as a `Finding`. **No `level`:** whether a finding is fatal is the caller's, and this crate returns data. Rule P needs no knob of its own — its predicate reads only the `Shape` it is given (see "Rule P, mechanically", above). |
 | `lid_rs_shape::Finding` | One rule violation: the rule, the function, and what it saw. |
 | `lid_rs_shape::signatures` | **Every** function's parameter and **return** type tokens — not only flow nodes and not only the `Ok` type — and the owner of each. Rule V reads the type tokens and slice 19 consumes them; the owner is what lets a consumer read a written `Self`. |
 | `lid_rs_shape::Signature` | One function's written signature: the `file` and `function` the two answers join on, `parameters` in declaration order, `returns` whole, and `owner` — the `impl` block's self type as written, the `trait`'s name, or none for a free function. Every field is tokens the source wrote, so a `Self` in either type position stays `Self` and the owner is what explains it. |
@@ -536,25 +669,34 @@ than holding it back for a release that would serve nobody.
 
 ## The pins are a slice of another crate
 
-`#[flow]` and `#[leaf]` live in `lid-rs-macros`. They are **not** items of this
-slice and carry no row in the Shape table above, because no phase of this slice
-can write them: `seat_of` refuses every path under `lid-rs-macros` before any
-table is consulted, a companion existing only when the own crate is a
-proc-macro crate (`cargo-lid-rs/src/phase/policy.rs:60-73`), and
-`lid-rs-shape` is a plain lib.
+`#[flow]` and `#[leaf]` are **defined** in `lid-rs-macros`. They are **not**
+items of this slice and carry no row in the Shape table above, because no
+phase of this slice can write them: `seat_of` refuses every path under
+`lid-rs-macros` before any table is consulted, a companion existing only when
+the own crate is a proc-macro crate (`cargo-lid-rs/src/phase/policy.rs:60-73`),
+and `lid-rs-shape` is a plain lib.
 
 They are therefore a slice of `lid-rs-macros` with `lid-rs` as companion,
 exactly as `claim` is — with its own `lld.md` at
 `lid-rs-macros/src/<slice>/lld.md`, its own Phase 1, its own claims, and its
-own human-committed `compile-time-accepted`. **Check 17 lands with it.** That
-slice owes three answers this one does not: where `#[flow]`/`#[leaf]` are
-re-exported from so user code can `use` them; whether they are accepted on
-`impl` methods, trait methods and closures; and what they expand to, which is
-their input unchanged.
+own human-committed `compile-time-accepted`. That slice answers three
+questions this one does not, and — unlike rule P — all three have already
+landed, "established by spike" (`lid-rs-macros/src/lld.md`, "The shape
+pins"): the pins are re-exported from `lid-rs`'s crate root, so consumer code
+writes `use lid_rs::{flow, leaf};` and never names `lid-rs-macros`; they are
+accepted on free functions, inherent methods, trait method declarations and
+trait-impl methods (`lid-rs-macros/src/lib.rs:64-81`); and they expand to
+their input unchanged (`passthrough_pin`, `lid-rs-macros/src/expand.rs:395`).
+
+**Reading the mark is a different question from defining it, and check 17
+does not land with the pins.** `marked_flow` reads `#[flow]` off already-parsed
+tokens exactly as `marked_leaf` reads `#[leaf]`, so rule P needed nothing from
+the defining crate — only *writing* `#[flow]`/`#[leaf]` themselves ever did,
+and this slice writes neither (Decisions, "Check 17 (rule P)...", above).
 
 ## What lands by hand
 
-Seven things no phase of this slice may write, stated as a plan:
+Nine things no phase of this slice may write, stated as a plan:
 
 1. **The crate's membership.** `lid-rs-shape` added to the root `Cargo.toml`'s
    `members`, and to `[workspace.dependencies]`; plus
@@ -630,11 +772,129 @@ Publication is not a hand commit but is an obligation of the same set:
    disagreed for the length of one commit, which is the drift this item
    exists to prevent.
 
-7. **The pipeline's check assignment.** `pipeline.md:220` gives the `shape`
-   command checks **15, 16, 17 and 18**; this slice excludes 17, which lands
-   with the pins on a `lid-rs-macros` slice. That document is owed the
-   amendment, and no Deferred entry carries it — Deferred 7 covers only README
-   §3.7's test form.
+7. **Moot.** `pipeline.md:220` already gives the `shape` command checks **15,
+   16, 17 and 18** — the row was written for the corrected reality before this
+   document caught up to it. This item once asked for that document to be
+   amended to *add* 17; there is nothing left to add, and no Deferred entry
+   ever carried it.
+
+8. **The `cargo-lid-rs::shape_report` cascade — a hand commit for the type,
+   a stacked branch for the rule.** `Finding::RuleP` is a new,
+   non-`#[non_exhaustive]` enum variant, and `cargo-lid-rs/src/shape_report/
+   mod.rs` matches `lid_rs_shape::Finding` exhaustively in three production
+   functions (`relative_to`, `counted`, `parts_of`) and one test helper
+   (`named`), none carrying a wildcard arm — `cargo check --all-targets`
+   builds the whole workspace, so the moment `Finding::RuleP` exists,
+   `cargo-lid-rs` fails to compile until each of the four is touched. The same
+   file's test fixture `pinnable` (`shape_report/mod.rs:969-970`) builds a
+   `Shape` by struct literal with no `..` spread, so `Shape::marked_flow`
+   breaks it the same way. **This slice's own two fixtures break identically**
+   and are not exempt for being this slice's own: `lib.rs:384-394`'s `leaf`
+   and `violations.rs:215-225`'s `leaf` are both bare `Shape { .. }` literals
+   with no `..` spread. Neither `shape_report`'s files are this slice's to
+   edit outright: `shape_report` is `cargo-lid-rs`'s own module, a different
+   crate and a different slice, and `policy::allowed_paths` scopes a phase to
+   its own slice. **No ordering of one change branch satisfies both
+   constraints at once** — `shape_report` cannot gain a `Finding::RuleP` arm
+   before the variant exists, and this slice's own Phase 3 seat may not edit
+   `shape_report` — so the cascade splits into two landings:
+
+   - **A hand `cascade:` commit, on this branch, after Phase 2 and immediately
+     before Phase 3.** It adds the shared type-level interface —
+     `Finding::RuleP { file, function, saw }` and `Shape::marked_flow: bool`
+     (initialized `false` in `verdict.rs`'s `shape_of` until Phase 3 writes the
+     real `marked_flow` fn that reads the attribute) — and everything that
+     type addition forces to keep the whole workspace compiling, in three
+     groups: (a) this crate's own two `leaf` fixtures (`lib.rs:384-394`,
+     `violations.rs:215-225`) each gain `marked_flow: false`; (b) this crate's
+     own `under` (`lib.rs:420-428`), an exhaustive `Finding` match used by
+     `reported()` throughout this crate's own tests, gains a **real** arm,
+     `Finding::RuleP { function, .. } => ("P", function.clone())` — not
+     `todo!()`, because Phase 5's own validators for `rule_p` construct
+     `Finding::RuleP` values and read them back through `reported()`, and a
+     `todo!()` there would panic every one of them instead of letting them
+     fail normally, which is what "confirm red against `todo!()`" requires;
+     (c) in `cargo-lid-rs/src/shape_report/mod.rs` only, exactly the compile
+     fixes nothing in *this* slice's own test suite ever reaches: a
+     `Finding::RuleP { .. } => todo!()` arm in `relative_to`, `counted`,
+     `parts_of` and the test helper `named`, and `marked_flow: false` in the
+     `pinnable` fixture — `todo!()` is safe here specifically because no test
+     in `lid-rs-shape` calls a `cargo-lid-rs` function, cross-crate, at all.
+     Nothing else in `shape_report` moves — no `Counts.p` field, no
+     `"| P | {} |"` table row, no reworded claim. This slice's own Phase 3
+     then skeletons signatures for `marked_flow` and `rule_p` with `todo!()`
+     bodies over the types the cascade already declared, exactly as every
+     other Phase 3 skeletons over an existing type; Phase 7 is what writes
+     their real bodies, matching the Phases paragraph below — Phase 3 does
+     not write real logic for these any more than for any other leaf. The
+     Shape table's own rows for `marked_flow`/`rule_p`, and for
+     `Finding::RuleP`, are a **hand edit** to this document, not a phase's:
+     `policy::allowed_paths` gives no phase this file to write, so a row
+     reflecting what Phase 3 skeletoned is landed by hand once Phase 3 exits,
+     the same way item 2b's `pub mod spec;` line is.
+   - **`lld/shape_report--rule-p`, a second slice's change branch, stacked on
+     top of this one.** It runs its own Phases 1–8, replacing the three
+     `todo!()` production arms (`relative_to`, `counted`, `parts_of`) with
+     real bodies, adding a `p: usize` field to `Counts`, a `"| P | {} |"` row
+     in `document_for`'s table ordered between B and V per check numbering
+     (which also shifts `parts_of`'s rank for V, `unparsable` and
+     `unreachable` up by one), and — at its own Phase 8, with
+     `#[deprecated]` aliases — a rename of the two claims whose doc text names
+     the fixed order by letter, `FindingsSortFirstByRule`
+     (`shape_report/spec.rs:295-299`) and
+     `TheCountTableHasOneRowPerRuleInAFixedOrder` (`shape_report/spec.rs:
+     363-369`), from "A, B, V, unparsable, unreachable" to "A, B, P, V,
+     unparsable, unreachable". At least ten of that file's own tests assert
+     either the table's literal text or a bare `Counts` struct literal and
+     need the same insertion.
+
+   **The cascade's arms grow existing rule-A findings, they do not create new
+   ones.** `relative_to`, `counted`, `parts_of` (in `shape_report`) and
+   `under` (in this crate) are each already leaves — every arm is a struct or
+   tuple literal, not "a single call," so F2 already fails them — routing
+   among 5 kinds, which is already `>= dispatch_arms` (3), so each is already
+   a rule-A finding today. The cascade's sixth arm makes each function route
+   among 6 kinds instead of 5: `ShapeCounts` does not rise, because the
+   finding already existed, but the finding's own `saw` text embeds the arm
+   count, so both `lid-rs-shape/docs/intent/shape.md` and
+   `cargo-lid-rs/docs/intent/shape.md` go stale the moment the cascade lands
+   and must be regenerated (`cargo lid-rs shape`) against the branch build —
+   the same caution the `classify`/`#[leaf]` burn-down (above) already gives
+   for a line-shifting edit, generalised to an arm-count-shifting one.
+
+   **Landing.** The two branches squash into **one** commit on `main`, after
+   `lld/shape_report--rule-p`'s own Phase 7 gate passes — Decisions, "How the
+   shape_report cascade lands," below. Not optional either way: without the
+   hand commit, this slice's own Phase 3 exit check (`cargo check
+   --all-targets`) is unsatisfiable, the same coupling the pins themselves
+   already forced onto this list; without the stacked branch landing before
+   `main`, `main` would carry `todo!()` arms a consumer's own `#[flow]` pin
+   could reach.
+
+9. **A landing-time documentation commit, correcting text this amendment makes
+   stale outside this slice.** None of the following is this slice's to edit
+   directly — three are `lid-rs-macros`'s and one is the HLD's/README's own —
+   so each is recorded here as an obligation timed to the squash landing
+   above, the same way item 7 above once recorded a pipeline amendment that
+   turned out already done:
+   - `lid-rs-macros/src/lld.md:201-203` — "the check that fails when it
+     acquires work, rule P, is a later change (Deferred 2), so today the mark
+     is a declaration nothing compares" is false the moment this slice's
+     Phase 7 lands; and its own Deferred 2 (`:585-597`), "Rule P (check 17),
+     the pin read against the classification," is closed by this amendment
+     rather than by the two-slice sequence it predicted (a `lid-rs-shape`
+     Phase 8 for `flow`, then a `lid-rs-macros` claim) — this slice added
+     `marked_flow` directly instead, without a Phase 8 of its own.
+   - `lid-rs-macros/src/lib.rs:65-69` — the `flow` proc-macro's own doc
+     comment, "no check reads `flow` yet; `lid-rs-shape` reads only `leaf`,"
+     is the same staleness in the macro's own rustdoc.
+   - `lid-rs/docs/intent/hld.md:198` — slice 18's row lists "rule P and the
+     `#[flow]`/`#[leaf]` pins (a `lid-rs-macros` slice)" under "Not
+     delivered"; only the pins themselves belong there once this lands, not
+     rule P.
+   - `README.md:2006` — "Not built: rule P (17) — `#[flow]`/`#[leaf]` exist but
+     only `#[leaf]` gates rule B" needs the same correction, line-neutral per
+     hunk so the surrounding limits list does not reflow.
 
 ## Burn-down: the shape ramp's one rule-B finding is pinned
 
@@ -717,6 +977,201 @@ edits, no Phase 3 skeleton, no Phase 5 red set).
 rule-V findings survive this amendment untouched — A needs restructuring and V
 needs Stage 4's noun types, both later work. `lid-rs-shape` stays under `warn`
 in `[workspace.metadata.lid_rs.shape.slices]` until those amendments land.
+
+## Amendment: rule P (check 17, "Broken pin") moves into this slice
+
+**Amendment 2026-09-23.** This document previously excluded check 17 on the
+argument that `#[flow]` "lives in `lid-rs-macros`, and... the phase policy
+will not let this slice's phases write \[it\]" (the retired text of Behaviour's
+"P (check 17) is not in this slice" and Decisions' "Check 17 (rule P) is not
+in this slice" rows, both corrected above). That argument is true of
+*defining* the pin and false of *reading* it: the leaf-pins change (`12ec913`)
+already reads `#[leaf]` syntactically inside this crate, from tokens `syn`
+parsed, with no dependency on `lid-rs-macros` at all. `#[flow]` is read the
+same way. Reversed: check 17 lands here, in this slice, alongside A, B and V.
+
+**What changes, mechanically** (full detail in Behaviour's "Rule P,
+mechanically" and "The ratchet", above):
+
+- `Shape` gains `marked_flow: bool`, populated by a new private `marked_flow`
+  fn in `verdict.rs`, `attribute_named(attrs, "flow")`.
+- `verdict.rs` gains a new private, shared `attribute_named(attrs: &[syn::
+  Attribute], name: &str) -> bool`, recognising a bare mark
+  (`path.is_ident(name)`) or the qualified form `lid_rs::<name>`; `marked_leaf`
+  is rewritten onto it too, `attribute_named(attrs, "leaf")` — "Two spellings,
+  one reader," above.
+- `violations.rs` gains a new private `rule_p(shape: &Shape) -> Option<Finding>`,
+  mirroring `rule_a`'s shape: `(shape.marked_flow && !shape.flow).then(|| ...)`,
+  with `saw` naming the first failed F-rule as rule B's `saw` already does.
+  It takes no workspace knob.
+- `Finding` gains a `RuleP { file, function, saw }` variant, the same three
+  fields `RuleA` and `RuleB` carry.
+- `findings_for` chains `rule_p` between `rule_b` and `rule_v`, so a function
+  violating more than one rule reports in check-number order (15, 16, 17, 18).
+- Rule P applies to every function regardless of visibility or location —
+  README's check 17 says "a `#[flow]` function", with none of rule B's
+  `slice_mods`/`public` restriction.
+- This crate's own `under` test helper (`lib.rs:420-428`) gains a real
+  `Finding::RuleP` arm in the hand cascade, not at Phase 3 — item 8, "What
+  lands by hand," above.
+
+**Ten new claims, proposed for Phase 2** (agent proposes, human approves;
+nothing here binds Phase 2's wording), each independently falsifiable — this
+document's own convention for splitting a rule's requirements (Decisions,
+"F1–F6 are six claims, not one"; rule B's own three):
+
+1. `ABareFlowMarkReadsAsMarkedFlow` — `#[flow]` on a declaration is read as
+   `Shape::marked_flow`.
+2. `AQualifiedLidRsFlowMarkReadsAsMarkedFlow` — `#[lid_rs::flow]` is read the
+   same way; the two are one claim each because "Two spellings, one reader,"
+   above, is itself two independently falsifiable readings of one attribute,
+   the same split F1–F6 already uses.
+3. `AFlowMarkedFunctionThatIsALeafIsAFindingUnderRuleP` — the positive case:
+   `marked_flow && !flow` is a finding.
+4. `AFlowMarkedFunctionThatStaysFlowIsNoFindingUnderRuleP` — the first
+   boundary: `marked_flow && flow` gives none — the fixture
+   `lid-rs-macros/src/lld.md:595-597` asked for, "a pinned flow body that
+   \[the check\] must not \[report\]."
+5. `AnUnmarkedLeafIsNoFindingUnderRuleP` — the second boundary: `!marked_flow
+   && !flow` gives none, so "not every leaf is a broken pin" is asserted, not
+   assumed.
+6. `RulePAppliesToAPrivateFunctionRegardlessOfVisibility` — a private
+   `#[flow]`-marked leaf is a finding exactly as a public one is; the fixture
+   is rule B's own `an_unmarked_public_leaf...` test's shape with `public:
+   false`.
+7. `TheRulePFindingNamesTheLowestFailedFRule` — `saw` is
+   `format!("a leaf under F{}", first_failed...)`, not a constant string;
+   falsified by two fixtures differing only in `first_failed`.
+8. `RulePFindingsFollowRuleBByCheckNumber` — a shape triggering A, B and P at
+   once (public, in a slice `mod.rs`, unmarked `#[leaf]`, marked `#[flow]`,
+   routing among `dispatch_arms` or more kinds as a leaf) reports `[A, B, P]`,
+   not `[P, A, B]` or any other order — observable directly against `rule_a`'s
+   and `rule_b`'s own existing fixtures. **Narrowed**: the claim states P
+   follows A and B, not P before V. P needs a leaf and V needs flow
+   (`violations.rs:76-78`), and `check` puts every shape through
+   `findings_for` one shape at a time, so no function's findings ever hold
+   both a rule P and a rule V entry for an ordering between them to be
+   observed.
+9. `AQualifiedLidRsLeafMarkReadsAsMarkedLeaf` — beside, not replacing,
+   `TheShapeOfAMarkedFunctionCarriesTheMarkSoItIsCounted`: `#[lid_rs::leaf]` is
+   read as `Shape::marked_leaf` too. This is `marked_leaf`'s own half of "Two
+   spellings, one reader," and gets one claim rather than two the way flow's
+   does, because the bare-spelling half is already the existing claim's
+   assertion — unchanged meaning, no rename, no `#[deprecated]` alias, the
+   same as any other addition to an established behaviour. Checked: the gated
+   claim's own validator (`verdict.rs:149-158`,
+   `the_shape_of_a_marked_function_carries_the_mark_so_it_is_counted`) writes
+   only the bare `#[leaf]` spelling in its fixtures, never `#[lid_rs::leaf]` —
+   which is exactly why the qualified spelling needed a claim of its own, and
+   the gated claim's own assertion stands unchanged.
+10. `AFlowMarkIsAPinNotAClassification` — when `classify` reads a function
+    marked `#[flow]` (either spelling) whose body fails one of F1–F6, the
+    `Shape` it answers with shall be a leaf and shall still carry the mark:
+    the pin does not force `flow: true`. Guards rule P's reachability — a
+    `classify` that let the mark override the verdict would satisfy the other
+    nine claims while making rule P's own positive case (claim 3) unreachable,
+    against "pins, not classifications" (Behaviour, "The classification, and
+    what the pins are for," above). Stated of `classify`, to be validated
+    through `shape_of` (`verdict.rs:14-26`), the one function that sets `flow`
+    from `first_failed` and `marked_flow` from the attribute in the same
+    struct literal. Checked first, per the PO ruling: no existing claim states
+    the `#[leaf]` counterpart — that a `#[leaf]`-marked function whose body
+    satisfies F1–F6 is still classified flow — so this claim has no sibling to
+    keep parallel; it stands for the flow mark alone.
+
+**Existing gated claims: none of this slice's change meaning.** Claim 9 adds
+to what `TheShapeOfAMarkedFunctionCarriesTheMarkSoItIsCounted` covers without
+changing what it already asserts, so it is new, not a rename. Claim 10 is new
+for the same reason: nothing in this slice bounded `classify`'s own verdict
+for a `#[flow]`-marked function before this amendment. Nothing else in
+`lid-rs-shape` cited rule P before this amendment, so claims 1–8 are additions
+too. Two claims of a *different* slice do change meaning, and neither is this
+slice's to correct (item 8, "What lands by hand", above):
+`cargo-lid-rs::shape_report`'s `FindingsSortFirstByRule` and
+`TheCountTableHasOneRowPerRuleInAFixedOrder` each state the fixed order as
+"A, B, V, unparsable, unreachable" and become false the moment a P row is
+expected between B and V. That slice's own Phase 8 reword, on its own change
+branch, is what corrects them.
+
+**The ratchet.** Verified by grep (Behaviour, "The ratchet: rule P adds zero
+findings today", above): no function in any workspace member's `src/` carries
+either spelling of `#[flow]` today, so rule P adds zero findings on landing
+and this slice's own `ShapeCounts` row is unaffected.
+
+**Rejected.** A separate `lid-rs-macros` change branch to hold rule P — see
+the Decisions row this amendment rewrites, above, for the full argument: the
+check needs only the mark on parsed tokens, which this crate already reads for
+`#[leaf]`, so nothing about rule P was ever blocked by the pins living
+elsewhere.
+
+**Mutation scope while the cascade's `todo!()` arms are unreplaced.**
+`mutation_scope = "diff"` (root `Cargo.toml:43`), so `cargo lid-rs mutants`
+scopes to `git diff main` (`write_diff_file`, `cargo-lid-rs/src/mutants.rs`,
+`args(["diff", base])`) — a **two-dot** diff, the plain difference between
+this branch's tip and whatever `main` currently is, not the three-dot,
+merge-base form. If `main` moves after this branch is cut, that two-dot diff
+takes in everything `main` changed too, over-scoping the run; the standing
+practice this document assumes, unstated until now, is that the branch is
+rebased onto `main` immediately before Phase 7, so the diff `cargo lid-rs
+mutants` reads is this branch's own. The hand cascade's edits to
+`cargo-lid-rs/src/shape_report/mod.rs` are part of that diff, and this
+slice's own Phase 7 runs before `lld/shape_report--rule-p` exists to replace
+their `todo!()` arms. They are unreachable in practice — no crate source
+carries either spelling of the mark (the ratchet, above) — but "unreachable in
+practice" is not the same question as "does check 12 see this," so it is
+measured rather than assumed, and no `--file` narrowing is available as a
+fallback if it does: `cargo lid-rs mutants` parses only `--full` and
+`--diff-base <ref>` (`apply_flag`, `cargo-lid-rs/src/mutants.rs:93-103`) — no
+third flag exists to exclude a path — and narrowing scope to avoid a finding
+would loosen the check to fit the content anyway, which this document does not
+do.
+
+**What actually happens to a mutant on an already-`todo!()` arm.** A whole-
+function mutant is not skipped for having a `todo!()` arm somewhere inside it;
+cargo-mutants still generates the candidate — replace the function's return
+value — and *runs* it. `relative_to` returns `Finding` and `parts_of` returns
+`Parts<'_>`; neither implements `Default`, so the generated candidate fails to
+compile and comes back `Unviable`, not "never attempted." A group whose
+mutants are every one `Unviable` is *vacuous* — `caught == 0 && survivors.is_
+empty()` (`GroupOutcome::is_vacuous`, `cargo-lid-rs/src/mutants.rs:286-288`)
+— and `gate_result` does not fail a vacuous group
+(`AVacuousGroupDoesNotFailTheGate`, `:514-521`): it passes having proved
+nothing, the same as a group with no mutants at all. `counted` returns
+`Counts`, which does derive `Default`, so its whole-function mutant *is*
+viable and is run for real — but `counted` already carries a validator over
+its existing rule counts (`EachCountIsTheNumberOfFindingsUnderItsRule`), which
+a whole-body-replaced mutant fails regardless of the still-`todo!()` `RuleP`
+arm. `under` (this crate's own, now with a real `RuleP` arm per item 8, above)
+returns `(&'static str, String)`, not `Default` either, so it is also
+`Unviable`/vacuous by the same argument. `named` (`shape_report`'s test
+helper) lives inside `#[cfg(test)]` and is not a mutation target at all.
+
+**The plan is to measure, not to assume the above generalises.** Before this
+slice's own Phase 7 gate runs `cargo lid-rs mutants` for real, run the
+upstream tool directly in list mode against the rebased branch's own diff —
+`git diff main > <path>` then `cargo mutants --list --json --in-diff <path>`,
+the same invocation `cargo lid-rs mutants` itself makes internally
+(`cargo-lid-rs/src/mutants.rs:129-131`) — which enumerates candidate mutants
+without running any test. That list is read against the reasoning above before
+the gate's own run: if every mutant it names for the cascade's touched
+functions is one of the `Unviable`-by-construction cases reasoned through
+here, the gate is expected to pass vacuously on them, and if the list shows
+something this reasoning missed — a viable mutant on a function this argument
+called unviable — that is a finding to fix before Phase 7, not after.
+
+**Phases.** 1 (this amendment) → 2 (derive the two claims above, in
+`lid-rs-shape/src/spec.rs`) → **hand `cascade:` commit** (the shared
+type-level interface: `Finding::RuleP`, `Shape::marked_flow` initialized
+`false`, and `shape_report`'s four compile-fix `todo!()` arms plus
+`pinnable`'s `marked_flow: false` — item 8, above) → 3 (skeleton: this slice's
+own `marked_flow` and `rule_p` fn signatures with `todo!()` bodies, over the
+types the cascade already declared) → 5 (failing-first validations) → 7
+(implement the two leaves, run the gate — mutation scope per the note above —
+commit). Separately and afterward: `lld/shape_report--rule-p` runs its own
+Phases 1–8 on top of this branch, replacing the cascade's `todo!()` arms and
+renaming the two affected claims at its own Phase 8. `main` receives one
+squash of both branches once that slice's own Phase 7 gate passes (Decisions,
+"How the `shape_report` cascade lands," above).
 
 ## References
 
