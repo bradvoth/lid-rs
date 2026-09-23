@@ -218,6 +218,25 @@ pub fn write_trace_document(
     std::fs::write(&path, document).map_err(|e| format!("writing {}: {e}", path.display()))
 }
 
+/// Formats one registration's `LID-DUMP\tCLAIM\t…` line: its name, then its
+/// claim's verb, trigger and templates (trailing, variable-length),
+/// unchanged from [`ClaimMeta`](crate::claim::ClaimMeta) and in that order.
+/// A free claim carries empty `verb`/`trigger` and no trailing templates —
+/// "empty rather than absent," not a branch this leaf adds.
+///
+/// Consumed by `cargo-lid-rs`'s S1/S2 join (checks 19–20, out of scope
+/// here) the same way `registry_dump_for_tooling` already emits the
+/// `SPEC`/`IMPL`/`VALID` lines that join consumes.
+#[implements(spec::ClaimDumpLineCarriesTheClaimsParts)]
+#[leaf]
+pub fn claim_dump_line(meta: &SpecMeta) -> String {
+    let trailing: Vec<&str> = std::iter::once(meta.claim.verb)
+        .chain(std::iter::once(meta.claim.trigger))
+        .chain(meta.claim.templates.iter().copied())
+        .collect();
+    format!("LID-DUMP\tCLAIM\t{}\t{}", meta.name, trailing.join("\t"))
+}
+
 /// Expands to the six intent-graph tests (README §4.2, §4.7): canary presence,
 /// every-spec-implemented, every-spec-validated, every-variant-claimed (E2,
 /// check 22), and the trace document's freshness and its regeneration (check
@@ -304,6 +323,7 @@ macro_rules! intent_graph {
             }
             for s in $crate::SPECS.iter() {
                 println!("LID-DUMP\tSPEC\t{}\t{}\t{}", s.name, s.file, s.line);
+                println!("{}", $crate::graph::claim_dump_line(s));
             }
             for e in $crate::IMPLEMENTATIONS.iter() {
                 println!("LID-DUMP\tIMPL\t{}\t{}\t{}", e.spec, e.item, e.file);
@@ -707,6 +727,84 @@ mod tests {
             message.contains(&path.display().to_string()),
             "the refusal names the path it could not reach, {}: {message}",
             path.display()
+        );
+    }
+
+    // ---- `claim_dump_line`, Stage 4.2 A's leaf ---------------------------------
+
+    /// A controlled claim's `SpecMeta`, built by hand so every field this leaf
+    /// reads is distinct from every other field in the same fixture: a swapped
+    /// `verb`/`trigger`/template fails whichever case uses it.
+    fn controlled_claim(
+        name: &'static str,
+        verb: &'static str,
+        trigger: &'static str,
+        templates: &'static [&'static str],
+    ) -> SpecMeta {
+        SpecMeta {
+            name,
+            file: "synthetic.rs",
+            line: 1,
+            claim: crate::claim::ClaimMeta {
+                language: crate::claim::Language::Controlled,
+                pattern: crate::claim::Pattern::EventDriven,
+                trigger,
+                verb,
+                negated: false,
+                object: "",
+                owner: "",
+                templates,
+            },
+        }
+    }
+
+    /// The controlled case, with two templates: the trailing fields (verb,
+    /// trigger, then each template in order) must appear in exactly that
+    /// order, joined by tabs, after the `LID-DUMP\tCLAIM\t{name}` prefix.
+    #[test]
+    #[validates(spec::ClaimDumpLineCarriesTheClaimsParts)]
+    fn claim_dump_line_carries_the_claims_parts() {
+        let spec = controlled_claim(
+            "lid_rs::synthetic::ControlledClaim",
+            "return",
+            "crate::synthetic::Trigger",
+            &["first template", "second template"],
+        );
+        assert_eq!(
+            claim_dump_line(&spec),
+            "LID-DUMP\tCLAIM\tlid_rs::synthetic::ControlledClaim\treturn\tcrate::synthetic::Trigger\tfirst template\tsecond template"
+        );
+    }
+
+    /// A claim with zero templates: exactly the five fixed fields, name, verb
+    /// and trigger, with no trailing tab for an empty template list — an
+    /// empty slice truthfully has zero entries to enumerate, not one padded
+    /// empty one.
+    #[test]
+    #[validates(spec::ClaimDumpLineCarriesTheClaimsParts)]
+    fn claim_dump_line_carries_the_claims_parts_with_no_templates() {
+        let spec = controlled_claim(
+            "lid_rs::synthetic::NoTemplatesClaim",
+            "fail",
+            "crate::synthetic::OtherTrigger",
+            &[],
+        );
+        assert_eq!(
+            claim_dump_line(&spec),
+            "LID-DUMP\tCLAIM\tlid_rs::synthetic::NoTemplatesClaim\tfail\tcrate::synthetic::OtherTrigger"
+        );
+    }
+
+    /// A free claim (`Language::Free`, via [`meta`]): `verb` and `trigger` are
+    /// carried "empty rather than absent" and no templates trail — the plain
+    /// consequence of that rule, not a branch this leaf adds.
+    #[test]
+    #[validates(spec::ClaimDumpLineCarriesTheClaimsParts)]
+    fn claim_dump_line_carries_the_claims_parts_for_a_free_claim() {
+        let spec = meta("lid_rs::synthetic::FreeClaim");
+        assert_eq!(
+            claim_dump_line(&spec),
+            "LID-DUMP\tCLAIM\tlid_rs::synthetic::FreeClaim\t\t"
         );
     }
 }

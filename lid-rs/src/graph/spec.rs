@@ -43,7 +43,7 @@
 //! `intent_graph!()` emits is — a `macro_rules!` body carries no
 //! `#[implements]`, which is the whole reason the two leaves below exist.
 //!
-//! **All eleven claims below are held to the controlled language**:
+//! **All twelve claims below are held to the controlled language**:
 //! `lid-rs/src/lib.rs` declares `pub mod graph;` and `mod.rs` declares
 //! `pub mod spec;`, so the derive compiles this file and check 13 reads every
 //! sentence here. Their verbs are the base lexicon's (`fail`, `refuse`, `be`,
@@ -134,3 +134,12 @@ pub struct TheRegenerationWritesTheRenderedDocument;
 /// shall refuse, naming the path it could not reach.
 #[derive(Spec)]
 pub struct TheRegenerationNamesThePathItCouldNotWrite;
+
+// ---- Stage 4.2 A, the CLAIM dump line -----------------------------------------
+
+/// When [`claim_dump_line`](crate::graph::claim_dump_line) is given a
+/// [`SpecMeta`](crate::SpecMeta), the line it returns shall carry the
+/// `LID-DUMP\tCLAIM` prefix, then that registration's name and its claim's
+/// verb, trigger and templates, unchanged and in that order.
+#[derive(Spec)]
+pub struct ClaimDumpLineCarriesTheClaimsParts;

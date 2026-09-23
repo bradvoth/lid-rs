@@ -646,6 +646,186 @@ Phase 5 red set).
 expected to flip to `deny` in `[workspace.metadata.lid_rs.shape.slices]`, in a
 separate hand config commit, not this one.
 
+## Stage 4.2 A: the dump carries each claim's conformance inputs
+
+Burn-down 4.2, part A of four. Checks 19–20 (S1, S2 — README
+[§4.7](https://bradvoth.github.io/lid-rs/spec/gates.html), `README.md:862-872`)
+join each claim's `verb`, `trigger` and `templates` — the fields
+`derive(Spec)` reads into [`ClaimMeta`](crate::claim::ClaimMeta)
+(`lid-rs/src/claim/mod.rs:57-77`) and embeds as `SpecMeta.claim`
+(`lid-rs/src/registry/mod.rs:6-23`) — against
+`lid_rs_shape::signatures()`. That join runs in `cargo-lid-rs` alone: `lid-rs`
+cannot depend on `lid-rs-shape` without a cyclic package (`README.md:566-578`,
+already why `shape.md` and not a `trace.md` section carries the shape
+counts). This part answers only how a claim's own fields leave `lid-rs`'s
+test binary to reach that join; the join itself, and what it does with what
+it reads, are parts B–D, out of scope below.
+
+### Transport: a fourth loop in `registry_dump_for_tooling`, not `trace.md`
+
+`registry_dump_for_tooling` (`lid-rs/src/graph/mod.rs:301-314`) is already the
+one channel carrying registry data out of a crate's test binary — it is why
+`cargo-lid-rs/src/mutants.rs`'s `dump_registry` exists at all (:180-192) — and
+it is readable at every phase once the tree compiles, run with `LID_DUMP=1`.
+`docs/intent/trace.md` was considered and rejected: it regenerates only at
+Phase 7 (`Step::Regen`, this document's own "Check 26 joins `intent_graph!()`"
+above), so a Phase 3 conformance check reading it would see nothing for the
+claims Phase 2 just derived, until the slice's own Phase 7 ran once — the same
+staleness this document already solved for `trace.md` itself, now avoided by
+not routing through it a second time.
+
+### A new line kind, not a wider `SPEC` line
+
+`parse_dump` destructures exactly five tab fields:
+`let ["LID-DUMP", kind, spec_name, item, file] = fields.as_slice() else {
+continue; };` (`cargo-lid-rs/src/mutants.rs:196-201`). Widening the `SPEC`
+line with extra columns would fail that pattern on every `SPEC` line ever
+emitted and `continue` past it silently — check 12 would then plan against
+no specs at all, a silent failure exactly of the shape this workspace
+rejects. A **new line kind**, `LID-DUMP\tCLAIM\t…`, is harmless to the parser
+as it stands today, for either width it can take: a free claim's line (five
+fields, below) matches the destructuring pattern but falls to `_ => {}` on
+`*kind`; a controlled claim's line (six or more fields) fails the pattern
+outright and is `continue`d. Either way `mutants.rs` needs no change for this
+part to land first, inert, the same sequencing "Check 26 joins
+`intent_graph!()`" used for `Step::Regen` landing ahead of its own emission.
+
+### The line: name, verb, trigger, then the templates trailing
+
+`LID-DUMP\tCLAIM\t{name}\t{verb}\t{trigger}\t{template}...` — `name` is
+`SpecMeta::name`, the existing join key every edge already keys on
+(`lid-rs/src/registry/mod.rs:7-9`), needed here to join a `CLAIM` line back
+to its `IMPL` lines. `verb` and `trigger` are fixed fields, present and
+empty-stringed when the claim carries none (a free claim; see below) rather
+than the line growing or shrinking a column for them — a reader always finds
+`trigger` at the same tab position. `verb` is carried in preference to
+`pattern`: S1 keys off the verb's own templates, already the trailing fields
+of this same line, and S2's trigger check does not vary by pattern — a
+`Ubiquitous` claim's trigger (read from its subject, not a `When` clause) is
+exactly as usable to S2 as an `EventDriven` claim's. `templates` is
+`ClaimMeta::templates`, `&'static [&'static str]` — a variable-length list —
+and is laid out as trailing fields, one per entry, because it is the one part
+of `ClaimMeta` with no fixed width: `["*"]` for a behaviour verb, the
+lexicon's own multi-entry `signature` list for a shape verb (e.g. `return`'s
+two, `lid-rs-macros/lexicon.toml:14-15`), and no trailing fields at all —
+not one empty one — for a claim with no templates, since an empty slice
+truthfully has zero entries to enumerate; a padded empty field would claim a
+template that is not there.
+
+A `#[lid(free)]` claim's `ClaimMeta` already carries `trigger: ""`,
+`verb: ""` and `templates: &[]` — "empty rather than absent"
+(`lid-rs/src/registry/mod.rs:15-21`'s own words for exactly this). Nothing
+here special-cases it: `claim_dump_line` (below) reads those fields the same
+way for every claim, so a free claim's line is simply
+`LID-DUMP\tCLAIM\t{name}\t\t` — five fields, `verb` and `trigger` empty, no
+trailing templates — the plain consequence of "empty rather than absent"
+carried one layer further, not a branch this leaf adds.
+
+### `claim_dump_line`: the leaf a `macro_rules!` body cannot carry
+
+Joining a variable number of trailing fields is a unit of work, not one of
+F1's admitted call forms (`lid-rs-shape/src/rule.rs:72-74`, the same rule
+that already puts `graph_orphans` and its three siblings under rule B below)
+— and, as this document's two prior amendments both found for the same
+reason, a `macro_rules!` body cannot carry `#[implements]`, so work left in
+one is unclaimable and, since Phase 5 reddens a claim by calling the item
+that carries it, unreddenable. The formatting therefore gets an item, the
+same move `outcome_orphans` and `trace_is_stale` already are: `pub fn
+claim_dump_line(meta: &SpecMeta) -> String` in `lid-rs/src/graph/mod.rs`,
+returning the whole line above (the `LID-DUMP\tCLAIM\t` prefix included, so
+`registry_dump_for_tooling`'s new loop is one `println!("{}",
+$crate::graph::claim_dump_line(s))` over `$crate::SPECS`, matching the
+existing three loops' shape). One claim, not several — the file's own prior
+choice for `outcome_orphans` ("gets one new claim, not zero," Decisions,
+below) — covering both branches at once because "empty rather than absent"
+already means the free case is the general case with empty inputs, not a
+second thing to assert: **candidate name `ClaimDumpLineCarriesTheClaimsParts`**,
+"When `claim_dump_line` is given a `SpecMeta`, the line it returns shall
+carry that registration's name and its claim's verb, trigger and templates,
+unchanged and in that order." Falsifiable at Phase 5 without `LID_DUMP` set
+at all: the validator calls `claim_dump_line` directly against a hand-built
+`SpecMeta`/`ClaimMeta` (the way `built_entry` already does in
+`lid-rs/src/claim/mod.rs:450-466`) and asserts the returned `String` against
+one assembled by the test itself — the emitted test's own `println!` is
+wiring around this leaf, not the thing under test, exactly as
+`registry_dump_for_tooling` already is for `SPEC`/`IMPL`/`VALID`.
+
+### Field safety: no escaping, on the evidence read here
+
+**Newline is categorically excluded.** A claim's sentence is `#[doc]` lines
+each `.trim()`med and then `.join(" ")`ed (`lid-rs-macros/src/claim/mod.rs
+:412-422`) — a single space, never a raw newline — so no character reaching
+`verb`, `trigger`, or an `object`/`owner` derived from that joined text can be
+`\n`; no rule anywhere downstream reintroduces one, and `templates` comes
+from `lid-rs-macros/lexicon.toml`'s own `signature` entries, one-line TOML
+string literals.
+
+**Tab: no escaping added, the gap left open rather than assumed closed.**
+Every trigger in every claim read while drafting this document
+(`lid-rs/src/graph/spec.rs:57-127`, `lid-rs/src/trace/spec.rs:95-225`) is an
+intra-doc link carrying a path — `[`graph_orphans`](crate::graph::graph_orphans)`,
+never a bare backticked target with no `(…)` — so `link`'s `paren` branch is
+the one every existing trigger takes (`lid-rs-macros/src/claim/mod.rs
+:607-621`), and a Rust item path's identifiers and `::` carry no tab; every
+`templates` entry, likewise, is a one-line `signature` string from
+`lid-rs-macros/lexicon.toml`. That is evidence about what this workspace
+writes today, not a proof about what the grammar admits: `link`'s
+`unbackticked` branch (`ABareLinkTargetsItsBacktickedText`) targets a bare
+backticked span — arbitrary doc-comment prose no rule here constrains to be
+tab-free — and no claim in this workspace exercises it, so the branch is
+untested, not excluded. A trigger written through it with a literal tab would
+corrupt `claim_dump_line`'s own tab-delimited line silently: `parse_dump`
+(part C, out of scope) would read the tab as a field boundary and split one
+value into two, with nothing in this workspace to notice. Left unescaped by
+this amendment on the evidence in hand, and recorded as Deferred item 6, not
+assumed closed by it.
+
+### Existing claims: none change
+
+`SPEC`, `IMPL` and `VALID` lines, `ClaimMeta`, `SpecMeta`, and every claim
+already carried by this slice are unchanged. This is a fourth, additive loop
+in `registry_dump_for_tooling` and one new leaf; no signature already gated
+is touched.
+
+### Rule B: `claim_dump_line` is pinned, not hidden
+
+`claim_dump_line` must be `pub`: `intent_graph!()`'s expansion calls it as
+`$crate::graph::claim_dump_line` from every consumer crate, the same route
+`outcome_orphans`, `trace_is_stale` and `write_trace_document` already take,
+so a private function would be unreachable from their expansions. Being
+`pub fn` in a slice's `mod.rs`, and doing a unit of work rather than one of
+F1's call forms (joining trailing fields is exactly the shape "Burn-down: the
+shape ramp's four findings are pinned" above already found for this slice's
+other three leaves), it is rule-B eligible the moment it exists and is
+pinned the same way: `#[leaf]` directly below its `#[implements(spec::
+ClaimDumpLineCarriesTheClaimsParts)]`, using the same `use lid_rs::{implements,
+leaf};` import this file already added. This is expected at Phase 3, when the
+skeleton lands — not a follow-up amendment, unlike the other four, which
+were pinned after the fact because the shape ramp measured them later.
+
+### Phases
+
+1 (this amendment) → 2 (derive `ClaimDumpLineCarriesTheClaimsParts` in
+`lid-rs/src/graph/spec.rs`) → 3 (skeleton: `claim_dump_line`'s signature,
+`#[implements]`, `#[leaf]`, `todo!()`; extend `registry_dump_for_tooling`'s
+body with the fourth loop; `cargo check` passes) → 5 (failing-first
+`#[validates]` test against `todo!()`, red) → 7 (implement the leaf, gate,
+commit). No Phase 4: `claim_dump_line` is one leaf, nothing to descend
+into.
+
+### Parts B, C and D — out of scope here
+
+- **Part B**: a `conformance.level` reader in `cargo-lid-rs` for
+  `[workspace.metadata.lid_rs.conformance]`, mirroring `shape_report`'s
+  `Config` (`cargo-lid-rs/src/shape_report/mod.rs:27-38`).
+- **Part C**: parsing the new `CLAIM` lines (alongside `SPEC`/`IMPL`/`VALID`)
+  and the S1/S2 join itself — matching each claim's verb/trigger/templates
+  against `lid_rs_shape::signatures()` — both in `cargo-lid-rs`.
+- **Part D**: a `Step::Conform` in the **Phase 3** check, not Phase 7 —
+  README's own "the skeleton fails conformance before it fails anything
+  else" (`README.md:1349`), the cheapest point a signature can be judged
+  against its claims.
+
 ## Shape
 
 | Item | Role |
@@ -659,6 +839,7 @@ separate hand config commit, not this one.
 | `intent_graph!()` | `macro_rules!` emitting seven `#[test]` fns: `registry_is_populated`, `every_spec_has_an_implementer`, `every_spec_has_a_validation` — each calling `graph_orphans` against the real registries via `$crate` — `every_variant_has_a_claim`, calling `outcome_orphans` against `env!("CARGO_CRATE_NAME")`, `$crate::SPECS`, `$crate::CLAIMED_OWNERS` and `$crate::OUTCOMES`, `.expect()`-ing the outcome canary and asserting the report empty, mirroring `every_spec_has_an_implementer`'s own `graph_orphans(...).expect(...)` shape — `trace_document_is_fresh`, calling `trace_is_stale` against the same four registry slices plus `env!("CARGO_MANIFEST_DIR")`, `.expect()`-ing the canary and asserting the verdict `None` — the inert `registry_dump_for_tooling` test the mutation xtask reads (`xtask/docs/intent/xtask/lld.md`) — and `regenerate_trace_document`, `#[ignore]`d so `cargo test --lib` never writes into a source tree on its own, calling `write_trace_document` against the same arguments and `.expect()`-ing its `Result<(), String>` — the message names whichever of the canary or an I/O failure occurred — run by `Step::Regen` as `cargo test --lib -- --ignored regen`. |
 | `CanaryStripped` | Error carried when the canary triple is absent: the registry cannot be trusted, so no orphan claim is made at all. Reused unchanged by `trace_is_stale`, the same way `render` already reuses it — `write_trace_document` reaches the same refusal through `render` but reports it as a `String`, since its own return type must also carry an I/O failure `CanaryStripped` has no room for. |
 | `OutcomeCanaryStripped` | Error carried when the outcome canary (`outcome::canary::present`) is absent: `OUTCOMES` cannot be trusted, so `outcome_orphans` makes no unclaimed-variant report at all. Distinct from `CanaryStripped`, which names the original triple specifically. New — no existing signature altered. |
+| `claim_dump_line(meta: &SpecMeta) -> String` | Work leaf: formats one registration's `LID-DUMP\tCLAIM\t…` line — its name, then its claim's verb, trigger and templates (trailing, variable-length), unchanged from `ClaimMeta`. Consumed by `cargo-lid-rs`'s S1/S2 join (parts B–D, out of scope here) the same way `dump_registry` already consumes the `SPEC`/`IMPL`/`VALID` lines. New — no existing signature altered. |
 
 Everything is parameterized over slices (the `triple_is_present` trick from
 the registry slice), so every failure branch — orphaned spec, foreign-crate
@@ -684,6 +865,8 @@ the emitted tests apply the same functions to the real registries.
 | The emission lands entirely inside this branch's ordinary Phase 3–7 flow; no hand commit follows Phase 7 | Two new emitted tests, landed by whichever phase writes `intent_graph!()`'s body, staged and committed by that phase's own stop | The hand commit `lid-rs/src/trace/lld.md:454-471` planned: run Phases 2–7 with no emission, then hand-land the emission, the phase-policy fix and the first five documents together | That plan predates `Step::Regen` and had no other route to the tree; `cargo-lid-rs` 0.3.23 (`f7d6118`) closes the precondition it was written against. With `Step::Regen` in the Phase 7 floor, this branch's own Phase 7 stop runs the newly emitted regen test, which writes all five documents, immediately before `Step::LibTests`, which now finds them and passes; `staged_paths` stages all five through `regenerated_document_paths` alongside this slice's own code. Zero hand commits. `cargo-lid-rs/src/phase/lld.md`'s Deferred item 27 records the same reversal from the machinery side. |
 | The six free claims are reworded in place (burn-down 3.5) | Restate each of the six doc comments in the controlled language, keeping its struct name, `#[implements]`/`#[validates]` targets and behaviour unchanged, and drop `#[lid(free)]` | Split each into narrower claims with an explicit trigger per `EdgeKind` or per canary; rename with `#[deprecated]` aliases to differently-named claims | PO ruling: same struct names, same meaning, no behaviour change — so no rename, no alias, no new validator, and no red set. Splitting would manufacture a branch (`EdgeKind::Implementations` vs `Validations`) that `orphaned_specs` itself does not make, which is exactly the "leaf with a branch nobody wrote down" this workspace's dispatch/work rule forbids inventing backward from prose; renaming assumes a semantic change and pulls in the README [§3](https://bradvoth.github.io/lid-rs/spec/mapping.html) spec-retirement path this amendment does not need. Rewording in place needs only a doc-comment edit and dropping one attribute, verified by temporarily lifting `#[lid(free)]` and running `cargo check`/`cargo doc` before restoring — see "Burn-down 3.5" above. |
 | The shape ramp's four findings (`graph_orphans`, `outcome_orphans`, `trace_is_stale`, `write_trace_document` under rule B) are pinned rather than routed around | `#[leaf]` on all four, `leaf` imported alongside `implements` from `lid_rs` | Make one or more of the four private; exempt cited items from rule B's document; make `graph_orphans`/`outcome_orphans` genuinely flow by replacing their canary guard with a two-way `if` | Privacy breaks the claim links each function carries and is also moot for the four consumer crates that call them only through `intent_graph!()`'s expansion, never by name. Exempting cited items would edit rule B's own document for one slice's convenience, and the mark already exists (`lib.rs:57`) with nothing left to build. Reshaping the guard into a two-way `if` (an empty `else`) would satisfy F2's letter while adding a branch nobody's claim describes, for no reader's benefit — the guard is a refusal, not a choice between two things to do. |
+| Transport for a claim's conformance inputs (Stage 4.2 A) | A fourth loop in `registry_dump_for_tooling`, reachable at every phase once the tree compiles | Add columns to `docs/intent/trace.md` and read them from there | `trace.md` regenerates only at Phase 7 (`Step::Regen`); a Phase 3 conformance check reading it would see nothing for the claims Phase 2 just derived, until that slice's own Phase 7 had already run once — the same staleness this document already solved for `trace.md` itself, not to be reintroduced by routing a second datum through it. |
+| A new `CLAIM` line kind, not a wider `SPEC` line (Stage 4.2 A) | `LID-DUMP\tCLAIM\t{name}\t{verb}\t{trigger}\t{templates...}`, variable-width, a line kind of its own | Add columns to the existing `SPEC` line | `parse_dump` destructures exactly five tab fields (`let ["LID-DUMP", kind, spec_name, item, file] = fields.as_slice() else { continue; }`, `cargo-lid-rs/src/mutants.rs:196-201`); a wider `SPEC` line fails that pattern and is silently `continue`d past, so check 12 would plan against no specs at all — a silent failure. A `CLAIM` line of either width (five fields for a free claim, six or more for a controlled one) is ignored by the same parser exactly as harmlessly today — the five-field case falls to `_ => {}` on `kind`, the six-or-more-field case fails the destructuring and is `continue`d — so `mutants.rs` needs no change for this part to land first, inert. |
 
 ## Open Questions & Future Decisions
 
@@ -728,6 +911,19 @@ the emitted tests apply the same functions to the real registries.
    `docs/intent/shape.md` — see `cargo-lid-rs/src/shape_report/lld.md`,
    "Burn-down: shape.md counts and reports a pinned leaf." This slice's four
    pins now show as `lid-rs/docs/intent/shape.md`'s `| graph | 4 |` row.
+6. **A bare-backtick trigger's tab is untested, not excluded, in
+   `claim_dump_line`'s line.** Every trigger and template this workspace
+   writes today is a path-form intra-doc link or a `lexicon.toml` `signature`
+   string, neither of which carries a tab ("Field safety: no escaping,"
+   above). `link`'s `unbackticked` branch, which a bare backticked trigger
+   with no `(…)` would take, targets arbitrary doc-comment prose no rule
+   constrains to be tab-free, and no claim here exercises it. A future
+   claim written through that branch with a literal tab would corrupt
+   `claim_dump_line`'s own tab-delimited `CLAIM` line silently: `parse_dump`
+   (part C) would read the tab as a field boundary and split one value into
+   two, with nothing in this workspace to notice. Left open by this
+   amendment, not assumed impossible; escaping, if it is ever needed, is
+   added at the claim that first needs it.
 
 ## References
 

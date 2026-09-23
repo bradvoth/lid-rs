@@ -8,7 +8,7 @@ sentence. For a claim marked free the registry holds none of its parts, so a cha
 to a free claim's wording changes no row here; for a claim held to the controlled
 language it changes the row that claim stands in.
 
-Claims: 188 controlled, 0 free, 188 total.
+Claims: 189 controlled, 0 free, 189 total.
 
 ## claim
 
@@ -75,21 +75,22 @@ Claims: 56 controlled, 0 free, 56 total.
 
 ## graph
 
-Claims: 11 controlled, 0 free, 11 total.
+Claims: 12 controlled, 0 free, 12 total.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
-| `lid_rs::graph::spec::CoveredGraphsPassTheGraphCheck` | EventDriven | held | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:62) | lid_rs::graph::tests::covered_graphs_pass_the_graph_check (lid-rs/src/graph/mod.rs:460) |
-| `lid_rs::graph::spec::GraphChecksRequireThePresentCanary` | EventDriven | held | lid_rs::graph::graph_orphans (lid-rs/src/graph/mod.rs:41) | lid_rs::graph::tests::graph_checks_require_the_present_canary (lid-rs/src/graph/mod.rs:437) |
-| `lid_rs::graph::spec::GraphChecksScopeToTheCurrentCrate` | EventDriven | held | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:62) | lid_rs::graph::tests::graph_checks_scope_to_the_current_crate (lid-rs/src/graph/mod.rs:448) |
-| `lid_rs::graph::spec::TheFreshnessVerdictRefusesAStrippedRegistry` | EventDriven | held | lid_rs::graph::trace_is_stale (lid-rs/src/graph/mod.rs:150) | lid_rs::graph::tests::the_freshness_verdict_refuses_a_stripped_registry (lid-rs/src/graph/mod.rs:582) |
-| `lid_rs::graph::spec::TheOutcomeCheckRequiresThePresentCanary` | EventDriven | held | lid_rs::graph::outcome_orphans (lid-rs/src/graph/mod.rs:102) | lid_rs::graph::tests::the_outcome_check_requires_the_present_canary (lid-rs/src/graph/mod.rs:481) |
-| `lid_rs::graph::spec::TheRegenerationNamesThePathItCouldNotWrite` | EventDriven | held | lid_rs::graph::write_trace_document (lid-rs/src/graph/mod.rs:192) | lid_rs::graph::tests::the_regeneration_names_the_path_it_could_not_write (lid-rs/src/graph/mod.rs:693) |
-| `lid_rs::graph::spec::TheRegenerationRefusesAStrippedRegistry` | EventDriven | held | lid_rs::graph::write_trace_document (lid-rs/src/graph/mod.rs:192) | lid_rs::graph::tests::the_regeneration_refuses_a_stripped_registry (lid-rs/src/graph/mod.rs:644) |
-| `lid_rs::graph::spec::TheRegenerationWritesTheRenderedDocument` | EventDriven | held | lid_rs::graph::write_trace_document (lid-rs/src/graph/mod.rs:192) | lid_rs::graph::tests::the_regeneration_writes_the_rendered_document (lid-rs/src/graph/mod.rs:667) |
-| `lid_rs::graph::spec::TheVerdictComparesTheCratesRegistryWithItsCommittedDocument` | EventDriven | held | lid_rs::graph::trace_is_stale (lid-rs/src/graph/mod.rs:150) | lid_rs::graph::tests::the_verdict_compares_the_crates_registry_with_its_committed_document (lid-rs/src/graph/mod.rs:606) |
-| `lid_rs::graph::spec::UncitedSpecsFailTheGraphCheck` | EventDriven | held | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:62) | lid_rs::graph::tests::uncited_specs_fail_the_graph_check (lid-rs/src/graph/mod.rs:413) |
-| `lid_rs::graph::spec::UnvalidatedSpecsFailTheGraphCheck` | EventDriven | held | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:62) | lid_rs::graph::tests::unvalidated_specs_fail_the_graph_check (lid-rs/src/graph/mod.rs:425) |
+| `lid_rs::graph::spec::ClaimDumpLineCarriesTheClaimsParts` | EventDriven | held | lid_rs::graph::claim_dump_line (lid-rs/src/graph/mod.rs:230) | lid_rs::graph::tests::claim_dump_line_carries_the_claims_parts (lid-rs/src/graph/mod.rs:765), lid_rs::graph::tests::claim_dump_line_carries_the_claims_parts_for_a_free_claim (lid-rs/src/graph/mod.rs:802), lid_rs::graph::tests::claim_dump_line_carries_the_claims_parts_with_no_templates (lid-rs/src/graph/mod.rs:784) |
+| `lid_rs::graph::spec::CoveredGraphsPassTheGraphCheck` | EventDriven | held | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:62) | lid_rs::graph::tests::covered_graphs_pass_the_graph_check (lid-rs/src/graph/mod.rs:480) |
+| `lid_rs::graph::spec::GraphChecksRequireThePresentCanary` | EventDriven | held | lid_rs::graph::graph_orphans (lid-rs/src/graph/mod.rs:41) | lid_rs::graph::tests::graph_checks_require_the_present_canary (lid-rs/src/graph/mod.rs:457) |
+| `lid_rs::graph::spec::GraphChecksScopeToTheCurrentCrate` | EventDriven | held | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:62) | lid_rs::graph::tests::graph_checks_scope_to_the_current_crate (lid-rs/src/graph/mod.rs:468) |
+| `lid_rs::graph::spec::TheFreshnessVerdictRefusesAStrippedRegistry` | EventDriven | held | lid_rs::graph::trace_is_stale (lid-rs/src/graph/mod.rs:150) | lid_rs::graph::tests::the_freshness_verdict_refuses_a_stripped_registry (lid-rs/src/graph/mod.rs:602) |
+| `lid_rs::graph::spec::TheOutcomeCheckRequiresThePresentCanary` | EventDriven | held | lid_rs::graph::outcome_orphans (lid-rs/src/graph/mod.rs:102) | lid_rs::graph::tests::the_outcome_check_requires_the_present_canary (lid-rs/src/graph/mod.rs:501) |
+| `lid_rs::graph::spec::TheRegenerationNamesThePathItCouldNotWrite` | EventDriven | held | lid_rs::graph::write_trace_document (lid-rs/src/graph/mod.rs:192) | lid_rs::graph::tests::the_regeneration_names_the_path_it_could_not_write (lid-rs/src/graph/mod.rs:713) |
+| `lid_rs::graph::spec::TheRegenerationRefusesAStrippedRegistry` | EventDriven | held | lid_rs::graph::write_trace_document (lid-rs/src/graph/mod.rs:192) | lid_rs::graph::tests::the_regeneration_refuses_a_stripped_registry (lid-rs/src/graph/mod.rs:664) |
+| `lid_rs::graph::spec::TheRegenerationWritesTheRenderedDocument` | EventDriven | held | lid_rs::graph::write_trace_document (lid-rs/src/graph/mod.rs:192) | lid_rs::graph::tests::the_regeneration_writes_the_rendered_document (lid-rs/src/graph/mod.rs:687) |
+| `lid_rs::graph::spec::TheVerdictComparesTheCratesRegistryWithItsCommittedDocument` | EventDriven | held | lid_rs::graph::trace_is_stale (lid-rs/src/graph/mod.rs:150) | lid_rs::graph::tests::the_verdict_compares_the_crates_registry_with_its_committed_document (lid-rs/src/graph/mod.rs:626) |
+| `lid_rs::graph::spec::UncitedSpecsFailTheGraphCheck` | EventDriven | held | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:62) | lid_rs::graph::tests::uncited_specs_fail_the_graph_check (lid-rs/src/graph/mod.rs:433) |
+| `lid_rs::graph::spec::UnvalidatedSpecsFailTheGraphCheck` | EventDriven | held | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:62) | lid_rs::graph::tests::unvalidated_specs_fail_the_graph_check (lid-rs/src/graph/mod.rs:445) |
 
 ## lid_rs_macros
 
@@ -118,7 +119,7 @@ Claims: 18 controlled, 0 free, 18 total.
 | `lid_rs::outcome::spec::AClaimOutsideTheUnwantedPatternIsNoClaimedOwner` | EventDriven | held | lid_rs::outcome::claimed_owners (lid-rs/src/outcome/mod.rs:125) | lid_rs::outcome::tests::a_claim_outside_the_unwanted_pattern_is_no_claimed_owner (lid-rs/src/outcome/mod.rs:472) |
 | `lid_rs::outcome::spec::AReportedVariantIsNamedWithItsFileAndLine` | EventDriven | held | lid_rs::outcome::report_variant (lid-rs/src/outcome/mod.rs:257), lid_rs::outcome::unclaimed_variants (lid-rs/src/outcome/mod.rs:162) | lid_rs::outcome::tests::a_reported_variant_is_named_with_its_file_and_line (lid-rs/src/outcome/mod.rs:554) |
 | `lid_rs::outcome::spec::AVariantAnUnwantedClaimNamesIsNotReported` | EventDriven | held | lid_rs::outcome::claim_names_variant (lid-rs/src/outcome/mod.rs:241), lid_rs::outcome::owner_names_enum (lid-rs/src/outcome/mod.rs:217), lid_rs::outcome::unclaimed_variants (lid-rs/src/outcome/mod.rs:162) | lid_rs::outcome::tests::a_variant_an_unwanted_claim_names_is_not_reported (lid-rs/src/outcome/mod.rs:520) |
-| `lid_rs::outcome::spec::AVariantOfAClaimedOwnerThatNoUnwantedClaimNamesIsReported` | EventDriven | held | lid_rs::outcome::claim_names_variant (lid-rs/src/outcome/mod.rs:241), lid_rs::outcome::owner_names_enum (lid-rs/src/outcome/mod.rs:217), lid_rs::outcome::registered_by (lid-rs/src/outcome/mod.rs:200), lid_rs::outcome::unclaimed_variants (lid-rs/src/outcome/mod.rs:162) | lid_rs::graph::tests::a_variant_of_a_claimed_owner_that_no_unwanted_claim_names_is_reported (lid-rs/src/graph/mod.rs:514), lid_rs::outcome::tests::a_variant_of_a_claimed_owner_that_no_unwanted_claim_names_is_reported (lid-rs/src/outcome/mod.rs:534) |
+| `lid_rs::outcome::spec::AVariantOfAClaimedOwnerThatNoUnwantedClaimNamesIsReported` | EventDriven | held | lid_rs::outcome::claim_names_variant (lid-rs/src/outcome/mod.rs:241), lid_rs::outcome::owner_names_enum (lid-rs/src/outcome/mod.rs:217), lid_rs::outcome::registered_by (lid-rs/src/outcome/mod.rs:200), lid_rs::outcome::unclaimed_variants (lid-rs/src/outcome/mod.rs:162) | lid_rs::graph::tests::a_variant_of_a_claimed_owner_that_no_unwanted_claim_names_is_reported (lid-rs/src/graph/mod.rs:534), lid_rs::outcome::tests::a_variant_of_a_claimed_owner_that_no_unwanted_claim_names_is_reported (lid-rs/src/outcome/mod.rs:534) |
 | `lid_rs::outcome::spec::AVariantOfAnEnumNoClaimOwnsIsNotReported` | EventDriven | held | lid_rs::outcome::owner_names_enum (lid-rs/src/outcome/mod.rs:217), lid_rs::outcome::unclaimed_variants (lid-rs/src/outcome/mod.rs:162) | lid_rs::outcome::tests::a_variant_of_an_enum_no_claim_owns_is_not_reported (lid-rs/src/outcome/mod.rs:507) |
 | `lid_rs::outcome::spec::AnOutcomeRegistrationCarriesTheSiteItStandsAt` | EventDriven | held | lid_rs_macros::expand::outcome_registration (lid-rs/src/lib.rs:239) | lid_rs::outcome::tests::each_variant_of_an_outcome_enum_registers_into_outcomes (lid-rs/src/outcome/mod.rs:437) |
 | `lid_rs::outcome::spec::AnOutcomeRegistrationIsKeyedByTheEnumsOutcomeName` | EventDriven | held | lid_rs_macros::expand::outcome_registration (lid-rs/src/lib.rs:237) | lid_rs::outcome::tests::each_variant_of_an_outcome_enum_registers_into_outcomes (lid-rs/src/outcome/mod.rs:437) |
