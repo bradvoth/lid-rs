@@ -56,6 +56,7 @@ wrappers = ["&", "&mut", "Option", "Result", "Vec", "Box", "Arc"]
 # at the workspace's warn.
 noun_assertion = "deny"
 registry = "deny"
+vocab = "deny"
 
 [workspace.metadata.lid_rs.runtime]
 # Check 24's floor, handed to the lib test child as LID_RS_MIN_INPUTS. Exactly
