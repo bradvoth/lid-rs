@@ -2,6 +2,7 @@
 
 pub mod catalog;
 pub mod coach;
+pub mod conformance;
 pub mod headless_canopy_agent;
 pub mod layout;
 pub mod lld_review;
@@ -17,7 +18,7 @@ pub mod sync;
 use lid_rs::implements;
 
 /// Usage shown for missing or unknown subcommands.
-const USAGE: &str = "usage: cargo lid-rs <mutants [--full] [--diff-base <ref>] | init [--lid-rs-path <dir>] | new <name> [--lid-rs-path <dir>] | sync [--check] | phase-check <n> [--slice <name>] | gate-status [--slice <name>] | lld-check [--slice <name>] | canopy [--slice <name>] [--door <url>] [--max-cost <amount>] | coach [--package <name> | --workspace] [--slice <name>] [--door <url>] [--max-cost <amount>] | shape | hook <pre-tool | post-edit | stop>>";
+const USAGE: &str = "usage: cargo lid-rs <mutants [--full] [--diff-base <ref>] | init [--lid-rs-path <dir>] | new <name> [--lid-rs-path <dir>] | sync [--check] | phase-check <n> [--slice <name>] | gate-status [--slice <name>] | lld-check [--slice <name>] | canopy [--slice <name>] [--door <url>] [--max-cost <amount>] | coach [--package <name> | --workspace] [--slice <name>] [--door <url>] [--max-cost <amount>] | shape | conform | hook <pre-tool | post-edit | stop>>";
 
 /// The name cargo inserts as the first argument when it runs an external
 /// subcommand: `cargo lid-rs mutants` arrives as `["lid-rs", "mutants"]`.
@@ -52,6 +53,7 @@ fn dispatch(args: &[String]) -> Result<(), String> {
         Some("canopy") => headless_canopy_agent::run(&args[1..]),
         Some("coach") => coach::run(&args[1..]),
         Some("shape") => shape_report::run(&args[1..]),
+        Some("conform") => conformance::run(&args[1..]),
         Some("hook") => phase::hook(&args[1..]),
         Some(other) => Err(format!("unknown subcommand `{other}`\n{USAGE}")),
         None => Err(USAGE.to_string()),
