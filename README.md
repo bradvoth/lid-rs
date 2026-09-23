@@ -1276,12 +1276,12 @@ a sibling of `trace.md` ([§11.2](https://bradvoth.github.io/lid-rs/spec/layout.
 conformance and runtime have no committed ledger yet.
 
 `cognitive-complexity-threshold = 4` is a starting point, not scripture. The
-shape rules make flow nodes hold exactly one decision structure, so the
-threshold the design implies is 1 — but this workspace's own code raised six
-hundred warnings at 1 before the shape pass existed to say which were flow
-nodes, so the number is a measurement to make, not a value to assert. If
-you're raising it, check whether the code is irreducible or whether writing
-the claim ([§0](https://bradvoth.github.io/lid-rs/spec/premise.html)'s rule) was merely inconvenient.
+shape rules make flow nodes hold one decision structure, but the number
+measured 2026-09-23 is not 1: a flow function satisfying F1–F6 can score 2
+under clippy's metric (`name_guard`, a two-arm `match` of single-call arms,
+`lid-rs-macros/src/expand.rs:231`, is 2/1) — so 1 rejects flow itself. The
+design's target is 2; the threshold stays 4 for now. Lowering it (4 → 3 → 2)
+is a ramp: each firing function is restructured, never a raised threshold.
 <!-- ANCHOR_END: configuration -->
 
 ---

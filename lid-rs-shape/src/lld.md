@@ -391,6 +391,37 @@ stop:
 1. Changing `cognitive-complexity-threshold`, and
    `cargo-lid-rs/templates/clippy.toml` with it, on this slice's
    warnings-at-1 measurement.
+
+   **Measured 2026-09-23**, burn-down step 3.3, with the real classifier
+   (`lid_rs_shape::classify`) in hand rather than the throwaway pass above.
+   The threshold today is 4 (root `clippy.toml` and
+   `cargo-lid-rs/templates/clippy.toml`); at 4, zero functions fire.
+   Unique functions firing `clippy::cognitive_complexity`
+   (`cargo clippy --all-targets -- -W clippy::cognitive_complexity`):
+
+   | threshold | total | by crate |
+   |---|---|---|
+   | 3 | 9 | lid-rs-macros 5, lid-rs-shape 1, cargo-lid-rs 3 |
+   | 2 | 49 | lid-rs 4, lid-rs-macros 13, lid-rs-shape 4, cargo-lid-rs 28 |
+   | 1 | 240 | lid-rs 24, lid-rs-macros 53, lid-rs-shape 20, cargo-lid-rs 137, lid-rs-pipeline 2, xtask 4 |
+
+   Joined with `lid_rs_shape::classify` for the three core crates
+   (`lid-rs`, `lid-rs-macros`, `lid-rs-shape`): at 1, 97 fire, 5 flow and 92
+   leaf. At 2, 21 fire, 0 flow.
+
+   **The deciding example.** A flow function (F1–F6 satisfied) with a
+   two-arm `match` of single-call arms scores 2 under clippy's metric —
+   `name_guard`, `lid-rs-macros/src/expand.rs:231`, "cognitive complexity of
+   (2/1)". A threshold of 1 would therefore reject flow nodes themselves,
+   contradicting rule C's premise that flow has exactly one decision
+   structure by F2. Under clippy's scoring, the threshold the design implies
+   is **2**, not 1.
+
+   **PO ruling:** the target is 2, not 1. The threshold stays at 4 for now.
+   Lowering it (4 → 3 → 2) is a ramp: each firing function must be
+   restructured under the dispatch/work rule at that rung before the
+   threshold moves past it — never done by suppressing the lint, and never
+   by raising a threshold. Still deferred: the ramp's actual descent.
 2. **Closed.** Nothing about `[workspace.metadata.lid_rs.shape]` was ever
    deferred by this slice: all four keys are injected by the caller, and
    reading them was always `cargo-lid-rs`'s work under "What lands by hand".
