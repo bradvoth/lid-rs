@@ -8,7 +8,7 @@ sentence. For a claim marked free the registry holds none of its parts, so a cha
 to a free claim's wording changes no row here; for a claim held to the controlled
 language it changes the row that claim stands in.
 
-Claims: 172 controlled, 15 free, 187 total.
+Claims: 178 controlled, 9 free, 187 total.
 
 ## claim
 
@@ -74,21 +74,21 @@ Claims: 55 controlled, 0 free, 55 total.
 
 ## graph
 
-Claims: 5 controlled, 6 free, 11 total.
+Claims: 11 controlled, 0 free, 11 total.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
-| `lid_rs::graph::spec::CoveredGraphsPassTheGraphCheck` | Ubiquitous | free | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:61) | lid_rs::graph::tests::covered_graphs_pass_the_graph_check (lid-rs/src/graph/mod.rs:456) |
-| `lid_rs::graph::spec::GraphChecksRequireThePresentCanary` | Ubiquitous | free | lid_rs::graph::graph_orphans (lid-rs/src/graph/mod.rs:41) | lid_rs::graph::tests::graph_checks_require_the_present_canary (lid-rs/src/graph/mod.rs:433) |
-| `lid_rs::graph::spec::GraphChecksScopeToTheCurrentCrate` | Ubiquitous | free | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:61) | lid_rs::graph::tests::graph_checks_scope_to_the_current_crate (lid-rs/src/graph/mod.rs:444) |
+| `lid_rs::graph::spec::CoveredGraphsPassTheGraphCheck` | EventDriven | held | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:61) | lid_rs::graph::tests::covered_graphs_pass_the_graph_check (lid-rs/src/graph/mod.rs:456) |
+| `lid_rs::graph::spec::GraphChecksRequireThePresentCanary` | EventDriven | held | lid_rs::graph::graph_orphans (lid-rs/src/graph/mod.rs:41) | lid_rs::graph::tests::graph_checks_require_the_present_canary (lid-rs/src/graph/mod.rs:433) |
+| `lid_rs::graph::spec::GraphChecksScopeToTheCurrentCrate` | EventDriven | held | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:61) | lid_rs::graph::tests::graph_checks_scope_to_the_current_crate (lid-rs/src/graph/mod.rs:444) |
 | `lid_rs::graph::spec::TheFreshnessVerdictRefusesAStrippedRegistry` | EventDriven | held | lid_rs::graph::trace_is_stale (lid-rs/src/graph/mod.rs:148) | lid_rs::graph::tests::the_freshness_verdict_refuses_a_stripped_registry (lid-rs/src/graph/mod.rs:578) |
-| `lid_rs::graph::spec::TheOutcomeCheckRequiresThePresentCanary` | Ubiquitous | free | lid_rs::graph::outcome_orphans (lid-rs/src/graph/mod.rs:101) | lid_rs::graph::tests::the_outcome_check_requires_the_present_canary (lid-rs/src/graph/mod.rs:477) |
+| `lid_rs::graph::spec::TheOutcomeCheckRequiresThePresentCanary` | EventDriven | held | lid_rs::graph::outcome_orphans (lid-rs/src/graph/mod.rs:101) | lid_rs::graph::tests::the_outcome_check_requires_the_present_canary (lid-rs/src/graph/mod.rs:477) |
 | `lid_rs::graph::spec::TheRegenerationNamesThePathItCouldNotWrite` | EventDriven | held | lid_rs::graph::write_trace_document (lid-rs/src/graph/mod.rs:189) | lid_rs::graph::tests::the_regeneration_names_the_path_it_could_not_write (lid-rs/src/graph/mod.rs:689) |
 | `lid_rs::graph::spec::TheRegenerationRefusesAStrippedRegistry` | EventDriven | held | lid_rs::graph::write_trace_document (lid-rs/src/graph/mod.rs:189) | lid_rs::graph::tests::the_regeneration_refuses_a_stripped_registry (lid-rs/src/graph/mod.rs:640) |
 | `lid_rs::graph::spec::TheRegenerationWritesTheRenderedDocument` | EventDriven | held | lid_rs::graph::write_trace_document (lid-rs/src/graph/mod.rs:189) | lid_rs::graph::tests::the_regeneration_writes_the_rendered_document (lid-rs/src/graph/mod.rs:663) |
 | `lid_rs::graph::spec::TheVerdictComparesTheCratesRegistryWithItsCommittedDocument` | EventDriven | held | lid_rs::graph::trace_is_stale (lid-rs/src/graph/mod.rs:148) | lid_rs::graph::tests::the_verdict_compares_the_crates_registry_with_its_committed_document (lid-rs/src/graph/mod.rs:602) |
-| `lid_rs::graph::spec::UncitedSpecsFailTheGraphCheck` | Ubiquitous | free | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:61) | lid_rs::graph::tests::uncited_specs_fail_the_graph_check (lid-rs/src/graph/mod.rs:409) |
-| `lid_rs::graph::spec::UnvalidatedSpecsFailTheGraphCheck` | Ubiquitous | free | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:61) | lid_rs::graph::tests::unvalidated_specs_fail_the_graph_check (lid-rs/src/graph/mod.rs:421) |
+| `lid_rs::graph::spec::UncitedSpecsFailTheGraphCheck` | EventDriven | held | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:61) | lid_rs::graph::tests::uncited_specs_fail_the_graph_check (lid-rs/src/graph/mod.rs:409) |
+| `lid_rs::graph::spec::UnvalidatedSpecsFailTheGraphCheck` | EventDriven | held | lid_rs::graph::orphaned_specs (lid-rs/src/graph/mod.rs:61) | lid_rs::graph::tests::unvalidated_specs_fail_the_graph_check (lid-rs/src/graph/mod.rs:421) |
 
 ## lid_rs_macros
 

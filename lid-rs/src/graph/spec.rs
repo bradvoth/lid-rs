@@ -43,50 +43,58 @@
 //! `intent_graph!()` emits is — a `macro_rules!` body carries no
 //! `#[implements]`, which is the whole reason the two leaves below exist.
 //!
-//! **The five claims below are held to the controlled language**, unlike this
-//! slice's first six: `lid-rs/src/lib.rs` declares `pub mod graph;` and
-//! `mod.rs` declares `pub mod spec;`, so the derive compiles this file and
-//! check 13 reads every sentence here. Their verbs are the base lexicon's
-//! (`refuse`, `be`, `equal`), which is what a published crate answers to.
+//! **All eleven claims below are held to the controlled language**:
+//! `lid-rs/src/lib.rs` declares `pub mod graph;` and `mod.rs` declares
+//! `pub mod spec;`, so the derive compiles this file and check 13 reads every
+//! sentence here. Their verbs are the base lexicon's (`fail`, `refuse`, `be`,
+//! `equal`), which is what a published crate answers to. The first six carried
+//! no `#[lid(free)]` mark until burn-down 3.5 restated them
+//! (`lid-rs/src/graph/lld.md`, "Burn-down 3.5: the six free claims join the
+//! controlled language").
 
 use lid_rs::Spec;
 
-/// When a spec registered by the current crate has no implementation edge,
-/// the implementer check shall fail, naming the spec and its source location.
+/// When [`graph_orphans`](crate::graph::graph_orphans) is given
+/// [`EdgeKind::Implementations`](crate::graph::EdgeKind::Implementations) and
+/// a current-crate spec cited by no edge, the implementer check shall fail,
+/// naming that spec and its source location.
 #[derive(Spec)]
-#[lid(free)]
 pub struct UncitedSpecsFailTheGraphCheck;
 
-/// When a spec registered by the current crate has no validation edge, the
-/// validation check shall fail, naming the spec and its source location.
+/// When [`graph_orphans`](crate::graph::graph_orphans) is given
+/// [`EdgeKind::Validations`](crate::graph::EdgeKind::Validations) and a
+/// current-crate spec cited by no edge, the validation check shall fail,
+/// naming that spec and its source location.
 #[derive(Spec)]
-#[lid(free)]
 pub struct UnvalidatedSpecsFailTheGraphCheck;
 
-/// When the canary triple is absent from the registries, each graph check
-/// shall fail before asserting anything over them.
+/// When the canary triple is absent from the registries
+/// [`graph_orphans`](crate::graph::graph_orphans) is given, it shall refuse
+/// with [`CanaryStripped`](crate::graph::CanaryStripped) before asserting
+/// anything over them.
 #[derive(Spec)]
-#[lid(free)]
 pub struct GraphChecksRequireThePresentCanary;
 
-/// When a spec was registered by a different crate in the same binary, the
-/// current crate's graph checks shall not fail on it.
+/// When [`graph_orphans`](crate::graph::graph_orphans) is given a spec
+/// registered by a different crate in the same binary, the current crate's
+/// graph checks shall not fail on it.
 #[derive(Spec)]
-#[lid(free)]
 pub struct GraphChecksScopeToTheCurrentCrate;
 
-/// When every current-crate spec has at least one edge in the checked set,
-/// the graph check shall pass.
+/// When every current-crate spec
+/// [`graph_orphans`](crate::graph::graph_orphans) is given has at least one
+/// edge in the checked set, the graph check shall not fail.
 #[derive(Spec)]
-#[lid(free)]
 pub struct CoveredGraphsPassTheGraphCheck;
 
 // ---- E2 (check 22), the fifth emitted test's guard ---------------------------
 
-/// When the outcome canary is absent from `OUTCOMES`, the outcome check shall
-/// fail before asserting anything over the outcome registries.
+/// When the outcome canary is absent from the [`OUTCOMES`](crate::OUTCOMES)
+/// [`outcome_orphans`](crate::graph::outcome_orphans) is given, it shall
+/// refuse with
+/// [`OutcomeCanaryStripped`](crate::graph::OutcomeCanaryStripped) before
+/// asserting anything over the outcome registries.
 #[derive(Spec)]
-#[lid(free)]
 pub struct TheOutcomeCheckRequiresThePresentCanary;
 
 // ---- Check 26, the sixth and seventh emitted tests' leaves -------------------

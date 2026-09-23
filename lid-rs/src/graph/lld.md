@@ -103,7 +103,8 @@ guard:
   registries" (candidate name: `TheOutcomeCheckRequiresThePresentCanary`, free
   like its four siblings — its trigger is "the outcome check" as a whole,
   the same generic subject `GraphChecksRequireThePresentCanary` uses, not one
-  linked item).
+  linked item). **Superseded 2026-09-23** — burn-down 3.5 restates this claim
+  with a linked trigger and drops the free mark; see "Burn-down 3.5" below.
 
 `OutcomeCanaryStripped` is a new, distinct unit struct rather than a reuse of
 `CanaryStripped`: `CanaryStripped`'s own doc comment names it for "the canary
@@ -392,6 +393,114 @@ trace slice's own notes already cover for the leaves it wraps.
    `a_variant_of_a_claimed_owner_that_no_unwanted_claim_names_is_reported`
    is check 22's own only path through `outcome_orphans`.
 
+## Burn-down 3.5: the six free claims join the controlled language
+
+**Amendment 2026-09-23, burn-down step 3.5.** This slice's first six claims —
+`UncitedSpecsFailTheGraphCheck`, `UnvalidatedSpecsFailTheGraphCheck`,
+`GraphChecksRequireThePresentCanary`, `GraphChecksScopeToTheCurrentCrate`,
+`CoveredGraphsPassTheGraphCheck` and `TheOutcomeCheckRequiresThePresentCanary`
+— predate check 13's controlled-claim-language derive (README
+[§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) and carry
+`#[lid(free)]` for exactly the reason the module doc at the top of
+`lid-rs/src/graph/spec.rs` gives: their trigger clauses are plain prose, no
+intra-doc link, unlike the five claims that follow them (the check-26 pair
+and the trace comparison). This amendment restates all six in the language
+`TheFreshnessVerdictRefusesAStrippedRegistry` and its siblings already use
+and drops `#[lid(free)]` from each. **Wording only**: no struct is renamed, no
+alias, no new validator, and no red set — the six `#[implements]`/`#[validates]`
+edges in `lid-rs/src/graph/mod.rs` (`:41`, `:61-66`, `:101`, and their
+`#[validates]` counterparts at `:409-486`) are unchanged, so nothing already
+proven red or green moves.
+
+**The six replacement sentences**, each keeping the struct name and doc
+position it has today, ready for Phase 2 to paste over the current doc
+comment (and nothing else) on each struct:
+
+- `UncitedSpecsFailTheGraphCheck`:
+  > When [`graph_orphans`](crate::graph::graph_orphans) is given
+  > [`EdgeKind::Implementations`](crate::graph::EdgeKind::Implementations) and
+  > a current-crate spec cited by no edge, the implementer check shall fail,
+  > naming that spec and its source location.
+- `UnvalidatedSpecsFailTheGraphCheck`:
+  > When [`graph_orphans`](crate::graph::graph_orphans) is given
+  > [`EdgeKind::Validations`](crate::graph::EdgeKind::Validations) and a
+  > current-crate spec cited by no edge, the validation check shall fail,
+  > naming that spec and its source location.
+- `GraphChecksRequireThePresentCanary`:
+  > When the canary triple is absent from the registries
+  > [`graph_orphans`](crate::graph::graph_orphans) is given, it shall refuse
+  > with [`CanaryStripped`](crate::graph::CanaryStripped) before asserting
+  > anything over them.
+- `GraphChecksScopeToTheCurrentCrate`:
+  > When [`graph_orphans`](crate::graph::graph_orphans) is given a spec
+  > registered by a different crate in the same binary, the current crate's
+  > graph checks shall not fail on it.
+- `CoveredGraphsPassTheGraphCheck`:
+  > When every current-crate spec
+  > [`graph_orphans`](crate::graph::graph_orphans) is given has at least one
+  > edge in the checked set, the graph check shall not fail.
+- `TheOutcomeCheckRequiresThePresentCanary`:
+  > When the outcome canary is absent from the [`OUTCOMES`](crate::OUTCOMES)
+  > [`outcome_orphans`](crate::graph::outcome_orphans) is given, it shall
+  > refuse with
+  > [`OutcomeCanaryStripped`](crate::graph::OutcomeCanaryStripped) before
+  > asserting anything over the outcome registries.
+
+**Why these links and not others.** Check 13 requires the trigger clause to
+carry an intra-doc link to a vocabulary type; the response clause needs one
+only for a shape verb (`return`/`reject`/`emit`/`log`), and none of these six
+uses one. Each trigger links whichever item the sentence is actually about:
+the first four are implemented on `orphaned_specs`
+(`lid-rs/src/graph/mod.rs:61-66`) but `orphaned_specs` itself does not know
+whether its `edges` argument is the implementation or the validation set —
+that distinction is made one call up, by which `EdgeKind` `graph_orphans`
+was given — so the first two link `graph_orphans` together with the
+`EdgeKind` variant that fixes the meaning, rather than linking `orphaned_specs`
+and losing the distinction, or inventing a distinction `orphaned_specs`
+does not draw. The third and sixth link the dispatch function whose
+`Result<_, CanaryStripped>` / `Result<_, OutcomeCanaryStripped>` the claim is
+about and reuse `TheFreshnessVerdictRefusesAStrippedRegistry`'s own
+"refuse with `Error`" idiom, since `graph_orphans` and `outcome_orphans` fail
+the same way `trace_is_stale` does. `OUTCOMES` becomes a real link
+(`crate::OUTCOMES`) rather than the backticked plain text the free version
+carried. `pass` is not a lexicon verb (`lid-rs-macros/lexicon.toml` — the base
+lexicon is `return`, `reject`, `emit`, `log`, `retain`, `equal`, `be`, `fail`,
+`stop`, `refuse`, `end`, `run`, `carry`, `name`, `report`, `print`), so
+`CoveredGraphsPassTheGraphCheck` is restated with the lexicon's supported
+negation, "shall not fail", which `GraphChecksScopeToTheCurrentCrate`
+already used unamended.
+
+**Verified before writing this document**: each sentence was pasted over its
+struct's doc comment with `#[lid(free)]` deleted, and both `cargo check -q -p
+lid-rs --all-targets` and `RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links"
+cargo doc -q -p lid-rs --no-deps --document-private-items` exited 0 before
+`lid-rs/src/graph/spec.rs` was restored with `git checkout --`. Phase 2 is
+expected to reproduce this, not merely copy it — a link target renamed
+between this writing and Phase 2 would otherwise ship broken.
+
+**The module doc's own contrast is now wrong and Phase 2 must fix it too.**
+`lid-rs/src/graph/spec.rs`'s module doc (above `use lid_rs::Spec;`) says: "The
+five claims below are held to the controlled language, unlike this slice's
+first six" — true only while the first six carry `#[lid(free)]`. Once this
+amendment lands, all eleven are held, so Phase 2 replaces that paragraph with:
+
+> **All eleven claims below are held to the controlled language**:
+> `lid-rs/src/lib.rs` declares `pub mod graph;` and `mod.rs` declares `pub mod
+> spec;`, so the derive compiles this file and check 13 reads every sentence
+> here. Their verbs are the base lexicon's (`fail`, `refuse`, `be`, `equal`),
+> which is what a published crate answers to. The first six carried no
+> `#[lid(free)]` mark until burn-down 3.5 restated them (`lid-rs/src/graph/lld.md`,
+> "Burn-down 3.5: the six free claims join the controlled language").
+
+This is a doc-comment-only edit, landed the same way the six sentences are —
+by the phase that derives claims (Phase 2) — since no code or test changes
+in this burn-down step.
+
+**Phases.** 1 (this amendment) → 2 (paste the six sentences and the module
+doc paragraph above, drop `#[lid(free)]` from the six structs, run `cargo
+lid-rs phase-check 2`) → 7 (gate and commit; no skeleton, no red set, no
+leaves — nothing here changes a signature or a test).
+
 ## Shape
 
 | Item | Role |
@@ -428,6 +537,7 @@ the emitted tests apply the same functions to the real registries.
 | Both new emitted tests `.expect()` their leaf's failure rather than swallowing it | `trace_document_is_fresh` calls `.expect("canary triple missing - registry cannot be trusted (README §5.3)")` on `trace_is_stale`'s `Result`, exactly as `every_spec_has_an_implementer` and `every_variant_has_a_claim` already do; `regenerate_trace_document` calls `.expect(...)` on `write_trace_document`'s `Result<(), String>`, whose own message — not the test's literal — says whether the canary refused or an I/O failure occurred | Skip the test silently when the canary is absent; have the write leaf leave a stale document untouched rather than panicking | A silently skipped write is indistinguishable, at the next freshness check, from a crate that genuinely has no claims — the very ambiguity `render`'s own refusal exists to prevent (`lid-rs/src/trace/lld.md`, "The generator is a pure function..."). Matching the existing checks' own `.expect()` shape needs no new judgment call, and panicking in a test on either failure is correct. |
 | The write leaf's emitted test is named `regenerate_trace_document`; the read leaf's is named `trace_document_is_fresh` | Chosen so that `Step::Regen`'s filter, `-- --ignored regen`, selects the write test and nothing else | Any name for the write test containing "regen"; a name for the read test that also happens to contain it | `-- --ignored regen` is a substring filter over `#[ignore]`d tests, fixed in shipped code (`phase/mod.rs:1505`). The workspace's one other `#[ignore]`d test, `end_to_end_one_turn_on_a_real_door` (`cargo-lid-rs/src/headless_canopy_agent/turn.rs:1201`, dials a real door with `CANOPY_KEY`), carries no "regen" substring, so it is a near miss this slice must not create rather than one it must avoid by luck. |
 | The emission lands entirely inside this branch's ordinary Phase 3–7 flow; no hand commit follows Phase 7 | Two new emitted tests, landed by whichever phase writes `intent_graph!()`'s body, staged and committed by that phase's own stop | The hand commit `lid-rs/src/trace/lld.md:454-471` planned: run Phases 2–7 with no emission, then hand-land the emission, the phase-policy fix and the first five documents together | That plan predates `Step::Regen` and had no other route to the tree; `cargo-lid-rs` 0.3.23 (`f7d6118`) closes the precondition it was written against. With `Step::Regen` in the Phase 7 floor, this branch's own Phase 7 stop runs the newly emitted regen test, which writes all five documents, immediately before `Step::LibTests`, which now finds them and passes; `staged_paths` stages all five through `regenerated_document_paths` alongside this slice's own code. Zero hand commits. `cargo-lid-rs/src/phase/lld.md`'s Deferred item 27 records the same reversal from the machinery side. |
+| The six free claims are reworded in place (burn-down 3.5) | Restate each of the six doc comments in the controlled language, keeping its struct name, `#[implements]`/`#[validates]` targets and behaviour unchanged, and drop `#[lid(free)]` | Split each into narrower claims with an explicit trigger per `EdgeKind` or per canary; rename with `#[deprecated]` aliases to differently-named claims | PO ruling: same struct names, same meaning, no behaviour change — so no rename, no alias, no new validator, and no red set. Splitting would manufacture a branch (`EdgeKind::Implementations` vs `Validations`) that `orphaned_specs` itself does not make, which is exactly the "leaf with a branch nobody wrote down" this workspace's dispatch/work rule forbids inventing backward from prose; renaming assumes a semantic change and pulls in the README [§3](https://bradvoth.github.io/lid-rs/spec/mapping.html) spec-retirement path this amendment does not need. Rewording in place needs only a doc-comment edit and dropping one attribute, verified by temporarily lifting `#[lid(free)]` and running `cargo check`/`cargo doc` before restoring — see "Burn-down 3.5" above. |
 
 ## Open Questions & Future Decisions
 
@@ -458,7 +568,8 @@ the emitted tests apply the same functions to the real registries.
 
 ## References
 
-- README [§4.2](https://bradvoth.github.io/lid-rs/spec/gates.html) (registry intersection checks), [§4.7](https://bradvoth.github.io/lid-rs/spec/gates.html) (E1/E2), [§5.3](https://bradvoth.github.io/lid-rs/spec/registry.html) (canary).
+- README [§4.2](https://bradvoth.github.io/lid-rs/spec/gates.html) (registry intersection checks), [§4.7](https://bradvoth.github.io/lid-rs/spec/gates.html) (E1/E2), [§5.3](https://bradvoth.github.io/lid-rs/spec/registry.html) (canary), [§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html) (the controlled claim language and the base lexicon; "Burn-down 3.5" above).
+- `lid-rs-macros/lexicon.toml` — the base lexicon the six restated sentences draw their verbs from.
 - `lid-rs/src/registry/lld.md` — slice parameterization and the canary.
 - `lid-rs/src/outcome/lld.md` — E2's design, the fourth and fifth distributed
   slices, the outcome canary, and the severity and scoping decisions this
