@@ -44,11 +44,57 @@ pub const SPAN_LEVEL: tracing::Level = tracing::Level::DEBUG;
 /// recorded inputs that no span carries yet.
 pub const LEVEL: Ramp = Ramp::Warn;
 
-/// How many citing spans [`enough_spans`] wants of a ubiquitous claim: 16,
-/// README's own default for `min_inputs`.
+/// How many citing spans [`enough_spans`] wants of a ubiquitous claim when
+/// `LID_RS_MIN_INPUTS` is unset: 16, README's own default for `min_inputs`.
 ///
-/// Fixed here for the same reason as [`SPAN_LEVEL`].
+/// No longer fixed for the same reason as [`SPAN_LEVEL`]: [`min_inputs_from`]
+/// answers it only when the environment carries no setting.
 pub const MIN_INPUTS: usize = 16;
+
+/// The minimum [`enough_spans`] is given, from the value of
+/// `LID_RS_MIN_INPUTS` as written: `None` answers [`MIN_INPUTS`], a
+/// non-negative decimal integer answers that number, and anything else panics
+/// naming the variable and the value.
+///
+/// Pure over its input, so its cases never touch the process environment;
+/// [`min_inputs`] is the one line that reads it.
+#[implements(
+    spec::MinInputsFromDefaultsWhenUnset,
+    spec::MinInputsFromParsesADecimalValue,
+    spec::MinInputsFromPanicsOnAMalformedValue,
+)]
+pub fn min_inputs_from(value: Option<&str>) -> usize {
+    value.map_or(MIN_INPUTS, decimal)
+}
+
+/// The number a setting of `LID_RS_MIN_INPUTS` spells: its ASCII decimal
+/// digits read as a `usize`, and a panic naming the variable and the value as
+/// written for anything else — a sign, a space, a fraction, a word, nothing.
+///
+/// The work beneath [`min_inputs_from`], which decides only whether there is a
+/// setting to read.
+#[implements(
+    spec::MinInputsFromParsesADecimalValue,
+    spec::MinInputsFromPanicsOnAMalformedValue,
+)]
+fn decimal(value: &str) -> usize {
+    value
+        .parse()
+        .ok()
+        .filter(|_| value.bytes().all(|byte| byte.is_ascii_digit()))
+        .unwrap_or_else(|| {
+            panic!("LID_RS_MIN_INPUTS must be a non-negative decimal integer, not `{value}`")
+        })
+}
+
+/// The minimum the ubiquitous rule counts against: `LID_RS_MIN_INPUTS`, as
+/// `cargo-lid-rs` passes it to the test child, handed to [`min_inputs_from`].
+///
+/// Wiring only, and carries no claim — everything it could be asked belongs to
+/// [`min_inputs_from`].
+pub fn min_inputs() -> usize {
+    min_inputs_from(std::env::var("LID_RS_MIN_INPUTS").ok().as_deref())
+}
 
 /// README §7's ramp: what a finding does to the validator that produced it.
 ///
@@ -461,16 +507,21 @@ pub fn state_driven(trace: &Trace, spec: &SpecMeta) -> bool {
     spec::TheUbiquitousRuleIsNotSatisfiedWhenOneOfItsRulesIsNot,
 )]
 pub fn ubiquitous(trace: &Trace, spec: &SpecMeta) -> bool {
-    enough_spans(trace, spec) && distinct_inputs(trace, spec) && no_panics(trace, spec)
+    enough_spans(trace, spec, min_inputs())
+        && distinct_inputs(trace, spec)
+        && no_panics(trace, spec)
 }
 
-/// Whether at least [`MIN_INPUTS`] spans of the trace cite the claim.
+/// Whether at least `minimum` spans of the trace cite the claim.
+///
+/// It counts against the minimum it is given and knows nothing of where that
+/// came from; [`ubiquitous`] hands it [`min_inputs`].
 #[implements(
     spec::TheEnoughSpansRuleIsSatisfiedByMinInputsCitingSpans,
     spec::TheEnoughSpansRuleIsNotSatisfiedByFewerCitingSpans,
 )]
-pub fn enough_spans(trace: &Trace, spec: &SpecMeta) -> bool {
-    citing(trace, spec).len() >= MIN_INPUTS
+pub fn enough_spans(trace: &Trace, spec: &SpecMeta, minimum: usize) -> bool {
+    citing(trace, spec).len() >= minimum
 }
 
 /// Whether the spans citing the claim carry differing `lid.noun.*` fields.
@@ -757,8 +808,8 @@ mod tests {
 
     use super::{
         Capture, MIN_INPUTS, Returned, SPAN_LEVEL, Span, TARGET, Trace, captured, cited_claims,
-        distinct_inputs, enough_spans, event_driven, no_panics, optional, render, spec,
-        report, state_driven, ubiquitous, unreached, unwanted, wrong_outcome,
+        distinct_inputs, enough_spans, event_driven, min_inputs_from, no_panics, optional,
+        render, spec, report, state_driven, ubiquitous, unreached, unwanted, wrong_outcome,
     };
     use crate::claim::{ClaimMeta, Language, Pattern};
     use crate::registry::SpecMeta;
@@ -1443,9 +1494,13 @@ mod tests {
         assert!(kept.is_empty(), "the conjunction held despite {kept:?}");
     }
 
-    /// The count rule from both sides, which is where [`MIN_INPUTS`] is
-    /// asserted: exactly as many citing spans as it names is enough, and one
-    /// fewer is not.
+    /// The count rule from both sides, at two minimums: exactly as many citing
+    /// spans as the minimum it is given is enough, and one fewer is not.
+    ///
+    /// [`MIN_INPUTS`] alone would prove nothing about the parameter — a body
+    /// that read the constant instead of `minimum` answers the same two
+    /// assertions — so the rule is also asked at 3, where three citing spans
+    /// are enough and two are not, and where sixteen are enough too.
     #[test]
     #[validates(
         spec::TheEnoughSpansRuleIsSatisfiedByMinInputsCitingSpans,
@@ -1453,8 +1508,70 @@ mod tests {
     )]
     fn the_enough_spans_rule_is_satisfied_by_min_inputs_citing_spans() {
         let (enough, few) = ubiquitous_traces();
-        assert!(enough_spans(&enough, &UBIQUITOUS));
-        assert!(!enough_spans(&few, &UBIQUITOUS), "one span short of MIN_INPUTS");
+        assert!(enough_spans(&enough, &UBIQUITOUS, MIN_INPUTS));
+        assert!(!enough_spans(&few, &UBIQUITOUS, MIN_INPUTS), "one span short of MIN_INPUTS");
+        assert!(enough_spans(&trace(ubiquitous_spans(3)), &UBIQUITOUS, 3), "three of three");
+        assert!(enough_spans(&enough, &UBIQUITOUS, 3), "more than the minimum is enough");
+        assert!(!enough_spans(&trace(ubiquitous_spans(2)), &UBIQUITOUS, 3), "two of three");
+    }
+
+    /// With `LID_RS_MIN_INPUTS` unset the minimum is README's 16 — asserted as
+    /// the literal and as [`MIN_INPUTS`], so a changed constant is noticed here
+    /// as well as by the count rule's own case.
+    #[test]
+    #[validates(spec::MinInputsFromDefaultsWhenUnset)]
+    fn min_inputs_from_defaults_when_unset() {
+        assert_eq!(min_inputs_from(None), 16);
+        assert_eq!(min_inputs_from(None), MIN_INPUTS);
+    }
+
+    /// A decimal value is the number it spells — zero, the default, and values
+    /// either side of it, so a body answering the default for every value
+    /// fails. One assertion over the table, naming every value misread.
+    #[test]
+    #[validates(spec::MinInputsFromParsesADecimalValue)]
+    fn min_inputs_from_parses_a_decimal_value() {
+        let table = [("3", 3), ("0", 0), ("16", 16), ("250", 250)];
+        let misread: Vec<(&str, usize, usize)> = table
+            .iter()
+            .map(|&(value, expected)| (value, expected, min_inputs_from(Some(value))))
+            .filter(|&(_, expected, answered)| answered != expected)
+            .collect();
+        assert!(misread.is_empty(), "(value, expected, answered): {misread:?}");
+    }
+
+    /// The message `min_inputs_from` panicked with over `value`, or `None` when
+    /// it returned. A `String` or a `&str` payload, which is what `panic!` with
+    /// and without arguments leaves.
+    fn min_inputs_panic(value: &str) -> Option<String> {
+        std::panic::catch_unwind(|| min_inputs_from(Some(value))).err().map(|payload| {
+            payload
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| payload.downcast_ref::<&str>().map(|text| (*text).to_owned()))
+                .unwrap_or_default()
+        })
+    }
+
+    /// A value that is not a non-negative decimal integer fails, naming the
+    /// variable and the value as written — not merely panicking, which a
+    /// `todo!()` does too, so `#[should_panic]` alone would be green today.
+    /// Each case differs from a number in one way: a word, a sign, nothing, a
+    /// leading space, a fraction.
+    #[test]
+    #[validates(spec::MinInputsFromPanicsOnAMalformedValue)]
+    fn min_inputs_from_panics_on_a_malformed_value() {
+        let malformed = ["three", "-1", "", " 3", "3.0"];
+        let unnamed: Vec<(&str, Option<String>)> = malformed
+            .iter()
+            .map(|&value| (value, min_inputs_panic(value)))
+            .filter(|(value, message)| {
+                !message
+                    .as_deref()
+                    .is_some_and(|text| text.contains("LID_RS_MIN_INPUTS") && text.contains(value))
+            })
+            .collect();
+        assert!(unnamed.is_empty(), "(value, panic message): {unnamed:?}");
     }
 
     /// The distinctness rule from both sides.

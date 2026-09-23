@@ -54,10 +54,12 @@
 //! refuses it (`cargo-lid-rs/src/phase/mod.rs:912-919`). `TARGET`'s value is
 //! therefore claimed by [`ASpanAtTheLidTargetEntersTheTrace`] and
 //! [`ASpanAtAnotherTargetIsNotCaptured`], which are about the target filter, and
-//! `MIN_INPUTS`'s by
-//! [`TheEnoughSpansRuleIsSatisfiedByMinInputsCitingSpans`], which is about the
-//! count. This is the rule vocab stated for `Traceable::NOUN` and slice 21 for
-//! `DOCUMENT`.
+//! `MIN_INPUTS`'s by [`MinInputsFromDefaultsWhenUnset`], which is about the
+//! minimum [`min_inputs_from`](crate::validate::min_inputs_from) answers when
+//! `LID_RS_MIN_INPUTS` is unset. The count rule's two claims are stated over the
+//! minimum [`enough_spans`](crate::validate::enough_spans) is given, not over
+//! the constant, so a validator can vary it. This is the rule vocab stated for
+//! `Traceable::NOUN` and slice 21 for `DOCUMENT`.
 //!
 //! **`SPAN_LEVEL` and `LEVEL` carry no claim, because nothing in this slice
 //! reads them.** The level a span opens at is read by the emission, and the ramp
@@ -392,15 +394,14 @@ pub struct TheUbiquitousRuleIsSatisfiedByItsThreeRulesTogether;
 pub struct TheUbiquitousRuleIsNotSatisfiedWhenOneOfItsRulesIsNot;
 
 /// When [`enough_spans`](crate::validate::enough_spans) is given a
-/// [`Trace`](crate::validate::Trace) holding at least
-/// [`MIN_INPUTS`](crate::validate::MIN_INPUTS) spans citing the claim, it shall
-/// be satisfied.
+/// [`Trace`](crate::validate::Trace) holding at least as many spans citing the
+/// claim as the minimum it is given, it shall be satisfied.
 #[derive(Spec)]
 pub struct TheEnoughSpansRuleIsSatisfiedByMinInputsCitingSpans;
 
 /// When [`enough_spans`](crate::validate::enough_spans) is given a
 /// [`Trace`](crate::validate::Trace) holding fewer spans citing the claim than
-/// [`MIN_INPUTS`](crate::validate::MIN_INPUTS), it shall not be satisfied.
+/// the minimum it is given, it shall not be satisfied.
 #[derive(Spec)]
 pub struct TheEnoughSpansRuleIsNotSatisfiedByFewerCitingSpans;
 
@@ -427,6 +428,26 @@ pub struct TheNoPanicsRuleIsSatisfiedByAnOutcomeOnEveryCitingSpan;
 /// no `lid.outcome`, it shall not be satisfied.
 #[derive(Spec)]
 pub struct TheNoPanicsRuleIsNotSatisfiedByASpanThatRecordedNoOutcome;
+
+// ---- `min_inputs_from`: the minimum the count rule is given ------------------
+
+/// When [`min_inputs_from`](crate::validate::min_inputs_from) is given `None`,
+/// the number it answers with shall be
+/// [`MIN_INPUTS`](crate::validate::MIN_INPUTS).
+#[derive(Spec)]
+pub struct MinInputsFromDefaultsWhenUnset;
+
+/// When [`min_inputs_from`](crate::validate::min_inputs_from) is given a
+/// non-negative decimal integer, the number it answers with shall be that
+/// integer.
+#[derive(Spec)]
+pub struct MinInputsFromParsesADecimalValue;
+
+/// When [`min_inputs_from`](crate::validate::min_inputs_from) is given a value
+/// that is not a non-negative decimal integer, it shall fail naming
+/// `LID_RS_MIN_INPUTS` beside the value as written.
+#[derive(Spec)]
+pub struct MinInputsFromPanicsOnAMalformedValue;
 
 // ---- `render`: the tree as this slice can print it ----------------------------
 

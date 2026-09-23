@@ -68,6 +68,9 @@ Every row was read from the tree on this branch (`lld/validate`, stacked on
 `lld/vocab` at `bb73fef`) or produced by running the command named. Spikes were
 run with `rustc 1.98.0` against `--edition 2024` and `tracing 0.1.44`.
 
+**Amended 2026-09-23**, burn-down 3.1 rescoped: the rows below this paragraph
+were read from `lld/validate--min-inputs-from-env` at main `28b387c`.
+
 | Fact | Where |
 |---|---|
 | Check 23: "The validator's trace has no span citing its claim" | `README.md:886` |
@@ -75,6 +78,13 @@ run with `rustc 1.98.0` against `--edition 2024` and `tracing 0.1.44`.
 | Check 25: "Some flow node appears in no validator's trace. The one check that needs the union of all traces, so only the full `--lib` run can evaluate it" | `README.md:888` |
 | Check 24's five per-pattern rows, in full | `README.md:890-899` |
 | `min_inputs` "defaults to 16 under `[workspace.metadata.lid_rs.runtime]`" | `README.md:906-907` |
+| `lid-rs` cannot depend on `cargo-lid-rs` — the only crate whose `Project::workspace_setting`/`setting_in` can read the table at all, and only its flat keys | `cargo-lid-rs/src/project.rs:231-233`, `:237-242`, `:261-265` |
+| The workspace edition is 2024, under which `std::env::set_var` and `std::env::remove_var` are `unsafe fn` | `Cargo.toml:7`; `lid-rs/Cargo.toml:5` reads `edition.workspace = true` |
+| `enough_spans` is `MIN_INPUTS`'s one production call site; every other occurrence in the module is inside `#[cfg(test)]` fixtures, none of which sets an environment variable | `lid-rs/src/validate/mod.rs:473`; `:759`, `:1289`, `:1427-1457` |
+| `enough_spans(` is called from exactly three places: `ubiquitous`'s body (its only production caller) and two test assertions in the one case named for the count rule | `lid-rs/src/validate/mod.rs:464` (`ubiquitous`); `:472` (the definition); `:1456-1457` (`the_enough_spans_rule_is_satisfied_by_min_inputs_citing_spans`) |
+| `LEVEL` (`Ramp::Warn`) is read by nothing in the tree today: no expansion in `lid-rs-macros` reads it and `report`'s own body never names it | `grep -rn 'LEVEL' lid-rs/src lid-rs-macros/src`; `lid-rs/src/validate/mod.rs:685-696` |
+| `spec.rs`'s module doc states "the ramp level is read by `#[validates]`", which is not yet true of anything in the tree | `lid-rs/src/validate/spec.rs:62-68` |
+| The workspace already has one bare-name runtime environment variable read from inside `lid-rs`, `LID_DUMP`, read with `var_os` and no claim over it | `lid-rs/src/graph/mod.rs:298` |
 | The ramp: "a brownfield crate starts at `warn` … and flips to `deny` when a slice's count has been zero for a while" | `README.md:1236-1240` |
 | Check 24 is the answer for a claim implemented only by data, which "is green the moment the skeleton lands" | `README.md:914-918`, restated `:1329-1331` |
 | What `#[implements]` must emit: a span at `target = "lid"` carrying `lid.claims`, the parameters through `Traceable`, and `lid.outcome` on exit | `README.md:1111-1116` |
@@ -247,6 +257,126 @@ single leaf holding all three hands check 12 two surviving mutants for free.
 leaves rather than a dispatch calling them, because it makes no decision: it
 answers the conjunction.
 
+### `min_inputs` becomes a runtime read, not a compile-time constant
+
+**Amendment 2026-09-23, burn-down 3.1 rescoped.** README §7 documents
+`min_inputs` as workspace configuration (`README.md:906-907`), but `enough_spans`
+reads the constant `MIN_INPUTS` and nothing in `lid-rs` can reach the TOML
+table: `Project::workspace_setting` and `setting_in` are private to
+`cargo-lid-rs`, which `lid-rs` cannot depend on without breaking tenet 3. The
+route is a transport: `cargo-lid-rs` reads
+`[workspace.metadata.lid_rs.runtime] min_inputs` and passes it to the test
+child as the environment variable `LID_RS_MIN_INPUTS`; `lid-rs` reads that
+variable with `MIN_INPUTS` as its default. This document's own earlier
+decision rejected exactly this shape — "An environment variable is a second
+configuration surface nobody documented" — and that objection is answered, not
+overridden: the surface a user writes to is unchanged. README §7 gains no
+env-var section and stays the one documented configuration surface.
+`LID_RS_MIN_INPUTS` is written by `cargo-lid-rs` alone and read by `lid-rs`
+alone; nobody is asked to set it by hand, the same way nobody sets
+`CARGO_MANIFEST_DIR`. The rejected sentence was about a second place *users*
+configure something; a transport internal to the toolchain is a different
+question, and stating that difference here is tenet 1's answer to a spec that
+failed to anticipate it, rather than a silent reversal.
+
+**Reading `Cargo.toml` from `lid-rs` itself, and baking the value in with a
+build script, are both refused for the reasons the Decisions table below
+gives.** In short: a second metadata reader duplicates `cargo-lid-rs`'s own,
+and `cargo metadata` is not available cheaply inside a test binary; a build
+script would read the *consumer's* manifest from inside a dependency and
+rebuild on every configuration edit.
+
+**The read is split for testability, the way `citing` is split from its
+callers.** `min_inputs_from(value: Option<&str>) -> usize` is the whole of the
+decision and carries every claim: given `None` it answers `MIN_INPUTS`; given
+`Some` of a string that parses as a non-negative decimal integer, it answers
+that number; given `Some` of anything else, it panics naming
+`LID_RS_MIN_INPUTS` and the value as written. A malformed setting failing loudly
+is deliberate — a silent fallback to 16 would weaken check 24 without anyone
+seeing it in `trace.md`'s counts. `min_inputs() -> usize` is the one line of
+wiring that reads the process environment and calls `min_inputs_from` —
+`min_inputs_from(std::env::var("LID_RS_MIN_INPUTS").ok().as_deref())` — and it
+carries no claim of its own, the same reading `citing`, `depth` and
+`Returned::of` already have in this document's Shape table: everything it
+could be asked belongs to what it calls, and a claim here would be one
+`min_inputs_from`'s own claims already answer.
+
+**No test may set `LID_RS_MIN_INPUTS`.** This workspace's edition is 2024
+(`Cargo.toml:7`), under which `std::env::set_var` and `std::env::remove_var`
+are `unsafe fn`, and a process-global mutation races every other test in the
+same binary regardless. Every case is written against `min_inputs_from`'s
+`Option<&str>` directly — `None`, `Some("16")`, `Some("not a number")` — and
+`min_inputs` is exercised only incidentally, by whichever case runs with the
+variable absent, which is `cargo test --lib`'s only state.
+
+**`enough_spans` takes the minimum as a parameter, correcting this document's
+own first draft.** The first draft reworded its two claims to "the configured
+minimum, `MIN_INPUTS` by default" while leaving the function's signature alone
+and its every test fixture reading `MIN_INPUTS` with the environment unset —
+which is this workspace's own known trap: a reworded claim whose fixture never
+varies the changed dimension can go green under a Phase 6 that never wires
+anything, and check 12 has no mutant that would catch it either, since nothing
+in the body would change. So `enough_spans(trace: &Trace, spec: &SpecMeta,
+minimum: usize) -> bool` gains a third parameter, appended last and keeping the
+existing two's spelling and order, and its two claims are restated over *the
+minimum it is given* rather than over a configured value: `enough_spans` itself
+knows nothing about where `minimum` came from. Phase 5's validators exercise a
+minimum other than the default — 3, say: three citing spans satisfies it, two
+does not — as well as `MIN_INPUTS` itself, so a Phase 6 that forgets to wire
+the parameter through and returns a body that only ever compares against
+`MIN_INPUTS` fails the non-default case outright, and the trap this paragraph
+replaces cannot recur.
+
+**Its caller, `ubiquitous` (`mod.rs:464`), passes `min_inputs()`, and gains no
+claim of its own for it** — `ubiquitous` already answers only the conjunction of
+its three rules, and which value it hands `enough_spans` is not a decision
+`ubiquitous` makes. The two existing test call sites of `enough_spans`,
+`mod.rs:1456` and `:1457` (inside
+`the_enough_spans_rule_is_satisfied_by_min_inputs_citing_spans`), gain the
+argument in the same Phase 3 edit that adds the parameter, so the test module
+keeps compiling; every other `MIN_INPUTS`-reading fixture (`mod.rs:1289`'s
+`ubiquitous_traces` and `:1427-1457`'s repeated-noun and unwound-span
+constructions) is unaffected, since they build spans and never call
+`enough_spans` with an explicit minimum other than through those two lines.
+
+**The one line this document cannot get a real red test for is `ubiquitous`
+passing `min_inputs()` to `enough_spans`, and that is stated here rather than
+hidden.** A validator inside `lid-rs` that observed this wiring would have to
+set `LID_RS_MIN_INPUTS`, which Phase 5's own notes forbid for being `unsafe`
+under this workspace's edition and racy against parallel tests regardless of
+that. This one line is therefore validated nowhere inside `lid-rs`, and the
+obligation is not dropped, only moved: Deferred 12's `phase` half owes an
+end-to-end check that this wiring actually reaches the running validator,
+recorded there rather than invented as a mechanism this document does not
+own.
+
+**`enough_spans`'s Shape row keeps today's signature in its checked cell and
+carries the intended one in prose, under a "Narrowing, once Phase 3 lands"
+label.** `ShapeAgrees` (`lld-check`) reads a row's first cell against what the
+source declares right now, at Phase 1 nothing but the constant-reading two-
+argument form exists, and a row asserting the three-argument form as though it
+were already true would make the check agree with a signature nobody has
+written. The row was re-edited by hand once Phase 3 landed the parameter —
+the label dropped and the narrowed signature promoted to the row's plain
+description — the same second edit this document's Shape table has needed
+before, since `ShapeAgrees` runs at Phase 1 against current source and a
+signature change breaks its row twice.
+
+**`LID_RS_MIN_INPUTS=0` is carried as written; whether zero is an acceptable
+*configured* value is not this reader's question.** `min_inputs_from` validates
+syntax — is the string a non-negative decimal integer — and not policy; a
+crate that reads `min_inputs() == 0` and decides that is a misconfiguration is
+the `phase` change's reader, deferred below with the rest of that half.
+
+**What this amendment does not touch.** `SPAN_LEVEL` and `LEVEL` remain
+constants for the reason they always were — nothing in `lid-rs` reads
+`[workspace.metadata.lid_rs.runtime]`'s other two keys, and this change gives
+`lid-rs` no new way to reach them. That `LEVEL` is read by nothing at all
+today, and that `spec.rs`'s module doc already asserts otherwise, is a defect
+this amendment found and did not cause; it is recorded as a Deferred
+correction below rather than fixed here, because fixing it means touching
+`spec.rs`, which is Phase 2's file and not this LLD's.
+
 ### The renderer prints what this slice can know
 
 README §6.4's worked output is the specification for the format, and two things
@@ -374,7 +504,8 @@ and not the flip from `warn` to `deny` — all in Deferred below.
 | The checks take a `Trace` and a `SpecMeta` as plain arguments | `fn(&Trace, &SpecMeta) -> bool` for every rule and for `unreached`; `render(&Trace, &[&SpecMeta]) -> String` | `&ClaimMeta`, as the first draft said; `(&Trace, &str, &ClaimMeta)`, the name passed beside the meta; adding `name` to `ClaimMeta`; checks that run a closure under a live capture | `&ClaimMeta` cannot work: it carries no name, so a rule cannot select its citing spans, and a free claim's value is `Ubiquitous` with every part empty so 294 claims share one. Passing the name beside the meta needs no Phase 2 rework, but it is two values that always come from the same `SpecMeta` and may be made to disagree — which is exactly what `Edge.spec` being produced from `<Path as Spec>::NAME` exists to prevent (`registry/mod.rs:10`). Adding `name` to `ClaimMeta` edits slice 15's published type and spells the same string in two places one level apart. A live capture cannot be tested at Phase 5, when the emission does not exist. |
 | `captured` catches an unwinding body and resumes the unwind | `std::panic::catch_unwind(AssertUnwindSafe(body))`, then the checks and the rendered tree, then `resume_unwind` | Let the body unwind and lose the trace, as the first draft did; catch and swallow | README §6.4's deliverable is that `#[validates]` "captures the span tree, and **prints it on failure**" — and a validator's failure is a panic, so a `captured` that unwinds with the body drops precisely the trace that was worth printing. Phase 3 found this: it also means `no_panics`, whose whole subject is a span that recorded no `lid.outcome` because something unwound, could be reddened by a hand-built fixture and never fed by the real emission. Swallowing the panic would make a failing test pass, which is the one thing a test harness may never do. `AssertUnwindSafe` is the standard harness pattern; the closure is `FnOnce` and nothing observable is left half-written. |
 | The rendered tree draws one branch for every span, and the `✓ promised` mark stands beside the claim | `├─` for every span regardless of position; the mark immediately after the claim it is about | README §6.4's `├─` for a span with a later sibling and `└─` for the last; the mark at the end of the line, as README draws it | No claim of this slice tells a last sibling from any other, and a renderer that decided it would be deciding something nobody wrote down — the dispatch/work rule's "a leaf with a branch in it is a requirement nobody wrote down", met in the renderer. The mark moves because a span cites as many claims as its `#[implements]` names — up to eight in this slice's own code — and one mark at the end of a line naming two claims cannot say which of them was kept. Both are deviations from README §6.4's worked block and both are Phase 5's to pin exactly; they join the `[flow]` marker and `[redacted]` fields in Deferred 6's reconciliation. |
-| `min_inputs`, the span level and the ramp level are constants | `MIN_INPUTS = 16`, `SPAN_LEVEL: tracing::Level = DEBUG` (README §7's own default), and `LEVEL: Ramp = Ramp::Warn` | Read them from workspace metadata; read them from an environment variable the gate sets; widen `project.rs` to expose nested settings | `Project::workspace_setting` is private to `cargo-lid-rs`, which `lid-rs` cannot depend on, and `setting_in` reads only flat keys — a nested `runtime.level` is not expressible through it at all. Slices 18, 19 and 21 each met this wall and declined; slice 19's wording is "Severity is fixed, not read from `conformance.level`". 16 is README's own default. An environment variable is a second configuration surface nobody documented. Widening `project.rs` is a second slice's work and would unblock three other slices' levels, which is an argument for doing it deliberately and not inside this one. |
+| The span level and the ramp level are constants | `SPAN_LEVEL: tracing::Level = DEBUG` (README §7's own default), and `LEVEL: Ramp = Ramp::Warn` | Read them from workspace metadata; read them from an environment variable the gate sets; widen `project.rs` to expose nested settings | `Project::workspace_setting` is private to `cargo-lid-rs`, which `lid-rs` cannot depend on, and `setting_in` reads only flat keys — a nested `runtime.level` is not expressible through it at all. Slices 18, 19 and 21 each met this wall and declined; slice 19's wording is "Severity is fixed, not read from `conformance.level`". Widening `project.rs` is a second slice's work and would unblock three other slices' levels, which is an argument for doing it deliberately and not inside this one. **`min_inputs` no longer shares this row**, having become the one setting of the three with a route that does not need `project.rs` widened at all — see the row below, and burn-down 3.1's amendment above. |
+| `min_inputs` is read at call time from `LID_RS_MIN_INPUTS`, defaulting to the constant, and `enough_spans` takes it as a parameter rather than reading the constant itself | `pub fn min_inputs_from(value: Option<&str>) -> usize` carries the claims; `pub fn min_inputs() -> usize` wires it to `std::env::var("LID_RS_MIN_INPUTS")` and carries none; `MIN_INPUTS: usize = 16` stays as the default `min_inputs_from(None)` answers; `enough_spans(trace: &Trace, spec: &SpecMeta, minimum: usize) -> bool` gains a third parameter, its caller `ubiquitous` passing `min_inputs()` | `lid-rs` reading `Cargo.toml` itself; a build script baking the value in; leaving `min_inputs` unreachable, as it was before this amendment; rewording `enough_spans`'s claims without changing its signature | A second metadata reader inside `lid-rs` duplicates `cargo-lid-rs`'s own, and `cargo metadata` is not cheaply available inside a test binary. A build script would read the *consumer's* manifest from inside a published dependency and would need to rerun on every configuration edit. `cargo-lid-rs` (the `phase` change, Deferred below) writes `LID_RS_MIN_INPUTS` from the TOML table on the child process it spawns; `lid-rs` only ever reads it. This is not the environment variable this document's own earlier row rejected: that rejection was of a second place *users* write configuration, and README §7 still names none — the variable is a transport between two halves of the toolchain, one process's argument to another, not a documented surface of its own. A reworded claim over an unchanged signature is this workspace's own known trap — every fixture would still read `MIN_INPUTS` with the variable unset, so a Phase 6 that never wires `min_inputs()` in passes both validators and check 12 — so the parameter is the fix, not the wording alone. The residual — that `ubiquitous` passing `min_inputs()` to `enough_spans` cannot itself be validated inside `lid-rs` without setting a process-global variable Phase 5's notes forbid setting — is carried forward as an obligation on Deferred 12's `phase` half, not silently dropped. |
 | The capture is thread-local, scoped by `dispatcher::with_default` | One capture per validator, for the closure's duration | README §6.8's root-keyed global layer | The global layer exists to key an *async* validator's tree by the test that opened it. Nothing here is `async`, `spawn` is deferred with it, and a global layer shared across `cargo test`'s parallel threads is a synchronisation problem bought for a case that cannot arise. Deferred 2 records it so the async slice does not rediscover it as a bug. |
 
 ## Open Questions & Future Decisions
@@ -501,6 +632,37 @@ it is closed, and the flip is what makes the slice's checks gate anything.
     lost home. Cause: no gate step reads README against the code. **One
     documentation commit from the main session after this slice's Phase 7**,
     written against what was built, as slice 17's was.
+
+12. **The `phase` half of burn-down 3.1: `cargo-lid-rs` reading
+    `[workspace.metadata.lid_rs.runtime] min_inputs` and passing it as
+    `LID_RS_MIN_INPUTS` on `Step::LibTests` and `Step::Regen` — and whether a
+    plain, by-hand `cargo test` should also get it (it gets the default, having
+    no `cargo-lid-rs` step to set anything).** Cause: the same wall Deferred 5
+    names — the nested-key reader is `cargo-lid-rs`'s alone, and this crate
+    cannot write to it. Also carries forward the question this reader declines
+    to answer: `min_inputs_from` accepts `LID_RS_MIN_INPUTS=0` as written,
+    because it validates syntax and not policy, so whether zero is an
+    *acceptable configured* minimum is this deferred reader's question, not
+    this document's. **It also owes the end-to-end validation this document
+    cannot write**: `ubiquitous` passing `min_inputs()` to `enough_spans` is a
+    line no test inside `lid-rs` may exercise, since doing so means setting
+    `LID_RS_MIN_INPUTS` from a test, which Phase 5's notes forbid. The `phase`
+    change validates it from outside instead — a gate run over a fixture crate
+    whose one ubiquitous claim is cited by exactly *N* spans, `min_inputs = N`
+    set in that fixture's own `Cargo.toml`, observing check 24's printed
+    verdict change against what the same fixture reads under the workspace
+    default. Without this, the wiring this amendment adds is asserted by
+    reasoning alone, which is exactly the gap Phase 5's notes exist to close
+    everywhere else in this slice.
+
+13. **The false statement in `spec.rs`'s module doc, "the ramp level is read by
+    `#[validates]`."** Cause: nothing reads `LEVEL` anywhere in the tree today
+    — confirmed by grep, listed in this amendment's Facts — and no phase since
+    Phase 2 wrote that sentence has revisited it. This amendment found the
+    defect while confirming what `LEVEL` and `SPAN_LEVEL` still cannot reach;
+    it is out of scope here because fixing it means editing `spec.rs`, which is
+    Phase 2's file, and this change touches `MIN_INPUTS` alone. Corrected the
+    next time `spec.rs`'s module doc is touched.
 
 ## What lands by hand, and in what order
 
@@ -649,6 +811,31 @@ Ten things a red test of this slice gets wrong by default.
     another. A case asserting a span carries the fields it was opened with must
     pass one of each; passing two strings asserts one body twice.
 
+11. **`min_inputs_from`'s cases never touch `LID_RS_MIN_INPUTS`, and no case
+    may call `std::env::set_var` or `remove_var` to arrange one.** Both are
+    `unsafe fn` under this workspace's edition 2024 and race every other test in
+    the binary regardless of that. Every case is written against
+    `min_inputs_from`'s `Option<&str>` parameter directly — `None`,
+    `Some("16")`, `Some("not a number")` — which is what makes the malformed
+    case's panic assertable with `#[should_panic]` or `catch_unwind` rather than
+    fragile to test order. `min_inputs` itself carries no claim (amendment
+    2026-09-23) and gets no case of its own for the same reason `citing` and
+    `depth` do not.
+
+12. **`enough_spans`'s two claims must be exercised at a minimum other than
+    `MIN_INPUTS`, not only at it** (amendment 2026-09-23). A case built only
+    from `ubiquitous_spans(MIN_INPUTS)` and `ubiquitous_spans(MIN_INPUTS - 1)`
+    against the parameter's default value proves nothing about the parameter —
+    a `todo!()`'d body that read a captured constant instead of `minimum` would
+    pass the same two assertions. At least one case calls `enough_spans` with a
+    small literal minimum (3, in this document's own working example): a trace
+    with exactly three citing spans satisfies it, one with two does not. This is
+    the fixture this document's earlier draft was missing, and the reason the
+    claims were restated over "the minimum it is given" rather than left naming
+    a configured value no test varied. `ubiquitous` passing `min_inputs()`
+    through is not this slice's to redden — see the Behaviour section's note
+    and Deferred 12.
+
 ## Shape
 
 | Item | Role |
@@ -659,7 +846,9 @@ Ten things a red test of this slice gets wrong by default.
 | `lid_rs::validate::SPAN_LEVEL` | `tracing::Level::DEBUG`, the level the emission opens spans at — README §7's own default (`level = "debug"`). A constant because the metadata table it belongs in cannot be read from this crate; Deferred 5. |
 | `lid_rs::validate::Ramp` | `Warn` or `Deny` — README §7's ramp as a type of this slice's own. **Not `tracing::Level`**, which has neither variant and whose values name a span's verbosity rather than a check's severity; the two stand one line apart in this module and a shared name would be read as a shared meaning. |
 | `lid_rs::validate::LEVEL` | `Ramp::Warn` today, so a finding prints and does not fail. The flip to `Ramp::Deny` is Deferred 8 and is what makes checks 23 and 24 gate. |
-| `lid_rs::validate::MIN_INPUTS` | 16, README's own default (`README.md:906-907`), fixed here for the same reason as `SPAN_LEVEL`. |
+| `lid_rs::validate::MIN_INPUTS` | 16, README's own default (`README.md:906-907`) and what `min_inputs_from` answers when `LID_RS_MIN_INPUTS` is unset. No longer fixed for the same reason as `SPAN_LEVEL` — burn-down 3.1's amendment gives it a runtime route the other two constants still lack. |
+| `lid_rs::validate::min_inputs_from` | Work leaf and the amendment's whole decision: `min_inputs_from(Option<&str>) -> usize` — `None` answers `MIN_INPUTS`; `Some` of a non-negative decimal integer answers that number; `Some` of anything else panics naming `LID_RS_MIN_INPUTS` and the value. Pure and total over its input type, which is what lets Phase 5 test it without touching the process environment. |
+| `lid_rs::validate::min_inputs` | One line of wiring: `min_inputs_from(std::env::var("LID_RS_MIN_INPUTS").ok().as_deref())`. Carries no claim of its own, the reading `citing`, `depth` and `Returned::of` already have below — everything it could be asked belongs to `min_inputs_from`. |
 | `lid_rs::validate::Span` | One captured span as data: `name`, `parent` as an index into the `Trace`, `claims` split from `lid.claims`, `outcome` as `Option<String>` (absent means the body unwound), and the remaining `fields` as recorded. Parentage as an index rather than nesting, because a subscriber builds incrementally and a nested type cannot be. |
 | `lid_rs::validate::Trace` | A validator's whole tree, in creation order. The argument every check takes and the value the renderer prints. |
 | `lid_rs::validate::Capture` | The `tracing::Subscriber` implementation, and the only item in the slice that touches `tracing`'s API. Interior mutability behind a `Mutex`, because `Subscriber`'s methods take `&self` and `captured` must read the tree back out after the dispatcher is dropped. |
@@ -683,8 +872,8 @@ Ten things a red test of this slice gets wrong by default.
 | `lid_rs::validate::unwanted` | Check 24's unwanted rule: at least one citing span's `lid.outcome` closes `Err(<response variant>)`, the variant read from `SpecMeta::claim`'s `object`. |
 | `lid_rs::validate::optional` | Check 24's optional rule: at least one citing span carries `lid.feature` matching `SpecMeta::claim`'s `object`. |
 | `lid_rs::validate::state_driven` | Check 24's state-driven rule: at least two distinct `lid.state` values across the citing spans — a transition actually occurred. Needs no expected value, which is why every rule takes `&SpecMeta` rather than a pre-extracted string. |
-| `lid_rs::validate::ubiquitous` | Check 24's ubiquitous rule, the conjunction of the three below. A leaf that calls leaves and makes no decision: README writes the row as one sentence, but a count, a distinctness and an absence of panics are independently falsifiable and one leaf holding all three is two free mutants. |
-| `lid_rs::validate::enough_spans` | At least `MIN_INPUTS` citing spans. |
+| `lid_rs::validate::ubiquitous` | Check 24's ubiquitous rule, the conjunction of the three below. A leaf that calls leaves and makes no decision: README writes the row as one sentence, but a count, a distinctness and an absence of panics are independently falsifiable and one leaf holding all three is two free mutants. It is `enough_spans`'s one caller, passing `min_inputs()` rather than letting `enough_spans` read a constant itself; `ubiquitous` gains no claim over the value it hands along, since which minimum applies is not a decision it makes. |
+| `lid_rs::validate::enough_spans` | At least `minimum` citing spans: `enough_spans(trace: &Trace, spec: &SpecMeta, minimum: usize) -> bool` — a third parameter appended last, the existing two kept in their spelling and order. Its caller `ubiquitous` (`mod.rs:510`) passes `min_inputs()`; the test module's five call sites (`mod.rs:1511-1515`) carry the argument too, some `MIN_INPUTS` and some a non-default minimum. Its two claims are restated over *the minimum it is given* rather than "the configured minimum" — naming a configured value while the signature stayed a constant-reading `enough_spans()` is this workspace's own known trap, a reworded claim whose fixture never varies the changed dimension, satisfiable by a Phase 6 that wires nothing. Phase 5's validators exercise a non-default minimum (3, say: three citing spans satisfies, two does not) as well as `MIN_INPUTS`, which is what makes the parameter — not just the wording — the fix. |
 | `lid_rs::validate::distinct_inputs` | The citing spans' `lid.noun.*` fields are distinct. Cannot be satisfied by a real trace until a `Traceable` recording method exists (Deferred 7), which is why the ramp arrives at `warn`. |
 | `lid_rs::validate::no_panics` | No citing span unwound — which is to say, every one of them recorded a `lid.outcome`. The one inference in the wire contract, and the one thing Phase 3 confirms against the real emission. |
 | `lid_rs::validate::render` | Work leaf: `render(&Trace, &[&SpecMeta]) -> String`. The tree as this slice can print it: box-drawing, the claim beside the span that cites it, the outcome, and the `✓ promised` mark. **It takes the claims as well as the trace**, because the mark means "`wrong_outcome` carries no finding for this claim" and nothing in a `Trace` alone says that — the first draft of this row named no inputs at all, and Phase 2 reported that two of its claims had no implementer under the reading that omitted them. The test's output *is* the requirements it exercised, so this is a deliverable and not a debugging aid. The `[flow]` marker and `[redacted]` fields are Deferred 6. |
