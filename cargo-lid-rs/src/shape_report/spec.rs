@@ -30,10 +30,33 @@
 //! different thing `document_for` can get wrong, and each is stated of the
 //! part it governs.
 //!
-//! **The exit status is two claims, and the `deny` one is a mapping.** `warn`
-//! is one answer whatever was found. `deny` is a function of the total —
-//! success at zero, a refusal naming the total otherwise — and each half alone
-//! is satisfied by a constant, so the mapping is the claim.
+//! **Per-slice levels: the `slices` table, attribution, the per-slice table,
+//! and `shape_status`.** A fifth setting, `slices`, maps a slice's name to its
+//! own level; its reading, its default, a node that is not a table, and a
+//! malformed value are each a claim. An unknown name is three: a name no slice
+//! has; the other of a slice's two spellings, since an alias normalising one to
+//! the other would pass the first and fail this; and the name's check running
+//! before its value's, so a bad value under a bad name is reported as the name.
+//! A finding's slice is
+//! `layout::slice_owning`'s answer, whose six-case rule is `layout`'s claim;
+//! what is claimed here is that `slice_of` hands it the file the pass read,
+//! under the root and outside it, and how the table and the unattributed count
+//! tally that answer. The per-slice table's row set is a union, stated as its
+//! two halves and its one-row-per-name rule, because a validation of either
+//! half cannot see the other dropped. `shape_status` fails on a denying finding
+//! and passes on none, and what its refusal names — the total and the denying
+//! slices — is stated apart from when it refuses, since a refusal naming the
+//! wrong total still refuses.
+//!
+//! **Three claims were retired.** `WarnNeverFails` and
+//! `DenyFailsNamingTheTotalOnAnyFinding` were stated of `exit_status`, and
+//! `TheRunAnswersTheExitStatusOfItsLevelAndOutcomes` of `report` answering
+//! `exit_status`'s answer. `exit_status` was deleted, superseded by
+//! `shape_status`, so a deleted function had nothing left to be true of: the
+//! first two are restated as `shape_status`'s own claims above, and the third
+//! as `TheRunAnswersTheShapeStatusOfEveryCratesSliceRows`. They were deleted
+//! outright, with no `#[deprecated]` alias, since no citation needs the old
+//! names to resolve.
 //!
 //! **What has no claim here.** The `shape` subcommand's dispatch arm is
 //! uncited routing under the crate-root slice's own
@@ -133,6 +156,62 @@ pub struct AListSettingThatIsNotAnArrayOfStringsIsRefusedNamingItsValue;
 /// is not a table, it shall refuse, naming `shape`.
 #[derive(Spec)]
 pub struct AShapeNodeThatIsNotATableIsRefused;
+
+// ---- Configuration: `slices`, a slice's own level -----------------------------
+
+/// When [`config_of`](crate::shape_report::config_of) reads a project whose
+/// `shape` configuration names no `slices`, the
+/// [`Config`](crate::shape_report::Config) it answers shall carry an empty
+/// `slices`.
+#[derive(Spec)]
+pub struct AnAbsentSlicesTableIsEmpty;
+
+/// When [`config_of`](crate::shape_report::config_of) reads a `slices` entry
+/// whose key names a slice of the workspace, the
+/// [`Config`](crate::shape_report::Config) it answers shall carry, under that
+/// key in its `slices`, the [`Level`](crate::shape_report::Level) the entry's
+/// value spells: [`Level::Warn`](crate::shape_report::Level::Warn) for `"warn"`
+/// and [`Level::Deny`](crate::shape_report::Level::Deny) for `"deny"`.
+#[derive(Spec)]
+pub struct ASlicesEntryIsReadAsTheLevelItSpells;
+
+/// When [`config_of`](crate::shape_report::config_of) reads a `slices` node
+/// that is not a table, it shall refuse, naming `slices`.
+#[derive(Spec)]
+pub struct ASlicesNodeThatIsNotATableIsRefused;
+
+/// When [`config_of`](crate::shape_report::config_of) reads a `slices` entry
+/// whose key names a slice of the workspace and whose value is neither the
+/// string `"warn"` nor the string `"deny"`, it shall refuse, naming that key
+/// and the value as written.
+#[derive(Spec)]
+pub struct AMalformedSliceLevelIsRefusedNamingTheSliceAndItsValue;
+
+/// When [`config_of`](crate::shape_report::config_of) reads a `slices` key that
+/// [`workspace_slice_names`](crate::shape_report::workspace_slice_names) does
+/// not hold, it shall refuse, naming that key.
+#[derive(Spec)]
+pub struct AnUnknownSliceNameIsRefusedNamingIt;
+
+/// When [`config_of`](crate::shape_report::config_of) reads a `slices` key that
+/// spells a slice by the one of its hyphenated and underscored spellings that
+/// [`workspace_slice_names`](crate::shape_report::workspace_slice_names) does
+/// not hold, it shall refuse, naming that key as an unknown slice.
+#[derive(Spec)]
+pub struct ASliceNamedByItsOtherSpellingIsRefusedAsUnknown;
+
+/// When [`config_of`](crate::shape_report::config_of) reads a `slices` entry
+/// whose key names no slice of the workspace and whose value is malformed, it
+/// shall refuse naming that key as an unknown slice, and not naming the value.
+#[derive(Spec)]
+pub struct AnUnknownSliceNameIsRefusedBeforeItsValueIsRead;
+
+/// When [`workspace_slice_names`](crate::shape_report::workspace_slice_names)
+/// reads a project, the set it answers shall be the union of
+/// [`layout::slices_of`](crate::layout::slices_of)'s answers for every crate
+/// [`crates_of`](crate::shape_report::crates_of) answers.
+#[derive(Spec)]
+pub struct TheWorkspacesSliceNamesAreEveryCratesSlices;
 
 // ---- Population ---------------------------------------------------------------
 
@@ -295,20 +374,167 @@ pub struct ADocumentWithNoFindingEndsAtItsTable;
 #[derive(Spec)]
 pub struct TheDocumentEndsInExactlyOneNewline;
 
-// ---- The exit status ----------------------------------------------------------
+// ---- Attribution: the slice a finding is counted against ----------------------
 
-/// When [`exit_status`](crate::shape_report::exit_status) is given
-/// [`Level::Warn`](crate::shape_report::Level::Warn), the answer it gives shall
-/// be `Ok(())` whatever findings the outcomes carry.
+/// When [`slice_of`](crate::shape_report::slice_of) is given a finding whose
+/// file an [`Outcome`](crate::shape_report::Outcome) carries relative to the
+/// root, the answer it gives shall be
+/// [`layout::slice_owning`](crate::layout::slice_owning)'s answer for that file
+/// joined onto the root.
 #[derive(Spec)]
-pub struct WarnNeverFails;
+pub struct AFindingUnderTheRootIsAttributedByItsFileJoinedOntoTheRoot;
 
-/// When [`exit_status`](crate::shape_report::exit_status) is given
+/// When [`slice_of`](crate::shape_report::slice_of) is given a finding whose
+/// file an [`Outcome`](crate::shape_report::Outcome) carries unchanged because
+/// it lies outside the root, the answer it gives shall be
+/// [`layout::slice_owning`](crate::layout::slice_owning)'s answer for that
+/// unchanged file.
+#[derive(Spec)]
+pub struct AFindingOutsideTheRootIsAttributedByItsUnchangedFile;
+
+/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the rows
+/// for an [`Outcome`](crate::shape_report::Outcome), the `count` of each
+/// [`SliceRow`](crate::shape_report::SliceRow) it answers shall be the number
+/// of that outcome's findings [`slice_of`](crate::shape_report::slice_of)
+/// attributes to the row's slice.
+#[derive(Spec)]
+pub struct ASlicesCountIsTheNumberOfFindingsAttributedToIt;
+
+/// When [`unattributed_count`](crate::shape_report::unattributed_count) tallies
+/// an [`Outcome`](crate::shape_report::Outcome), the count it answers shall be
+/// the number of that outcome's findings for which
+/// [`slice_of`](crate::shape_report::slice_of) answers no slice.
+#[derive(Spec)]
+pub struct TheUnattributedCountIsTheNumberOfFindingsInNoSlice;
+
+// ---- The per-slice table: its rows --------------------------------------------
+
+/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the rows
+/// for a crate, they shall carry a row for every slice
+/// [`layout::slices_of`](crate::layout::slices_of) answers for that crate, a
+/// slice holding no finding included at count `0`.
+#[derive(Spec)]
+pub struct EverySliceOfTheCrateHasARow;
+
+/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the rows
+/// for an [`Outcome`](crate::shape_report::Outcome) holding a finding
+/// attributed to a slice that [`layout::slices_of`](crate::layout::slices_of)
+/// does not answer for the crate, they shall carry a row for that slice.
+#[derive(Spec)]
+pub struct ASliceOfAnotherCrateAFindingIsAttributedToHasARow;
+
+/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the rows
+/// for a crate, each slice among them shall be carried by exactly one row.
+#[derive(Spec)]
+pub struct EachSliceHasExactlyOneRow;
+
+/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the rows
+/// for a crate, they shall be in the lexical order of their slice names.
+#[derive(Spec)]
+pub struct SliceRowsSortBySliceName;
+
+/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the row
+/// of a slice the [`Config`](crate::shape_report::Config)'s `slices` names, that
+/// row's `level` shall be the [`Level`](crate::shape_report::Level) `slices`
+/// carries for it.
+#[derive(Spec)]
+pub struct ANamedSliceTakesItsConfiguredLevel;
+
+/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the row
+/// of a slice the [`Config`](crate::shape_report::Config)'s `slices` does not
+/// name, that row's `level` shall be the config's own `level`.
+#[derive(Spec)]
+pub struct AnUnnamedSliceTakesTheWorkspaceLevel;
+
+// ---- The per-slice table: its bytes and its place ------------------------------
+
+/// When [`slice_table_text`](crate::shape_report::slice_table_text) renders
+/// rows, its text shall be the rows `| Slice | Level | Findings |` and
+/// `|---|---|---|`, then one row `| <slice> | <level> | <n> |` for each
+/// [`SliceRow`](crate::shape_report::SliceRow) in the order given, `<n>` being
+/// that row's count, and nothing else but a closing `(no slice)` row.
+#[derive(Spec)]
+pub struct TheSliceTableHasOneRowPerSliceRowInTheOrderGiven;
+
+/// When [`slice_table_text`](crate::shape_report::slice_table_text) renders a
+/// [`Level`](crate::shape_report::Level) in its `Level` column, the word it
+/// writes shall be `warn` for [`Level::Warn`](crate::shape_report::Level::Warn)
+/// and `deny` for [`Level::Deny`](crate::shape_report::Level::Deny), as the
+/// configuration spells them.
+#[derive(Spec)]
+pub struct TheLevelColumnIsSpelledAsConfigured;
+
+/// When [`slice_table_text`](crate::shape_report::slice_table_text) is given an
+/// unattributed count above zero, its last row shall be
+/// `| (no slice) | <workspace level> | <n> |`, `<workspace level>` spelled as
+/// the `Level` column spells it and `<n>` being that count.
+#[derive(Spec)]
+pub struct UnattributedFindingsEndTheTableWithANoSliceRow;
+
+/// When [`slice_table_text`](crate::shape_report::slice_table_text) is given an
+/// unattributed count of zero, its text shall carry no `(no slice)` row.
+#[derive(Spec)]
+pub struct NoUnattributedFindingMeansNoNoSliceRow;
+
+/// When [`slice_table_text`](crate::shape_report::slice_table_text) renders a
+/// table, the text it answers shall end in exactly one newline, with no blank
+/// line after its last row.
+#[derive(Spec)]
+pub struct TheSliceTableEndsInExactlyOneNewline;
+
+/// When [`document_text`](crate::shape_report::document_text) renders a crate's
+/// document, its text shall be
+/// [`document_for`](crate::shape_report::document_for)'s text for that crate's
+/// name, counts and outcome, then one blank line, then
+/// [`slice_table_text`](crate::shape_report::slice_table_text)'s text for the
+/// rows, workspace level and unattributed count it is given.
+#[derive(Spec)]
+pub struct TheSliceTableFollowsTheFindingDocumentAfterABlankLine;
+
+// ---- The exit status, per slice: `shape_status` -------------------------------
+
+/// When [`shape_status`](crate::shape_report::shape_status) is given
+/// [`Level::Warn`](crate::shape_report::Level::Warn) and rows every one of
+/// which carries [`Level::Warn`](crate::shape_report::Level::Warn), the answer
+/// it gives shall be `Ok(())` whatever counts the rows and the unattributed
+/// total carry.
+#[derive(Spec)]
+pub struct WarnEverywhereNeverFails;
+
+/// When [`shape_status`](crate::shape_report::shape_status) is given no row
+/// carrying both [`Level::Deny`](crate::shape_report::Level::Deny) and a count
+/// above zero, and no unattributed finding under a workspace level of
 /// [`Level::Deny`](crate::shape_report::Level::Deny), the answer it gives shall
-/// be `Ok(())` where no outcome carries a finding and otherwise a refusal naming
-/// the total count of findings across every outcome.
+/// be `Ok(())`.
 #[derive(Spec)]
-pub struct DenyFailsNamingTheTotalOnAnyFinding;
+pub struct NoDenyingFindingPassesTheRun;
+
+/// When [`shape_status`](crate::shape_report::shape_status) is given a row
+/// carrying [`Level::Deny`](crate::shape_report::Level::Deny) and a count above
+/// zero, it shall refuse.
+#[derive(Spec)]
+pub struct ADenyingSliceWithAFindingFailsTheRun;
+
+/// When [`shape_status`](crate::shape_report::shape_status) is given a
+/// workspace level of [`Level::Deny`](crate::shape_report::Level::Deny) and an
+/// unattributed total above zero, it shall refuse, naming `(no slice)`.
+#[derive(Spec)]
+pub struct UnattributedFindingsUnderAWorkspaceDenyFailTheRun;
+
+/// When [`shape_status`](crate::shape_report::shape_status) refuses, its
+/// message shall name the total of every
+/// [`Level::Deny`](crate::shape_report::Level::Deny) row's count, plus the
+/// unattributed total where the workspace level is
+/// [`Level::Deny`](crate::shape_report::Level::Deny).
+#[derive(Spec)]
+pub struct ADenyRefusalNamesTheTotalOfDenyingFindings;
+
+/// When [`shape_status`](crate::shape_report::shape_status) refuses, its
+/// message shall name each slice whose
+/// [`Level::Deny`](crate::shape_report::Level::Deny) rows carry a finding once,
+/// in sorted order, however many rows across crates name that slice.
+#[derive(Spec)]
+pub struct ADenyRefusalNamesEachDenyingSliceOnceInSortedOrder;
 
 // ---- The run over a project ---------------------------------------------------
 
@@ -339,10 +565,22 @@ pub struct EveryCrateGetsItsDocument;
 #[derive(Spec)]
 pub struct DocumentsAreWrittenBeforeADenyRefusal;
 
+/// When [`report`](crate::shape_report::report) writes a crate's document, the
+/// text written shall be
+/// [`document_text`](crate::shape_report::document_text)'s for that crate's
+/// name, counts and outcome, its
+/// [`slice_table_of`](crate::shape_report::slice_table_of) rows, the configured
+/// workspace level, and its
+/// [`unattributed_count`](crate::shape_report::unattributed_count).
+#[derive(Spec)]
+pub struct EachCratesDocumentIsItsDocumentText;
+
 /// When [`report`](crate::shape_report::report) has written every crate's
 /// document, the answer it gives shall be
-/// [`exit_status`](crate::shape_report::exit_status)'s for the configured
-/// [`Level`](crate::shape_report::Level) and every crate's
-/// [`Outcome`](crate::shape_report::Outcome).
+/// [`shape_status`](crate::shape_report::shape_status)'s for the configured
+/// workspace level, every crate's
+/// [`slice_table_of`](crate::shape_report::slice_table_of) rows together, and
+/// the sum of every crate's
+/// [`unattributed_count`](crate::shape_report::unattributed_count).
 #[derive(Spec)]
-pub struct TheRunAnswersTheExitStatusOfItsLevelAndOutcomes;
+pub struct TheRunAnswersTheShapeStatusOfEveryCratesSliceRows;

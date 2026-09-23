@@ -38,13 +38,36 @@ that crate ever serialising anything.
 
 **What this slice is not.** It does not lower a `cognitive-complexity-threshold`,
 does not add a `gates.md` row or a `target/lid/shape.json` route through the
-`catalog` slice's finding schema, does not commit anything, and does not give
-one slice its own `level`. It also does not write the `shape.json` or
-`shape-classify.json` files the pipeline's own catalog names for a `shape`
-command (`lid-rs-pipeline/docs/intent/pipeline.md:220`) — see Deferred 8. Each
-of these is Deferred, below, and each needs either the counts this slice is
-the first thing to produce, or a manifest write no `shape_report` phase may
-make.
+`catalog` slice's finding schema, and does not commit anything. It also does
+not write the `shape.json` or `shape-classify.json` files the pipeline's own
+catalog names for a `shape` command (`lid-rs-pipeline/docs/intent/pipeline.md:220`)
+— see Deferred 8. Each of these is Deferred, below, and each needs either the
+counts this slice is the first thing to produce, or a manifest write no
+`shape_report` phase may make.
+
+**Burn-down 3.3d-2: this slice now does give one slice its own `level`.** The
+"does not... give one slice its own `level`" clause above was true of this
+slice's first version (3.3b); it stopped being true the moment the counts it
+produces made a per-slice knob possible to design, which is what this change
+builds (Configuration: "A fifth setting: `slices`," below). Tenet 1 governs
+the correction: rather than let that clause silently disagree with the
+`slices` sub-table below, it is corrected in place, and the git history is
+the record that it once read otherwise.
+
+**Two slices hold no finding at all, by attribution, not by a naive path
+match.** Reading every committed `*/docs/intent/shape.md` and attributing
+each finding by `layout::slice_owning`'s own rule (Behaviour, "Attribution,"
+below), rather than by which directory a path happens to start with:
+`noun_assertion` (`lid-rs-macros/src/noun_assertion/`, which holds only an
+`lld.md` today, no code) and `registry` (`lid-rs/src/registry/`) each carry
+zero. `lid-rs-macros`, the crate-root slice, does **not** — the two findings
+whose file is `lid-rs/src/lid_rs_macros/mod.rs` are attributed to it, because
+that directory is `lid-rs-macros`'s own companion presence inside `lid-rs`
+(the companion rule, Behaviour: "Attribution"), so `lid-rs-macros` already
+carries a count of 2. A path match that stopped at "does this file's path
+start with `lid-rs-macros/`" would have missed this, since the file's path
+starts with `lid-rs/`. `noun_assertion` and `registry` are the two slices a
+first `deny` flip could name today (Deferred, below, "the first flips").
 
 ## Behaviour
 
@@ -105,12 +128,93 @@ alone reaches a default; a key that is present and malformed never does:
 - The `shape` node itself present but not a table (a JSON object) at all is
   a refusal naming `shape`.
 
-**One workspace-wide `level`, not one per slice.** README's own ramp language
-— "flipping a slice to `deny` a one-line change once its count has been zero
-for a while" (README.md:568-569) — describes a per-slice knob this slice does
-not build: designing where that knob lives needs the per-crate counts this
-slice is the first thing to produce, so it waits on this slice's own output
-(Deferred, below).
+**A fifth setting: `slices`, a sub-table from a slice's name to its own
+level.** `[workspace.metadata.lid_rs.shape.slices]` maps a slice name to
+`"warn"` or `"deny"`, exactly the two spellings `level` itself accepts. A
+slice this table does not name takes the workspace `level` — the table
+narrows or widens individual slices against that default; it never replaces
+it. This is burn-down step 3.3d-2, and it builds the mechanism README's own
+ramp language promises ("flipping a slice to `deny` a one-line change once
+its count has been zero for a while", README.md:568-569) without itself
+making any such flip (Out of scope, below) — the counts this slice already
+produces are what a later flip reads.
+
+**Malformed `slices` entries are refused exactly as the four flat keys are,
+and an unknown name is checked before its value is even examined.**
+`slices` present but not a JSON object (a table) at all is a refusal naming
+`slices`. For each entry the table does hold, the key is checked first: a
+key naming something that is no slice of the workspace at all is a refusal
+naming it, before the value under it is read at all — a typo in
+`[workspace.metadata.lid_rs.shape.slices]` would otherwise silently leave the
+misspelled slice at the workspace's own `level`, exactly the failure mode
+`level`'s own malformed-value refusal exists to catch for a flat key,
+and checking the name first means a malformed value under an unknown name is
+still reported as the unknown name, not as a value error naming a slice that
+does not exist. Only once the name is known-good is its value read: not the
+string `"warn"` or the string `"deny"` is a refusal naming that key — the
+slice's name — and the value as written, the same shape of refusal `level`
+itself answers, so a `slices` table reads as many small `level`s rather than
+a rule of its own. **The registry a key is checked against is the union of
+every crate's `layout::slices_of`, over every crate `crates_of` walks** — new
+door `workspace_slice_names` (Shape, below) — and not the attribution rule
+(Attribution, below): a slice's own `slices_of` entry is what makes it a
+slice of the workspace at all, and a crate-root slice a companion's file can
+be attributed *to* (`lid-rs-macros`, this workspace's own live example, whose
+own crate-root `slices_of` already lists it) is already in that union.
+
+**A `slices` key must be spelled exactly as `layout` spells that slice —
+and `layout` does not spell every slice the same way.** A migrated module
+slice — one whose `lld.md` sits beside its code — is spelled as the
+directory `slices_of` and `slice_owning` read it from: its module name,
+underscored, e.g. `lld_review`, `noun_assertion`. An old-form module slice,
+and a crate-root slice in either form, are spelled as the slice's own name,
+hyphenated where it was written that way, e.g. `lld-review`,
+`lid-rs-macros` — the literal name `slices_of` reads off `docs/intent/`, or
+the package name `crate_root_slice` reads off the manifest
+(`layout/lld.md:548-560`). Neither door normalizes between the two, so
+neither does this one: `[workspace.metadata.lid_rs.shape.slices]` must use
+whichever spelling that slice currently has, and a slice's own migration —
+moving its `lld.md` beside its code — changes which spelling its key needs,
+a fact stated here rather than solved, since solving it would be a third
+spelling `layout` itself does not offer. **Stated outright: the other
+spelling is refused, as an unknown name, not accepted as an alias.** A key
+written `lld-review` while `lld_review` has already migrated is not in
+`workspace_slice_names`'s union (which holds the migrated slice's own
+current spelling, `lld_review`, and nothing else for it) and so is refused
+by the unknown-name check above, exactly as a genuine typo would be —
+`workspace_slice_names` does not carry both spellings for a slice, only the
+one `slices_of` currently answers.
+
+**One key governs one slice because a slice's name is unique across the
+workspace — an assumption this door relies on, not one this LLD invents.**
+`layout::Form::of_slice` itself is built on the same assumption:
+`crate_holding` finds the *first* workspace member whose `slice_with_module`
+answers a match and stops there (`layout/mod.rs:443-449`), so two slices
+sharing one name across different crates would have the second silently
+shadowed by the first every place `Form::of_slice` is asked — `slice_dir`,
+`own_crate`, `lld_path` and every phase agent that resolves a slice by name
+among them. `workspace_slice_names`' union is a `BTreeSet`, which the same
+assumption justifies: were two crates to hold a slice of the same name, the
+set would merge them into one key, silently governing both with one
+`slices` entry, exactly as `layout` already does for every other by-name
+resolution in this workspace.
+
+**Rejected: a `deny = [..]` list.** A workspace `level` of `deny` with one
+slice held back at `warn` cannot be written as a list of the slices to deny —
+a list has no way to name a slice `warn` under a workspace `deny`, only to
+add `deny` slices under a workspace `warn`. The `slices` sub-table reads
+either direction: `{"level":"deny","slices":{"noun_assertion":"warn"}}` holds
+one slice back from a `deny` floor, and `{"slices":{"registry":"deny"}}`
+raises one slice above a `warn` floor, in the same shape of table either way.
+
+**One workspace-wide `level` is now the default a `slices` entry narrows or
+widens, not the only knob.** Until this change, `level` alone governed every
+finding; README's own ramp language above described a per-slice knob this
+slice did not build, on the grounds that designing it needed the per-crate
+counts this slice was the first thing to produce. Those counts now exist,
+committed at `*/docs/intent/shape.md` by every crate this slice walks, and
+`slices` is the knob those counts were waited on — see the Decisions row
+"Per-slice `level`" for the reasoning this supersedes.
 
 ### Population: every library member, one crate at a time
 
@@ -202,6 +306,102 @@ literal is a legal crate this pass already reads without complaint. A
 finding whose file cannot be made relative to the root is written with its
 path exactly as `lid-rs-shape` gave it, unchanged.
 
+### Attribution: a finding belongs to at most one slice
+
+`layout` now answers this directly, landed at 0.3.28:
+`layout::slice_owning(project, crate_root, file) -> Option<String>` and the
+newly-public `layout::slices_of(project, crate_root) -> Vec<String>`
+(`layout/mod.rs:607`, `:668`; `layout/lld.md:499-686`, "The slice owning a
+file, and every slice a crate holds"). This section reads both doors and
+states nothing about *how* a file is resolved to a slice beyond what they
+already document — `slice_owning` cites six claims (`layout/spec.rs:298-333`)
+over the rule, asked in this order:
+
+1. A file under a module slice's own directory (a nested file under
+   `src/<module>/`) belongs to that slice
+   (`AFileUnderAModuleSlicesDirectoryIsOwnedByThatSlice`).
+2. A module slice's own flat file (the pre-colocation `src/<module>.rs`)
+   belongs to that slice (`AModuleSlicesFlatFileIsOwnedByThatSlice`).
+3. Otherwise, a file under a companion directory belongs to the slice it is
+   the presence of, in a different crate from the one being classified
+   (`AFileInACompanionDirectoryIsOwnedByTheSliceItIsThePresenceOf`).
+4. Otherwise, a file under the `src` of a crate that is itself a crate-root
+   slice, in either form, belongs to that slice
+   (`AFileUnderACrateRootSlicesSrcIsOwnedByThatSliceInEitherForm`).
+5. Otherwise — a file under the crate's `src` matching none of the
+   above — no slice owns it (`AFileOwnedByNoSliceAnswersNone`).
+6. A file outside the crate's `src` at all is never asked about cases 1–5;
+   no slice owns it either (`AFileOutsideTheCratesSrcIsOwnedByNoSlice`).
+
+Cases 5 and 6 both answer `None`, for two different reasons `slice_owning`'s
+own claims keep separate: 5 is a real candidate the door asked about and
+found no slice for, 6 is a file the door never asked about at all because it
+lies outside where any slice's code could be (`layout/mod.rs:644-667`,
+`:687-691`).
+
+**Attribution runs after `outcome_of`'s rebasing, by re-joining the
+workspace root — not before it, and not by widening `outcome_of` or
+`Outcome`.** `slice_owning` wants `file` "absolute, joined onto `crate_root`"
+— the form a finding carries *before* `relative_to` rewrites it
+(`layout/mod.rs:649-650`'s own doc). Rather than compute attribution inside
+`outcome_of`, alongside the rebasing, and thread a slice through a widened
+`Outcome`, this LLD reconstructs the absolute path from the *already
+rebased* finding by rejoining the resolved workspace root:
+`root.join(finding_file)`. This is exact, not approximate, because of how
+`Path::join` behaves on an absolute argument: it *replaces* the base rather
+than appending to it. So for a finding under the root, `finding_file` is
+`original.strip_prefix(root)` (`rebased`'s own body, unchanged), and
+`root.join(finding_file)` reconstructs `original` exactly; for a finding
+`AFileOutsideTheRootIsCarriedUnchanged` leaves untouched — already absolute —
+`root.join(finding_file)` answers `finding_file` unchanged, again exactly,
+because a `Path::join` of an absolute path onto anything discards the
+anything. Both of `outcome_of`'s two existing cases invert correctly through
+the same one-line reconstruction, with no case analysis of its own needed
+here. **This keeps `outcome_of`'s and `Outcome`'s signatures exactly as they
+are today:** attribution is a new, separate function computed *from* an
+`Outcome` already built, never a field folded into one.
+
+**The new per-finding door, wiring only — the six-claim rule above is
+`slice_owning`'s claim, not a new one of this slice's:**
+
+```text
+fn slice_of(project: &Project, crate_root: &Path, root: &Path, finding: &Finding) -> Option<String>
+```
+
+`slice_of` reconstructs `finding`'s absolute file as above (reading it out
+of `finding` the same way the existing, unchanged `parts_of` already does —
+`parts_of(finding).file`, no new match arm on `Finding`'s five variants) and
+answers `layout::slice_owning(project, crate_root, &absolute)` directly. This
+slice's own claim is only that the reconstruction is correct — the ownership
+rule itself is `layout`'s six claims on `slice_owning`, listed above, already
+proved where they are stated, and not restated here.
+
+**An `Unreachable` finding is attributed by the file holding the `mod`
+declaration, not by the unreached file the `#[path]` names.**
+`Finding::Unreachable`'s own `file` field is the file the unresolvable
+`#[path]` attribute sits in — the declaring file, which is always under some
+slice's own directory or the crate's `src` directly, never the (unknown, by
+definition unreachable) file the attribute would have pointed to — so
+`slice_of` attributes it exactly as it would any other finding in that same
+declaring file, by case 1–4 above. A finding whose `#[path]` attribute *does*
+resolve, naming a real file that lies outside the crate's `src` entirely
+(`lid-rs-shape` follows such a literal without complaint, Behaviour:
+"Per-crate outcome"), falls to case 6: that file is never asked about, so it
+is credited to no slice, and appears under the document's `(no slice)` row
+(below) rather than under whichever slice's directory the `mod` declaration
+naming it happens to sit in.
+
+**The answer is a slice of the *workspace*, not necessarily one this crate's
+own `slices_of` lists — the two live findings are exactly this case.** A file
+under `lid-rs/src/lid_rs_macros/` is classified while walking `lid-rs`, but
+`slice_owning` answers `lid-rs-macros` for it — a slice of the `lid-rs-macros`
+crate, not of `lid-rs` (`layout/lld.md:578-587`, "The answer is a slice of
+the workspace"). The finding is still counted in *this* crate's outcome and
+still appears in *this* crate's `docs/intent/shape.md` (Behaviour: "The
+document," below) — only the slice it is credited to belongs elsewhere. This
+is why `lid-rs-macros` itself carries a nonzero count today (Context, above),
+even though nothing in `lid-rs-macros`'s own `src` has a finding of its own.
+
 ### Printing: every finding, one line each, in a fixed order
 
 Every finding of every crate is printed, one line each, before any document
@@ -279,22 +479,134 @@ above:
 - <rule> `<file>` `<item>` — <saw>
 ```
 
-— the printed line's own format (above) with a leading `- `. When the crate
-holds no finding at all, the table's last row (`| unreachable | <n> |`) is the
-document's last content. Either way the file ends with exactly one trailing
-newline and nothing after it: no second blank line, and no extra newline
-beyond the one every content line already ends in.
+— the printed line's own format (above) with a leading `- `. **This is the
+whole of `document_for`, and `document_for`'s signature and behaviour are
+exactly what they are today — unwidened:** the header, the rule-count table,
+and the finding lines, nothing else, exactly as before this change, so every
+one of `document_for`'s five existing claims stays true unreworded (Claims,
+below).
 
-### Exit status: `warn` never fails, `deny` fails on any finding
+**A second table is appended by a new function, `document_text`, which wraps
+`document_for` rather than widening it:**
 
-Both are decided only after every crate's document has been written (above).
-`warn` answers `Ok(())` whatever was found, across every crate — the ramp
-README describes: counts are visible without blocking anything
-(README.md:566-569). `deny` answers `Ok(())` only when no crate in the
-population holds any finding at all, and otherwise a message naming the total
-count of findings across the whole population. There is no third level: an
-unrecognised `level` string, or any other malformed configuration value, is
-refused before either path is reached (Configuration, above).
+```text
+fn document_text(name: &str, counts: &Counts, outcome: &Outcome, rows: &[SliceRow], workspace_level: Level, unattributed: usize) -> String
+```
+
+— `format!("{}\n{}", document_for(name, counts, outcome), slice_table_text(rows, workspace_level, unattributed))`.
+`document_for`'s own output already ends in exactly one newline (unchanged);
+the one extra `\n` this concatenation adds is the blank line the per-slice
+table's own header wants, and `slice_table_text`'s own output (below) ends in
+exactly one newline too, so the whole file still ends in exactly one — the
+same invariant, now stated of `document_text` rather than of `document_for`,
+which is what `write_document` is actually handed (Behaviour, below).
+
+**The per-slice table itself, `slice_table_text`'s bytes:**
+
+```text
+| Slice | Level | Findings |
+|---|---|---|
+| <slice> | <level> | <n> |
+```
+
+— one row per `SliceRow` in `rows`, already sorted by `<slice>` lexically by
+the caller (`slice_table_of`, below), so that a slice's row is always at the
+same place whether or not it holds any finding. `<level>` is that row's own
+effective level, already resolved by `slice_table_of`; `<n>` is that row's
+own count. **A final row, `| (no slice) | <workspace level> | <n> |`, is
+appended only when `unattributed > 0`** — so a crate every one of whose
+findings is attributed to some slice never grows a row for an empty case, and
+the row that does appear always carries a nonzero count, unlike a slice's own
+row, which appears whether its count is zero or not.
+
+**`<level>` is spelled `warn` or `deny`, lowercase, as `[workspace.metadata.
+lid_rs.shape]` itself is configured — never `Level`'s `Debug` output
+(`Warn`/`Deny`).** `slice_table_text` owns a small, private rendering step —
+a `Level` to the exact `&'static str` its own config key would have been
+written as — because `#[derive(Debug)]`'s spelling is an implementation
+detail of the enum's variant names, not a contract this document's bytes may
+depend on; `derive`-driven text has already changed in this workspace under
+a rename with no warning (Never: "Suppress compiler or linter warnings" is
+the adjacent discipline, not this one, but the reasoning is the same —
+nothing this document's bytes assert may ride on a derive nobody promised to
+keep spelling that way). The same lowercase spelling governs the `(no slice)`
+row's own `<workspace level>` too — one rendering step, not two.
+
+**The row set is the union of two sets, not one — every slice this crate
+holds, `layout::slices_of(project, crate_root)`, *plus* every other slice
+some finding of this crate is attributed to.** The two live
+findings are exactly the case the first set alone would miss: `lid-rs`'s own
+`slices_of` never lists `lid-rs-macros`, yet `lid-rs`'s own document must
+carry a `lid-rs-macros` row, at whatever count those two findings give it,
+because they are findings of the crate `lid-rs`'s own outcome holds — this is
+`slice_table_of`'s whole reason to take `outcome` as well as `crate_root`. A
+slice can appear with count `0` from the first set and also be found with a
+nonzero count from the second (a crate that both holds a slice of its own
+*and* is credited with another crate's finding) — the two sets are unioned
+into one row per name, not concatenated into two.
+
+**When the crate holds no finding at all**, the rule-count table's last row
+(`| unreachable | <n> |`) — still `document_for`'s own last line, unchanged —
+is no longer the whole *file's* last content: `document_text` always appends
+the per-slice table after it (with no `(no slice)` row, since no finding
+exists to be attributed to none, but at least the header and separator row,
+even for a crate whose own `slices_of` is empty — Decisions, "An empty
+per-slice table"). The file's last content is therefore always
+`slice_table_text`'s own last line.
+
+### Exit status: `shape_status` supersedes `exit_status`, which is deleted
+
+**`exit_status` and its private `status_for` (`mod.rs:380-391`) do not
+survive this change.** Leaving a claimed function off the run's own path —
+correct, tested, but never called by `run` for anything — is not this
+workspace's convention: every claimed item here is part of what actually
+runs, not a museum piece kept because deleting it costs a phase. `report`
+answers `shape_status`'s answer, below, and `exit_status`/`status_for` are
+deleted at Phase 6, once nothing else calls them.
+
+**A new function, `shape_status`, decides the run — a function of the
+workspace `level`, every crate's slice rows, and the workspace-wide count of
+unattributed findings, not a widened `exit_status`:**
+
+```text
+fn shape_status(workspace_level: Level, rows: &[SliceRow], unattributed_total: usize) -> Result<(), String>
+```
+
+`rows` is every `SliceRow` of every crate's `slice_table_of`, flattened —
+the same slice can appear more than once across crates (a slice's own,
+zero-count row in its own crate's table, and a nonzero row for it in another
+crate's, the two-live-findings case again), and `shape_status` sums their
+counts and de-duplicates their names rather than assuming one row per name.
+The run fails when any row's own `level` is `Level::Deny` and its `count` is
+more than zero, or when `unattributed_total` is more than zero and
+`workspace_level` is `Level::Deny` — never when only `workspace_level` is
+`Level::Deny` while every row with a finding reads `Level::Warn` through its
+own `slices` entry, and never when only some slice's own level is `Level::Deny`
+while every row naming it reads `count: 0`.
+
+**`shape_status` carries `exit_status`'s own two claims forward, restated
+over rows rather than raw findings — it does not add a third behaviour.**
+"Warn everywhere never fails": given a workspace `level` of `warn`, with a
+`slices` table naming no slice `deny`, `shape_status` still always answers
+`Ok(())`, whatever the rows and the unattributed total carry — the same
+unconditional answer `WarnNeverFails` stated of `exit_status`. "A denying
+slice, or `(no slice)` under a denying workspace level, with a finding,
+fails naming the count": given any row whose effective level is `deny` and
+whose count is nonzero, or an unattributed finding under a `deny` workspace
+level, `shape_status` refuses, naming the total count of denying findings
+and each denying slice with a finding, in sorted order — the same "counts
+that exist somewhere fail and are named" shape `DenyFailsNamingTheTotalOnAnyFinding`
+stated of `exit_status`, now scoped to *denying* findings rather than every
+finding, and naming slices rather than only a bare total. There is no third
+level, for a slice's own entry in `slices` any more than for the workspace's
+own `level`: an unrecognised string, or any other malformed configuration
+value, is refused before `shape_status` is ever reached (Configuration,
+above).
+
+**Decided only after every crate's document has been written**, exactly as
+before this change: `report` still writes every `document_text` before
+computing the run's final status (Decisions: "A crate's document is always
+written," unchanged).
 
 ## Decisions & Alternatives
 
@@ -304,22 +616,94 @@ refused before either path is reached (Configuration, above).
 | Configuration source | The four `[workspace.metadata.lid_rs.shape]` keys, read through `Project::setting_node("shape")`, each defaulted independently to README's stated value when absent | Hard-coded constants for `allow_macros`, `dispatch_arms` and `wrappers` | README states all four as configuration (README.md:1214-1218), and `lid-rs-shape` itself takes them as parameters precisely so a project can change them (`lid-rs-shape/src/lld.md:317`). A constant would silently disagree with a project's own manifest. |
 | `setting_node`'s fallback | Confirmed: it falls back workspace → root package, exactly as `configured_scope`'s `mutation_scope` lookup does | Assuming no fallback and reading the workspace table only | Read directly: `Project::setting_node` tries `node_in(&self.doc, key)` and only when that is `None` reads the same key from the root package's manifest (`cargo-lid-rs/src/project.rs:250-256`) — the identical two-step `workspace_setting().or_else(root_package_setting())` `configured_scope` performs (`cargo-lid-rs/src/project.rs:102-111`), just through the raw-node door instead of the string one. A single-package project — `init`'s scaffold among them — can therefore carry `[package.metadata.lid_rs.shape]` and be read the same way a workspace's `[workspace.metadata.lid_rs.shape]` would be. |
 | Malformed configuration | A refusal naming the key and the value as written — `level` non-string or unrecognised, `dispatch_arms` not a non-negative integer, `allow_macros`/`wrappers` not an array of strings (including a non-string element), the `shape` node itself not a table (naming `shape`) | Falling back to README's default on a malformed value | A typo — `level = "denny"`, `dispatch_arms = "3"`, a stray number inside `wrappers` — would otherwise silently weaken the gate to its most permissive reading, exactly where a project meant to tighten it. Absence alone is not malformed and still reaches the default, stated above: only a present, wrongly-shaped value is refused. |
-| Per-slice `level` | Deferred: this slice reads one workspace-wide `level` only | Building the per-slice flip README's ramp language describes now | README's own words are the flip, not the mechanism: "flipping a slice to `deny` a one-line change once its count has been zero for a while" needs a per-crate count to design against, and this slice is the first thing that produces one. Designing the knob before the count exists would be guessing at its shape. |
+| Per-slice `level` | **Superseded by burn-down 3.3d-2 (below and in Configuration, above).** Originally deferred: this slice read one workspace-wide `level` only | Building the per-slice flip README's ramp language describes now | Recorded here for history: README's own words are the flip, not the mechanism, and this slice needed the per-crate counts it is the first thing to produce before designing against them. Those counts now exist, committed at `*/docs/intent/shape.md`, and 3.3d-2 is the knob designed against them — see the `slices` sub-table (Configuration, above) and the new Decisions rows below. |
+| Configuration: the `slices` sub-table | `[workspace.metadata.lid_rs.shape.slices]`, a slice name to `"warn"`/`"deny"`, absent entries taking the workspace `level`; malformed exactly as the four flat keys (naming the key and the value as written), and a name naming no slice of the workspace also refused, naming it | A `deny = [..]` list of slices to deny | A list cannot express a slice held at `warn` under a workspace `deny` — only the reverse. Refusing an unknown slice name, rather than silently carrying it, matches `level`'s own malformed-value reasoning: a typo would otherwise leave the misspelled slice at the workspace default with nothing to say so. |
+| The unknown-slice-name check's registry | The union of `layout::slices_of(project, crate.root)` over every `crates_of(project)` — new door `workspace_slice_names` | Checking a `slices` key against `slice_owning`'s attributions instead; against `slice_dir`/`own_crate`'s success (calling one per key) | `slices_of` is the enumeration of names a slice actually *is*; `slice_owning` answers one file's slice, not "is this name valid" — it has no enumeration to check a bare name against. `slice_dir`/`own_crate` would work per key but cost one call per key rather than one enumeration reused for every key, and would answer a refusal shaped for a missing crate, not for "no slice of this name" — a message this door would have to rebuild. |
+| The spelling a `slices` key must use | Whichever spelling `layout` currently answers for that slice — underscored module spelling once migrated, hyphenated name otherwise — stated, not normalized | Normalizing every key to one canonical spelling before comparing; accepting either spelling as an alias for the same slice | `layout` itself refuses to normalize between the two (`layout/lld.md:548-560`), because doing so would have to guess which spelling a caller meant; normalizing here would be exactly the second implementation of that judgment call README constraint 2 forbids. The cost, stated rather than hidden: a slice's own migration can change which spelling its `slices` key needs, and the other spelling is refused as unknown, not accepted, once that happens. |
+| One `slices` key governs one slice — slice names are unique across the workspace | Assumed, and verified rather than newly relied on: `layout::Form::of_slice`'s own `crate_holding` already stops at the first workspace member matching a name (`layout/mod.rs:443-449`), so `layout` itself is built on the same uniqueness | Allowing `slices` to carry a name shared by two crates' slices, governing both | Were two slices ever to share a name, `Form::of_slice` would already silently resolve every by-name lookup — `slice_dir`, `own_crate`, `lld_path`, every phase agent — to whichever crate its search order finds first; `workspace_slice_names`'s `BTreeSet` inherits the same collapse rather than inventing a new one. This LLD does not need to prevent the collision; `layout` already assumes it does not happen. |
+| Attribution: a finding's slice, and where the rule lives | Answered by `layout::slice_owning` (landed 0.3.28), wrapped by this slice's own `slice_of` for the absolute-path reconstruction alone — never a second implementation of `Form`'s rules inside `shape_report` | Matching a finding's file against `src/<slice>` path prefixes computed here | `layout` is the one place a directory's or a file's shape is resolved (README constraint 2), and a second implementation here could disagree with `Form`'s over a companion directory or a crate-root slice's own files, exactly the two cases this change's own measurement found (Context, above; re-verified against 0.3.28, below). |
+| The attribution point: after rebasing, by rejoining the root | `slice_of` reconstructs the absolute path from an already-rebased `Outcome` finding via `root.join(finding_file)`, and calls `layout::slice_owning` with it | Attributing before rebasing, inside `outcome_of`, and threading a slice through a widened `Outcome` | `Path::join`'s own semantics on an absolute argument (replace, not append) make the reconstruction exact for both of `outcome_of`'s existing cases — under the root and outside it alike — with no new branch. This keeps `outcome_of` and `Outcome` at their current signatures, entirely unwidened, which the before-rebasing alternative could not. |
+| `exit_status`/`status_for` are deleted, not kept as an unused-but-correct pair | `shape_status` supersedes `exit_status` entirely; `report` never calls `exit_status`, and it and `status_for` (`mod.rs:380-391`) are deleted at Phase 6, once nothing cites them | Keeping `exit_status` as a correct, independently testable function `report` simply stops calling; widening it to take `Config` and per-finding attribution directly | A claimed function this workspace's own `run` never reaches is not this codebase's convention — every claim here describes a decision live code makes, not a decision a retired path used to make. Widening `exit_status` itself, rather than adding `shape_status`, would also make its per-finding, blind-to-slice claims false outright, which is worse than deleting it. |
+| Retiring `exit_status`'s two claims: the route | A second Phase 2, run after Phase 3, deletes `WarnNeverFails` and `DenyFailsNamingTheTotalOnAnyFinding` from `spec.rs` outright (no `#[deprecated]` alias); their validators are deleted at Phase 5 | Deleting the claim structs at the first Phase 2, before Phase 3; keeping them as a `#[deprecated]` alias | The first Phase 2 cannot delete a claim struct that `exit_status`/`status_for`'s own `#[implements]` still cites — the crate would stop compiling before Phase 3 ever touches those functions. Phase 3 removes the citing code; only once nothing cites a retired claim can a claims-only Phase 2 pass delete it. No alias, because nothing needs `WarnNeverFails`/`DenyFailsNamingTheTotalOnAnyFinding` to keep resolving under an old name — the two facts they stated survive as `shape_status`'s own new claims, not as a renamed pointer to code that no longer exists. |
+| `document_for` is kept, not widened — a new function, `document_text`, wraps it | `document_for(name, counts, outcome)` stays exactly as it is today, its five claims untouched; a new `document_text` concatenates its output with the new `slice_table_text`'s | Widening `document_for` to take the per-slice rows directly | `write_document` already takes rendered text and does not care which function rendered it, so nothing about `write_document`'s own contract needs to change either — unlike `exit_status`, `document_for` keeps being called, just not as the last step before a write. |
 | Population | `Project::library_members()`, one crate root at a time via `Project::member_dir_named` | Every workspace member, including ones with no library target; a hard-coded crate list | `library_members()` is already the set every other per-crate pass in this tool walks — the registry dump (`mutants.rs:172`) and, individually, each crate's own `trace.md` regeneration. A member with no library target has nothing `cargo test --lib` builds and nothing this pass could classify either; `lid-rs-shape` itself answers the empty classification for a crate with no `src` (`lid-rs-shape/src/lib.rs:180-182`), so admitting such a member would cost a call that always answers nothing. |
 | `crate_root`'s meaning | Verified: the manifest directory, the one holding `Cargo.toml` — never `src` | Assuming `crate_root` already meant `src` and passing `member_dir_named`'s answer joined with `src` | `lid-rs-shape/src/source.rs:24-34` joins `crate_root.join("src")` itself, and `layout::crate_src` performs the identical join (`cargo-lid-rs/src/layout/mod.rs:815-817`). Passing an already-joined `src` path would have every read attempt `src/src/lib.rs` and find nothing. |
 | Which of `classify`'s own findings are counted | Both `Unparsable` and `Unreachable`, as a fifth and sixth line of counts (`unparsable`, `unreachable`) beside rules A, B and V | Only `Unparsable` | `classify`'s own `Vec<Finding>` can answer either variant (`lid-rs-shape/src/source.rs:80-87` raises `Unreachable` from a `#[path]` attribute naming no literal), and `lid-rs-shape` treats a module the pass cannot follow as coverage "it must not claim" (`Finding::Unreachable`'s own doc comment, `lid-rs-shape/src/lib.rs:164-173`). Dropping `Unreachable`, or folding it into `unparsable`, would silently discard a finding `lid-rs-shape` went out of its way to report rather than skip. |
 | A name `library_members()` answers with no `member_dir_named` match | Skipped by `crates_of`'s `filter_map`; no refusal | `member_dir_named(name).expect(...)`, or `crates_of -> Result<Vec<Crate>, String>` | Both accessors read the same single `cargo metadata` document (`Project::load()`'s one fetch) with the same `is_member` predicate, so a name the first answers is always found by the second — this state cannot be constructed from real input. A `Result` or an `expect` would be a branch and an error path for something no test could ever put the code into. |
 | Where the workspace root is resolved | Once, in `report`, before any crate is visited; passed into `outcome_of` as a plain argument | `outcome_of -> Result<Outcome, String>`, resolving the root itself per crate; refusing a finding whose file does not lie under the root | Resolving once is one failure point instead of one per crate for a value that cannot change between crates in a single run. Refusing an out-of-root file would break a legal crate: `lid-rs-shape` follows a `#[path]` literal exactly as written and states no bound on where it points, so a crate using one legitimately would make this tool refuse to run over it — writing the file unchanged is the correct answer, not a fault. |
 | Output ordering | Rule, then file (its workspace-relative `/`-joined string), then function-or-module item, then `saw` — a total order with no ties | Sorting by rule, file and item alone | `trace.md`'s own claims sort a registry's rows before rendering for the same reason: "a freshness comparison requires that one registry render one byte sequence" (`lid-rs/src/trace/mod.rs:233-234`, `:274-275`). A three-key order can still tie when two findings agree on rule, file and item; `saw` as a fourth key removes even that. |
-| `shape.md`'s exact bytes | A literal header naming the crate, a fixed sentence, a two-column Markdown table of the five rule counts, then — only when a finding exists — one line per finding, and exactly one trailing newline | Leaving the byte-for-byte rendering to whichever phase implements `document_for` | Phase 4's descent and Phase 5's failing-first tests both need one fixed shape to build a fixture against, and a correction landing only in prose while a governing table or a later phase's code keeps a different answer is a known failure in this workspace. Stating the bytes here removes the freedom that gap would otherwise use. |
+| `shape.md`'s exact bytes | `document_for`'s own three parts unchanged, then a new function's output appended: a blank line and a three-column Markdown table of the row-set union (below), sorted by slice name, plus, only when some finding is attributed to none, a final `(no slice)` row — the whole file still ending in exactly one trailing newline | Widening `document_for` itself to render the per-slice table; appending it before the finding lines rather than after them | Phase 4's descent and Phase 5's failing-first tests both need one fixed shape to build a fixture against, and a correction landing only in prose while a governing table or a later phase's code keeps a different answer is a known failure in this workspace. A new function doing the appending, rather than `document_for` growing a fourth part, is what keeps `document_for` itself unwidened (Decisions, above); the per-slice table follows the rule-count table and finding lines exactly, which this LLD reads as *after* them, not between them. |
+| The per-slice table's row set: the union of two sets, not one | `layout::slices_of(project, crate_root)` (this crate's own, zero included) *union* every other slice a finding of this crate's outcome is attributed to (e.g. `lid-rs-macros` in `lid-rs`'s own document) — sorted by name, plus a final `(no slice)` row only when needed | Rows only for `slices_of(crate_root)`; rows only for slices that appear in a finding | `slices_of(lid-rs)` never lists `lid-rs-macros`, so a row set drawn from it alone would silently drop the two live findings' own slice from `lid-rs`'s document even though those findings are counted in `lid-rs`'s own outcome. `slices_of` alone still supplies every zero-count slice a later flip needs to see holding at zero (Out of scope, below); neither set alone is both. |
+| The Level column's rendering | A small, private `Level -> &'static str` mapping `slice_table_text` owns, spelling exactly `warn`/`deny` as configured | `format!("{level:?}")`, `Level`'s `Debug` output | `Debug`'s spelling (`Warn`/`Deny`) is the enum's variant names, an implementation detail no claim may depend on; the document's own bytes must spell the level the same way a human wrote it in the manifest, and a rename of the enum's variants must not silently change a committed document's bytes. |
+| An empty per-slice table | A crate whose own `slices_of` is empty and which is credited with no other crate's finding still gets the header and separator row, with zero data rows | Omitting the per-slice table entirely for such a crate | Matches the existing "every crate gets a document" reasoning (below): a crate scaffolded before its first slice's Phase 1, or a workspace with only a handful of slices so far, is a true small answer, not a special case worth a second code path. No crate in this workspace is in this state today (every library member holds at least one slice), so it is stated rather than exercised. |
 | Where `shape.md` sits | `docs/intent/shape.md`, a sibling of that crate's `docs/intent/trace.md` | A new section inside `trace.md` itself; a single workspace-wide document | `lid-rs` cannot depend on `lid-rs-shape` (`lid-rs-shape/src/lld.md:314`: a dependency in that direction would make `lid-rs` depend back on itself through `intent_graph!()`'s emission), so no code in `lid-rs`'s own `trace`/`graph` modules can read this pass's counts to fold them into `trace.md`. A single workspace-wide document would not let one crate's document be read, or eventually committed, independently of the rest. |
 | A crate's document is always written | Whether or not that crate holds any finding, and always before `report` computes an exit status | Writing a document only when a crate has a finding; deciding the exit status first and skipping the write on a `deny` refusal | An absent document and an empty one must stay distinguishable, the same reasoning `write_trace_document` already carries — "written whether or not the rendering changed... and whether or not it is empty" (`lid-rs/src/graph/mod.rs:170-174`). Writing after the status would mean a `deny` run's refusal costs the workspace its own committed counts for the run that most needs them visible; writing first means the exit code is the only thing `warn` and `deny` ever disagree about. |
 | A failed write | A refusal naming the path that could not be created or written, exactly as `write_trace_document` answers the identical two failures (`lid-rs/src/graph/mod.rs:211-214`) | Panicking; silently skipping that crate's document and continuing | A library item that unwrapped a filesystem error would panic for every caller, not only for this one; `write_trace_document`'s own reasoning is that a read-only mount, a missing permission, or a path that is not a directory are ordinary recoverable errors, never a panic. Skipping silently would leave `deny`'s exit code the only signal that anything went wrong, with no way to say which crate's document failed to land. |
-| Exit status | `warn`: always `Ok(())`. `deny`: `Ok(())` only with zero findings workspace-wide, otherwise a message naming the total count | A third status; `deny` failing per crate rather than once for the run | README states exactly two levels (README.md:1215) and describes `warn` as visible-but-non-blocking (README.md:566-569); a third status has no README sentence to implement. Failing once for the whole run, naming the total, is what `run`'s own `Result<(), String>` signature can carry in one message — a `run` that partially failed for some crates and not others has no single exit code to answer with anyway. |
+| `shape_status`: the run's real exit status | Per row, not per level: fails when any `SliceRow`'s own `level` is `deny` and its `count` is nonzero, or `unattributed_total` is nonzero under a `deny` workspace `level`; naming the total denying count and every denying slice (`(no slice)` once, if any) | A third status; `deny` failing per crate rather than once for the run; widening `exit_status` itself to take this role | README states exactly two levels (README.md:1215) and describes `warn` as visible-but-non-blocking (README.md:566-569); a third status has no README sentence to implement. Failing once for the whole run, naming the total and the denying slices, is what `run`'s own `Result<(), String>` signature can carry in one message. A new function keeps `exit_status`'s own claims from ever describing a `Config`-aware behaviour it never has — the Decisions row "`exit_status`/`status_for` are deleted" above is where that function's own fate is decided, not here. |
+| The `deny` refusal's exact wording | Names the total count of denying findings, then each denying slice with a finding, in sorted order, `(no slice)` included where it applies | Naming only the total, as `exit_status` did; naming slices in an unspecified or discovery order | A bare total tells an operator *that* something failed but not *where* to look; once `slices` can make one slice `deny` while the workspace reads `warn` (or the reverse), the total no longer identifies which slice's own ramp regressed. Sorted order is the same determinism reason `sorted`'s own four-key order exists for findings (Behaviour: "Sort order") — a message whose slice list could come out in a different order between two runs over the same input would be exactly the non-determinism that order exists to remove. De-duplication is needed first, before sorting, because the same slice's row can appear in more than one crate's `slice_table_of` (the two-live-findings case: `lid-rs-macros` holds a zero-count row in its own crate and a nonzero one in `lid-rs`'s). |
 | `run`'s shape | `run(args) -> Result<(), String>` rejects any argument, loads the project, and delegates to a testable core that takes an already-loaded `Project` | An injected `Runner`, as `catalog::run`/`catalog::run_with` and `phase::execute`/`execute_with` split | Those two splits exist because their commands really spawn a subprocess whose output a validation cannot observe without spawning one. `classify`, `signatures` and `check` are ordinary library calls over real files; `lid-rs-shape`'s own tests already exercise them against scratch directories with no process spawned (`lid-rs-shape/src/lib.rs:437-454`), and `Project::from_json` (`cargo-lid-rs/src/project.rs:83-86`) is the identical seam every other command in this crate is already tested through — Phase 5 writes its own metadata JSON through it rather than reusing another slice's test helper. Nothing here needs a second seam a fixture cannot already reach through. |
 | The `shape` subcommand's dispatch arm | Added at Phase 3, to `dispatch` in `cargo-lid-rs/src/lib.rs`, with a `shape` clause in `USAGE` — uncited routing under the existing `spec::UnknownSubcommandsFailWithUsage`, no new claim | A claim over the new arm itself | Every other command's arm is the same shape of uncited routing — `coach`'s arm was added the same way (`69e8dc9`) — and `phase::policy::own_table` already admits `src/lib.rs` at Phases 3 and 4 (`cargo-lid-rs/src/phase/policy.rs:524`, `:542`). The risk this carries: check 12 cannot see a *missing* match arm — a dropped arm still compiles and produces no mutant to flip — so the arm's presence is the Phase 7 reviewer's to confirm by reading, not the gate's to catch. |
 
+## Claims this change makes false
+
+**Three claims, of 41, are retired. The rest are unchanged** — the direct
+consequence of a design that keeps `Outcome`, `Finding` and `document_for`'s
+current signatures and behaviour exactly as they are, and deletes
+`exit_status`/`status_for` rather than widening or keeping them uncalled, so
+every claim about a function this change does not touch stays exactly as
+true as it was before.
+
+| Claim | Disposition | Why |
+|---|---|---|
+| `TheRunAnswersTheExitStatusOfItsLevelAndOutcomes` | **Retired.** It stated that `report`'s own answer is `exit_status`'s, for the configured level and every outcome. `report` no longer calls `exit_status` at all — `shape_status` does that job now — so the claim describes a call `report` no longer makes. | Replaced by a new claim, on `report`, naming `shape_status` instead: "the run answers `shape_status`'s answer, over the workspace `level`, every crate's `slice_table_of`, and the summed `unattributed_count`." Its validator, `the_run_answers_the_exit_status_of_its_level_and_outcomes` (`mod.rs:1205-1224`), is deleted at Phase 5, once the new claim has its own validator (Decisions: "Retiring `exit_status`'s two claims: the route"). |
+| `WarnNeverFails`, `DenyFailsNamingTheTotalOnAnyFinding` | **Retired, both.** They are stated of `exit_status` alone, and `exit_status` is deleted, not kept (Decisions: "`exit_status`/`status_for` are deleted, not kept as an unused-but-correct pair") — a deleted function has no claim left to be true of. | Restated as `shape_status`'s own two claims (Behaviour: "Exit status"): warn everywhere never fails; a denying slice, or `(no slice)` under a denying workspace level, with a finding, fails naming the count. Their validators, `warn_never_fails` (`mod.rs:1117-1125`) and `deny_fails_naming_the_total_on_any_finding` (`mod.rs:1128-1145`), are deleted at Phase 5, paired with `exit_status`/`status_for`'s own deletion at Phase 6 and the second Phase 2 that deletes these two claim structs after Phase 3 (Decisions, above). |
+| `TheCountTableHasOneRowPerRuleInAFixedOrder`, `FindingLinesFollowTheTableInSortedOrder`, `ADocumentWithNoFindingEndsAtItsTable`, `TheDocumentEndsInExactlyOneNewline`, `TheDocumentOpensWithTheCratesHeaderAndTheGeneratedNotice` | **Unchanged, all five.** `document_for`'s signature and body do not change at all; the per-slice table is appended by a new function, `document_text`, that wraps `document_for`'s unchanged output rather than growing it. `ADocumentWithNoFindingEndsAtItsTable` in particular stays true of `document_for` specifically — its own output, not the whole file `write_document` receives. | `document_for` is called with the same three arguments, in the same places, and answers the same bytes it always did; nothing in this change touches its body. |
+| `TheLevelWarnIsReadAsWarn`, `TheLevelDenyIsReadAsDeny`, `AnAbsentLevelIsWarn`, `AnAbsentAllowMacrosIsTodoAndUnimplemented`, `AnAbsentDispatchArmsIsThree`, `AnAbsentWrappersIsReadmesUnwrapSet`, `APresentWellFormedSettingIsCarriedAsWritten`, `AMalformedLevelIsRefusedNamingItsValue`, `AMalformedDispatchArmsIsRefusedNamingItsValue`, `AListSettingThatIsNotAnArrayOfStringsIsRefusedNamingItsValue`, `AShapeNodeThatIsNotATableIsRefused` | Unchanged. `slices` is a fifth, independent key; none of the four existing keys' reading, defaulting or malformed-value behaviour changes. Their shared test helper, `config()` (`mod.rs:505-507`), stops compiling the moment `Config` gains `slices` — a Phase 3 edit (the helper gains an empty `slices: BTreeMap::new()`), not a claim change. | `config_of`'s new work is additive: a new key with its own default (the empty table), its own two malformed cases, and the unknown-name refusal (Configuration, above), stated as new claims, not as amendments to the existing eleven. |
+| `ThePopulationIsEveryLibraryMemberAtItsManifestDirectory` | Unchanged. | `crates_of` is untouched by this change. |
+| `AnOutcomeCarriesEveryRuleFindingOfTheCrate`, `AnOutcomeCarriesAnUnparsableFile`, `AnOutcomeCarriesAnUnreachableModule`, `AFindingsFileIsCarriedRelativeToTheRoot`, `AFileOutsideTheRootIsCarriedUnchanged` | **Unchanged.** `Outcome.findings` stays `Vec<Finding>`; `outcome_of`'s own body does not change at all. Attribution is computed afterward, from the finished `Outcome`, by a new function (`slice_of`), never folded into `Outcome` or `outcome_of` (Behaviour, "Attribution"). | Keeping `Outcome` and `outcome_of` exactly as they are is what makes these five claims unchanged rather than reworded around a widened type. |
+| `EachCountIsTheNumberOfFindingsUnderItsRule` | Unchanged. `counts_of`'s argument type and body do not change. | Tallies over `Outcome.findings: Vec<Finding>` exactly as before. |
+| `SortingKeepsEveryFinding`, `FindingsSortFirstByRule`, `FindingsOfOneRuleSortByTheirFilesSlashJoinedString`, `FindingsAgreeingOnRuleAndFileSortByItem`, `FindingsAgreeingOnRuleFileAndItemSortBySaw` | Unchanged. `sorted`'s signature and body do not change. | A finding's slice is not a sort key, and `sorted` takes `Vec<Finding>` exactly as before. |
+| `AFindingsLineIsItsRuleFileItemAndSaw`, `AnUnparsableFindingsLineCarriesADashForItsItem` | Unchanged. `line_for` still takes `&Finding` and its output format is untouched. | |
+| `TheDocumentIsDocsIntentShapeMdUnderTheCrateRoot`, `WritingTheDocumentCreatesItsDirectoryOnDemand`, `AFailedWriteIsRefusedNamingThePath` | Unchanged. `document_path` and `write_document` are untouched; `write_document` is handed `document_text`'s output in place of `document_for`'s directly, but its own contract ("write this text at this path") does not care which function rendered the text. | |
+| `AnUnresolvableRootIsRefusedBeforeAnyCrate` | Unchanged. | |
+| `AMalformedConfigurationRefusesTheRun` | Unchanged in statement — `config_of`'s refusal still propagates through `report`. Its validator, `a_malformed_configuration_refuses_the_run` (`mod.rs:1166-1174`), gains new fixture cases at Phase 5: a malformed `slices` value and an unknown `slices` key, alongside the existing malformed `dispatch_arms` case. | The claim does not name which of `config_of`'s malformed cases it must be shown with; adding fixtures for the new ones is Phase 5's normal widening of an existing validator's coverage, not a claim change. |
+| `EveryCrateGetsItsDocument`, `DocumentsAreWrittenBeforeADenyRefusal` | **Unchanged in statement, but their validators' fixtures change.** `report`'s write-before-status ordering is untouched; only which function renders each crate's document text changes. Their validators, `every_crate_gets_its_document` and `documents_are_written_before_a_deny_refusal` (`mod.rs:1176-1203`), compare the written file against `EMPTY_DOCUMENT_OF_CLEAN`/`DOCUMENT_OF_DIRTY` (`mod.rs:589-616`); once `report` writes `document_text`'s output, both constants gain the per-slice table (`with_public_leaves` makes `hello` a slice of `dirty`, so `DOCUMENT_OF_DIRTY` gains a `hello` row; `clean` holds no slice, so `EMPTY_DOCUMENT_OF_CLEAN` gains the header and separator row alone). | **Phase 5 updates both constants, not Phase 6 — stated here so Phase 6 does not meet these two tests red for the wrong reason.** Neither claim is new, so this edit is outside the red set Phase 5 otherwise reddens against; it is still made, because the fixture bytes it compares against are stale the moment `document_text` exists, independent of whether the claim itself changed. |
+
+**Two doc comments this change falsifies, corrected at Phase 3** (not a
+claim change — no claim cites either sentence directly): `Level::Deny`'s own
+doc comment, "Any finding across the population fails the run, naming the
+total" (`mod.rs:17`), no longer describes `Deny`'s effect once a finding's
+*slice* decides whether it counts; and `Config`'s own doc comment, "The four
+`[workspace.metadata.lid_rs.shape]` settings" (`mod.rs:21`), undercounts once
+`slices` is the fifth.
+
+**New claims this change adds** (Phase 2's to state precisely): the `slices`
+key's own defaulting, its two malformed cases, and its unknown-name refusal
+against `workspace_slice_names`, checked before the value under a known name
+is read (Configuration, above); `slice_of`'s absolute-path reconstruction
+(Attribution, above — the six-case ownership rule itself is `layout`'s own
+claims on `slice_owning`, not restated here); `slice_table_of`'s row-set-union
+and count/level rules, and `unattributed_count`'s counting rule (Decisions:
+"The per-slice table's row set"); `slice_table_text`'s bytes, including the
+lowercase `Level` spelling (Decisions: "The Level column's rendering"), and
+`document_text`'s composition (Behaviour: "The document"); `shape_status`'s
+two restated claims and its refusal-naming rule (Behaviour: "Exit status");
+and the one replacement for `TheRunAnswersTheExitStatusOfItsLevelAndOutcomes`,
+above. Every new claim's own subject is `pub` (Shape, below); a private
+helper this change introduces that no claim doc-links directly — none is
+needed beyond the existing, unchanged `parts_of` — would carry `#[implements]`
+without being one, exactly as `parts_of` and `key_of` already do today.
+
 ## Open Questions & Future Decisions
+
+**The blocking door has landed (0.3.28) — this LLD no longer defers or
+blocks on it.** `layout::slice_owning` and the newly-public
+`layout::slices_of` (`layout/mod.rs:607`, `:668`) are exactly the two doors
+Behaviour's "Attribution" section (above) reads from, and this LLD's own
+design — `slice_of`, `slice_table_of`, `unattributed_count`,
+`workspace_slice_names`, `slice_table_text`, `document_text`, `shape_status`
+(Shape, below) — is built on them directly. Nothing in this slice's own
+Phase 3 is blocked on another slice's code any longer.
 
 ### Deferred
 
@@ -335,22 +719,45 @@ refused before either path is reached (Configuration, above).
 3. Adding `shape` to the gate floor (`phase::plan`) and a freshness check
    comparable to check 26's for `trace.md` — burn-down step 3.3d's, which
    needs this slice's own counts to design a ramp against.
-4. A per-slice `level` flip, as README's ramp language describes — burn-down
-   step 3.3d's, deferred in the Decisions table above for the same reason.
-5. A `gates.md` row and a `catalog` route for checks 15, 16 and 18, so a
+4. **Resolved by burn-down 3.3d-2, this change** (Decisions: "Per-slice
+   `level`"): a per-slice `level` flip, as README's ramp language describes,
+   is now the `slices` sub-table (Configuration, above), built on the
+   `layout` doors that landed at 0.3.28 (Behaviour: "Attribution").
+5. **The first flips themselves** — actually setting `noun_assertion` and
+   `registry` to `deny` in `[workspace.metadata.lid_rs.shape.slices]`, the
+   two slices this change's own measurement finds at zero (Context, above;
+   `lid-rs-macros` is excluded — it already carries a count of 2 through
+   companion attribution) — are out of scope of this change: they ride a
+   later documentation commit, because no phase of this or any slice may
+   write the root `Cargo.toml`, and because a flip made here would be this
+   LLD deciding a fact about the tree's current state rather than building
+   the mechanism that reads it. The documentation commit making the flip
+   should re-run the same measurement at the time it is made, since a slice
+   sitting at zero here is not guaranteed to still be zero once this change
+   and any other work in flight have landed. **The spellings the two would
+   take as `slices` keys**, per the spelling rule above (Configuration):
+   `registry` is a migrated module slice, its own single-word directory name
+   either way; `noun_assertion` is also a migrated module slice — its
+   `lld.md` already sits at `lid-rs-macros/src/noun_assertion/lld.md`, beside
+   where its code will be, not under `docs/intent/` — so its key is its
+   directory's own spelling, `noun_assertion`, already underscored.
+6. A `gates.md` row and a `catalog` route for checks 15, 16 and 18, so a
    `shape` finding could carry a `check` number and a `fix` the way
    `catalog::Finding` already does for `check`, `lint`, `doc`, `package` and
    `sync`. Undecided today because a `shape` finding has no `fix` sentence
    written yet — `references/gates.md` names no rows for checks 15, 16 or 18,
    so every finding routed there would carry `fix: None`.
-6. Lowering `cognitive-complexity-threshold` toward rule C's uniform value —
-   README §3.7's fifth rule, over the same F1–F6 classification this slice
-   reports on but applies to no complexity lint of its own.
-7. The `intent_graph!()`-emitted test form README also describes
+7. Lowering `cognitive-complexity-threshold` toward rule C's uniform
+   value — README §3.7's fifth rule, over the same F1–F6 classification this
+   slice reports on but applies to no complexity lint of its own. This
+   change does not touch it either: the `slices` sub-table governs `shape`'s
+   own findings, never clippy's own threshold, and nothing here changes that
+   separation.
+8. The `intent_graph!()`-emitted test form README also describes
    (README.md:565-566) — `lid-rs-shape`'s own Deferred 7
    (`lid-rs-shape/src/lld.md:403-406`), which waits on a dev-dependency
    decision this slice does not reopen.
-8. `shape.json` and `shape-classify.json`, which the pipeline's own catalog
+9. `shape.json` and `shape-classify.json`, which the pipeline's own catalog
    names as `shape`'s writes (`lid-rs-pipeline/docs/intent/pipeline.md:220`)
    and which `mutants`, `regen` and `site` are described as consuming from
    (`:239-241`); `lid-rs-shape`'s own LLD assumes the same file exists
@@ -367,26 +774,46 @@ refused before either path is reached (Configuration, above).
 
 ## Shape
 
+**Every item below is `pub`, matching every item this module's claims already
+cite** — `config_of`, `crates_of`, `outcome_of`, `counts_of`, `sorted`,
+`line_for`, `document_path`, `document_for`, `write_document`, `report` and
+`run` are all `pub` today, and every new item a new claim's doc comment
+doc-links directly is `pub` for the same reason: a claim's own sentence must
+resolve as an intra-doc link, which needs the item public. A helper no claim
+doc-links directly may stay private while still carrying `#[implements]` for
+traceability — the existing, unchanged `parts_of` and `key_of` are exactly
+that today, and this change adds no new helper of that shape beyond the
+small, private `Level`-to-lowercase-`&str` step `slice_table_text` owns
+(Decisions: "The Level column's rendering"), which no claim doc-links either.
+
 | Item | Role |
 |---|---|
 | `cargo_lid_rs::shape_report` | This slice's module: the workspace's `shape` configuration, the walk over every library member, and the two documents each crate gets — one printed run, one written file. |
 | `cargo_lid_rs::shape_report::Level` | `Warn` or `Deny` — the two recognised spellings of `shape.level`, and no third. |
-| `cargo_lid_rs::shape_report::Config` | The four `shape` settings, each already resolved to its default: `level: Level`, `allow_macros: Vec<String>`, `dispatch_arms: usize`, `wrappers: Vec<String>`. |
-| `config_of(project) -> Result<Config, String>` | Reads `[workspace.metadata.lid_rs.shape]` through `Project::setting_node("shape")`, applies README's default to each key the table or the whole table omits, and refuses naming the key and the value as written for any of the four malformed cases (Behaviour: "Configuration"). |
-| `cargo_lid_rs::shape_report::Crate` | One library member: its `name: String` and its manifest directory `root: PathBuf`, the pair `crates_of` answers for each. |
-| `crates_of(project) -> Vec<Crate>` | `Project::library_members()`, each paired with `Project::member_dir_named`'s answer via `filter_map`, dropping a name with no match (which cannot arise) — the population, in `library_members()`'s own order. |
-| `cargo_lid_rs::shape_report::Outcome` | One crate's findings, all workspace-relative: `classify`'s own gap findings and `check`'s rule findings, together. |
-| `outcome_of(project, config, member, root) -> Outcome` | Runs `classify`, `signatures`, `layout::slice_mod_files` and `check` for one crate root, and rewrites every finding's file relative to `root`, unchanged where it does not lie under it. |
-| `cargo_lid_rs::shape_report::Counts` | How many of an `Outcome`'s findings fall under each of `a`, `b`, `v`, `unparsable`, `unreachable`. |
-| `counts_of(outcome) -> Counts` | One tally over one `Outcome`. |
-| `sorted(outcome) -> Outcome` | The same findings, ordered by rule, then the workspace-relative file's `/`-joined string, then function-or-module item, then `saw` — a total order with no ties — what both the printed lines and the document read from. |
-| `line_for(finding) -> String` | One finding as one bare line — no leading `- ` — its rule, its file, its function or module where it names one (`-` for `Finding::Unparsable`), and what the pass saw. Shared by the terminal, which prints it as-is, and the document, which prefixes it with `- `. |
-| `document_path(crate_root) -> PathBuf` | `crate_root` joined onto `docs/intent/shape.md`. |
-| `document_for(name, counts, outcome) -> String` | The whole document for a crate named `name`: the literal header, `counts`' five-row table, then — only when `outcome` holds a finding — a blank line and `sorted(outcome)`'s lines, each prefixed `- `. Exactly one trailing newline. |
-| `write_document(crate_root, text) -> Result<(), String>` | Creates `docs/intent`'s directory on demand and writes `document_for`'s text there, whether or not it changed; a directory or file that cannot be written is a refusal naming the path. |
-| `exit_status(level, outcomes) -> Result<(), String>` | `Level::Warn` answers `Ok(())` always; `Level::Deny` answers `Ok(())` with zero findings across every `Outcome` and otherwise a message naming the total. |
-| `report(project) -> Result<(), String>` | The testable core: resolves `Project::root()` once, propagating its `Err`; `config_of`, `crates_of`, an `Outcome` per crate; prints every finding, writes every crate's document regardless of what `exit_status` will answer, then computes `exit_status` last. Takes an already-loaded `Project`, so a fixture drives it with no subprocess spawned. |
-| `run(args) -> Result<(), String>` | The entry point: rejects any argument by name, loads the project, and calls `report`. |
+| `cargo_lid_rs::shape_report::Config` | The five `shape` settings, each already resolved to its default: `level: Level`, `allow_macros: Vec<String>`, `dispatch_arms: usize`, `wrappers: Vec<String>`, and — new — `slices: BTreeMap<String, Level>`, a slice name's own entry read only where `slices` names it, keyed exactly as `layout` spells that slice (Configuration, above). |
+| `config_of(project) -> Result<Config, String>` | **Signature unchanged.** Reads `[workspace.metadata.lid_rs.shape]` through `Project::setting_node("shape")`, applies README's default to each key the table or the whole table omits, and refuses naming the key and the value as written for any of the five malformed cases (Behaviour: "Configuration") — new: a `slices` entry naming no slice of the workspace is also refused, naming it, checked against `workspace_slice_names` (below). |
+| `cargo_lid_rs::shape_report::Crate` | Unchanged: one library member: its `name: String` and its manifest directory `root: PathBuf`, the pair `crates_of` answers for each. |
+| `crates_of(project) -> Vec<Crate>` | Unchanged: `Project::library_members()`, each paired with `Project::member_dir_named`'s answer via `filter_map`, dropping a name with no match (which cannot arise) — the population, in `library_members()`'s own order. |
+| `cargo_lid_rs::shape_report::Outcome` | **Unchanged.** One crate's findings, all workspace-relative: `classify`'s own gap findings and `check`'s rule findings, together — still `findings: Vec<Finding>`, not a per-finding `Attributed` wrapper. |
+| `outcome_of(project, config, member, root) -> Outcome` | **Unchanged.** Runs `classify`, `signatures`, `layout::slice_mod_files` and `check` for one crate root, and rewrites every finding's file relative to `root`, unchanged where it does not lie under it — exactly as before this change. Attribution is computed afterward, from the `Outcome` this answers, never inside it. |
+| `cargo_lid_rs::shape_report::Counts` | Unchanged. |
+| `counts_of(outcome) -> Counts` | Unchanged. |
+| `sorted(outcome) -> Outcome` | Unchanged. |
+| `line_for(finding) -> String` | Unchanged. |
+| `document_path(crate_root) -> PathBuf` | Unchanged. |
+| `document_for(name, counts, outcome) -> String` | **Unchanged — not widened.** The literal header, `counts`' five-row table, then — only when `outcome` holds a finding — a blank line and `sorted(outcome)`'s lines, each prefixed `- `. Exactly one trailing newline. Still the whole of what this function renders. |
+| `write_document(crate_root, text) -> Result<(), String>` | Unchanged: writes whatever text it is handed — `document_text`'s output now, in place of `document_for`'s directly (below) — at the crate's `docs/intent/shape.md`. |
+| ~~`exit_status(level, outcomes) -> Result<(), String>`~~ | **Deleted at Phase 6**, along with its private `status_for` (`mod.rs:380-391`), once `shape_status` supersedes it and nothing else cites either (Decisions: "`exit_status`/`status_for` are deleted, not kept as an unused-but-correct pair"). Not part of this slice's Shape once deleted; listed here only to mark its removal. |
+| `slice_of(project, crate_root, root, finding) -> Option<String>` | New: reconstructs `finding`'s absolute file as `root.join(parts_of(finding).file)` and answers `layout::slice_owning(project, crate_root, &that)` (Behaviour: "Attribution"). The six-case ownership rule itself is `layout`'s own claim, not restated here. |
+| `cargo_lid_rs::shape_report::SliceRow` | New: one row of the per-slice table — `slice: String`, `level: Level` (the effective level), `count: usize`. |
+| `slice_table_of(project, config, crate_root, root, outcome) -> Vec<SliceRow>` | New: the row-set union — `layout::slices_of(project, crate_root)` (this crate's own, zero included) plus every distinct `Some` answer `slice_of` gives across `outcome.findings` — each named once, its `count` the number of `outcome.findings` `slice_of` attributes to it, its `level` `config.slices.get(name).copied().unwrap_or(config.level)`, sorted by name (Decisions: "The per-slice table's row set"). |
+| `unattributed_count(project, crate_root, root, outcome) -> usize` | New: how many of `outcome.findings` `slice_of` answers `None` for — feeds the document's `(no slice)` row and `shape_status`'s total, and is `0` exactly when that row is omitted. |
+| `workspace_slice_names(project) -> BTreeSet<String>` | New: the union of `layout::slices_of(project, &crate.root)` over every `crates_of(project)` — the registry `config_of`'s unknown-`slices`-name refusal checks against (Decisions: "The unknown-slice-name check's registry"). |
+| `slice_table_text(rows, workspace_level, unattributed) -> String` | New: the per-slice table's own bytes alone — the header and separator row, one row per `SliceRow` in `rows` (already sorted), each `level` spelled lowercase (a small private `Level -> &'static str` step this function owns, never `Level`'s `Debug`), then, only when `unattributed > 0`, a final `(no slice)` row at `workspace_level`, spelled the same way — ending in exactly one trailing newline, with no leading blank line (Behaviour: "The document"). |
+| `document_text(name, counts, outcome, rows, workspace_level, unattributed) -> String` | New: the whole file `write_document` is handed — `document_for(name, counts, outcome)`'s unchanged output, a separating blank line, then `slice_table_text(rows, workspace_level, unattributed)`'s — still ending in exactly one trailing newline overall. |
+| `shape_status(workspace_level, rows, unattributed_total) -> Result<(), String>` | New: the run's real pass/fail, superseding `exit_status`. `rows` is every crate's `slice_table_of` output, flattened (the same slice name may repeat across crates; counts sum, names de-duplicate). `Ok(())` unless some row's `level` is `Level::Deny` with `count > 0`, or `unattributed_total > 0` under a `Level::Deny` workspace level; otherwise a refusal naming the total denying count and each denying slice with a finding, in sorted order, `(no slice)` included where it applies (Behaviour: "Exit status"). |
+| `report(project) -> Result<(), String>` | **Signature unchanged.** Resolves `Project::root()` once, propagating its `Err`; `config_of`, `crates_of`, an `Outcome` per crate — all exactly as before; prints every finding exactly as before; for each crate, computes `slice_table_of` and `unattributed_count`, writes `document_text`'s output via `write_document` regardless of what the run will answer; then answers `shape_status`'s answer over the workspace `level`, every crate's `slice_table_of` flattened, and the summed `unattributed_count` — in place of calling `exit_status` last. Takes an already-loaded `Project`, so a fixture drives it with no subprocess spawned. |
+| `run(args) -> Result<(), String>` | Unchanged: the entry point rejects any argument by name, loads the project, and calls `report`. |
 
 ## References
 
@@ -404,7 +831,15 @@ refused before either path is reached (Configuration, above).
 - `cargo-lid-rs/src/project.rs` — `setting_node`, `configured_scope`,
   `library_members`, `member_dir_named`, `member_manifest_dirs`, `root`,
   `from_json`.
-- `cargo-lid-rs/src/layout/mod.rs` — `slice_mod_files`, `crate_src`.
+- `cargo-lid-rs/src/layout/mod.rs:607` (`slices_of`), `:668` (`slice_owning`)
+  — the two doors Behaviour's "Attribution" section is built on, landed
+  0.3.28; `slice_owning`'s own claims (`layout/spec.rs:298-333`) are what
+  prove the four-case ownership rule, not restated by this slice.
+- `cargo-lid-rs/src/layout/lld.md` lines 499–686, "The slice owning a file,
+  and every slice a crate holds — shape_report's join door" — the section
+  that names this slice by name, states the two-spellings fact (lines
+  548–560) and the workspace-not-crate-local fact (lines 578–587) this LLD's
+  Configuration and Attribution sections both read from directly.
 - `cargo-lid-rs/src/phase/policy.rs` — `own_table`: Phases 3 and 4 may edit
   `src/lib.rs`.
 - `lid-rs/src/graph/mod.rs` — `write_trace_document`, `trace_is_stale`: the

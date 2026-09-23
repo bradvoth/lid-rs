@@ -1,6 +1,7 @@
 #![doc = include_str!("lld.md")]
 pub mod spec;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use lid_rs::implements;
@@ -9,20 +10,23 @@ use serde_json::{Map, Value};
 
 use crate::project::Project;
 
-/// The two recognised spellings of `shape.level`, and no third.
+/// The two recognised spellings of `shape.level` and of a `shape.slices`
+/// entry, and no third.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     /// Findings are counted and written; the run never fails on them.
     Warn,
-    /// Any finding across the population fails the run, naming the total.
+    /// A finding whose effective level is this — its slice's own `slices`
+    /// entry, or the workspace `level` where none names it — fails the run,
+    /// naming the total of such findings.
     Deny,
 }
 
-/// The four `[workspace.metadata.lid_rs.shape]` settings, each already
+/// The five `[workspace.metadata.lid_rs.shape]` settings, each already
 /// resolved to README's default where the manifest omits it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
-    /// What a finding costs the run.
+    /// What a finding costs the run, for a slice `slices` does not name.
     pub level: Level,
     /// The macros whose bodies read as flow under F6.
     pub allow_macros: Vec<String>,
@@ -30,6 +34,21 @@ pub struct Config {
     pub dispatch_arms: usize,
     /// Rule V's unwrap set.
     pub wrappers: Vec<String>,
+    /// Each slice's own level, keyed exactly as `layout` spells that slice;
+    /// empty where the manifest names no `slices`.
+    pub slices: BTreeMap<String, Level>,
+}
+
+/// One row of a crate's per-slice table: a slice, its effective level, and how
+/// many of the crate's findings are attributed to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SliceRow {
+    /// The slice's name, as `layout` spells it.
+    pub slice: String,
+    /// The slice's effective level: its own `slices` entry, or the workspace's.
+    pub level: Level,
+    /// The number of the crate's findings attributed to the slice.
+    pub count: usize,
 }
 
 /// One library member: its name and its manifest directory.
@@ -78,7 +97,14 @@ pub struct Counts {
     spec::AMalformedLevelIsRefusedNamingItsValue,
     spec::AMalformedDispatchArmsIsRefusedNamingItsValue,
     spec::AListSettingThatIsNotAnArrayOfStringsIsRefusedNamingItsValue,
-    spec::AShapeNodeThatIsNotATableIsRefused
+    spec::AShapeNodeThatIsNotATableIsRefused,
+    spec::AnAbsentSlicesTableIsEmpty,
+    spec::ASlicesEntryIsReadAsTheLevelItSpells,
+    spec::ASlicesNodeThatIsNotATableIsRefused,
+    spec::AMalformedSliceLevelIsRefusedNamingTheSliceAndItsValue,
+    spec::AnUnknownSliceNameIsRefusedNamingIt,
+    spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
+    spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
 pub fn config_of(project: &Project) -> Result<Config, String> {
     let table = table_of(project.setting_node("shape"))?;
@@ -87,7 +113,73 @@ pub fn config_of(project: &Project) -> Result<Config, String> {
         allow_macros: names_of("allow_macros", table.get("allow_macros"), &DEFAULT_ALLOW_MACROS)?,
         dispatch_arms: arms_of(table.get("dispatch_arms"))?,
         wrappers: names_of("wrappers", table.get("wrappers"), &DEFAULT_WRAPPERS)?,
+        slices: slice_levels_of(project, table.get("slices"))?,
     })
+}
+
+/// The `slices` key: absent is the empty table; a table maps each key naming a
+/// slice of [`workspace_slice_names`] to the level its value spells; a node
+/// that is not a table is refused naming `slices`, a key naming no slice of
+/// the workspace is refused naming it before its value is read, and a value
+/// that is neither `"warn"` nor `"deny"` is refused naming its key and the
+/// value as written.
+#[implements(
+    spec::AnAbsentSlicesTableIsEmpty,
+    spec::ASlicesEntryIsReadAsTheLevelItSpells,
+    spec::ASlicesNodeThatIsNotATableIsRefused,
+    spec::AMalformedSliceLevelIsRefusedNamingTheSliceAndItsValue,
+    spec::AnUnknownSliceNameIsRefusedNamingIt,
+    spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
+    spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
+)]
+fn slice_levels_of(project: &Project, node: Option<&Value>) -> Result<BTreeMap<String, Level>, String> {
+    match node {
+        None => Ok(BTreeMap::new()),
+        Some(Value::Object(table)) => levels_in(&workspace_slice_names(project), table),
+        Some(written) => Err(format!("`shape.slices` must be a table, found {written}")),
+    }
+}
+
+/// Every entry of a `slices` table read against `names`, the first refusal
+/// answered in place of the whole.
+#[implements(
+    spec::ASlicesEntryIsReadAsTheLevelItSpells,
+    spec::AMalformedSliceLevelIsRefusedNamingTheSliceAndItsValue,
+    spec::AnUnknownSliceNameIsRefusedNamingIt,
+    spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
+    spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
+)]
+fn levels_in(names: &BTreeSet<String>, table: &Map<String, Value>) -> Result<BTreeMap<String, Level>, String> {
+    table.iter().map(|(slice, value)| slice_level_of(names, slice, value)).collect()
+}
+
+/// One `slices` entry: a key naming no slice of `names` is refused naming it,
+/// its value never examined; a known key's value is read by [`level_spelled`].
+#[implements(
+    spec::ASlicesEntryIsReadAsTheLevelItSpells,
+    spec::AnUnknownSliceNameIsRefusedNamingIt,
+    spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
+    spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
+)]
+fn slice_level_of(names: &BTreeSet<String>, slice: &str, value: &Value) -> Result<(String, Level), String> {
+    names
+        .get(slice)
+        .ok_or_else(|| format!("`shape.slices` names `{slice}`, which is no slice of the workspace"))
+        .and_then(|known| level_spelled(known, value).map(|level| (known.clone(), level)))
+}
+
+/// A known slice's value: `"warn"` is warn, `"deny"` is deny, anything else is
+/// refused naming the slice and the value as written.
+#[implements(
+    spec::ASlicesEntryIsReadAsTheLevelItSpells,
+    spec::AMalformedSliceLevelIsRefusedNamingTheSliceAndItsValue
+)]
+fn level_spelled(slice: &str, value: &Value) -> Result<Level, String> {
+    match value.as_str() {
+        Some("warn") => Ok(Level::Warn),
+        Some("deny") => Ok(Level::Deny),
+        Some(_) | None => Err(format!("`shape.slices.{slice}` must be \"warn\" or \"deny\", found {value}")),
+    }
 }
 
 /// README's `allow_macros`, for a configuration that names none.
@@ -374,31 +466,196 @@ pub fn write_document(crate_root: &Path, text: &str) -> Result<(), String> {
     std::fs::write(&path, text).map_err(|e| format!("writing {}: {e}", path.display()))
 }
 
-/// What the run answers: `Warn` always succeeds; `Deny` fails naming the total
-/// on any finding across every outcome.
-#[implements(spec::WarnNeverFails, spec::DenyFailsNamingTheTotalOnAnyFinding)]
-pub fn exit_status(level: Level, outcomes: &[Outcome]) -> Result<(), String> {
-    status_for(level, outcomes.iter().map(|outcome| outcome.findings.len()).sum())
+/// The slice a finding of the crate at `crate_root` is attributed to:
+/// [`layout::slice_owning`](crate::layout::slice_owning)'s answer for the
+/// finding's file joined back onto `root` — the file the pass read, whether
+/// the outcome carries it relative to `root` or unchanged outside it.
+#[implements(
+    spec::AFindingUnderTheRootIsAttributedByItsFileJoinedOntoTheRoot,
+    spec::AFindingOutsideTheRootIsAttributedByItsUnchangedFile
+)]
+pub fn slice_of(project: &Project, crate_root: &Path, root: &Path, finding: &Finding) -> Option<String> {
+    // `Path::join` onto an absolute path answers that path, so a file carried
+    // unchanged outside `root` is reconstructed as exactly as one under it.
+    crate::layout::slice_owning(project, crate_root, &root.join(parts_of(finding).file))
 }
 
-/// What a level answers for a total count of findings.
-#[implements(spec::WarnNeverFails, spec::DenyFailsNamingTheTotalOnAnyFinding)]
-fn status_for(level: Level, total: usize) -> Result<(), String> {
-    match (level, total) {
-        (Level::Warn, _) | (Level::Deny, 0) => Ok(()),
-        (Level::Deny, total) => Err(format!("shape: {total} finding(s) across the workspace at level deny")),
+/// A crate's per-slice rows: one per slice the crate holds, plus one per other
+/// slice a finding of `outcome` is attributed to, each named once, counted by
+/// [`slice_of`], at its effective level, in slice-name order.
+#[implements(
+    spec::ASlicesCountIsTheNumberOfFindingsAttributedToIt,
+    spec::EverySliceOfTheCrateHasARow,
+    spec::ASliceOfAnotherCrateAFindingIsAttributedToHasARow,
+    spec::EachSliceHasExactlyOneRow,
+    spec::SliceRowsSortBySliceName,
+    spec::ANamedSliceTakesItsConfiguredLevel,
+    spec::AnUnnamedSliceTakesTheWorkspaceLevel
+)]
+pub fn slice_table_of(
+    project: &Project,
+    config: &Config,
+    crate_root: &Path,
+    root: &Path,
+    outcome: &Outcome,
+) -> Vec<SliceRow> {
+    let own: BTreeMap<String, usize> =
+        crate::layout::slices_of(project, crate_root).into_iter().map(|slice| (slice, 0)).collect();
+    let counts = outcome
+        .findings
+        .iter()
+        .filter_map(|finding| slice_of(project, crate_root, root, finding))
+        .fold(own, |mut counts, slice| {
+            *counts.entry(slice).or_default() += 1;
+            counts
+        });
+    counts
+        .into_iter()
+        .map(|(slice, count)| SliceRow { level: config.slices.get(&slice).copied().unwrap_or(config.level), slice, count })
+        .collect()
+}
+
+/// How many of `outcome`'s findings [`slice_of`] attributes to no slice.
+#[implements(spec::TheUnattributedCountIsTheNumberOfFindingsInNoSlice)]
+pub fn unattributed_count(project: &Project, crate_root: &Path, root: &Path, outcome: &Outcome) -> usize {
+    outcome.findings.iter().filter(|finding| slice_of(project, crate_root, root, finding).is_none()).count()
+}
+
+/// Every slice of the workspace: the union of
+/// [`layout::slices_of`](crate::layout::slices_of) over every crate
+/// [`crates_of`] answers.
+#[implements(spec::TheWorkspacesSliceNamesAreEveryCratesSlices)]
+pub fn workspace_slice_names(project: &Project) -> BTreeSet<String> {
+    crates_of(project).iter().flat_map(|member| crate::layout::slices_of(project, &member.root)).collect()
+}
+
+/// The per-slice table's bytes: its header and separator, one row per
+/// [`SliceRow`] in the order given, and — only when `unattributed` is above
+/// zero — a closing `(no slice)` row at `workspace_level`, each level spelled
+/// as the configuration spells it, ending in exactly one newline.
+#[implements(
+    spec::TheSliceTableHasOneRowPerSliceRowInTheOrderGiven,
+    spec::TheLevelColumnIsSpelledAsConfigured,
+    spec::UnattributedFindingsEndTheTableWithANoSliceRow,
+    spec::NoUnattributedFindingMeansNoNoSliceRow,
+    spec::TheSliceTableEndsInExactlyOneNewline
+)]
+pub fn slice_table_text(rows: &[SliceRow], workspace_level: Level, unattributed: usize) -> String {
+    let lines: String = rows.iter().map(|row| row_line(&row.slice, row.level, row.count)).collect();
+    format!("| Slice | Level | Findings |\n|---|---|---|\n{lines}{}", no_slice_row(workspace_level, unattributed))
+}
+
+/// One row of the per-slice table, its level spelled by [`spelled`].
+#[implements(
+    spec::TheSliceTableHasOneRowPerSliceRowInTheOrderGiven,
+    spec::TheLevelColumnIsSpelledAsConfigured,
+    spec::UnattributedFindingsEndTheTableWithANoSliceRow,
+    spec::TheSliceTableEndsInExactlyOneNewline
+)]
+fn row_line(slice: &str, level: Level, count: usize) -> String {
+    format!("| {slice} | {} | {count} |\n", spelled(level))
+}
+
+/// The closing `(no slice)` row at the workspace level where some finding is
+/// attributed to no slice, and nothing where none is.
+#[implements(spec::UnattributedFindingsEndTheTableWithANoSliceRow, spec::NoUnattributedFindingMeansNoNoSliceRow)]
+fn no_slice_row(workspace_level: Level, unattributed: usize) -> String {
+    if unattributed > 0 { row_line("(no slice)", workspace_level, unattributed) } else { String::new() }
+}
+
+/// A level as the configuration spells it: `warn` or `deny`, never `Level`'s
+/// `Debug` output.
+#[implements(spec::TheLevelColumnIsSpelledAsConfigured)]
+fn spelled(level: Level) -> &'static str {
+    match level {
+        Level::Warn => "warn",
+        Level::Deny => "deny",
+    }
+}
+
+/// The whole of a crate's `shape.md`: [`document_for`]'s text, a blank line,
+/// then [`slice_table_text`]'s.
+#[implements(spec::TheSliceTableFollowsTheFindingDocumentAfterABlankLine)]
+pub fn document_text(
+    name: &str,
+    counts: &Counts,
+    outcome: &Outcome,
+    rows: &[SliceRow],
+    workspace_level: Level,
+    unattributed: usize,
+) -> String {
+    format!("{}\n{}", document_for(name, counts, outcome), slice_table_text(rows, workspace_level, unattributed))
+}
+
+/// What the run answers over every crate's rows, flattened, and the
+/// workspace-wide unattributed total: a refusal naming the total of denying
+/// findings and each denying slice once, in sorted order, where any row at
+/// [`Level::Deny`] carries a finding or an unattributed finding falls under a
+/// denying workspace level; `Ok(())` otherwise.
+#[implements(
+    spec::WarnEverywhereNeverFails,
+    spec::NoDenyingFindingPassesTheRun,
+    spec::ADenyingSliceWithAFindingFailsTheRun,
+    spec::UnattributedFindingsUnderAWorkspaceDenyFailTheRun,
+    spec::ADenyRefusalNamesTheTotalOfDenyingFindings,
+    spec::ADenyRefusalNamesEachDenyingSliceOnceInSortedOrder
+)]
+pub fn shape_status(workspace_level: Level, rows: &[SliceRow], unattributed_total: usize) -> Result<(), String> {
+    status_of(&denying_of(workspace_level, rows, unattributed_total))
+}
+
+/// Every denying slice holding a finding, `(no slice)` among them where the
+/// unattributed findings fall under a denying workspace level, each with its
+/// findings summed across every row naming it.
+#[implements(
+    spec::WarnEverywhereNeverFails,
+    spec::NoDenyingFindingPassesTheRun,
+    spec::ADenyingSliceWithAFindingFailsTheRun,
+    spec::UnattributedFindingsUnderAWorkspaceDenyFailTheRun,
+    spec::ADenyRefusalNamesTheTotalOfDenyingFindings,
+    spec::ADenyRefusalNamesEachDenyingSliceOnceInSortedOrder
+)]
+fn denying_of(workspace_level: Level, rows: &[SliceRow], unattributed_total: usize) -> BTreeMap<String, usize> {
+    rows.iter()
+        .map(|row| (row.slice.as_str(), row.level, row.count))
+        .chain(std::iter::once(("(no slice)", workspace_level, unattributed_total)))
+        .filter(|(_, level, count)| *level == Level::Deny && *count > 0)
+        .fold(BTreeMap::new(), |mut denying, (slice, _, count)| {
+            *denying.entry(slice.to_string()).or_default() += count;
+            denying
+        })
+}
+
+/// `Ok(())` where no finding denies, and otherwise a refusal naming the total
+/// and each denying slice in sorted order.
+#[implements(
+    spec::WarnEverywhereNeverFails,
+    spec::NoDenyingFindingPassesTheRun,
+    spec::ADenyingSliceWithAFindingFailsTheRun,
+    spec::UnattributedFindingsUnderAWorkspaceDenyFailTheRun,
+    spec::ADenyRefusalNamesTheTotalOfDenyingFindings,
+    spec::ADenyRefusalNamesEachDenyingSliceOnceInSortedOrder
+)]
+fn status_of(denying: &BTreeMap<String, usize>) -> Result<(), String> {
+    match denying.values().sum::<usize>() {
+        0 => Ok(()),
+        total => Err(format!(
+            "shape: {total} finding(s) at level deny, in {}",
+            denying.keys().map(String::as_str).collect::<Vec<_>>().join(", ")
+        )),
     }
 }
 
 /// The testable core over an already-loaded project: resolves the root once,
-/// reads the configuration, prints and writes every crate's findings, then
-/// answers the exit status last.
+/// reads the configuration, prints every crate's findings, writes every
+/// crate's [`document_text`], then answers [`shape_status`] last.
 #[implements(
     spec::AnUnresolvableRootIsRefusedBeforeAnyCrate,
     spec::AMalformedConfigurationRefusesTheRun,
     spec::EveryCrateGetsItsDocument,
     spec::DocumentsAreWrittenBeforeADenyRefusal,
-    spec::TheRunAnswersTheExitStatusOfItsLevelAndOutcomes
+    spec::EachCratesDocumentIsItsDocumentText,
+    spec::TheRunAnswersTheShapeStatusOfEveryCratesSliceRows
 )]
 pub fn report(project: &Project) -> Result<(), String> {
     let root = project.root()?;
@@ -407,10 +664,35 @@ pub fn report(project: &Project) -> Result<(), String> {
     let outcomes: Vec<Outcome> =
         crates.iter().map(|member| sorted(outcome_of(project, &config, member, &root))).collect();
     outcomes.iter().flat_map(|outcome| &outcome.findings).for_each(|finding| println!("{}", line_for(finding)));
-    crates.iter().zip(&outcomes).try_for_each(|(member, outcome)| {
-        write_document(&member.root, &document_for(&member.name, &counts_of(outcome), outcome))
-    })?;
-    exit_status(config.level, &outcomes)
+    let written = crates
+        .iter()
+        .zip(&outcomes)
+        .map(|(member, outcome)| document_written(project, &config, &root, member, outcome))
+        .collect::<Result<Vec<_>, String>>()?;
+    let unattributed_total = written.iter().map(|(_, unattributed)| unattributed).sum();
+    let rows: Vec<SliceRow> = written.into_iter().flat_map(|(rows, _)| rows).collect();
+    shape_status(config.level, &rows, unattributed_total)
+}
+
+/// Writes one crate's [`document_text`] and answers the rows and the
+/// unattributed count it was rendered from, for [`shape_status`].
+#[implements(
+    spec::EveryCrateGetsItsDocument,
+    spec::DocumentsAreWrittenBeforeADenyRefusal,
+    spec::EachCratesDocumentIsItsDocumentText,
+    spec::TheRunAnswersTheShapeStatusOfEveryCratesSliceRows
+)]
+fn document_written(
+    project: &Project,
+    config: &Config,
+    root: &Path,
+    member: &Crate,
+    outcome: &Outcome,
+) -> Result<(Vec<SliceRow>, usize), String> {
+    let rows = slice_table_of(project, config, &member.root, root, outcome);
+    let unattributed = unattributed_count(project, &member.root, root, outcome);
+    let text = document_text(&member.name, &counts_of(outcome), outcome, &rows, config.level, unattributed);
+    write_document(&member.root, &text).map(|()| (rows, unattributed))
 }
 
 /// Runs `shape` for the project the current directory belongs to; any argument
@@ -436,13 +718,19 @@ mod tests {
     //! One validation per claim of `spec.rs`.
     //!
     //! The pure items — [`counts_of`], [`sorted`], [`line_for`],
-    //! [`document_for`], [`exit_status`] — are handed findings written by hand.
+    //! [`document_for`] — are handed findings written by hand.
     //! [`config_of`] and [`crates_of`] are handed a `cargo metadata` document
     //! written here and parsed through [`Project::from_json`]. [`outcome_of`]
     //! and [`report`] run the real pass over scratch crates whose source
     //! provably yields the findings expected: an unmarked public leaf in a
     //! slice's `mod.rs` for rule B, a file `syn` cannot parse, a `#[path]`
-    //! naming no literal.
+    //! naming no literal. [`slice_of`], [`slice_table_of`],
+    //! [`unattributed_count`] and [`workspace_slice_names`] read real layout:
+    //! scratch members holding module slices, an old-form slice, a crate-root
+    //! slice, and a proc-macro member whose manifest names another member as
+    //! its companion, so that a finding there belongs to a slice of another
+    //! crate. [`slice_table_text`], [`document_text`] and [`shape_status`] are
+    //! handed rows written by hand.
     //!
     //! Every expectation is a literal. The sort claims each hand [`sorted`]
     //! findings in the reverse of the expected order, tied on every earlier key
@@ -461,15 +749,26 @@ mod tests {
     /// `[workspace.metadata.lid_rs] shape` node given as JSON — no
     /// `metadata` at all where it is `None`.
     fn metadata(root: &Path, members: &[(&str, &str)], shape: Option<&str>) -> String {
-        let packages: Vec<String> = members
-            .iter()
-            .map(|(name, kind)| {
-                format!(
-                    r#"{{"name":"{name}","manifest_path":"{}","metadata":null,"targets":[{{"kind":["{kind}"],"name":"{name}"}}]}}"#,
-                    root.join(name).join("Cargo.toml").display()
-                )
-            })
-            .collect();
+        let packages: Vec<String> =
+            members.iter().map(|(name, kind)| package_node(name, &root.join(name), kind, None)).collect();
+        metadata_of(root, &packages, shape)
+    }
+
+    /// One member's package node: its manifest directory `dir`, its one
+    /// target's kind, and the `[package.metadata.lid_rs] companion` it names,
+    /// where it names one.
+    fn package_node(name: &str, dir: &Path, kind: &str, companion: Option<&str>) -> String {
+        let package_metadata = companion
+            .map_or_else(|| "null".to_string(), |companion| format!(r#"{{"lid_rs":{{"companion":"{companion}"}}}}"#));
+        format!(
+            r#"{{"name":"{name}","manifest_path":"{}","metadata":{package_metadata},"targets":[{{"kind":["{kind}"],"name":"{name}"}}]}}"#,
+            dir.join("Cargo.toml").display()
+        )
+    }
+
+    /// The `cargo metadata` document for a workspace at `root` holding those
+    /// package nodes, with that `shape` node.
+    fn metadata_of(root: &Path, packages: &[String], shape: Option<&str>) -> String {
         let workspace_metadata =
             shape.map_or_else(|| "null".to_string(), |shape| format!(r#"{{"lid_rs":{{"shape":{shape}}}}}"#));
         format!(
@@ -483,6 +782,11 @@ mod tests {
     /// The project at `root` with those members and that `shape` node.
     fn project(root: &Path, members: &[(&str, &str)], shape: Option<&str>) -> Project {
         Project::from_json(&metadata(root, members, shape)).expect("the metadata document parses")
+    }
+
+    /// The project at `root` holding those package nodes, naming no `shape`.
+    fn project_of(root: &Path, packages: &[String]) -> Project {
+        Project::from_json(&metadata_of(root, packages, None)).expect("the metadata document parses")
     }
 
     /// What [`config_of`] answers for a one-member workspace whose `shape`
@@ -503,7 +807,13 @@ mod tests {
 
     /// A configuration, spelled out.
     fn config(level: Level, allow_macros: &[&str], dispatch_arms: usize, wrappers: &[&str]) -> Config {
-        Config { level, allow_macros: strings(allow_macros), dispatch_arms, wrappers: strings(wrappers) }
+        Config {
+            level,
+            allow_macros: strings(allow_macros),
+            dispatch_arms,
+            wrappers: strings(wrappers),
+            slices: BTreeMap::new(),
+        }
     }
 
     /// README's `allow_macros`.
@@ -599,9 +909,28 @@ mod tests {
         | unparsable | 0 |\n\
         | unreachable | 0 |\n";
 
-    /// The document of the crate `dirty`, holding the one unmarked public leaf
-    /// `counted` in its slice `hello`'s `mod.rs`.
-    const DOCUMENT_OF_DIRTY: &str = "# Shape findings — dirty\n\
+    /// The document `report` writes for the crate `clean`: its finding
+    /// document, a blank line, and a per-slice table of no row, since `clean`
+    /// holds no slice and no finding.
+    const REPORTED_DOCUMENT_OF_CLEAN: &str = "# Shape findings — clean\n\
+        \n\
+        Generated by `cargo lid-rs shape`; do not edit.\n\
+        \n\
+        | Rule | Findings |\n\
+        |---|---|\n\
+        | A | 0 |\n\
+        | B | 0 |\n\
+        | V | 0 |\n\
+        | unparsable | 0 |\n\
+        | unreachable | 0 |\n\
+        \n\
+        | Slice | Level | Findings |\n\
+        |---|---|---|\n";
+
+    /// The document `report` writes for the crate `dirty`, holding the one
+    /// unmarked public leaf `counted` in its slice `hello`'s `mod.rs`, under
+    /// the workspace level `warn`.
+    const DOCUMENT_OF_DIRTY_UNDER_WARN: &str = "# Shape findings — dirty\n\
         \n\
         Generated by `cargo lid-rs shape`; do not edit.\n\
         \n\
@@ -613,7 +942,131 @@ mod tests {
         | unparsable | 0 |\n\
         | unreachable | 0 |\n\
         \n\
-        - B `dirty/src/hello/mod.rs` `counted` — a leaf under F1\n";
+        - B `dirty/src/hello/mod.rs` `counted` — a leaf under F1\n\
+        \n\
+        | Slice | Level | Findings |\n\
+        |---|---|---|\n\
+        | hello | warn | 1 |\n";
+
+    /// The same crate's document under the workspace level `deny`: only the
+    /// level of `hello`'s row differs.
+    const DOCUMENT_OF_DIRTY_UNDER_DENY: &str = "# Shape findings — dirty\n\
+        \n\
+        Generated by `cargo lid-rs shape`; do not edit.\n\
+        \n\
+        | Rule | Findings |\n\
+        |---|---|\n\
+        | A | 0 |\n\
+        | B | 1 |\n\
+        | V | 0 |\n\
+        | unparsable | 0 |\n\
+        | unreachable | 0 |\n\
+        \n\
+        - B `dirty/src/hello/mod.rs` `counted` — a leaf under F1\n\
+        \n\
+        | Slice | Level | Findings |\n\
+        |---|---|---|\n\
+        | hello | deny | 1 |\n";
+
+    /// The per-slice table's header and separator rows.
+    const SLICE_TABLE_HEADER: &str = "| Slice | Level | Findings |\n|---|---|---|\n";
+
+    /// A module slice `slice` of the crate at `crate_root`, its document beside
+    /// its `mod.rs`, which holds the public leaves named — each a rule B
+    /// finding, since none carries `#[leaf]`. The crate's `lib.rs` is the
+    /// caller's to write.
+    fn with_leaves_in(crate_root: &Path, slice: &str, leaves: &[&str]) {
+        write_at(crate_root, &format!("src/{slice}/lld.md"), &format!("# {slice}\n"));
+        let source: String =
+            leaves.iter().map(|leaf| format!("pub fn {leaf}() {{ let total = left + right; answer(total) }}\n")).collect();
+        write_at(crate_root, &format!("src/{slice}/mod.rs"), &source);
+    }
+
+    /// A scratch workspace whose one library member, `app`, is itself no slice
+    /// and holds three: `alpha` and `lld_review`, each with its document beside
+    /// its code and so spelled as its directory, and `two-phase`, whose
+    /// document is still under `docs/intent` and so spelled as written there.
+    fn sliced_root(name: &str) -> PathBuf {
+        let root = scratch(name);
+        let app = root.join("app");
+        write_at(&app, "src/lib.rs", "pub mod alpha;\n");
+        write_at(&app, "src/alpha/lld.md", "# alpha\n");
+        write_at(&app, "src/lld_review/lld.md", "# lld-review\n");
+        write_at(&app, "docs/intent/two-phase/lld.md", "# two-phase\n");
+        root
+    }
+
+    /// What [`config_of`] answers for the workspace at `root`, whose one
+    /// member is `app`, under that `shape` node.
+    fn configured_at(root: &Path, shape: &str) -> Result<Config, String> {
+        config_of(&project(root, &[("app", "lib")], Some(shape)))
+    }
+
+    /// A scratch workspace whose one library member, `app`, is itself no slice
+    /// and holds the module slices `alpha` and `beta`, with the project
+    /// describing it.
+    fn two_slice_app(name: &str) -> (PathBuf, Project) {
+        let root = scratch(name);
+        let app = root.join("app");
+        write_at(&app, "src/lib.rs", "pub mod alpha;\npub mod beta;\n");
+        write_at(&app, "src/alpha/lld.md", "# alpha\n");
+        write_at(&app, "src/beta/lld.md", "# beta\n");
+        let project = project(&root, &[("app", "lib")], None);
+        (root, project)
+    }
+
+    /// A scratch workspace of two members: `host`, a library that is itself no
+    /// slice and holds the module slices `zeta` and `mid`; and `host-macros`,
+    /// a proc-macro crate that is a crate-root slice and whose manifest names
+    /// `host` as its companion, so that `host/src/host_macros` is its presence
+    /// in `host` — the shape `lid-rs-macros` has in `lid-rs`.
+    fn companion_workspace(name: &str) -> (PathBuf, Project) {
+        let root = scratch(name);
+        for (relative, content) in [
+            ("host-macros/src/lld.md", "# host-macros\n"),
+            ("host-macros/src/lib.rs", "//! The host-macros crate.\n"),
+            ("host/src/lib.rs", "pub mod zeta;\npub mod mid;\nmod host_macros;\n"),
+            ("host/src/zeta/lld.md", "# zeta\n"),
+            ("host/src/mid/lld.md", "# mid\n"),
+            ("host/src/host_macros/mod.rs", "//! Host-macros' presence in host.\n"),
+            ("host/src/host_macros/spec.rs", "//! Claims of host-macros.\n"),
+            ("host/src/host_macros/expand.rs", "//! A leaf citing host-macros' claims.\n"),
+        ] {
+            write_at(&root, relative, content);
+        }
+        let project = project_of(
+            &root,
+            &[
+                package_node("host", &root.join("host"), "lib", None),
+                package_node("host-macros", &root.join("host-macros"), "proc-macro", Some("host")),
+            ],
+        );
+        (root, project)
+    }
+
+    /// A configuration at README's defaults, at that workspace level, with
+    /// those `slices` entries.
+    fn at_level(level: Level, slices: &[(&str, Level)]) -> Config {
+        Config {
+            slices: slices.iter().map(|(slice, level)| ((*slice).to_string(), *level)).collect(),
+            ..config(level, &README_MACROS, 3, &README_WRAPPERS)
+        }
+    }
+
+    /// One per-slice row, spelled out.
+    fn row(slice: &str, level: Level, count: usize) -> SliceRow {
+        SliceRow { slice: slice.to_string(), level, count }
+    }
+
+    /// Each row as its slice and its count, in the order given.
+    fn slice_counts(rows: &[SliceRow]) -> Vec<(&str, usize)> {
+        rows.iter().map(|row| (row.slice.as_str(), row.count)).collect()
+    }
+
+    /// Each row as its slice and its level, in the order given.
+    fn slice_levels(rows: &[SliceRow]) -> Vec<(&str, Level)> {
+        rows.iter().map(|row| (row.slice.as_str(), row.level)).collect()
+    }
 
     // ---- The subcommand takes no argument ------------------------------------------
 
@@ -1113,39 +1566,6 @@ mod tests {
         }
     }
 
-    // ---- The exit status -----------------------------------------------------------
-
-    #[test]
-    #[validates(spec::WarnNeverFails)]
-    fn warn_never_fails() {
-        let outcomes = [
-            Outcome { findings: vec![rule_b("app/src/hello/mod.rs", "counted", "a leaf under F1")] },
-            Outcome { findings: vec![unparsable("tool/src/bad.rs", "expected `)`"), rule_a("tool/src/lib.rs", "routes", "x")] },
-        ];
-        assert_eq!(exit_status(Level::Warn, &outcomes), Ok(()));
-        assert_eq!(exit_status(Level::Warn, &[Outcome { findings: Vec::new() }]), Ok(()));
-    }
-
-    #[test]
-    #[validates(spec::DenyFailsNamingTheTotalOnAnyFinding)]
-    fn deny_fails_naming_the_total_on_any_finding() {
-        let none = [Outcome { findings: Vec::new() }, Outcome { findings: Vec::new() }];
-        assert_eq!(exit_status(Level::Deny, &none), Ok(()), "no finding anywhere succeeds");
-        let some = [
-            Outcome { findings: Vec::new() },
-            Outcome {
-                findings: vec![
-                    rule_b("app/src/hello/mod.rs", "counted", "a leaf under F1"),
-                    rule_b("app/src/hello/mod.rs", "tallied", "a leaf under F1"),
-                    rule_b("app/src/hello/mod.rs", "summed", "a leaf under F1"),
-                ],
-            },
-            Outcome { findings: vec![unparsable("tool/src/bad.rs", "expected `)`"), unparsable("tool/src/worse.rs", "expected `)`")] },
-        ];
-        let refused = exit_status(Level::Deny, &some).expect_err("five findings fail the run");
-        assert!(refused.contains('5'), "the refusal names the total across every outcome: {refused}");
-    }
-
     // ---- The run over a project ----------------------------------------------------
 
     #[test]
@@ -1168,9 +1588,17 @@ mod tests {
     fn a_malformed_configuration_refuses_the_run() {
         let root = scratch("shape-report-malformed");
         clean(&root.join("clean"));
-        let refused = report(&project(&root, &[("clean", "lib")], Some(r#"{"dispatch_arms":"three"}"#)))
-            .expect_err("a malformed setting refuses the run");
-        assert!(refused.contains("dispatch_arms") && refused.contains("three"), "{refused}");
+        // A malformed flat key, a `slices` node that is not a table, and a
+        // `slices` key naming no slice of the workspace — `clean` holds none.
+        for (shape, named) in [
+            (r#"{"dispatch_arms":"three"}"#, ["dispatch_arms", "three"]),
+            (r#"{"slices":"everything"}"#, ["slices", "slices"]),
+            (r#"{"slices":{"nowhere":"deny"}}"#, ["nowhere", "nowhere"]),
+        ] {
+            let refused = report(&project(&root, &[("clean", "lib")], Some(shape)))
+                .expect_err("a malformed setting refuses the run");
+            assert!(named.iter().all(|word| refused.contains(word)), "{shape}: {refused}");
+        }
     }
 
     #[test]
@@ -1183,7 +1611,7 @@ mod tests {
         assert_eq!(report(&project), Ok(()), "warn, by default");
         assert_eq!(
             (document_at(&root.join("clean")), document_at(&root.join("dirty"))),
-            (EMPTY_DOCUMENT_OF_CLEAN.to_string(), DOCUMENT_OF_DIRTY.to_string()),
+            (REPORTED_DOCUMENT_OF_CLEAN.to_string(), DOCUMENT_OF_DIRTY_UNDER_WARN.to_string()),
             "the crate with no finding gets its document as surely as the one with a finding",
         );
     }
@@ -1198,28 +1626,543 @@ mod tests {
         assert!(report(&project).is_err(), "deny refuses a run holding a finding");
         assert_eq!(
             (document_at(&root.join("clean")), document_at(&root.join("dirty"))),
-            (EMPTY_DOCUMENT_OF_CLEAN.to_string(), DOCUMENT_OF_DIRTY.to_string()),
+            (REPORTED_DOCUMENT_OF_CLEAN.to_string(), DOCUMENT_OF_DIRTY_UNDER_DENY.to_string()),
         );
     }
 
     #[test]
-    #[validates(spec::TheRunAnswersTheExitStatusOfItsLevelAndOutcomes)]
-    fn the_run_answers_the_exit_status_of_its_level_and_outcomes() {
-        let clean_root = scratch("shape-report-status-clean");
-        clean(&clean_root.join("clean"));
+    #[validates(spec::EachCratesDocumentIsItsDocumentText)]
+    fn each_crates_document_is_its_document_text() {
+        // `app` holds `hello`, with one rule B finding, and `quiet`, with none;
+        // `src/bad.rs` is unparsable and lies in no slice. `hello` is held at
+        // `warn` under a workspace `deny`, so every level in the table is read
+        // from the configuration rather than from one default.
+        let root = scratch("shape-report-document-text");
+        let app = root.join("app");
+        with_public_leaves(&app, &["counted"]);
+        write_at(&app, "src/lib.rs", "pub mod hello;\nmod bad;\n");
+        write_at(&app, "src/bad.rs", "pub fn broken( {\n");
+        write_at(&app, "src/quiet/lld.md", "# quiet\n");
+        let project = project(&root, &[("app", "lib")], Some(r#"{"level":"deny","slices":{"hello":"warn"}}"#));
+        assert!(report(&project).is_err(), "the unattributed finding under a denying workspace level refuses the run");
+        let written = document_at(&app);
+        // What `lid-rs-shape` saw in the unparsable file is its own answer, not
+        // this slice's, so the document is stated up to it and from after it.
+        let opening = "# Shape findings — app\n\
+            \n\
+            Generated by `cargo lid-rs shape`; do not edit.\n\
+            \n\
+            | Rule | Findings |\n\
+            |---|---|\n\
+            | A | 0 |\n\
+            | B | 1 |\n\
+            | V | 0 |\n\
+            | unparsable | 1 |\n\
+            | unreachable | 0 |\n\
+            \n\
+            - B `app/src/hello/mod.rs` `counted` — a leaf under F1\n\
+            - unparsable `app/src/bad.rs` - — ";
+        let closing = "\n\
+            \n\
+            | Slice | Level | Findings |\n\
+            |---|---|---|\n\
+            | hello | warn | 1 |\n\
+            | quiet | deny | 0 |\n\
+            | (no slice) | deny | 1 |\n";
+        assert!(written.starts_with(opening) && written.ends_with(closing), "{written}");
+    }
+
+    #[test]
+    #[validates(spec::TheRunAnswersTheShapeStatusOfEveryCratesSliceRows)]
+    fn the_run_answers_the_shape_status_of_every_crates_slice_rows() {
+        // `left` holds `alpha`, with two findings; `right` holds `beta`, with
+        // one, and an unparsable file in no slice.
+        let root = scratch("shape-report-run-status");
+        let left = root.join("left");
+        let right = root.join("right");
+        write_at(&left, "src/lib.rs", "pub mod alpha;\n");
+        with_leaves_in(&left, "alpha", &["first", "second"]);
+        write_at(&right, "src/lib.rs", "pub mod beta;\nmod bad;\n");
+        with_leaves_in(&right, "beta", &["third"]);
+        write_at(&right, "src/bad.rs", "pub fn broken( {\n");
+        let run = |shape: Option<&str>| report(&project(&root, &[("left", "lib"), ("right", "lib")], shape));
+
+        assert_eq!(run(None), Ok(()), "warn everywhere");
+
+        // `alpha` denies alone: its two findings, and neither `beta`'s nor the
+        // unattributed one.
+        let alpha = run(Some(r#"{"slices":{"alpha":"deny"}}"#)).expect_err("alpha's findings deny the run");
+        assert!(alpha.contains("alpha") && alpha.contains('2'), "{alpha}");
+        assert!(!alpha.contains("beta") && !alpha.contains("(no slice)") && !alpha.contains('3'), "{alpha}");
+
+        // A denying workspace with `beta` held back: `alpha`'s two and the
+        // unattributed one, three in all — not the four every finding makes.
+        let workspace = run(Some(r#"{"level":"deny","slices":{"beta":"warn"}}"#)).expect_err("the workspace denies");
+        assert!(workspace.contains("alpha") && workspace.contains("(no slice)") && workspace.contains('3'), "{workspace}");
+        assert!(!workspace.contains("beta") && !workspace.contains('4'), "{workspace}");
+    }
+
+    // ---- Configuration: `slices`, a slice's own level ------------------------------
+
+    #[test]
+    #[validates(spec::AnAbsentSlicesTableIsEmpty)]
+    fn an_absent_slices_table_is_empty() {
+        assert_eq!(configured(None), Ok(config(Level::Warn, &README_MACROS, 3, &README_WRAPPERS)));
         assert_eq!(
-            report(&project(&clean_root, &[("clean", "lib")], Some(r#"{"level":"deny"}"#))),
-            Ok(()),
-            "deny over no finding succeeds",
+            configured(Some(r#"{"level":"deny","dispatch_arms":6}"#)),
+            Ok(config(Level::Deny, &README_MACROS, 6, &README_WRAPPERS)),
+            "a table naming no `slices` carries its other keys and an empty `slices`",
         );
-        let dirty_root = scratch("shape-report-status-dirty");
-        clean(&dirty_root.join("clean"));
-        with_public_leaves(&dirty_root.join("dirty"), &["counted", "tallied"]);
-        with_public_leaves(&dirty_root.join("other"), &["summed"]);
-        let members = [("clean", "lib"), ("dirty", "lib"), ("other", "lib")];
-        let refused = report(&project(&dirty_root, &members, Some(r#"{"level":"deny"}"#)))
-            .expect_err("deny over three findings refuses");
-        assert!(refused.contains('3'), "the refusal names the total across every crate: {refused}");
-        assert_eq!(report(&project(&dirty_root, &members, Some(r#"{"level":"warn"}"#))), Ok(()), "warn over the same findings succeeds");
+    }
+
+    #[test]
+    #[validates(spec::ASlicesEntryIsReadAsTheLevelItSpells)]
+    fn a_slices_entry_is_read_as_the_level_it_spells() {
+        let root = sliced_root("shape-report-slices-entry");
+        // One entry against the workspace level each way, so that neither a
+        // single fixed level nor the workspace's own passes.
+        assert_eq!(
+            configured_at(&root, r#"{"level":"deny","slices":{"alpha":"warn","lld_review":"deny"}}"#)
+                .map(|read| read.slices),
+            Ok(BTreeMap::from([("alpha".to_string(), Level::Warn), ("lld_review".to_string(), Level::Deny)])),
+        );
+        assert_eq!(
+            configured_at(&root, r#"{"slices":{"two-phase":"deny"}}"#).map(|read| read.slices),
+            Ok(BTreeMap::from([("two-phase".to_string(), Level::Deny)])),
+        );
+    }
+
+    #[test]
+    #[validates(spec::ASlicesNodeThatIsNotATableIsRefused)]
+    fn a_slices_node_that_is_not_a_table_is_refused() {
+        for shape in [r#"{"slices":"everything"}"#, r#"{"slices":["alpha"]}"#, r#"{"slices":7}"#] {
+            let refused = refusal(shape);
+            assert!(refused.contains("slices"), "{shape}: {refused}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::AMalformedSliceLevelIsRefusedNamingTheSliceAndItsValue)]
+    fn a_malformed_slice_level_is_refused_naming_the_slice_and_its_value() {
+        let root = sliced_root("shape-report-malformed-slice-level");
+        for (shape, slice, written) in [
+            (r#"{"slices":{"alpha":"denny"}}"#, "alpha", "denny"),
+            (r#"{"slices":{"alpha":"Deny"}}"#, "alpha", "Deny"),
+            (r#"{"slices":{"two-phase":42}}"#, "two-phase", "42"),
+        ] {
+            let refused = configured_at(&root, shape).expect_err("a malformed slice level is refused");
+            assert!(refused.contains(slice) && refused.contains(written), "{shape}: {refused}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::AnUnknownSliceNameIsRefusedNamingIt)]
+    fn an_unknown_slice_name_is_refused_naming_it() {
+        let root = sliced_root("shape-report-unknown-slice");
+        let refused = configured_at(&root, r#"{"slices":{"gamma":"deny"}}"#).expect_err("no slice is named gamma");
+        assert!(refused.contains("gamma"), "{refused}");
+        assert!(configured_at(&root, r#"{"slices":{"alpha":"deny"}}"#).is_ok(), "a slice of the workspace is read");
+    }
+
+    #[test]
+    #[validates(spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown)]
+    fn a_slice_named_by_its_other_spelling_is_refused_as_unknown() {
+        let root = sliced_root("shape-report-other-spelling");
+        // `lld_review` is spelled as its directory, `two-phase` as its old-form
+        // document's: each is read under its own spelling and refused under
+        // the other.
+        for (other, own) in [("lld-review", "lld_review"), ("two_phase", "two-phase")] {
+            let refused = configured_at(&root, &format!(r#"{{"slices":{{"{other}":"deny"}}}}"#))
+                .expect_err("the other spelling is no slice's");
+            assert!(refused.contains(other), "{other}: {refused}");
+            assert_eq!(
+                configured_at(&root, &format!(r#"{{"slices":{{"{own}":"deny"}}}}"#)).map(|read| read.slices),
+                Ok(BTreeMap::from([(own.to_string(), Level::Deny)])),
+            );
+        }
+    }
+
+    #[test]
+    #[validates(spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead)]
+    fn an_unknown_slice_name_is_refused_before_its_value_is_read() {
+        let root = sliced_root("shape-report-unknown-before-value");
+        for (shape, written) in [(r#"{"slices":{"gamma":"denny"}}"#, "denny"), (r#"{"slices":{"gamma":["x9q"]}}"#, "x9q")] {
+            let refused = configured_at(&root, shape).expect_err("no slice is named gamma");
+            assert!(refused.contains("gamma") && !refused.contains(written), "{shape}: {refused}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::TheWorkspacesSliceNamesAreEveryCratesSlices)]
+    fn the_workspaces_slice_names_are_every_crates_slices() {
+        // `left` holds a module slice and an old-form one; `right` is itself a
+        // crate-root slice and holds a module slice; `tool` has no library
+        // target, so its slice is no crate's `crates_of` walks.
+        let root = scratch("shape-report-workspace-slices");
+        write_at(&root, "left/src/alpha/lld.md", "# alpha\n");
+        write_at(&root, "left/docs/intent/two-phase/lld.md", "# two-phase\n");
+        write_at(&root, "right/src/lld.md", "# right\n");
+        write_at(&root, "right/src/beta/lld.md", "# beta\n");
+        write_at(&root, "tool/src/gamma/lld.md", "# gamma\n");
+        let project = project(&root, &[("left", "lib"), ("right", "lib"), ("tool", "bin")], None);
+        assert_eq!(
+            workspace_slice_names(&project),
+            BTreeSet::from(["alpha", "beta", "right", "two-phase"].map(String::from)),
+        );
+    }
+
+    // ---- Attribution: the slice a finding is counted against -----------------------
+
+    #[test]
+    #[validates(spec::AFindingUnderTheRootIsAttributedByItsFileJoinedOntoTheRoot)]
+    fn a_finding_under_the_root_is_attributed_by_its_file_joined_onto_the_root() {
+        let (root, project) = two_slice_app("shape-report-slice-of-under-root");
+        let app = root.join("app");
+        assert_eq!(
+            [
+                rule_b("app/src/alpha/mod.rs", "counted", "a leaf under F1"),
+                unparsable("app/src/beta/deep/bad.rs", "expected `)`"),
+                rule_a("app/src/lib.rs", "routes", "routing among 3 kinds as a leaf under F2"),
+            ]
+            .map(|finding| slice_of(&project, &app, &root, &finding)),
+            [Some("alpha".to_string()), Some("beta".to_string()), None],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AFindingOutsideTheRootIsAttributedByItsUnchangedFile)]
+    fn a_finding_outside_the_root_is_attributed_by_its_unchanged_file() {
+        let elsewhere = scratch("shape-report-slice-of-outside-crate");
+        let root = scratch("shape-report-slice-of-outside-root");
+        let app = elsewhere.join("app");
+        write_at(&app, "src/lib.rs", "pub mod alpha;\n");
+        write_at(&app, "src/alpha/lld.md", "# alpha\n");
+        let project = project_of(&root, &[package_node("app", &app, "lib", None)]);
+        let in_alpha = Finding::Unparsable { file: app.join("src/alpha/bad.rs"), saw: "expected `)`".to_string() };
+        let in_no_slice = Finding::Unparsable { file: app.join("src/bad.rs"), saw: "expected `)`".to_string() };
+        assert_eq!(
+            [in_alpha, in_no_slice].map(|finding| slice_of(&project, &app, &root, &finding)),
+            [Some("alpha".to_string()), None],
+        );
+    }
+
+    #[test]
+    #[validates(spec::ASlicesCountIsTheNumberOfFindingsAttributedToIt)]
+    fn a_slices_count_is_the_number_of_findings_attributed_to_it() {
+        let (root, project) = two_slice_app("shape-report-slice-count");
+        let outcome = Outcome {
+            findings: vec![
+                rule_b("app/src/alpha/mod.rs", "one", "a leaf under F1"),
+                rule_a("app/src/lib.rs", "routes", "routing among 3 kinds as a leaf under F2"),
+                rule_b("app/src/beta/mod.rs", "two", "a leaf under F1"),
+                rule_b("app/src/alpha/mod.rs", "three", "a leaf under F1"),
+            ],
+        };
+        let rows = slice_table_of(&project, &at_level(Level::Warn, &[]), &root.join("app"), &root, &outcome);
+        assert_eq!(slice_counts(&rows), vec![("alpha", 2), ("beta", 1)]);
+    }
+
+    #[test]
+    #[validates(spec::TheUnattributedCountIsTheNumberOfFindingsInNoSlice)]
+    fn the_unattributed_count_is_the_number_of_findings_in_no_slice() {
+        // Three in no slice — the crate's own `lib.rs`, a flat file named for
+        // no slice, and a file outside `src` — against one in `alpha`.
+        let (root, project) = two_slice_app("shape-report-unattributed-count");
+        let outcome = Outcome {
+            findings: vec![
+                rule_a("app/src/lib.rs", "routes", "routing among 3 kinds as a leaf under F2"),
+                rule_b("app/src/alpha/mod.rs", "one", "a leaf under F1"),
+                unparsable("app/src/other.rs", "expected `)`"),
+                unparsable("app/build.rs", "expected `)`"),
+            ],
+        };
+        assert_eq!(unattributed_count(&project, &root.join("app"), &root, &outcome), 3);
+    }
+
+    // ---- The per-slice table: its rows ---------------------------------------------
+
+    #[test]
+    #[validates(spec::EverySliceOfTheCrateHasARow)]
+    fn every_slice_of_the_crate_has_a_row() {
+        let root = sliced_root("shape-report-every-slice-row");
+        let project = project(&root, &[("app", "lib")], None);
+        let rows = slice_table_of(
+            &project,
+            &at_level(Level::Warn, &[]),
+            &root.join("app"),
+            &root,
+            &Outcome { findings: Vec::new() },
+        );
+        assert_eq!(slice_counts(&rows), vec![("alpha", 0), ("lld_review", 0), ("two-phase", 0)]);
+    }
+
+    #[test]
+    #[validates(spec::ASliceOfAnotherCrateAFindingIsAttributedToHasARow)]
+    fn a_slice_of_another_crate_a_finding_is_attributed_to_has_a_row() {
+        let (root, project) = companion_workspace("shape-report-other-crates-slice");
+        let outcome =
+            Outcome { findings: vec![rule_b("host/src/host_macros/expand.rs", "expands", "a leaf under F1")] };
+        let rows = slice_table_of(&project, &at_level(Level::Warn, &[]), &root.join("host"), &root, &outcome);
+        assert_eq!(slice_counts(&rows), vec![("host-macros", 1), ("mid", 0), ("zeta", 0)]);
+    }
+
+    #[test]
+    #[validates(spec::EachSliceHasExactlyOneRow)]
+    fn each_slice_has_exactly_one_row() {
+        // `alpha` is both a slice of the crate and the slice of two findings;
+        // `host-macros` is the slice of two findings and of no crate's here.
+        let (root, project) = two_slice_app("shape-report-one-row-each");
+        let outcome = Outcome {
+            findings: vec![
+                rule_b("app/src/alpha/mod.rs", "one", "a leaf under F1"),
+                rule_b("app/src/alpha/mod.rs", "two", "a leaf under F1"),
+            ],
+        };
+        let rows = slice_table_of(&project, &at_level(Level::Warn, &[]), &root.join("app"), &root, &outcome);
+        assert_eq!(slice_counts(&rows), vec![("alpha", 2), ("beta", 0)]);
+
+        let (root, project) = companion_workspace("shape-report-one-row-each-companion");
+        let outcome = Outcome {
+            findings: vec![
+                rule_b("host/src/host_macros/expand.rs", "one", "a leaf under F1"),
+                rule_b("host/src/host_macros/mod.rs", "two", "a leaf under F1"),
+            ],
+        };
+        let rows = slice_table_of(&project, &at_level(Level::Warn, &[]), &root.join("host"), &root, &outcome);
+        assert_eq!(slice_counts(&rows), vec![("host-macros", 2), ("mid", 0), ("zeta", 0)]);
+    }
+
+    #[test]
+    #[validates(spec::SliceRowsSortBySliceName)]
+    fn slice_rows_sort_by_slice_name() {
+        // The findings run against the expected order, and the other crate's
+        // slice, found last, sorts first.
+        let (root, project) = companion_workspace("shape-report-rows-sorted");
+        let outcome = Outcome {
+            findings: vec![
+                rule_b("host/src/zeta/mod.rs", "one", "a leaf under F1"),
+                rule_b("host/src/mid/mod.rs", "two", "a leaf under F1"),
+                rule_b("host/src/host_macros/expand.rs", "three", "a leaf under F1"),
+            ],
+        };
+        let rows = slice_table_of(&project, &at_level(Level::Warn, &[]), &root.join("host"), &root, &outcome);
+        assert_eq!(slice_counts(&rows), vec![("host-macros", 1), ("mid", 1), ("zeta", 1)]);
+    }
+
+    #[test]
+    #[validates(spec::ANamedSliceTakesItsConfiguredLevel)]
+    fn a_named_slice_takes_its_configured_level() {
+        let (root, project) = two_slice_app("shape-report-named-slice-level");
+        let empty = Outcome { findings: Vec::new() };
+        let raised = slice_table_of(&project, &at_level(Level::Warn, &[("alpha", Level::Deny)]), &root.join("app"), &root, &empty);
+        let held = slice_table_of(&project, &at_level(Level::Deny, &[("alpha", Level::Warn)]), &root.join("app"), &root, &empty);
+        assert_eq!(
+            (slice_levels(&raised)[0], slice_levels(&held)[0]),
+            (("alpha", Level::Deny), ("alpha", Level::Warn)),
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnUnnamedSliceTakesTheWorkspaceLevel)]
+    fn an_unnamed_slice_takes_the_workspace_level() {
+        let (root, project) = two_slice_app("shape-report-unnamed-slice-level");
+        let empty = Outcome { findings: Vec::new() };
+        let under_warn =
+            slice_table_of(&project, &at_level(Level::Warn, &[("alpha", Level::Deny)]), &root.join("app"), &root, &empty);
+        let under_deny =
+            slice_table_of(&project, &at_level(Level::Deny, &[("alpha", Level::Warn)]), &root.join("app"), &root, &empty);
+        assert_eq!(
+            (slice_levels(&under_warn)[1], slice_levels(&under_deny)[1]),
+            (("beta", Level::Warn), ("beta", Level::Deny)),
+        );
+    }
+
+    // ---- The per-slice table: its bytes and its place ------------------------------
+
+    #[test]
+    #[validates(spec::TheSliceTableHasOneRowPerSliceRowInTheOrderGiven)]
+    fn the_slice_table_has_one_row_per_slice_row_in_the_order_given() {
+        assert_eq!(
+            slice_table_text(&[row("zulu", Level::Warn, 3), row("alpha", Level::Warn, 0)], Level::Warn, 0),
+            "| Slice | Level | Findings |\n\
+             |---|---|---|\n\
+             | zulu | warn | 3 |\n\
+             | alpha | warn | 0 |\n",
+        );
+        assert_eq!(slice_table_text(&[], Level::Deny, 0), SLICE_TABLE_HEADER, "no row, and still the header");
+    }
+
+    #[test]
+    #[validates(spec::TheLevelColumnIsSpelledAsConfigured)]
+    fn the_level_column_is_spelled_as_configured() {
+        assert_eq!(
+            slice_table_text(&[row("alpha", Level::Warn, 1), row("beta", Level::Deny, 2)], Level::Warn, 0),
+            "| Slice | Level | Findings |\n\
+             |---|---|---|\n\
+             | alpha | warn | 1 |\n\
+             | beta | deny | 2 |\n",
+        );
+    }
+
+    #[test]
+    #[validates(spec::UnattributedFindingsEndTheTableWithANoSliceRow)]
+    fn unattributed_findings_end_the_table_with_a_no_slice_row() {
+        // The row's own level differs from the workspace's, so the closing row
+        // must take the workspace's.
+        assert_eq!(
+            slice_table_text(&[row("alpha", Level::Deny, 0)], Level::Warn, 4),
+            "| Slice | Level | Findings |\n\
+             |---|---|---|\n\
+             | alpha | deny | 0 |\n\
+             | (no slice) | warn | 4 |\n",
+        );
+        assert_eq!(
+            slice_table_text(&[], Level::Deny, 2),
+            "| Slice | Level | Findings |\n\
+             |---|---|---|\n\
+             | (no slice) | deny | 2 |\n",
+        );
+    }
+
+    #[test]
+    #[validates(spec::NoUnattributedFindingMeansNoNoSliceRow)]
+    fn no_unattributed_finding_means_no_no_slice_row() {
+        let text = slice_table_text(&[row("alpha", Level::Deny, 2)], Level::Deny, 0);
+        assert_eq!(
+            text,
+            "| Slice | Level | Findings |\n\
+             |---|---|---|\n\
+             | alpha | deny | 2 |\n",
+        );
+        assert!(!text.contains("(no slice)"), "{text}");
+    }
+
+    #[test]
+    #[validates(spec::TheSliceTableEndsInExactlyOneNewline)]
+    fn the_slice_table_ends_in_exactly_one_newline() {
+        for text in [
+            slice_table_text(&[], Level::Warn, 0),
+            slice_table_text(&[row("alpha", Level::Warn, 1)], Level::Warn, 0),
+            slice_table_text(&[row("alpha", Level::Warn, 1)], Level::Deny, 3),
+        ] {
+            assert!(text.ends_with('\n') && !text.ends_with("\n\n"), "{text:?}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::TheSliceTableFollowsTheFindingDocumentAfterABlankLine)]
+    fn the_slice_table_follows_the_finding_document_after_a_blank_line() {
+        let outcome = Outcome { findings: vec![rule_b("app/src/hello/mod.rs", "counted", "a leaf under F1")] };
+        let counts = Counts { b: 1, ..Counts::default() };
+        let rows = [row("hello", Level::Deny, 1), row("quiet", Level::Warn, 0)];
+        assert_eq!(
+            document_text("app", &counts, &outcome, &rows, Level::Warn, 2),
+            "# Shape findings — app\n\
+             \n\
+             Generated by `cargo lid-rs shape`; do not edit.\n\
+             \n\
+             | Rule | Findings |\n\
+             |---|---|\n\
+             | A | 0 |\n\
+             | B | 1 |\n\
+             | V | 0 |\n\
+             | unparsable | 0 |\n\
+             | unreachable | 0 |\n\
+             \n\
+             - B `app/src/hello/mod.rs` `counted` — a leaf under F1\n\
+             \n\
+             | Slice | Level | Findings |\n\
+             |---|---|---|\n\
+             | hello | deny | 1 |\n\
+             | quiet | warn | 0 |\n\
+             | (no slice) | warn | 2 |\n",
+        );
+        assert_eq!(
+            document_text("clean", &Counts::default(), &Outcome { findings: Vec::new() }, &[], Level::Deny, 0),
+            REPORTED_DOCUMENT_OF_CLEAN,
+            "a document with no finding and no slice still closes with the table's header",
+        );
+    }
+
+    // ---- The exit status, per slice: `shape_status` --------------------------------
+
+    #[test]
+    #[validates(spec::WarnEverywhereNeverFails)]
+    fn warn_everywhere_never_fails() {
+        assert_eq!(
+            [
+                shape_status(Level::Warn, &[row("alpha", Level::Warn, 5), row("beta", Level::Warn, 0)], 3),
+                shape_status(Level::Warn, &[row("alpha", Level::Warn, 1)], 0),
+                shape_status(Level::Warn, &[], 0),
+            ],
+            [Ok(()), Ok(()), Ok(())],
+        );
+    }
+
+    #[test]
+    #[validates(spec::NoDenyingFindingPassesTheRun)]
+    fn no_denying_finding_passes_the_run() {
+        // A denying slice at zero and a warning slice with findings, under
+        // either workspace level; unattributed findings only under `warn`.
+        let rows = [row("alpha", Level::Deny, 0), row("beta", Level::Warn, 4)];
+        assert_eq!([shape_status(Level::Deny, &rows, 0), shape_status(Level::Warn, &rows, 7)], [Ok(()), Ok(())]);
+        assert!(
+            shape_status(Level::Deny, &[row("alpha", Level::Deny, 0), row("beta", Level::Deny, 4)], 0).is_err(),
+            "the same findings under a denying slice fail, so an answer that is always Ok cannot pass",
+        );
+    }
+
+    #[test]
+    #[validates(spec::ADenyingSliceWithAFindingFailsTheRun)]
+    fn a_denying_slice_with_a_finding_fails_the_run() {
+        assert!(shape_status(Level::Warn, &[row("alpha", Level::Warn, 3), row("beta", Level::Deny, 1)], 0).is_err());
+        assert!(shape_status(Level::Deny, &[row("beta", Level::Deny, 2)], 0).is_err());
+    }
+
+    #[test]
+    #[validates(spec::UnattributedFindingsUnderAWorkspaceDenyFailTheRun)]
+    fn unattributed_findings_under_a_workspace_deny_fail_the_run() {
+        let refused = shape_status(Level::Deny, &[row("alpha", Level::Warn, 2)], 1)
+            .expect_err("an unattributed finding under a denying workspace fails");
+        assert!(refused.contains("(no slice)"), "{refused}");
+        assert_eq!(shape_status(Level::Warn, &[row("alpha", Level::Warn, 2)], 1), Ok(()), "and under warn it does not");
+    }
+
+    #[test]
+    #[validates(spec::ADenyRefusalNamesTheTotalOfDenyingFindings)]
+    fn a_deny_refusal_names_the_total_of_denying_findings() {
+        // Denying: 3 and 2 for `alpha` across two crates, 4 for `gamma`, and 6
+        // unattributed — 15. Counting `beta`'s warning 70 would make 85;
+        // dropping the unattributed 6, 9; dropping the repeated row, 13.
+        let rows = [
+            row("alpha", Level::Deny, 3),
+            row("beta", Level::Warn, 70),
+            row("gamma", Level::Deny, 4),
+            row("alpha", Level::Deny, 2),
+        ];
+        let refused = shape_status(Level::Deny, &rows, 6).expect_err("denying findings fail");
+        assert!(refused.contains("15") && !refused.contains("85"), "{refused}");
+        // Under a warning workspace the unattributed are not denying: 9, not 15.
+        let refused = shape_status(Level::Warn, &rows, 6).expect_err("denying findings fail");
+        assert!(refused.contains('9') && !refused.contains("15"), "{refused}");
+    }
+
+    #[test]
+    #[validates(spec::ADenyRefusalNamesEachDenyingSliceOnceInSortedOrder)]
+    fn a_deny_refusal_names_each_denying_slice_once_in_sorted_order() {
+        // `zulu` denies with two findings and is repeated in a second crate at
+        // zero, and is given before `alpha`; `mike` warns and `bravo` denies
+        // at zero, so neither is named.
+        let rows = [
+            row("zulu", Level::Deny, 2),
+            row("mike", Level::Warn, 5),
+            row("alpha", Level::Deny, 1),
+            row("zulu", Level::Deny, 0),
+            row("bravo", Level::Deny, 0),
+        ];
+        let refused = shape_status(Level::Warn, &rows, 3).expect_err("denying findings fail");
+        assert_eq!((refused.matches("zulu").count(), refused.matches("alpha").count()), (1, 1), "{refused}");
+        assert!(refused.find("alpha") < refused.find("zulu"), "{refused}");
+        assert!(!refused.contains("mike") && !refused.contains("bravo") && !refused.contains("(no slice)"), "{refused}");
     }
 }
