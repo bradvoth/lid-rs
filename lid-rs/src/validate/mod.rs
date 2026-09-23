@@ -2,7 +2,7 @@
 
 use crate::claim::Pattern;
 use crate::registry::SpecMeta;
-use lid_rs::implements;
+use lid_rs::{implements, leaf};
 use std::collections::BTreeSet;
 use std::fmt::Debug;
 use std::sync::Mutex;
@@ -57,7 +57,7 @@ pub const MIN_INPUTS: usize = 16;
 /// naming the variable and the value.
 ///
 /// Pure over its input, so its cases never touch the process environment;
-/// [`min_inputs`] is the one line that reads it.
+/// `min_inputs` is the one line that reads it.
 #[implements(
     spec::MinInputsFromDefaultsWhenUnset,
     spec::MinInputsFromParsesADecimalValue,
@@ -92,7 +92,7 @@ fn decimal(value: &str) -> usize {
 ///
 /// Wiring only, and carries no claim — everything it could be asked belongs to
 /// [`min_inputs_from`].
-pub fn min_inputs() -> usize {
+fn min_inputs() -> usize {
     min_inputs_from(std::env::var("LID_RS_MIN_INPUTS").ok().as_deref())
 }
 
@@ -373,6 +373,7 @@ impl tracing::Subscriber for Capture {
     spec::TheCapturedTraceCarriesNoEarlierRunsSpans,
     spec::TheCapturedTraceIsInTheOrderItsSpansWereOpened,
 )]
+#[leaf]
 pub fn captured<T>(body: impl FnOnce() -> T) -> (Trace, std::thread::Result<T>) {
     let dispatch = tracing::Dispatch::new(Capture::default());
     let done = tracing::dispatcher::with_default(&dispatch, || {
@@ -427,6 +428,7 @@ pub fn unreached(trace: &Trace, spec: &SpecMeta) -> bool {
     spec::TheUbiquitousRuleDecidesAUbiquitousClaim,
     spec::ASatisfiedRuleIsNoFinding,
 )]
+#[leaf]
 pub fn wrong_outcome(trace: &Trace, spec: &SpecMeta) -> bool {
     match spec.claim.pattern {
         Pattern::EventDriven => !event_driven(trace, spec),
@@ -447,6 +449,7 @@ pub fn wrong_outcome(trace: &Trace, spec: &SpecMeta) -> bool {
     spec::TheEventDrivenRuleIsSatisfiedByAnOkOutcome,
     spec::TheEventDrivenRuleIsNotSatisfiedWithoutAnOkOutcome,
 )]
+#[leaf]
 pub fn event_driven(trace: &Trace, spec: &SpecMeta) -> bool {
     let closes = format!("Ok({})", spec.claim.object);
     citing(trace, spec).iter().any(|span| span.outcome.as_deref() == Some(closes.as_str()))
@@ -458,6 +461,7 @@ pub fn event_driven(trace: &Trace, spec: &SpecMeta) -> bool {
     spec::TheUnwantedRuleIsSatisfiedByAnErrOutcome,
     spec::TheUnwantedRuleIsNotSatisfiedWithoutAnErrOutcome,
 )]
+#[leaf]
 pub fn unwanted(trace: &Trace, spec: &SpecMeta) -> bool {
     let closes = format!("Err({})", spec.claim.object);
     citing(trace, spec).iter().any(|span| span.outcome.as_deref() == Some(closes.as_str()))
@@ -469,6 +473,7 @@ pub fn unwanted(trace: &Trace, spec: &SpecMeta) -> bool {
     spec::TheOptionalRuleIsSatisfiedByASpanCarryingTheFeature,
     spec::TheOptionalRuleIsNotSatisfiedWithoutThatFeature,
 )]
+#[leaf]
 pub fn optional(trace: &Trace, spec: &SpecMeta) -> bool {
     citing(trace, spec)
         .iter()
@@ -485,6 +490,7 @@ pub fn optional(trace: &Trace, spec: &SpecMeta) -> bool {
     spec::TheStateDrivenRuleIsSatisfiedByTwoDistinctStates,
     spec::TheStateDrivenRuleIsNotSatisfiedByOneState,
 )]
+#[leaf]
 pub fn state_driven(trace: &Trace, spec: &SpecMeta) -> bool {
     let states: BTreeSet<&str> = citing(trace, spec)
         .iter()
@@ -506,6 +512,7 @@ pub fn state_driven(trace: &Trace, spec: &SpecMeta) -> bool {
     spec::TheUbiquitousRuleIsSatisfiedByItsThreeRulesTogether,
     spec::TheUbiquitousRuleIsNotSatisfiedWhenOneOfItsRulesIsNot,
 )]
+#[leaf]
 pub fn ubiquitous(trace: &Trace, spec: &SpecMeta) -> bool {
     enough_spans(trace, spec, min_inputs())
         && distinct_inputs(trace, spec)
@@ -515,11 +522,12 @@ pub fn ubiquitous(trace: &Trace, spec: &SpecMeta) -> bool {
 /// Whether at least `minimum` spans of the trace cite the claim.
 ///
 /// It counts against the minimum it is given and knows nothing of where that
-/// came from; [`ubiquitous`] hands it [`min_inputs`].
+/// came from; [`ubiquitous`] hands it `min_inputs`.
 #[implements(
     spec::TheEnoughSpansRuleIsSatisfiedByMinInputsCitingSpans,
     spec::TheEnoughSpansRuleIsNotSatisfiedByFewerCitingSpans,
 )]
+#[leaf]
 pub fn enough_spans(trace: &Trace, spec: &SpecMeta, minimum: usize) -> bool {
     citing(trace, spec).len() >= minimum
 }
@@ -534,6 +542,7 @@ pub fn enough_spans(trace: &Trace, spec: &SpecMeta, minimum: usize) -> bool {
     spec::TheDistinctInputsRuleIsSatisfiedByDifferingNouns,
     spec::TheDistinctInputsRuleIsNotSatisfiedByRepeatedNouns,
 )]
+#[leaf]
 pub fn distinct_inputs(trace: &Trace, spec: &SpecMeta) -> bool {
     let read: Vec<Vec<&str>> = citing(trace, spec)
         .iter()
@@ -554,6 +563,7 @@ pub fn distinct_inputs(trace: &Trace, spec: &SpecMeta) -> bool {
     spec::TheNoPanicsRuleIsSatisfiedByAnOutcomeOnEveryCitingSpan,
     spec::TheNoPanicsRuleIsNotSatisfiedByASpanThatRecordedNoOutcome,
 )]
+#[leaf]
 pub fn no_panics(trace: &Trace, spec: &SpecMeta) -> bool {
     citing(trace, spec).iter().all(|span| span.outcome.is_some())
 }
@@ -581,6 +591,7 @@ pub fn no_panics(trace: &Trace, spec: &SpecMeta) -> bool {
     spec::TheRenderedTreeNamesEverySpanOfTheTrace,
     spec::TheRenderedTreeSetsAChildSpanBelowItsParent,
 )]
+#[leaf]
 pub fn render(trace: &Trace, specs: &[&SpecMeta]) -> String {
     (0..trace.spans.len()).map(|index| line(trace, index, specs)).collect::<Vec<_>>().join("\n")
 }
@@ -673,6 +684,7 @@ pub struct Returned<'a> {
 
 impl<'a> Returned<'a> {
     /// The guard for one span, held for the length of the body it watches.
+    #[leaf]
     pub const fn of(span: &'a tracing::Span) -> Self {
         Self { span }
     }
@@ -733,6 +745,7 @@ fn finding(trace: &Trace, spec: &SpecMeta) -> &'static str {
     spec::TheReportCarriesTheRenderedTree,
     spec::TheReportOfAnUnregisteredClaimIsEmpty,
 )]
+#[leaf]
 pub fn report(trace: &Trace, claims: &[&str]) -> String {
     let found: Vec<&'static SpecMeta> = crate::SPECS
         .iter()

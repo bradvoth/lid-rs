@@ -505,7 +505,7 @@ and not the flip from `warn` to `deny` — all in Deferred below.
 | `captured` catches an unwinding body and resumes the unwind | `std::panic::catch_unwind(AssertUnwindSafe(body))`, then the checks and the rendered tree, then `resume_unwind` | Let the body unwind and lose the trace, as the first draft did; catch and swallow | README §6.4's deliverable is that `#[validates]` "captures the span tree, and **prints it on failure**" — and a validator's failure is a panic, so a `captured` that unwinds with the body drops precisely the trace that was worth printing. Phase 3 found this: it also means `no_panics`, whose whole subject is a span that recorded no `lid.outcome` because something unwound, could be reddened by a hand-built fixture and never fed by the real emission. Swallowing the panic would make a failing test pass, which is the one thing a test harness may never do. `AssertUnwindSafe` is the standard harness pattern; the closure is `FnOnce` and nothing observable is left half-written. |
 | The rendered tree draws one branch for every span, and the `✓ promised` mark stands beside the claim | `├─` for every span regardless of position; the mark immediately after the claim it is about | README §6.4's `├─` for a span with a later sibling and `└─` for the last; the mark at the end of the line, as README draws it | No claim of this slice tells a last sibling from any other, and a renderer that decided it would be deciding something nobody wrote down — the dispatch/work rule's "a leaf with a branch in it is a requirement nobody wrote down", met in the renderer. The mark moves because a span cites as many claims as its `#[implements]` names — up to eight in this slice's own code — and one mark at the end of a line naming two claims cannot say which of them was kept. Both are deviations from README §6.4's worked block and both are Phase 5's to pin exactly; they join the `[flow]` marker and `[redacted]` fields in Deferred 6's reconciliation. |
 | The span level and the ramp level are constants | `SPAN_LEVEL: tracing::Level = DEBUG` (README §7's own default), and `LEVEL: Ramp = Ramp::Warn` | Read them from workspace metadata; read them from an environment variable the gate sets; widen `project.rs` to expose nested settings | `Project::workspace_setting` is private to `cargo-lid-rs`, which `lid-rs` cannot depend on, and `setting_in` reads only flat keys — a nested `runtime.level` is not expressible through it at all. Slices 18, 19 and 21 each met this wall and declined; slice 19's wording is "Severity is fixed, not read from `conformance.level`". Widening `project.rs` is a second slice's work and would unblock three other slices' levels, which is an argument for doing it deliberately and not inside this one. **`min_inputs` no longer shares this row**, having become the one setting of the three with a route that does not need `project.rs` widened at all — see the row below, and burn-down 3.1's amendment above. |
-| `min_inputs` is read at call time from `LID_RS_MIN_INPUTS`, defaulting to the constant, and `enough_spans` takes it as a parameter rather than reading the constant itself | `pub fn min_inputs_from(value: Option<&str>) -> usize` carries the claims; `pub fn min_inputs() -> usize` wires it to `std::env::var("LID_RS_MIN_INPUTS")` and carries none; `MIN_INPUTS: usize = 16` stays as the default `min_inputs_from(None)` answers; `enough_spans(trace: &Trace, spec: &SpecMeta, minimum: usize) -> bool` gains a third parameter, its caller `ubiquitous` passing `min_inputs()` | `lid-rs` reading `Cargo.toml` itself; a build script baking the value in; leaving `min_inputs` unreachable, as it was before this amendment; rewording `enough_spans`'s claims without changing its signature | A second metadata reader inside `lid-rs` duplicates `cargo-lid-rs`'s own, and `cargo metadata` is not cheaply available inside a test binary. A build script would read the *consumer's* manifest from inside a published dependency and would need to rerun on every configuration edit. `cargo-lid-rs` (the `phase` change, Deferred below) writes `LID_RS_MIN_INPUTS` from the TOML table on the child process it spawns; `lid-rs` only ever reads it. This is not the environment variable this document's own earlier row rejected: that rejection was of a second place *users* write configuration, and README §7 still names none — the variable is a transport between two halves of the toolchain, one process's argument to another, not a documented surface of its own. A reworded claim over an unchanged signature is this workspace's own known trap — every fixture would still read `MIN_INPUTS` with the variable unset, so a Phase 6 that never wires `min_inputs()` in passes both validators and check 12 — so the parameter is the fix, not the wording alone. The residual — that `ubiquitous` passing `min_inputs()` to `enough_spans` cannot itself be validated inside `lid-rs` without setting a process-global variable Phase 5's notes forbid setting — is carried forward as an obligation on Deferred 12's `phase` half, not silently dropped. |
+| `min_inputs` is read at call time from `LID_RS_MIN_INPUTS`, defaulting to the constant, and `enough_spans` takes it as a parameter rather than reading the constant itself | `pub fn min_inputs_from(value: Option<&str>) -> usize` carries the claims; `fn min_inputs() -> usize` (private as of the shape ramp burn-down below) wires it to `std::env::var("LID_RS_MIN_INPUTS")` and carries none; `MIN_INPUTS: usize = 16` stays as the default `min_inputs_from(None)` answers; `enough_spans(trace: &Trace, spec: &SpecMeta, minimum: usize) -> bool` gains a third parameter, its caller `ubiquitous` passing `min_inputs()` | `lid-rs` reading `Cargo.toml` itself; a build script baking the value in; leaving `min_inputs` unreachable, as it was before this amendment; rewording `enough_spans`'s claims without changing its signature | A second metadata reader inside `lid-rs` duplicates `cargo-lid-rs`'s own, and `cargo metadata` is not cheaply available inside a test binary. A build script would read the *consumer's* manifest from inside a published dependency and would need to rerun on every configuration edit. `cargo-lid-rs` (the `phase` change, Deferred below) writes `LID_RS_MIN_INPUTS` from the TOML table on the child process it spawns; `lid-rs` only ever reads it. This is not the environment variable this document's own earlier row rejected: that rejection was of a second place *users* write configuration, and README §7 still names none — the variable is a transport between two halves of the toolchain, one process's argument to another, not a documented surface of its own. A reworded claim over an unchanged signature is this workspace's own known trap — every fixture would still read `MIN_INPUTS` with the variable unset, so a Phase 6 that never wires `min_inputs()` in passes both validators and check 12 — so the parameter is the fix, not the wording alone. The residual — that `ubiquitous` passing `min_inputs()` to `enough_spans` cannot itself be validated inside `lid-rs` without setting a process-global variable Phase 5's notes forbid setting — is carried forward as an obligation on Deferred 12's `phase` half, not silently dropped. |
 | The capture is thread-local, scoped by `dispatcher::with_default` | One capture per validator, for the closure's duration | README §6.8's root-keyed global layer | The global layer exists to key an *async* validator's tree by the test that opened it. Nothing here is `async`, `spawn` is deferred with it, and a global layer shared across `cargo test`'s parallel threads is a synchronisation problem bought for a case that cannot arise. Deferred 2 records it so the async slice does not rediscover it as a bug. |
 
 ## Open Questions & Future Decisions
@@ -835,6 +835,161 @@ Ten things a red test of this slice gets wrong by default.
     a configured value no test varied. `ubiquitous` passing `min_inputs()`
     through is not this slice's to redden — see the Behaviour section's note
     and Deferred 12.
+
+## Burn-down: the shape ramp's fourteen rule-B findings
+
+**Amendment 2026-09-23, shape ramp burn-down.** `lid-rs/docs/intent/shape.md`
+reports twenty-one findings for this slice. Fourteen are rule B (check 16,
+"Opaque public surface"): `captured`, `distinct_inputs`, `enough_spans`,
+`event_driven`, `min_inputs`, `no_panics`, `Returned::of`, `optional`,
+`render`, `report`, `state_driven`, `ubiquitous`, `unwanted` and
+`wrong_outcome`, all in `lid-rs/src/validate/mod.rs`. The other seven are
+**out of scope for this amendment**: three are rule A (`finding`, `take` and
+`wrong_outcome` again, each "routing among N kinds as a leaf under F2") and
+need the dispatcher restructured under the dispatch/work rule, not a pin;
+four are rule V (`cited_claims`, `min_inputs_from`, `record_str`,
+`ubiquitous_spans`, each a denied `&str` spacing) and need Stage 4's noun
+types before they can be reworded at all. (`validate::render` is this
+slice's own renderer, distinct from `crate::trace::render` — the two share a
+name across crates and nothing else.)
+
+**PO ruling, per function.** Thirteen of the fourteen stay `pub` and get a
+bare `#[leaf]`, each because a claim in `lid-rs/src/validate/spec.rs`
+doc-links it, because something outside this module calls it, or both. The
+fourteenth, `min_inputs`, has neither: no claim's doc comment names it and no
+code outside `lid-rs/src/validate/mod.rs` calls it, so it becomes private
+instead — the first function this workspace's shape ramp has answered by
+narrowing, rather than pinning.
+
+| Function | Ruling | Evidence |
+|---|---|---|
+| `captured` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:8,227,233,239`. Also called directly from `lid-rs-macros/src/expand.rs:334` (`::lid_rs::validate::captured(\|\| #body)`, `#[validates]`'s expansion) and from a generated fixture, `cargo-lid-rs/src/phase/mod.rs:3624`. |
+| `distinct_inputs` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:381,390,408,414`. |
+| `enough_spans` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:60,380,389,396,402`. |
+| `event_driven` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:28,265,316,323`. |
+| `min_inputs` | **becomes private** (`pub` dropped) | No doc link in `spec.rs` (only `min_inputs_from` is linked, e.g. `spec.rs:58,434-446`). `grep -rn 'validate::min_inputs\b\|min_inputs()' --include='*.rs'` outside `mod.rs` finds only comments in `cargo-lid-rs/src/phase/mod.rs:3637,3642`, never a call; `cargo-lid-rs` sets `LID_RS_MIN_INPUTS` and lets `min_inputs_from` read it, it never calls `min_inputs` itself. The function's own doc already says so: "Wiring only, and carries no claim" (`mod.rs:93-94`). Its one caller is `ubiquitous` (`mod.rs:510`), inside the same module. README's own uses of the word `min_inputs` (`README.md:928,936,1251,1944`) name the *configuration key*, never `lid_rs::validate::min_inputs` the function. |
+| `no_panics` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:382,391,420,426`. |
+| `Returned::of` | stays `pub`, `#[leaf]` | Not doc-linked from `spec.rs`, but called directly from the emission: `lid-rs-macros/src/expand.rs:319`, `::lid_rs::validate::Returned::of(&__lid_span)`. |
+| `optional` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:283,348,355`. |
+| `render` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:12,454,460,467,473,479,487,521`. |
+| `report` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:495,497,504,511,519,525`. Also called directly from `lid-rs-macros/src/expand.rs:335` (`#[validates]`'s expansion) and from the same generated fixture, `cargo-lid-rs/src/phase/mod.rs:3626`. |
+| `state_driven` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:292,364,370`. |
+| `ubiquitous` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:80,301,378,387`. |
+| `unwanted` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:274,332,339`. |
+| `wrong_outcome` | stays `pub`, `#[leaf]` | Doc-linked heavily, `spec.rs:10,31,35,73,89,261-306,481-514`. Its separate rule-A finding (the dispatch itself) is the out-of-scope restructuring named above; the leaf mark answers rule B only, which fires on the same function independently. |
+
+Every `README.md` and `book/src/` search for `lid_rs::validate::<name>` came
+back empty for all fourteen names: nothing in this workspace's own README or
+book documents any of these as a copy-paste public-API example, so no
+function's ruling rests on that kind of evidence.
+
+**Making `min_inputs` private forced one prose fix, not a design change.**
+Two doc comments elsewhere in the same module linked it with intra-doc
+syntax — `` /// [`min_inputs`] is the one line that reads it. `` on
+`min_inputs_from` (`mod.rs:60`) and `` /// came from; [`ubiquitous`] hands it
+[`min_inputs`]. `` on `enough_spans` (`mod.rs:525`) — and a public item's doc
+linking a private one is `rustdoc::private_intra_doc_links`, confirmed by
+building with the change applied (below). Neither link is a claim's citation
+in `spec.rs`; both are ordinary prose inside `mod.rs` naming a sibling
+function, so both were rewritten from `` [`min_inputs`] `` to plain
+`` `min_inputs` `` — inert code text, not a link, and not a suppression of
+the lint. No claim, citation or Shape row is touched by this rewrite.
+
+**Rejected: a rule-B carve-out for a cited item.** Rule B's own document
+states the rule with no such carve-out, and the mark this fix needs already
+exists (`pub use ::lid_rs_macros::{flow, leaf};`, `lid-rs/src/lib.rs:57`), so
+there is nothing left to build to avoid it — the same rejection the graph,
+trace and vocab burn-downs already recorded.
+
+**Rejected: pinning everything, including `min_inputs`.** Unlike the graph
+and trace burn-downs, this one has a live case to reject: `min_inputs` could
+have been left `pub` and marked `#[leaf]` like the other thirteen, avoiding
+any signature change at all. It is rejected because nothing needs it —
+pinning a function nothing outside the module calls and no claim cites would
+publish a surface nothing needs, which is exactly what the PO ruling above
+asks the pin to answer honestly rather than paper over. The other thirteen
+each survive the same check on their own evidence, so nothing among them is
+pinned merely to make the count reach zero either.
+
+**Rejected: making a linked or externally-used function private.** Not
+available for any of the other thirteen: each is cited by a doc link from
+`spec.rs`, called from `lid-rs-macros`'s expansion, called from a generated
+fixture in `cargo-lid-rs`, or more than one of those at once, and a private
+item behind any of those is either a `rustdoc::private_intra_doc_links`
+warning this workspace does not suppress or a straight `E0603` compile
+error in a downstream crate. There is no function among the thirteen for
+which this alternative was live.
+
+**The validate LLD's own Shape table states no visibility, so no row
+breaks.** Every row below writes the fully-qualified path form,
+`` `lid_rs::validate::min_inputs` `` and the like, for public and private
+items alike — `min_inputs`, `citing`, `finding`, `line`, `depth` and `mark`
+are already written that way today, before this amendment touches any
+signature. `ShapeAgrees` (`cargo-lid-rs/src/lld_review/mod.rs:994`) confirms
+this is moot regardless: it compares a row's `Fragment` against a `Signature`
+read by `lid_rs_shape::signatures` (`lid-rs-shape/src/lib.rs:267`), and
+`Signature` (`lid-rs-shape/src/lib.rs:82-97`) carries `file`, `function`,
+`parameters`, `returns` and `owner` — no visibility field at all. Dropping
+`pub` from `min_inputs` changes no row's agreement, and adding `#[leaf]` to
+the other thirteen changes none either, since `#[leaf]` is an attribute, not
+a signature token. No row in this document's own Shape table is affected by
+this amendment.
+
+**Verified before writing this document.** `use lid_rs::implements;` became
+`use lid_rs::{implements, leaf};` in `lid-rs/src/validate/mod.rs`, `#[leaf]`
+was added directly below each of the thirteen functions' `#[implements(...)]`
+attribute (directly above `pub const fn of` for `Returned::of`, which carries
+none) and above each `pub fn`, `pub fn min_inputs() -> usize` lost its `pub`,
+and the two intra-doc links above were rewritten to plain code text.
+`cargo check -q --all-targets` exited 0. `cargo clippy -q --all-targets -- -D
+warnings` exited 0. `RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo
+doc -q --no-deps --document-private-items -p lid-rs` exited 0 throughout;
+before the two links were rewritten its stderr carried exactly two
+`private_intra_doc_links` warnings, both naming `min_inputs`
+(`mod.rs:60`, `mod.rs:525`); after the rewrite stderr was empty. `cargo test
+-q -p lid-rs --lib` reported `117 passed; 1 failed`,
+`intent_graph::trace_document_is_fresh`, panicking that `docs/intent/trace.md`
+differs at line 189 — expected and not a defect in the ruling: the thirteen
+inserted `#[leaf]` lines shift every `#[implements]` citation recorded after
+them, which is exactly what `cargo test --lib -- --ignored regen` exists to
+repair; running it regenerated `trace.md` and a second `cargo test -q -p
+lid-rs --lib` then reported `118 passed; 0 failed; 1 ignored` — the same
+window "Gate is red between Phases 3 and 5" already names, closed by Phase
+7's regen step, not by this document. `cargo run -q -p cargo-lid-rs --
+shape` exited 0 and rewrote `lid-rs/docs/intent/shape.md` to read `| validate
+| warn | 7 |` (was `| validate | warn | 21 |`) with `| validate | 13 |` in
+the Pinned table, and a fresh `cargo run -q -p cargo-lid-rs -- shape 2>&1 |
+grep 'src/validate/'` printed only the three out-of-scope rule-A lines and
+the four out-of-scope rule-V lines — no rule-B finding left under this
+slice's path. All three files (`mod.rs`, `trace.md`, `shape.md`) were then
+restored with `git checkout --`.
+
+**No claim changes, no behaviour change.** Every function's body, citations
+and claims are unchanged; the mark changes no verdict
+(`lid-rs-shape/src/lib.rs:210`). `min_inputs`'s only change is its
+visibility keyword — its body, its one call site and the claim-free status
+its own doc already stated are all unchanged. The Shape table below is
+unchanged by this amendment, for the reason given above.
+
+**A reference in this document's own Decisions table is corrected, not left
+stale.** The Decisions & Alternatives row for burn-down 3.1
+(`` `min_inputs` is read at call time from `LID_RS_MIN_INPUTS`... ``) spells
+`` `pub fn min_inputs() -> usize` `` in its "Chosen" cell. That cell is
+corrected below, in the table itself and not only here, to read `` `fn
+min_inputs() -> usize` `` — the governing table, not only surrounding prose,
+is what a later reader checks first.
+
+**Phases.** 1 (this amendment) → 7 (add the thirteen `#[leaf]` marks and the
+import, drop `pub` from `min_inputs`, rewrite the two intra-doc links, run
+the gate including the regen step, commit; no Phase 2 claim edits, no Phase 3
+skeleton, no Phase 5 red set).
+
+**This slice cannot flip to `deny` while it does.** `validate`'s three rule-A
+and four rule-V findings survive this amendment untouched — they need the
+dispatcher restructuring and Stage 4's noun types named above, both later
+work. `validate` stays under the workspace's `warn` default in
+`[workspace.metadata.lid_rs.shape.slices]` (it is not listed there today)
+until those findings clear too.
 
 ## Shape
 
