@@ -588,12 +588,23 @@ fn slice_with_module(project: &Project, crate_root: &Path, module: &str) -> Opti
     slices_of(project, crate_root).into_iter().find(|slice| module_of(slice) == module)
 }
 
-/// Every slice a crate holds a document for, each named as the document that
-/// marks it names it: the `docs/intent` directories it has not moved, whose
-/// names are the slices' own; the `src` directories it has, whose names are
-/// the slices' modules; and the package name, when the crate's `src/lld.md`
-/// makes the crate itself a slice.
-fn slices_of(project: &Project, crate_root: &Path) -> Vec<String> {
+/// Every slice a crate holds a document for, by name — module, crate-root,
+/// and, until it moves, old-form (§ "The slice owning a file, and every slice
+/// a crate holds").
+///
+/// Each is named as the document that marks it names it, and the two forms
+/// are not spelled alike: a slice whose `lld.md` sits in a directory under
+/// the crate's `src` is answered by that directory's name, its module
+/// spelling (`lld_review`); a slice whose document is still under
+/// `docs/intent` is answered by that directory's name, the slice's own
+/// (`lld-review`); and a crate whose `src/lld.md` makes the crate itself a
+/// slice is answered by its package name (`lid-rs-macros`). No spelling is
+/// normalized to the other, so a caller keying on these names accepts both.
+///
+/// Only the slices this crate's own documents name: a companion directory's
+/// slice is another crate's, and is not listed here. A crate with no slices,
+/// or a directory that cannot be read, answers the empty list.
+pub fn slices_of(project: &Project, crate_root: &Path) -> Vec<String> {
     let named_by_a_document =
         [slice_names_in(&crate_root.join(INTENT_DIR)), slice_names_in(&crate_src(crate_root))].concat();
     named_by_a_document.into_iter().chain(crate_root_slice(project, crate_root)).collect()
@@ -628,6 +639,91 @@ pub fn slice_mod_files(project: &Project, crate_root: &Path) -> Vec<PathBuf> {
     let crate_root_lib =
         crate_root_slice(project, crate_root).into_iter().map(|_| crate_src(crate_root).join("lib.rs"));
     module_slices.chain(crate_root_lib).collect()
+}
+
+/// The slice whose code `file` is, of those one crate's `src` can hold — for
+/// `shape_report`'s per-slice join, one crate at a time, as the pass
+/// classifies one crate at a time (§ "The slice owning a file, and every slice
+/// a crate holds").
+///
+/// `file` is absolute, joined onto `crate_root`, the form a finding carries
+/// before it is rebased. The question is asked in order: a file under a
+/// directory in the crate's `src` named for a slice, or that slice's flat
+/// `src/<module>.rs`, is that slice's; otherwise a file in a companion
+/// directory is the slice's it is the presence of, a slice of another crate;
+/// otherwise a file under the `src` of a crate that is itself a slice, in
+/// either form, is that crate-root slice's. Anything else — a file in no such
+/// place, or one outside the crate's `src` — is owned by no slice.
+///
+/// Names are spelled as [`slices_of`] spells them, and never normalized. The
+/// door never refuses: a directory that cannot be read holds no document.
+#[implements(
+    spec::AFileUnderAModuleSlicesDirectoryIsOwnedByThatSlice,
+    spec::AFileInACompanionDirectoryIsOwnedByTheSliceItIsThePresenceOf,
+    spec::AFileUnderACrateRootSlicesSrcIsOwnedByThatSliceInEitherForm,
+    spec::AFileOwnedByNoSliceAnswersNone,
+    spec::AModuleSlicesFlatFileIsOwnedByThatSlice,
+    spec::AFileOutsideTheCratesSrcIsOwnedByNoSlice,
+)]
+pub fn slice_owning(project: &Project, crate_root: &Path, file: &Path) -> Option<String> {
+    owner_of_candidate(project, crate_root, &candidate_directory(crate_root, file)?)
+}
+
+/// The directory under the crate's `src` that `file` is asked about as: its
+/// first component there, a nested file's directory and a flat
+/// `src/<module>.rs` alike, with any extension stripped so the flat file asks
+/// after its module's directory. None for a file outside the crate's `src`.
+///
+/// Stripping the extension from a directory's name as well is safe because a
+/// module's name has no `.` in it, and it is what lets `Form::of_directory`
+/// weigh a flat file by the same evidence as a nested one, rather than this
+/// door testing which of the two `file` is (§ "The slice owning a file, and
+/// every slice a crate holds").
+#[implements(
+    spec::AFileUnderAModuleSlicesDirectoryIsOwnedByThatSlice,
+    spec::AModuleSlicesFlatFileIsOwnedByThatSlice,
+    spec::AFileOutsideTheCratesSrcIsOwnedByNoSlice,
+)]
+fn candidate_directory(crate_root: &Path, file: &Path) -> Option<PathBuf> {
+    let src = crate_src(crate_root);
+    let first = file.strip_prefix(&src).ok()?.components().next()?;
+    Some(src.join(Path::new(first.as_os_str()).file_stem()?))
+}
+
+/// The slice owning a candidate directory under the crate's `src`: the slice
+/// its shape was resolved for — a module slice, an old-form crate-root slice
+/// read through its name, or the slice a companion directory is the presence
+/// of — and, where no slice claims that name, the crate's own crate-root
+/// slice, if the crate is one.
+#[implements(
+    spec::AFileUnderAModuleSlicesDirectoryIsOwnedByThatSlice,
+    spec::AFileInACompanionDirectoryIsOwnedByTheSliceItIsThePresenceOf,
+    spec::AFileUnderACrateRootSlicesSrcIsOwnedByThatSliceInEitherForm,
+    spec::AFileOwnedByNoSliceAnswersNone,
+    spec::AModuleSlicesFlatFileIsOwnedByThatSlice,
+)]
+fn owner_of_candidate(project: &Project, crate_root: &Path, candidate: &Path) -> Option<String> {
+    match Form::of_directory(project, candidate) {
+        form @ (Form::Module { .. } | Form::CrateRoot { .. } | Form::Companion { .. }) => {
+            Some(form.slice().to_string())
+        }
+        Form::NoCrate { .. } => crate_own_slice(project, crate_root),
+    }
+}
+
+/// The crate-root slice the crate itself is, in either form of its document:
+/// the shape of the slice named by the crate's package name, when that shape
+/// is a crate-root slice of this same crate. None when the crate is no slice,
+/// and none when a slice of that name belongs to another member.
+#[implements(
+    spec::AFileUnderACrateRootSlicesSrcIsOwnedByThatSliceInEitherForm,
+    spec::AFileOwnedByNoSliceAnswersNone,
+)]
+fn crate_own_slice(project: &Project, crate_root: &Path) -> Option<String> {
+    match Form::of_slice(project, &project.package_at(&crate_root.join("Cargo.toml"))?) {
+        Form::CrateRoot { crate_root: held, slice } => (held == crate_root).then_some(slice),
+        Form::Module { .. } | Form::Companion { .. } | Form::NoCrate { .. } => None,
+    }
 }
 
 /// The names of the directories directly under `dir` that hold an `lld.md` —
@@ -1506,6 +1602,194 @@ mod tests {
             (found.contains(&crate_root.join("src/charlie/mod.rs")), found.contains(&crate_root.join("src/alpha/mod.rs"))),
             (false, true),
             "the companion-shaped mod.rs is absent and the module slice's is present: {found:?}"
+        );
+    }
+
+    // ---- The slice owning a file -------------------------------------------------
+
+    /// The members of the crate-root companion fixture: `host`, and the
+    /// proc-macro crate `host-macros` whose manifest names `host` as its
+    /// companion — the live shape of `lid-rs-macros` and `lid-rs`, which
+    /// `mac`'s two module slices do not carry.
+    const ROOTED_COMPANION: &[(&str, &str, Option<&str>)] =
+        &[("host", "lib", None), ("host-macros", "proc-macro", Some("host"))];
+
+    /// | Directory | Shape |
+    /// |---|---|
+    /// | `host-macros/src` | crate-root slice `host-macros`, `src/lld.md` beside `lib.rs` |
+    /// | `host/src/host_macros` | its companion presence: `mod.rs`, `spec.rs`, a leaf, no `lld.md` |
+    /// | `host/src` | crate-root slice `host`, so a fallback asked first answers `host` |
+    const ROOTED_COMPANION_TREE: &[(&str, &str)] = &[
+        ("host-macros/src/lld.md", "# host-macros\n"),
+        ("host-macros/src/lib.rs", "//! The host-macros crate.\n"),
+        ("host/src/lld.md", "# host\n"),
+        ("host/src/lib.rs", "//! The host crate.\n"),
+        ("host/src/host_macros/mod.rs", "//! Host-macros' presence in host.\n"),
+        ("host/src/host_macros/spec.rs", "//! Claims of host-macros.\n"),
+        ("host/src/host_macros/expand.rs", "//! A leaf citing host-macros' claims.\n"),
+    ];
+
+    /// The crate-root companion fixture at a scratch root of its own, with the
+    /// project whose metadata describes it, and the companion crate's root.
+    fn rooted_companion_workspace(name: &str) -> (PathBuf, Project) {
+        let root = fixture::scratch(name).canonicalize().expect("the scratch root");
+        for (relative, content) in ROOTED_COMPANION_TREE {
+            write_at(&root, relative, content);
+        }
+        let project = Project::from_json(&metadata(&root, ROOTED_COMPANION)).expect("the metadata document parses");
+        (root.join("host"), project)
+    }
+
+    /// What `slice_owning` answers for each file, each named relative to the
+    /// crate and passed absolute, as the consumer passes it.
+    fn owners<const N: usize>(project: &Project, crate_root: &Path, files: [&str; N]) -> [Option<String>; N] {
+        files.map(|file| slice_owning(project, crate_root, &crate_root.join(file)))
+    }
+
+    /// The expected answers, as literal slice names.
+    fn named<const N: usize>(names: [Option<&str>; N]) -> [Option<String>; N] {
+        names.map(|name| name.map(String::from))
+    }
+
+    #[test]
+    #[validates(spec::AFileUnderAModuleSlicesDirectoryIsOwnedByThatSlice)]
+    fn a_file_under_a_module_slices_directory_is_owned_by_that_slice() {
+        let (crate_root, project) = solo_workspace("layout-owning-module-directory");
+        write_at(&crate_root, "src/alpha/deep/leaf.rs", "//! A nested leaf of alpha.\n");
+        // The crate is itself a slice, so an answer that asked the crate-root
+        // fallback before the directory would be `solo`, not `alpha`.
+        assert!(crate_root.join("src/lld.md").is_file(), "the crate holding alpha is itself a crate-root slice");
+        assert_eq!(
+            owners(&project, &crate_root, ["src/alpha/mod.rs", "src/alpha/deep/leaf.rs"]),
+            named([Some("alpha"), Some("alpha")])
+        );
+        // In the four-member fixture: a migrated module slice, and an old-form
+        // one whose directory is its module's name and whose answer is the
+        // slice's own spelling.
+        let (root, project) = workspace("layout-owning-module-directory-app");
+        let app = root.join("app");
+        assert_eq!(
+            owners(&project, &app, ["src/beta/mod.rs", "src/lld_review/leaf.rs"]),
+            named([Some("beta"), Some("lld-review")])
+        );
+    }
+
+    #[test]
+    #[validates(spec::AFileInACompanionDirectoryIsOwnedByTheSliceItIsThePresenceOf)]
+    fn a_file_in_a_companion_directory_is_owned_by_the_slice_it_is_the_presence_of() {
+        // A crate-root slice's companion presence, in a crate that is itself
+        // a crate-root slice: the answer is the other crate's slice, which
+        // this crate's own slices never list.
+        let (host, project) = rooted_companion_workspace("layout-owning-companion-crate-root");
+        assert!(
+            !slices_of(&project, &host).contains(&"host-macros".to_string()),
+            "the companion's slice is not one of the crate's own"
+        );
+        assert_eq!(
+            owners(&project, &host, ["src/host_macros/expand.rs", "src/host_macros/mod.rs", "src/lib.rs"]),
+            named([Some("host-macros"), Some("host-macros"), Some("host")])
+        );
+        // A module slice's companion presence, in either layout of its
+        // document, named as its own crate names it.
+        let (root, project) = workspace("layout-owning-companion-module");
+        let app = root.join("app");
+        assert_eq!(
+            owners(&project, &app, ["src/two_phase/mod.rs", "src/delta/spec.rs"]),
+            named([Some("two-phase"), Some("delta")])
+        );
+    }
+
+    #[test]
+    #[validates(spec::AFileUnderACrateRootSlicesSrcIsOwnedByThatSliceInEitherForm)]
+    fn a_file_under_a_crate_root_slices_src_is_owned_by_that_slice_in_either_form() {
+        // The new form, `src/lld.md`: the crate's root file, a file in no
+        // slice's directory, and a companion-shaped directory no manifest
+        // names — none of them named for a slice.
+        let (crate_root, project) = solo_workspace("layout-owning-crate-root-new-form");
+        write_at(&crate_root, "src/other.rs", "//! A file of the solo crate itself.\n");
+        assert_eq!(
+            owners(&project, &crate_root, ["src/lib.rs", "src/other.rs", "src/charlie/mod.rs"]),
+            named([Some("solo"), Some("solo"), Some("solo")])
+        );
+        // The old form, a document under `docs/intent`, beside the new form
+        // in the same workspace; `tool`'s companion-shaped directory is under
+        // a crate no manifest names, so it is the crate's.
+        let (root, project) = workspace("layout-owning-crate-root-both-forms");
+        assert!(!root.join("tool/src/lld.md").exists(), "`tool`'s document is still the old form");
+        let tool = root.join("tool");
+        let rooted = root.join("rooted");
+        assert_eq!(
+            (owners(&project, &tool, ["src/lib.rs", "src/two_phase/mod.rs"]), owners(&project, &rooted, ["src/lib.rs"])),
+            (named([Some("tool"), Some("tool")]), named([Some("rooted")]))
+        );
+    }
+
+    #[test]
+    #[validates(spec::AFileOwnedByNoSliceAnswersNone)]
+    fn a_file_owned_by_no_slice_answers_none() {
+        let (root, project) = workspace("layout-owning-none");
+        let app = root.join("app");
+        write_at(&app, "src/lib.rs", "//! The app crate, itself no slice.\n");
+        // `app` holds no `src/lld.md` and no slice is named for it, and
+        // `skipped` is a companion's shape `mac` holds no slice for. The
+        // module slice beside them is answered, so an answer that is always
+        // `None` cannot pass.
+        assert_eq!(
+            (app.join("src/lld.md").exists(), app.join("docs/intent/app").exists()),
+            (false, false),
+            "the crate is itself no slice"
+        );
+        assert_eq!(
+            owners(&project, &app, ["src/skipped/mod.rs", "src/lib.rs", "src/beta/mod.rs"]),
+            named([None, None, Some("beta")])
+        );
+    }
+
+    #[test]
+    #[validates(spec::AModuleSlicesFlatFileIsOwnedByThatSlice)]
+    fn a_module_slices_flat_file_is_owned_by_that_slice() {
+        // In a crate that is itself a slice, so that a flat file not taken for
+        // its module would be answered as the crate's: an old-form slice's
+        // `src/bravo.rs`, and a migrated slice's stray flat sibling, written
+        // into this test's own copy so the mod-files fixture is unchanged.
+        let (crate_root, project) = solo_workspace("layout-owning-flat-file");
+        write_at(&crate_root, "src/alpha.rs", "//! A stray sibling of the migrated alpha.\n");
+        assert_eq!(
+            (
+                crate_root.join("src/alpha/lld.md").is_file(),
+                crate_root.join("docs/intent/bravo/lld.md").is_file(),
+                crate_root.join("src/bravo").exists()
+            ),
+            (true, true, false),
+            "alpha has migrated beside its stray flat file; bravo has not, and has no directory"
+        );
+        assert_eq!(
+            owners(&project, &crate_root, ["src/bravo.rs", "src/alpha.rs"]),
+            named([Some("bravo"), Some("alpha")])
+        );
+        // The old-form flat files of the four-member fixture, one answered in
+        // the slice's own hyphenated spelling.
+        let (root, project) = workspace("layout-owning-flat-file-app");
+        let app = root.join("app");
+        assert_eq!(
+            owners(&project, &app, ["src/alpha.rs", "src/lld_review.rs"]),
+            named([Some("alpha"), Some("lld-review")])
+        );
+    }
+
+    #[test]
+    #[validates(spec::AFileOutsideTheCratesSrcIsOwnedByNoSlice)]
+    fn a_file_outside_the_crates_src_is_owned_by_no_slice() {
+        // The crate is itself a slice, so an answer that stripped the crate
+        // rather than its `src` would take `tests/x.rs` for the crate's own
+        // and `alpha/x.rs` for alpha's.
+        let (crate_root, project) = solo_workspace("layout-owning-outside-src");
+        for relative in ["build.rs", "tests/x.rs", "alpha/x.rs"] {
+            write_at(&crate_root, relative, "// Outside the crate's src.\n");
+        }
+        assert_eq!(
+            owners(&project, &crate_root, ["build.rs", "tests/x.rs", "alpha/x.rs", "Cargo.toml", "src/alpha/mod.rs"]),
+            named([None, None, None, None, Some("alpha")])
         );
     }
 }

@@ -282,3 +282,52 @@ pub struct ASliceWhoseDocumentIsStillUnderDocsIntentContributesNoModFile;
 /// it answers with shall carry no path for that directory.
 #[derive(Spec)]
 pub struct ADirectoryHoldingNoDocumentBesideItsModContributesNoPath;
+
+// ---- The slice owning a file, for shape_report's per-slice join -------------
+
+// `slices_of` is made public beside this door and derives no claim: its answer
+// does not move, and visibility alone is not a decision the phases track. The
+// cases below are the door's answers in the order its question is asked — a
+// slice's directory, a companion's presence, the crate itself — and an answer
+// can be a slice of another crate, which `slices_of` of this one never lists.
+
+/// When [`slice_owning`](crate::layout::slice_owning) is asked about a file
+/// under a directory in the asked crate's `src` named for a slice of that crate,
+/// the slice it answers with shall be that slice.
+#[derive(Spec)]
+pub struct AFileUnderAModuleSlicesDirectoryIsOwnedByThatSlice;
+
+/// When [`slice_owning`](crate::layout::slice_owning) is asked about a file
+/// under a directory whose name is a slice of the proc-macro crate whose
+/// manifest names the asked crate as its companion, the slice it answers with
+/// shall be that slice, though that slice's own crate is another.
+#[derive(Spec)]
+pub struct AFileInACompanionDirectoryIsOwnedByTheSliceItIsThePresenceOf;
+
+/// When [`slice_owning`](crate::layout::slice_owning) is asked about a file
+/// under the `src` of a workspace member holding a document for the slice its
+/// package name names, and in no directory there named for a slice, the slice
+/// it answers with shall be that member's, whether its document is
+/// `src/lld.md` or under `docs/intent`.
+#[derive(Spec)]
+pub struct AFileUnderACrateRootSlicesSrcIsOwnedByThatSliceInEitherForm;
+
+/// When [`slice_owning`](crate::layout::slice_owning) is asked about a file
+/// under the asked crate's `src` that is in no directory named for a slice and
+/// is the flat file of no slice, where that crate is itself no slice, its
+/// answer shall be `None`.
+#[derive(Spec)]
+pub struct AFileOwnedByNoSliceAnswersNone;
+
+/// When [`slice_owning`](crate::layout::slice_owning) is asked about a crate's
+/// `src/<module>.rs` for a module named for a slice of that crate, the slice
+/// it answers with shall be that slice, whether or not a directory named for
+/// that slice holds its `lld.md`.
+#[derive(Spec)]
+pub struct AModuleSlicesFlatFileIsOwnedByThatSlice;
+
+/// When [`slice_owning`](crate::layout::slice_owning) is asked about a file
+/// under a crate but outside that crate's `src`, its answer shall be `None`,
+/// whether or not that crate is itself a slice.
+#[derive(Spec)]
+pub struct AFileOutsideTheCratesSrcIsOwnedByNoSlice;
