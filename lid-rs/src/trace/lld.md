@@ -82,7 +82,7 @@ Every row was read from the tree on this branch (`lld/trace`, stacked on
 | `cargo lid-rs shape` has no dispatch arm; the arms are `mutants, init, new, sync, phase-check, lld-check, canopy, coach, hook` | `cargo-lid-rs/src/lib.rs:41-56` |
 | The catalog's dispatch arm is deferred to the crate-root slice | `cargo-lid-rs/src/catalog/lld.md:271-276` |
 | The catalog marks `site` unbuilt on "slice 21", and `regen`/`graph` unbuilt on its own Deferred 1 | `cargo-lid-rs/src/catalog/mod.rs:212-224` |
-| `#[flow]` and `#[leaf]` do not exist: no such attribute is exported by `lid-rs-macros` | `grep` over `lid-rs-macros/src` |
+| `#[flow]` and `#[leaf]` exist: `pub use ::lid_rs_macros::{flow, leaf};` stands at the crate root | `lid-rs/src/lib.rs:57` |
 | Slice 19 shipped **no** conformance level — "Severity is fixed, not read from `conformance.level`" | `lid-rs/src/outcome/lld.md:260` |
 | Phase 2, 3 and 4 run `cargo check --all-targets` only; Phase 5 runs the red check; **Phase 7 runs `cargo test --lib`** | `cargo-lid-rs/src/phase/mod.rs:578-601`, `:631` |
 | Phases 5 and 7 may write the slice's module directory and nothing else in the crate; Phases 3 and 4 add `src/lib.rs` | `cargo-lid-rs/src/phase/policy.rs:417-424` |
@@ -580,6 +580,95 @@ Five things a red test of this slice gets wrong by default.
    `String::new()` substitution. Assert the row's content — the claim's name,
    the pattern, each citing item — not its length.
 
+## Burn-down: the shape ramp's six rule-B findings
+
+**Amendment 2026-09-23, shape ramp burn-down.** `lid-rs/docs/intent/shape.md`
+reported nine findings for this slice; six are rule B (check 16), "Opaque
+public surface": `citations`, `ledger`, `render`, `row`, `sections` and
+`slice_of`, all in `lid-rs/src/trace/mod.rs`. The remaining three are rule V
+(check 17/18, a denied `& str` spacing on `document_path` and `stale`) and are
+**out of scope**: they need Stage 4's noun types, not this amendment.
+
+**PO ruling: pin all six with `#[leaf]`.** Every one of the six is doc-linked
+from a claim in this slice's own `lid-rs/src/trace/spec.rs`:
+`citations` (`spec.rs:221,227,233,239`), `ledger` (`spec.rs:175,247,253`),
+`row` (`spec.rs:129,196,201,207,213,219,225`), `sections`
+(`spec.rs:24,35,154,160,166,173`) and `slice_of` (`spec.rs:167,182,188`).
+`render` carries the same evidence twice over: it is doc-linked from this
+slice's own `spec.rs` (`:34,104,109,114,121,127,133,140,147`) **and** from
+another slice's, `lid-rs/src/graph/spec.rs:111,127`, **and** it is called
+directly from another module, `lid-rs/src/graph/mod.rs:162,205,611,681`
+(`crate::trace::render(...)`, inside `trace_is_stale` and
+`write_trace_document`). A `grep -rn 'trace::<name>'` over the whole
+workspace — not only `lid-rs` — turned up no reference in `cargo-lid-rs`,
+`lid-rs-shape`, `lid-rs-pipeline`, `xtask` or any `intent_graph!()` expansion
+for any of the six; the graph slice's own citations are the only cross-module
+use, and they land on `render` alone. Every function still stays `pub` and
+gets a bare `#[leaf]`: none of the six has a use that clears when made
+private, because a claim doc-link forces `pub` on its own regardless of
+whether anything else also uses the item.
+
+**Rejected: a rule-B carve-out for a cited item.** Rule B's own document
+states the rule with no such carve-out, and the mark this fix needs already
+exists (the graph burn-down found it: `pub use ::lid_rs_macros::{flow,
+leaf};`, `lid-rs/src/lib.rs:57`), so there is nothing left to build to avoid
+it — the same rejection the graph and vocab burn-downs already recorded.
+
+**Rejected: pinning everything.** Not a live alternative here, only a
+symmetry check: pinning a function nothing needs `pub` for would publish a
+surface nothing needs, which is not prose — it would just be hiding a rule-B
+finding rather than answering it. Every one of the six survives that check on
+its own evidence above, so nothing here is pinned merely to make the count
+reach zero.
+
+**Rejected: making the linked ones private.** Not available for any of the
+six: each is cited by a doc link from a `spec.rs`, this slice's own or (for
+`render`) another slice's, and a private item behind a public doc link is a
+`rustdoc::private_intra_doc_links` warning this workspace does not suppress.
+There is no function among the six for which this alternative was live.
+
+**The trace LLD's own Shape table states no visibility, so no row breaks.**
+Its rows write the fully-qualified path form, `` `lid_rs::trace::render(...)
+-> ...` ``, never `pub fn ...` — `pub` appears in no first cell. `ShapeAgrees`
+(`cargo-lid-rs/src/lld_review/mod.rs:994`) confirms this is moot regardless:
+it compares a row's `Fragment` (path, arguments, return) against a
+`Declared` read by `lid_rs_shape::signatures`, and neither carries a
+visibility field at all (`mod.rs:696-733`) — dropping `pub` on a function
+changes no row's agreement, and adding `#[leaf]` changes none either, since
+`#[leaf]` is an attribute, not a signature token. No row is affected by this
+amendment.
+
+**Verified before writing this document.** `use lid_rs::{implements, leaf};`
+replaced the existing import in `lid-rs/src/trace/mod.rs`, and `#[leaf]` was
+added directly below each of the six functions' `#[implements(...)]`
+attribute and directly above each `pub fn`. `cargo check -q --all-targets`
+exited 0; `cargo clippy -q --all-targets -- -D warnings` exited 0;
+`RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc -q --no-deps
+--document-private-items -p lid-rs` exited 0 with empty stderr — no
+`private_intra_doc_links` warning, confirming all six needed to stay `pub`.
+`cargo run -q -p cargo-lid-rs -- shape` exited 0 and rewrote
+`lid-rs/docs/intent/shape.md` to read `| trace | warn | 3 |` (was `| trace |
+warn | 9 |`) with `| trace | 6 |` in the new Pinned table, and a fresh `cargo
+run -q -p cargo-lid-rs -- shape 2>&1 | grep 'src/trace/'` printed only the
+three out-of-scope rule-V lines — no rule-B finding left under this slice's
+path. Both files were then restored with `git checkout --`.
+
+**No claim changes, no behaviour change.** Each function's signature, body
+and citations are unchanged; the mark changes no verdict
+(`lid-rs-shape/src/lib.rs:210`). The Shape table above is unchanged: its six
+rows for these functions already describe their behaviour and state no
+attribute list for any item to update.
+
+**Phases.** 1 (this amendment) → 7 (add the six `#[leaf]` marks and the
+import, run the gate, commit; no Phase 2 claim edits, no Phase 3 skeleton, no
+Phase 5 red set).
+
+**This slice cannot flip to `deny` while it does.** Unlike `graph` and
+`vocab`, whose counts reached 0, `trace`'s three rule-V findings survive this
+amendment untouched — they need Stage 4's noun types, a later slice's work.
+`trace` stays under `warn` in
+`[workspace.metadata.lid_rs.shape.slices]` until that later amendment lands.
+
 ## Shape
 
 | Item | Role |
@@ -621,20 +710,22 @@ emitted tests apply the same functions to the real registries. `committed` is
 the single exception and the single item that touches the disk, which is what
 makes the absence rule reachable from a test at all.
 
-**A note on the public surface, corrected at Phase 3.** Rule B — "every
-`pub fn` in a slice's `mod.rs` is flow, or carries `#[leaf]`" — has no escape
-hatch available: `#[flow]` and `#[leaf]` do not exist in `lid-rs-macros`, and
-the shape checks are emitted by nothing, so rule B does not fire today.
+**A note on the public surface, corrected at Phase 3 — superseded by the shape
+ramp burn-down, below.** This note originally recorded that rule B — "every
+`pub fn` in a slice's `mod.rs` is flow, or carries `#[leaf]`" — had no escape
+hatch: `#[flow]` and `#[leaf]` did not yet exist in `lid-rs-macros`, so rule B
+did not fire. Both marks exist now (`pub use ::lid_rs_macros::{flow, leaf};`,
+`lid-rs/src/lib.rs:57`), rule B fires on this slice as of `048f0c5`, and "the
+shape ramp's six rule-B findings" (below) is where the six work leaves this
+note's earlier draft worried about were pinned.
 
 An earlier draft of this note promised the public surface would be "kept
 flow-shaped where it is public". **It is not, and it cannot be.** All eleven
 items are `pub`, seven of them work leaves, because the thirty claims link to
 them from the public `spec` module and a public doc linking a private item is a
 `private_intra_doc_links` warning — which this workspace does not suppress. The
-same is already true of the graph and outcome slices. So whichever slice turns
-rule B on inherits seven public leaves here, and the honest options then are
-`#[leaf]` (which must be built) or a rule B that does not fire on an item a
-claim links to. Recorded rather than promised away.
+same is already true of the graph and outcome slices. `#[leaf]` is what the
+options below settled on, not a still-open choice.
 
 **A note on doc links in this document.** The one intra-doc link above,
 [`CanaryStripped`](crate::graph::CanaryStripped), resolves only once

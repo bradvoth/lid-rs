@@ -3,7 +3,7 @@ use crate::canary;
 use crate::claim::Language;
 use crate::graph::CanaryStripped;
 use crate::registry::{Edge, SpecMeta};
-use lid_rs::implements;
+use lid_rs::{implements, leaf};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -100,6 +100,7 @@ pub fn document_path(manifest_dir: &str) -> PathBuf {
     spec::TheDocumentNamesTheLedgerOfAllItsClaimsAboveItsSections,
     spec::OneRegistryRendersOneDocumentWhateverItsOrder,
 )]
+#[leaf]
 pub fn render(
     crate_name: &str,
     specs: &[SpecMeta],
@@ -243,6 +244,7 @@ fn ledger_line(counts: Ledger) -> String {
     spec::EachSectionCarriesTheLedgerOfItsOwnClaims,
     spec::OneRegistryRendersOneDocumentWhateverItsOrder,
 )]
+#[leaf]
 pub fn sections<'a>(crate_name: &str, specs: &'a [SpecMeta]) -> Vec<Section<'a>> {
     let prefix = format!("{crate_name}::");
     let mut grouped: BTreeMap<&str, Vec<&'a SpecMeta>> = BTreeMap::new();
@@ -295,6 +297,7 @@ fn section<'a>(name: &str, mut claims: Vec<&'a SpecMeta>) -> Section<'a> {
     spec::TheSliceIsTheSegmentsBetweenTheCrateAndTheSpecModule,
     spec::ACrateRootClaimsSliceIsEmpty,
 )]
+#[leaf]
 pub fn slice_of(name: &str) -> &str {
     let below_crate = name.split_once("::").map_or("", |(_, rest)| rest);
     below_crate.rsplit_once("::spec::").map_or("", |(slice, _)| slice)
@@ -318,6 +321,7 @@ pub fn slice_of(name: &str) -> &str {
     spec::ARowCarriesItsClaimsImplementingItems,
     spec::ARowCarriesItsClaimsValidatingItems,
 )]
+#[leaf]
 pub fn row(meta: &SpecMeta, impls: &[Edge], validations: &[Edge]) -> String {
     format!(
         "| `{}` | {:?} | {} | {} | {} |",
@@ -358,6 +362,7 @@ fn language_mark(language: Language) -> &'static str {
     spec::ACitationIsNotMadeForAnotherClaimsEdge,
     spec::OneRegistryRendersOneDocumentWhateverItsOrder,
 )]
+#[leaf]
 pub fn citations(spec_name: &str, edges: &[Edge]) -> Vec<String> {
     let mut cited: Vec<String> = edges
         .iter()
@@ -383,6 +388,7 @@ pub fn citations(spec_name: &str, edges: &[Edge]) -> Vec<String> {
     spec::TheControlledCountIsTheClaimsHeldToTheLanguage,
     spec::TheFreeCountIsTheClaimsMarkedFree,
 )]
+#[leaf]
 pub fn ledger(specs: &[&SpecMeta]) -> Ledger {
     Ledger {
         controlled: specs.iter().filter(|meta| meta.claim.language == Language::Controlled).count(),
