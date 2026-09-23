@@ -605,6 +605,88 @@ Publication is not a hand commit but is an obligation of the same set:
    amendment, and no Deferred entry carries it — Deferred 7 covers only README
    §3.7's test form.
 
+## Burn-down: the shape ramp's one rule-B finding is pinned
+
+**Amendment 2026-09-23, shape ramp burn-down.** `cargo run -p cargo-lid-rs --
+shape 2>&1 | grep 'lid-rs-shape/src/'` reported seven findings for this crate:
+two rule A and four rule V, both **out of scope** (A needs restructuring; V
+needs Stage 4's noun types), and one rule B (check 16), "Opaque public
+surface": `lid_rs_shape::classify` (`lid-rs-shape/src/lib.rs:235`), "a leaf
+under F1".
+
+**PO ruling: pin `classify` with `#[leaf]`.** It is this crate's entry point,
+called cross-crate at `cargo-lid-rs/src/shape_report/mod.rs:296`
+(`lid_rs_shape::classify(&member.root, &config.allow_macros)`), and it is
+doc-linked from a claim in this slice's own `lid-rs-shape/src/spec.rs` at
+thirteen sites, including `:40, 144, 157, 164, 171, 177, 183, 190, 196, 224,
+268, 289, 295, 302, 308`. A `grep -rn 'lid_rs_shape::classify\|classify('`
+over the whole workspace turned up no other caller and no other doc link — the
+`cargo-lid-rs` call and the `spec.rs` links are the only uses. `classify`
+stays `pub` and gets a bare `#[leaf]`: the doc link already forces `pub`
+regardless of the cross-crate call, so nothing clears by narrowing visibility.
+
+**The pin is honest.** `classify`'s own finding reads "a leaf under F1" —
+the shape pass's own classification of its own entry point, unchanged by the
+mark. `#[leaf]` states what the pass found; it does not contest it or hide
+it, exactly as the trace burn-down's marks do not.
+
+**Rejected: making it private.** Not available: `classify` is the crate's
+public API, called from `cargo-lid-rs` across the crate boundary, and a
+private item behind the `spec.rs` doc link would be a
+`rustdoc::private_intra_doc_links` warning this workspace does not suppress.
+
+**Rejected: a rule-B carve-out for a cited item.** Rule B's own document
+states the rule with no such carve-out, and the mark this fix needs already
+exists (`pub use ::lid_rs_macros::{flow, leaf};`, `lid-rs/src/lib.rs:57`), so
+there is nothing left to build to avoid it — the same rejection the graph,
+vocab and trace burn-downs already recorded.
+
+**Caution checked: this crate is the shape pass on itself.** `marked_leaf`
+(`lid-rs-shape/src/verdict.rs:69-70`) reads `attribute.path().is_ident("leaf")`
+off the parsed tokens generically, with no name-based special case, and rule
+B (`lid-rs-shape/src/violations.rs:62`) reads that field the same way for
+every function including this crate's own. No fixture in `verdict.rs` or
+`violations.rs` names `classify`, so marking the real function changes no
+test's verdict; the two files' own fixtures use synthetic function names
+(`"allowed"`, `"counted"`, `"elsewhere"`) and are unaffected.
+
+**The Shape table above states no attribute list, so no row breaks.** Its
+`classify` row describes what the function does, not its marks — no visibility
+or attribute field appears in either column — so this amendment changes no
+row.
+
+**Verified before writing this document.** `use lid_rs::{implements, leaf};`
+replaced the existing import at `lid-rs-shape/src/lib.rs:14`, and `#[leaf]`
+was added directly below `classify`'s `#[implements(...)]` attribute and
+directly above `pub fn`. `cargo check -q --all-targets` exited 0; `cargo
+clippy -q --all-targets -- -D warnings` exited 0; `RUSTDOCFLAGS="-D
+rustdoc::broken_intra_doc_links" cargo doc -q --no-deps --document-private-items
+-p lid-rs-shape` exited 0 with empty stderr — no `private_intra_doc_links`
+warning, confirming `classify` needed to stay `pub`. `cargo test -q -p
+lid-rs-shape --lib` reported 30 passed, 1 failed: `intent_graph::
+trace_document_is_fresh`, because inserting the `#[leaf]` line shifts
+`classify`'s line number and stales the committed `docs/intent/trace.md`
+citation — expected of any line-shifting edit and repaired at Phase 7 by
+`cargo test --lib -- --ignored regen`, not a defect of the pin. `cargo run -q
+-p cargo-lid-rs -- shape` exited 0 and rewrote `lid-rs-shape/docs/intent/
+shape.md` to read `| lid-rs-shape | warn | 6 |` (was `| lid-rs-shape | warn |
+7 |`) with `| lid-rs-shape | 1 |` in the Pinned table — the rule-B finding for
+`classify` gone, the two rule-A and four rule-V findings untouched. Both files
+were then restored with `git checkout --`.
+
+**No claim changes, no behaviour change.** `classify`'s signature, body and
+citations are unchanged; the mark changes no verdict
+(`lid-rs-shape/src/violations.rs:62`).
+
+**Phases.** 1 (this amendment) → 7 (add the `#[leaf]` mark and merge the
+import, regen `docs/intent/trace.md`, run the gate, commit; no Phase 2 claim
+edits, no Phase 3 skeleton, no Phase 5 red set).
+
+**This slice cannot flip to `deny` while it does.** Its two rule-A and four
+rule-V findings survive this amendment untouched — A needs restructuring and V
+needs Stage 4's noun types, both later work. `lid-rs-shape` stays under `warn`
+in `[workspace.metadata.lid_rs.shape.slices]` until those amendments land.
+
 ## References
 
 - README [§3.7](https://bradvoth.github.io/lid-rs/spec/mapping.html) — F1–F6,

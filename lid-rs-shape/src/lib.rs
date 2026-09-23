@@ -11,7 +11,7 @@ mod violations;
 
 use std::path::{Path, PathBuf};
 
-use lid_rs::implements;
+use lid_rs::{implements, leaf};
 
 /// One function's verdict, as the source wrote it.
 ///
@@ -232,6 +232,7 @@ pub enum Finding {
     spec::ACrateWithNoSrcDirectoryIsTheEmptyClassification,
     spec::APathAttributeThatIsNoLiteralIsReportedUnreachable,
 )]
+#[leaf]
 pub fn classify(crate_root: &Path, allow_macros: &[String]) -> (Classification, Vec<Finding>) {
     let (sources, findings) = source::sources(crate_root);
     let shapes = sources
