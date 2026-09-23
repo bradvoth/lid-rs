@@ -365,6 +365,193 @@ described in "Doc-line spans" — threading the decorated item's identifier
 into `doc_attrs` and building its attributes with `quote_spanned!` in place
 of `parse_quote!`. Nothing else in this file changes shape.
 
+## Burn-down 3.5c: the six free claims join the controlled language
+
+**Amendment 2026-09-23, burn-down step 3.5c.** This slice's first six
+claims — `DerivedSpecsCarryTheirDefinitionPath`, `DerivedSpecsRegisterIntoSpecs`,
+`ImplementsCitationsRegisterEdges`, `ValidatesCitationsRegisterEdges`,
+`ModuleCitationsTraceByContainment` and `MalformedCitationsFailToCompile`
+(`lid-rs/src/lid_rs_macros/spec.rs:45,51,58,65,71,78`) — predate check 13's
+controlled-claim-language derive (README
+[§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) and carry
+`#[lid(free)]` for the same reason burn-down 3.5 already gave the graph
+slice's first six and the registry slice's three: their trigger clauses are
+plain prose, no intra-doc link. This amendment restates all six in that
+language and drops `#[lid(free)]` from each, the same wording-only move
+`lid-rs/src/graph/lld.md` ("Burn-down 3.5: the six free claims join the
+controlled language") and `lid-rs/src/registry/lld.md` ("Burn-down 3.5: the
+three free claims join the controlled language") already made for their own
+slices. **Wording only**: no struct is renamed, no alias, no new validator,
+and no red set — the six `#[implements]` edges (hand-authored, since
+`lid-rs-macros` is a proc-macro crate that links into no binary and cannot
+carry a citation itself), `lid-rs/src/lib.rs:91-96`, and their `#[validates]`
+counterparts in `lid-rs/src/lid_rs_macros/mod.rs` (`:30`, `:43`, `:65`,
+`:80`, `:100`, `:117-122`), are unchanged, so nothing already proven red or
+green moves.
+
+**These are the last `#[lid(free)]` structs in `lid-rs`.** Verified by
+`grep -rn '#\[lid(free)\]' lid-rs/src`: every remaining hit outside this
+file is prose (a doc comment, an LLD, a table cell) or the string literal
+`lid_rs_macros/mod.rs` builds for the doc-link fixture package it compiles
+out-of-tree — never another `#[derive(Spec)] #[lid(free)]` struct under
+`lid-rs/src`. `lid-rs-macros/src/claim/lld.md` ("Burn-down 3.5: `free_in`
+gives the enumeration claim a witness that outlives the ramp") already
+depended on this fact and paid for it ahead of time: `free()`'s own
+free-claim witness test, `free_enumerates_the_marked_claims`
+(`lid-rs/src/claim/mod.rs`), pointed at
+`DerivedSpecsCarryTheirDefinitionPath` as its live-registry example until
+that slice's own gated commit (`fcc0572`) replaced the assertion with
+`free_in` exercised over a hand-built fixture slice instead — precisely so
+this amendment would not need a live free claim left in `lid-rs` to keep
+that test non-vacuous. Confirmed again here, after gating: no test anywhere
+in the workspace names any of these six structs as a free witness (`grep`
+over `lid-rs/src/claim/mod.rs` and the workspace finds none); the only
+remaining references are the hand-authored edges and validators above and
+this file's own claims.
+
+**The six replacement sentences**, each keeping the struct name and doc
+position it has today, ready for Phase 2 to paste over the current doc
+comment (and nothing else) on each struct:
+
+- `DerivedSpecsCarryTheirDefinitionPath`:
+  > When a unit struct derives [`Spec`](derive@crate::Spec), its `NAME`
+  > shall be the definition-site module path joined with the struct
+  > identifier.
+- `DerivedSpecsRegisterIntoSpecs`:
+  > When a unit struct derives [`Spec`](derive@crate::Spec),
+  > `` [`SPECS`](crate::SPECS) `` shall carry a `SpecMeta` registration for it.
+- `ImplementsCitationsRegisterEdges`:
+  > When an item carries [`implements`](crate::implements),
+  > `` [`IMPLEMENTATIONS`](crate::IMPLEMENTATIONS) `` shall carry one edge per
+  > cited spec, keyed by the cited spec's `NAME` and naming the citing item.
+- `ValidatesCitationsRegisterEdges`:
+  > When a test fn carries [`validates`](crate::validates),
+  > `` [`VALIDATIONS`](crate::VALIDATIONS) `` shall carry one edge per cited
+  > spec, keyed by the cited spec's `NAME` and naming the citing test.
+- `ModuleCitationsTraceByContainment`:
+  > When [`implements_module`](crate::implements_module) is invoked inside a
+  > module, the registered edge's item shall be the enclosing module path.
+- `MalformedCitationsFailToCompile`:
+  > When one of [`Spec`](derive@crate::Spec), [`implements`](crate::implements),
+  > or [`validates`](crate::validates) receives malformed input — an
+  > unresolvable path, a type that does not implement `Spec`, an empty
+  > citation list, a generic path, or a derive target that is not a unit
+  > struct — compilation shall fail.
+
+**The double-backtick wrapping around three of the links above is this
+document's own, not the pasted claim's.** This LLD is included at
+`lid_rs_macros`'s own crate-root module doc (`lid-rs-macros/src/lib.rs:1`),
+where `crate::SPECS`, `crate::IMPLEMENTATIONS` and `crate::VALIDATIONS` name
+nothing — those statics live in the companion, `lid-rs`, not in this
+crate — so the blockquote wraps each in a code span to keep it inert here
+(`RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc -p
+lid-rs-macros --no-deps --document-private-items` confirmed: without the
+wrapping, all three fail to resolve, `error: unresolved link to
+crate::SPECS` and its two siblings, naming `lid_rs_macros` as the module
+that lacks the item). `Spec`, `implements`, `validates` and
+`implements_module` need no such wrapping: each is a macro `lid-rs-macros`
+itself exports (`lid-rs-macros/src/lib.rs`'s `derive_spec`, `implements`,
+`validates`, `implements_module`), only re-exported by `lid-rs`, so
+`crate::Spec` and its siblings resolve correctly in *both* crates' docs
+without change — confirmed by the same `cargo doc` run reporting no error
+against them. Phase 2 pastes each sentence, as the doc comment of its
+existing struct, with the wrapping double backticks removed from around the
+three registry-static links, at which point they are real links and resolve
+inside `lid-rs/src/lid_rs_macros/spec.rs`, exactly as every other claim in
+that file already does.
+
+**Why these links and not others.** Check 13 requires the trigger clause to
+carry an intra-doc link to a vocabulary type; the response clause needs one
+only for a shape verb (`return`/`reject`/`emit`/`log`), and every verb these
+six use — `be`, `carry`, `fail` — is behaviour-only (`lid-rs-macros/lexicon.toml`'s
+`signature = "*"`), so none forces an object link. Each trigger links
+whichever macro the sentence is actually about, as `lid-rs` re-exports it —
+the same idiom the module doc above already uses for the async and pin
+claims' triggers: the first two link the `Spec` derive, disambiguated
+`derive@crate::Spec` because `crate::Spec` also names the trait of the same
+name (`lid-rs/src/claim/spec.rs`'s own claims about the derive use the
+identical disambiguator); the third and fourth link `implements` and
+`validates` respectively, the attributes each claim is actually about; the
+fifth links `implements_module`, the function-like macro that is its whole
+subject. The sixth keeps the closed list of five malformations in one
+claim, unsplit, and links all three macros the list's five items belong to
+— `Spec` first, so it is the trigger, then `implements` and `validates` in
+the subject that follows the clause's first comma (the subject is
+unconstrained text, per `lid-rs-macros/src/claim/lld.md`, "The pattern, from
+the opener": everything between the clause and the modal, including the
+list's own remaining commas). This is not a new accounting of the five
+malformations: the module doc above already treats "a citation is
+malformed" as spanning both the attribute macros and the derive (`Spec` is
+one of "the eight macros" this document's own opening table calls citation
+macros), so linking all three where the free version named none keeps the
+same scope, not a narrower or wider one.
+
+`appear`, `register`, `be registered`, `pass` and `yield` are not verbs in
+the base lexicon (`lid-rs-macros/lexicon.toml` — `return`, `reject`, `emit`,
+`log`, `retain`, `equal`, `be`, `fail`, `stop`, `refuse`, `end`, `run`,
+`carry`, `name`, `report`, `print`), so the three registration claims
+(`DerivedSpecsRegisterIntoSpecs`, `ImplementsCitationsRegisterEdges`,
+`ValidatesCitationsRegisterEdges`) are restated with `carry`, the lexicon's
+"hold the named part or value, so a reader of the result finds it there" —
+each claim's grammatical subject moves to the registry static itself
+(`SPECS`/`IMPLEMENTATIONS`/`VALIDATIONS`), the same subject-is-the-holder
+idiom `lid-rs/src/graph/lld.md`'s own restated claims already settled on for
+`CoveredGraphsPassTheGraphCheck`'s "shall not fail" and
+`lid-rs/src/registry/lld.md`'s `LinkedRegistrationsAreEnumerable`'s "shall
+carry". `MalformedCitationsFailToCompile` and `ModuleCitationsTraceByContainment`
+already used lexicon verbs (`fail`, `be`) unamended, so only their triggers
+gain links.
+
+**Verified before writing this document**: each sentence was pasted over
+its struct's doc comment with `#[lid(free)]` deleted, and, in order:
+`cargo check -q -p lid-rs --all-targets` exited 0 with no output;
+`RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc -q -p lid-rs
+--no-deps --document-private-items` exited 0 with no output; the same `cargo
+doc` invocation for `-p lid-rs-macros` exited 0 with no output;
+`cargo clippy -q --all-targets -- -D warnings` exited 0; `cargo run -q -p
+cargo-lid-rs -- lld-check --slice lid-rs-macros` exited 0 with no output;
+`cargo test -q --doc -p lid-rs-macros` passed. `cargo test --lib -p lid-rs
+lid_rs_macros` passed all 7 tests in that module, including
+`malformed_citations_fail_to_compile` (the trybuild harness) and the four
+edge-registration validators, confirming each restated sentence is still
+true of what its existing validator asserts: `derived_specs_carry_their_definition_path`
+checks `Spec::NAME` equals the definition-site module path joined with the
+identifier; `derived_specs_register_into_specs` checks `SPECS` contains a
+registration for each of nine named specs; `implements_citations_register_edges`
+and `validates_citations_register_edges` each check `has_edge` on
+`IMPLEMENTATIONS`/`VALIDATIONS` for specific spec/item pairs;
+`module_citations_trace_by_containment` checks an edge whose item is the
+enclosing module's own path; `malformed_citations_fail_to_compile` runs the
+`tests/ui/fail` and `tests/ui/pass` trybuild fixtures, which already cover
+an unresolvable path, a non-`Spec` type, an empty list, a generic path, and
+a non-unit-struct derive target. `lid-rs/src/lid_rs_macros/spec.rs` was then
+restored with `git checkout --`. Phase 2 is expected to reproduce this, not
+merely copy it — a link target renamed between this writing and Phase 2
+would otherwise ship broken.
+
+**The module doc's own closing sentence is now wrong and Phase 2 must fix it
+too.** `lid-rs/src/lid_rs_macros/spec.rs`'s module doc ends: "The three new
+claims are written in the controlled language and carry no `#[lid(free)]`
+mark; the six earlier claims keep theirs, since rewording them is the
+slice's own burn-down and not this change's." — true only before this
+amendment. Once it lands, all nine are held and none is free, so Phase 2
+replaces that sentence with:
+
+> All nine claims above are now written in the controlled language and
+> carry no `#[lid(free)]` mark: the three claims above were written that way
+> from the start, and the six earlier ones were reworded by burn-down 3.5c
+> (`lid-rs-macros/src/lld.md`, "Burn-down 3.5c: the six free claims join the
+> controlled language") — the last free marks `lid-rs` carried.
+
+This is a doc-comment-only edit, landed the same way the six sentences
+are — by the phase that derives claims (Phase 2) — since no code or test
+changes in this burn-down step.
+
+**Phases.** 1 (this amendment) → 2 (paste the six sentences and the module
+doc's closing sentence above, drop `#[lid(free)]` from the six structs, run
+`cargo lid-rs phase-check 2`) → 7 (gate and commit; no skeleton, no red set,
+no leaves — nothing here changes a signature or a test).
+
 ## Decisions & Alternatives
 
 | Decision | Chosen | Alternatives Considered | Rationale |
@@ -382,6 +569,7 @@ of `parse_quote!`. Nothing else in this file changes shape.
 | Item-kind dispatch | Sequential parse-attempts (`ItemFn`, `ItemStruct`, `ItemEnum`) | `match` over `syn::Item` | `syn::Item` is foreign and `#[non_exhaustive]`, so it cannot be matched without the wildcard arm check 6 denies; caught by our own gate. Reject-by-default for unknown item kinds is the wanted behaviour, and parse-attempts express it without a wildcard. |
 | Doc-attribute span (the appended doc line's span decides whether rustdoc's broken-link check runs on the whole item) | Respan the injected `#[doc = "..."]` attributes onto the decorated item's own identifier, via `quote_spanned!(ident.span()=> ...)` in `doc_attrs` | Stop emitting the doc lines at all, which also restores the check by removing what triggers it | Measured against a purpose-built no-op attribute: an item under a macro that injects a doc attribute spanned at `Span::call_site()` (what `parse_quote!` produces) loses broken-link reporting entirely, prepended or appended alike; respanning the identical injection onto the item's own span restores it. Applying the respan here surfaces exactly 4 pre-existing broken links and nothing else — three in `lid-rs/src/validate/mod.rs`, one in `cargo-lid-rs/src/lld_review/mod.rs` — none a respan artefact (checked with an undecorated probe carrying the same link text). 707 lib tests stay green, clippy stays clean, and the registry-content pin tests are unaffected. Not emitting the doc lines is simpler and would also restore the check, but it deletes the documented feature at line 28 (the appended `Implements`/`Validates` doc line) that `lid-rs`'s registry-content tests pin as part of the expansion contract — a change to what the macros are for, not to how they emit it. |
 | Validating the span fix | A scratch fixture crate — its own `[workspace]`, a path dependency on this checkout's `lid-rs`, a local `mod spec` claim shaped like the trybuild `pass/` fixtures, one cited fn whose doc comment carries an unresolvable link — whose `cargo doc` (run with the same `RUSTDOCFLAGS` as the gate's `Doc` step) is asserted to fail, built like `cargo-lid-rs/src/init/mod.rs`'s `new_creates_a_library_package_then_initialises_it_and_passes_its_own_gate` | A direct unit test on `doc_attrs`'s or `cite_fn`'s output; a `trybuild` fixture; a `cargo test --doc` assertion | `lid-rs-macros`'s own tests call `expand.rs` as ordinary Rust, never through a real proc-macro invocation, so `proc_macro2` runs its fallback `Span`; this workspace requests the `span-locations` feature nowhere (`cargo tree -e features -p proc-macro2` shows no such feature anywhere in the graph), so that fallback `Span` is zero-sized and its `Debug` prints the literal string `"Span"` for every value, `call_site()` included — a unit test cannot tell the two spans apart because, in that mode, they are not different values. `trybuild` compiles fixtures and reads `rustc`'s diagnostics; broken-link resolution is a separate `rustdoc` pass it never invokes. The gate pairs `RUSTDOCFLAGS=-D rustdoc::broken_intra_doc_links` with the `Doc` step alone (`cargo-lid-rs/src/phase/mod.rs`, `Step::Doc`), never a test step, so `cargo test --doc` would prove nothing about the invocation that actually gates. A real compilation is the only place the two spans differ, because only a real `#[proc_macro_attribute]` call gets `proc_macro2`'s bridge to the compiler's own spans. |
+| The six free claims are reworded in place (burn-down 3.5c) | Restate each of the six doc comments in the controlled language, keeping its struct name, `#[implements]`/`#[validates]` targets and behaviour unchanged, and drop `#[lid(free)]` | Split `MalformedCitationsFailToCompile`'s closed list into one claim per malformation or per macro; rename with `#[deprecated]` aliases to differently-named claims | PO ruling: same struct names, same meaning, no behaviour change — so no rename, no alias, no new validator, and no red set. Splitting the closed list would manufacture a branch the derive's own sequential parse-attempts do not draw as five separately-claimed decisions — the "leaf with a branch nobody wrote down" this workspace's dispatch/work rule forbids inventing backward from prose — and the module doc above already treats the five as one claim on purpose ("a sixth and seventh case of that one" is explicitly what the async and pin claims were built *not* to be). Renaming assumes a semantic change and pulls in the README [§3](https://bradvoth.github.io/lid-rs/spec/mapping.html) spec-retirement path this amendment does not need. Rewording in place needs only a doc-comment edit and dropping one attribute per struct, verified by temporarily lifting `#[lid(free)]` and running `cargo check`/`cargo doc`/`cargo clippy`/`lld-check`/the module's own tests before restoring — see "Burn-down 3.5c" above. These are also the last `#[lid(free)]` structs in `lid-rs`; `lid-rs-macros/src/claim/lld.md`'s own "Burn-down 3.5: `free_in`..." landed first and moved `free()`'s live-registry witness off of them for exactly this reason, so this amendment leaves no test depending on a free claim surviving here. |
 
 ## Open Questions & Future Decisions
 
@@ -416,6 +604,19 @@ of `parse_quote!`. Nothing else in this file changes shape.
 ## References
 
 - `lid-rs/src/registry/lld.md` — the expansion contract this slice must
-  reproduce; its doctest keeps the hand form compiling.
-- README [§3.3](https://bradvoth.github.io/lid-rs/spec/mapping.html) (citation anatomy), [§5.4](https://bradvoth.github.io/lid-rs/spec/registry.html) (macro error surfacing), [§6.3](https://bradvoth.github.io/lid-rs/spec/traced.html)
+  reproduce; its doctest keeps the hand form compiling. Also "Burn-down 3.5:
+  the three free claims join the controlled language" — the wording-only
+  precedent Burn-down 3.5c follows.
+- `lid-rs/src/graph/lld.md`, "Burn-down 3.5: the six free claims join the
+  controlled language" — the first wording-only precedent for this move, and
+  the source of the "subject is the holder" idiom Burn-down 3.5c's `carry`
+  restatements reuse.
+- `lid-rs-macros/src/claim/lld.md`, "Burn-down 3.5: `free_in` gives the
+  enumeration claim a witness that outlives the ramp" — the change that
+  moved `free()`'s live-registry witness off these six structs ahead of
+  time, gated at `fcc0572`, so that Burn-down 3.5c could remove their last
+  `#[lid(free)]` marks without leaving that test vacuous.
+- `lid-rs-macros/lexicon.toml` — the base lexicon the six restated sentences
+  draw their verbs from.
+- README [§3.3](https://bradvoth.github.io/lid-rs/spec/mapping.html) (citation anatomy), [§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html) (the controlled claim language and the base lexicon; "Burn-down 3.5c" above), [§5.4](https://bradvoth.github.io/lid-rs/spec/registry.html) (macro error surfacing), [§6.3](https://bradvoth.github.io/lid-rs/spec/traced.html)
   (module-level tracing).

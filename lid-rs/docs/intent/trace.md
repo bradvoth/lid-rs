@@ -8,7 +8,7 @@ sentence. For a claim marked free the registry holds none of its parts, so a cha
 to a free claim's wording changes no row here; for a claim held to the controlled
 language it changes the row that claim stands in.
 
-Claims: 182 controlled, 6 free, 188 total.
+Claims: 188 controlled, 0 free, 188 total.
 
 ## claim
 
@@ -93,20 +93,20 @@ Claims: 11 controlled, 0 free, 11 total.
 
 ## lid_rs_macros
 
-Claims: 4 controlled, 6 free, 10 total.
+Claims: 10 controlled, 0 free, 10 total.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
 | `lid_rs::lid_rs_macros::spec::AppendedDocLinesStayCheckedForBrokenLinks` | EventDriven | held | lid_rs_macros::expand (lid-rs/src/lib.rs:108) | lid_rs::lid_rs_macros::tests::appended_doc_lines_stay_checked_for_broken_links (lid-rs/src/lid_rs_macros/mod.rs:263) |
 | `lid_rs::lid_rs_macros::spec::AsyncCitationsFailToCompile` | EventDriven | held | lid_rs_macros::expand (lid-rs/src/lib.rs:101) | lid_rs::lid_rs_macros::tests::malformed_citations_fail_to_compile (lid-rs/src/lid_rs_macros/mod.rs:117) |
-| `lid_rs::lid_rs_macros::spec::DerivedSpecsCarryTheirDefinitionPath` | Ubiquitous | free | lid_rs_macros::Spec (lid-rs/src/lib.rs:91) | lid_rs::lid_rs_macros::tests::derived_specs_carry_their_definition_path (lid-rs/src/lid_rs_macros/mod.rs:30) |
-| `lid_rs::lid_rs_macros::spec::DerivedSpecsRegisterIntoSpecs` | Ubiquitous | free | lid_rs_macros::Spec (lid-rs/src/lib.rs:92) | lid_rs::lid_rs_macros::tests::derived_specs_register_into_specs (lid-rs/src/lid_rs_macros/mod.rs:43) |
-| `lid_rs::lid_rs_macros::spec::ImplementsCitationsRegisterEdges` | Ubiquitous | free | lid_rs_macros::implements (lid-rs/src/lib.rs:93) | lid_rs::lid_rs_macros::tests::implements_citations_register_edges (lid-rs/src/lid_rs_macros/mod.rs:65) |
-| `lid_rs::lid_rs_macros::spec::MalformedCitationsFailToCompile` | Ubiquitous | free | lid_rs_macros::expand (lid-rs/src/lib.rs:96) | lid_rs::lid_rs_macros::tests::malformed_citations_fail_to_compile (lid-rs/src/lid_rs_macros/mod.rs:117) |
-| `lid_rs::lid_rs_macros::spec::ModuleCitationsTraceByContainment` | Ubiquitous | free | lid_rs_macros::implements_module (lid-rs/src/lib.rs:95) | lid_rs::lid_rs_macros::tests::module_citations_trace_by_containment (lid-rs/src/lid_rs_macros/mod.rs:100) |
+| `lid_rs::lid_rs_macros::spec::DerivedSpecsCarryTheirDefinitionPath` | EventDriven | held | lid_rs_macros::Spec (lid-rs/src/lib.rs:91) | lid_rs::lid_rs_macros::tests::derived_specs_carry_their_definition_path (lid-rs/src/lid_rs_macros/mod.rs:30) |
+| `lid_rs::lid_rs_macros::spec::DerivedSpecsRegisterIntoSpecs` | EventDriven | held | lid_rs_macros::Spec (lid-rs/src/lib.rs:92) | lid_rs::lid_rs_macros::tests::derived_specs_register_into_specs (lid-rs/src/lid_rs_macros/mod.rs:43) |
+| `lid_rs::lid_rs_macros::spec::ImplementsCitationsRegisterEdges` | EventDriven | held | lid_rs_macros::implements (lid-rs/src/lib.rs:93) | lid_rs::lid_rs_macros::tests::implements_citations_register_edges (lid-rs/src/lid_rs_macros/mod.rs:65) |
+| `lid_rs::lid_rs_macros::spec::MalformedCitationsFailToCompile` | EventDriven | held | lid_rs_macros::expand (lid-rs/src/lib.rs:96) | lid_rs::lid_rs_macros::tests::malformed_citations_fail_to_compile (lid-rs/src/lid_rs_macros/mod.rs:117) |
+| `lid_rs::lid_rs_macros::spec::ModuleCitationsTraceByContainment` | EventDriven | held | lid_rs_macros::implements_module (lid-rs/src/lib.rs:95) | lid_rs::lid_rs_macros::tests::module_citations_trace_by_containment (lid-rs/src/lid_rs_macros/mod.rs:100) |
 | `lid_rs::lid_rs_macros::spec::PinsExpandToTheirItemUnchanged` | EventDriven | held | lid_rs_macros::expand (lid-rs/src/lib.rs:102) | lid_rs::lid_rs_macros::tests::malformed_citations_fail_to_compile (lid-rs/src/lid_rs_macros/mod.rs:117) |
 | `lid_rs::lid_rs_macros::spec::PinsRefuseArguments` | EventDriven | held | lid_rs_macros::expand (lid-rs/src/lib.rs:103) | lid_rs::lid_rs_macros::tests::malformed_citations_fail_to_compile (lid-rs/src/lid_rs_macros/mod.rs:117) |
-| `lid_rs::lid_rs_macros::spec::ValidatesCitationsRegisterEdges` | Ubiquitous | free | lid_rs_macros::validates (lid-rs/src/lib.rs:94) | lid_rs::lid_rs_macros::tests::validates_citations_register_edges (lid-rs/src/lid_rs_macros/mod.rs:80) |
+| `lid_rs::lid_rs_macros::spec::ValidatesCitationsRegisterEdges` | EventDriven | held | lid_rs_macros::validates (lid-rs/src/lib.rs:94) | lid_rs::lid_rs_macros::tests::validates_citations_register_edges (lid-rs/src/lid_rs_macros/mod.rs:80) |
 
 ## outcome
 
