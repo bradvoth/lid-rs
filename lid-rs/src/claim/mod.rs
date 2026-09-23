@@ -434,7 +434,7 @@ mod tests {
             "a claim written in the controlled language is not an exemption from it"
         );
         assert!(
-            marked.contains(&<crate::registry::spec::LinkedRegistrationsAreEnumerable as Spec>::NAME),
+            marked.contains(&<crate::lid_rs_macros::spec::DerivedSpecsCarryTheirDefinitionPath as Spec>::NAME),
             "a claim marked `#[lid(free)]` is one: {} claims are still marked",
             marked.len()
         );

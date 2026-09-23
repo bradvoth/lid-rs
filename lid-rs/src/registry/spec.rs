@@ -1,23 +1,21 @@
-//! Claims for the registry slice. Derived from `docs/intent/registry/lld.md`.
+//! Claims for the registry slice. Derived from `lid-rs/src/registry/lld.md`.
 
 use lid_rs::Spec;
 
-/// When a binary links a crate containing registration statics, iterating
-/// [`crate::SPECS`], [`crate::IMPLEMENTATIONS`], and [`crate::VALIDATIONS`]
-/// shall yield those registrations.
+/// When [`crate::SPECS`], [`crate::IMPLEMENTATIONS`] or [`crate::VALIDATIONS`]
+/// is iterated in a binary that links a crate containing registration
+/// statics, it shall carry those registrations.
 #[derive(Spec)]
-#[lid(free)]
 pub struct LinkedRegistrationsAreEnumerable;
 
-/// When the canary spec, implementation edge, and validation edge are all
-/// enumerable in the registries, the canary's presence check shall report
-/// `true`.
+/// When [`present`](crate::registry::canary::present) finds the canary spec,
+/// implementation edge, and validation edge all enumerable in the
+/// registries, it shall report `true`.
 #[derive(Spec)]
-#[lid(free)]
 pub struct CanaryConfirmsRegistryPresence;
 
-/// When any entry of the canary triple is missing from its registry, the
-/// canary's presence check shall report `false`.
+/// When any entry of the canary triple is missing from [`crate::SPECS`],
+/// [`crate::IMPLEMENTATIONS`] or [`crate::VALIDATIONS`] as the canary's
+/// presence check reads them, that check shall report `false`.
 #[derive(Spec)]
-#[lid(free)]
 pub struct CanaryDetectsAStrippedRegistry;

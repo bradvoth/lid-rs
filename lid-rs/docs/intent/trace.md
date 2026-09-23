@@ -8,7 +8,7 @@ sentence. For a claim marked free the registry holds none of its parts, so a cha
 to a free claim's wording changes no row here; for a claim held to the controlled
 language it changes the row that claim stands in.
 
-Claims: 178 controlled, 9 free, 187 total.
+Claims: 181 controlled, 6 free, 187 total.
 
 ## claim
 
@@ -134,13 +134,13 @@ Claims: 18 controlled, 0 free, 18 total.
 
 ## registry
 
-Claims: 0 controlled, 3 free, 3 total.
+Claims: 3 controlled, 0 free, 3 total.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
-| `lid_rs::registry::spec::CanaryConfirmsRegistryPresence` | Ubiquitous | free | lid_rs::registry::canary::present (lid-rs/src/registry/canary.rs:23) | lid_rs::registry::canary::sentinel (lid-rs/src/registry/canary.rs:52), lid_rs::registry::canary::tests::canary_confirms_registry_presence (lid-rs/src/registry/canary.rs:70) |
-| `lid_rs::registry::spec::CanaryDetectsAStrippedRegistry` | Ubiquitous | free | lid_rs::registry::canary::triple_is_present (lid-rs/src/registry/canary.rs:33) | lid_rs::registry::canary::tests::canary_detects_a_stripped_registry (lid-rs/src/registry/canary.rs:76) |
-| `lid_rs::registry::spec::LinkedRegistrationsAreEnumerable` | Ubiquitous | free | lid_rs::registry (lid-rs/src/registry/mod.rs:54) | lid_rs::registry::canary::tests::linked_registrations_are_enumerable (lid-rs/src/registry/canary.rs:62) |
+| `lid_rs::registry::spec::CanaryConfirmsRegistryPresence` | EventDriven | held | lid_rs::registry::canary::present (lid-rs/src/registry/canary.rs:23) | lid_rs::registry::canary::sentinel (lid-rs/src/registry/canary.rs:52), lid_rs::registry::canary::tests::canary_confirms_registry_presence (lid-rs/src/registry/canary.rs:70) |
+| `lid_rs::registry::spec::CanaryDetectsAStrippedRegistry` | EventDriven | held | lid_rs::registry::canary::triple_is_present (lid-rs/src/registry/canary.rs:33) | lid_rs::registry::canary::tests::canary_detects_a_stripped_registry (lid-rs/src/registry/canary.rs:76) |
+| `lid_rs::registry::spec::LinkedRegistrationsAreEnumerable` | EventDriven | held | lid_rs::registry (lid-rs/src/registry/mod.rs:54) | lid_rs::registry::canary::tests::linked_registrations_are_enumerable (lid-rs/src/registry/canary.rs:62) |
 
 ## trace
 

@@ -130,6 +130,115 @@ tables and `clippy.toml` thresholds per README [§7](https://bradvoth.github.io/
 opt-level = 0` (README [§4.3](https://bradvoth.github.io/lid-rs/spec/gates.html)), toolchain pinned via `rust-toolchain.toml`
 (README [§12](https://bradvoth.github.io/lid-rs/spec/limits.html) pins in CI; pinning the workspace makes local and CI identical).
 
+## Burn-down 3.5: the three free claims join the controlled language
+
+**Amendment 2026-09-23, burn-down step 3.5.** This slice's three claims —
+`LinkedRegistrationsAreEnumerable`, `CanaryConfirmsRegistryPresence` and
+`CanaryDetectsAStrippedRegistry` — predate check 13's controlled-claim-language
+derive (README [§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) and
+carry `#[lid(free)]` for the same reason burn-down 3.5 already gave the graph
+slice's first six: their trigger clauses are plain prose, no intra-doc link.
+This amendment restates all three in that language and drops `#[lid(free)]`
+from each, the same wording-only move `lid-rs/src/graph/lld.md` ("Burn-down
+3.5: the six free claims join the controlled language") already made for its
+own slice. **Wording only**: no struct is renamed, no alias, no new validator,
+and no red set — the `#[implements]`/`#[validates]` edges are unchanged:
+`lid-rs/src/registry/mod.rs:54` (`implements_module!`, the whole-module
+citation `LinkedRegistrationsAreEnumerable` needs because a `static` cannot
+carry `#[implements]`), `lid-rs/src/registry/canary.rs:23` and `:33` (`present`
+and `triple_is_present`), the hand-registered sentinel validation edge at
+`:44-53`, and the three `#[validates]` unit tests at `:62`, `:70`, `:76` — so
+nothing already proven red or green moves.
+
+**The three replacement sentences**, each keeping the struct name and doc
+position it has today, ready for Phase 2 to paste over the current doc comment
+(and nothing else) on each struct:
+
+- `LinkedRegistrationsAreEnumerable`:
+  > When [`crate::SPECS`], [`crate::IMPLEMENTATIONS`] or [`crate::VALIDATIONS`]
+  > is iterated in a binary that links a crate containing registration
+  > statics, it shall carry those registrations.
+- `CanaryConfirmsRegistryPresence`:
+  > When [`present`](crate::registry::canary::present) finds the canary spec,
+  > implementation edge, and validation edge all enumerable in the
+  > registries, it shall report `true`.
+- `CanaryDetectsAStrippedRegistry`:
+  > When any entry of the canary triple is missing from [`crate::SPECS`],
+  > [`crate::IMPLEMENTATIONS`] or [`crate::VALIDATIONS`] as the canary's
+  > presence check reads them, that check shall report `false`.
+
+**Why these links and not others.** Check 13 requires the trigger clause to
+carry an intra-doc link to a vocabulary type; the response clause needs one
+only for a shape verb (`return`/`reject`/`emit`/`log`), and none of these
+three uses one. `LinkedRegistrationsAreEnumerable`'s trigger links the three
+registry statics themselves rather than a function: nothing implements this
+claim by function body — `lid-rs/src/registry/mod.rs:51-54`'s own comment says
+why ("statics cannot carry `#[implements]` — the whole module is traced by
+containment instead"), so the claim is about the statics, and the statics are
+what the trigger names. `yield` is not a lexicon verb
+(`lid-rs-macros/lexicon.toml` — the base lexicon is `return`, `reject`,
+`emit`, `log`, `retain`, `equal`, `be`, `fail`, `stop`, `refuse`, `end`, `run`,
+`carry`, `name`, `report`, `print`), so the free version's "shall yield those
+registrations" is restated with `carry`. `CanaryConfirmsRegistryPresence`
+links the function that carries its own `#[implements]`, `present`
+(`canary.rs:23`), because `present` takes no arguments — the registries it
+reads are not in its own signature, so the trigger has nothing else to name.
+`CanaryDetectsAStrippedRegistry` links the three registry statics instead of
+`triple_is_present` (see the PO ruling below), worded as "the canary's
+presence check" reading them and finding one missing, which is true of
+`present`'s own read of `crate::SPECS`/`IMPLEMENTATIONS`/`VALIDATIONS` — the
+same read `CanaryConfirmsRegistryPresence`'s sentence describes the affirmative
+case of — without naming `triple_is_present` at all. Both already use
+`report`, a lexicon verb, unamended.
+
+**PO ruling: do not link the private `triple_is_present`, and do not change
+its visibility.** An earlier draft of this amendment linked
+`[`triple_is_present`](crate::registry::canary::triple_is_present)` in
+`CanaryDetectsAStrippedRegistry`'s trigger. Verifying it (below) showed that
+link — read into `lib.rs`'s own rustdoc via `#![doc =
+include_str!("lld.md")]`, exactly as `spec.rs`'s doc comment would carry it —
+produces a `rustdoc::private_intra_doc_links` warning even though it resolves
+under `--document-private-items`: **rejected**, because this workspace never
+adds a warning (`CLAUDE.md`, "Never" — suppressing or accepting a firing lint
+is the same defect as silencing one), and a published crate's own docs, built
+without `--document-private-items`, would carry a broken link outright.
+Making `triple_is_present` `pub` so the link resolves cleanly was also
+**rejected**: it is an API-surface change with no other justification, outside
+this amendment's wording-only scope, and the PO ruling forecloses it
+explicitly. The chosen wording instead links only the two statics
+`CanaryConfirmsRegistryPresence` already links (`crate::SPECS`,
+`crate::IMPLEMENTATIONS`, `crate::VALIDATIONS`) — all three already `pub` at
+the crate root (`lib.rs:28`) — and describes `triple_is_present`'s behaviour
+in prose, as "the canary's presence check," without a link.
+
+**Verified before writing this document**: each sentence was pasted over its
+struct's doc comment with `#[lid(free)]` deleted, and `cargo check -q -p
+lid-rs --all-targets` exited 0. `RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links"
+cargo doc -q -p lid-rs --no-deps --document-private-items` exited 0 **with no
+warning output at all** — compared line-for-line against the unamended tree
+(also zero warnings), so this amendment introduces none. An earlier draft
+linking `triple_is_present` produced exactly one warning (quoted in the PO
+ruling above); the revised wording produces none. `lid-rs/src/registry/spec.rs`
+was then restored with `git checkout --`. Phase 2 is expected to reproduce
+this, not merely copy it — a link target renamed between this writing and
+Phase 2 would otherwise ship broken.
+
+**The module doc's own path is stale and Phase 2 must fix it too.**
+`lid-rs/src/registry/spec.rs`'s module doc says "Derived from
+`docs/intent/registry/lld.md`" — the pre-colocation path. Every sibling
+slice's module doc names the colocated path instead (for example
+`lid-rs/src/outcome/spec.rs`: "`lid-rs/src/outcome/lld.md`"; likewise
+`lid-rs/src/trace/spec.rs`, `lid-rs/src/vocab/spec.rs`,
+`lid-rs/src/validate/spec.rs`). Phase 2 corrects the line to read "Derived
+from `lid-rs/src/registry/lld.md`." alongside pasting the three sentences
+above — a doc-comment-only edit, landed by the same phase, since no code or
+test changes in this burn-down step.
+
+**Phases.** 1 (this amendment) → 2 (paste the three sentences and the
+module-doc path fix, drop `#[lid(free)]` from the three structs, run `cargo
+lid-rs phase-check 2`) → 7 (gate and commit; no skeleton, no red set, no
+leaves — nothing here changes a signature or a test).
+
 ## Decisions & Alternatives
 
 | Decision | Chosen | Alternatives Considered | Rationale |
@@ -141,6 +250,7 @@ opt-level = 0` (README [§4.3](https://bradvoth.github.io/lid-rs/spec/gates.html
 | Canary registration visibility | Unconditional, in the library proper | `#[cfg(test)]` alongside the graph checks | A cfg(test) canary never reaches downstream test binaries, un-guarding every consumer's registry checks: the vacuous pass the canary exists to prevent. |
 | Canary validation edge | Sentinel edge naming `lid_rs::canary::sentinel`, plus a real `#[cfg(test)]` test | Only a real test (edge appears in test builds only); no validation edge (canary checks 2 of 3 slices) | The sentinel keeps all three sections guarded in every binary; the real test keeps the claim behaviorally validated. Documented as a sentinel so the edge is never mistaken for a runnable test. |
 | Stripped-registry testability | `triple_is_present` leaf parameterized over slices | Testing `present()` only (true case solely); linker tricks to strip sections in a test target | Parameterization makes the false branch an ordinary unit test; linker-trick tests are target-dependent and belong, if anywhere, in CI matrix work later. |
+| The three free claims are reworded in place (burn-down 3.5) | Restate each of the three doc comments in the controlled language, keeping its struct name, `#[implements]`/`#[validates]` targets and behaviour unchanged, and drop `#[lid(free)]` | Split `LinkedRegistrationsAreEnumerable` into one claim per registry slice; rename with `#[deprecated]` aliases to differently-named claims | PO ruling: same struct names, same meaning, no behaviour change — so no rename, no alias, no new validator, and no red set. A three-way split would manufacture a distinction `implements_module!`'s own whole-module citation does not draw — the claim is about the module, not about `SPECS`, `IMPLEMENTATIONS` and `VALIDATIONS` separately. Rewording in place needs only a doc-comment edit and dropping one attribute per struct, verified by temporarily lifting `#[lid(free)]` and running `cargo check`/`cargo doc` before restoring — see "Burn-down 3.5" above. |
 
 ## Open Questions & Future Decisions
 
@@ -155,7 +265,12 @@ opt-level = 0` (README [§4.3](https://bradvoth.github.io/lid-rs/spec/gates.html
 
 ## References
 
-- `README.md` [§2](https://bradvoth.github.io/lid-rs/spec/constraints.html) (constraints), [§3.3](https://bradvoth.github.io/lid-rs/spec/mapping.html) (citation anatomy), [§5](https://bradvoth.github.io/lid-rs/spec/registry.html) (registry), [§5.3](https://bradvoth.github.io/lid-rs/spec/registry.html)
+- `README.md` [§2](https://bradvoth.github.io/lid-rs/spec/constraints.html) (constraints), [§3.3](https://bradvoth.github.io/lid-rs/spec/mapping.html) (citation anatomy), [§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html) (the controlled claim language and the base lexicon; "Burn-down 3.5" above), [§5](https://bradvoth.github.io/lid-rs/spec/registry.html) (registry), [§5.3](https://bradvoth.github.io/lid-rs/spec/registry.html)
   (canary).
 - [`linkme` documentation](https://docs.rs/linkme) — distributed slice
   semantics and scoped-static support.
+- `lid-rs-macros/lexicon.toml` — the base lexicon the three restated sentences
+  draw their verbs from.
+- `lid-rs/src/graph/lld.md` — "Burn-down 3.5: the six free claims join the
+  controlled language", the wording-only precedent this amendment follows for
+  this slice's own three free claims.
