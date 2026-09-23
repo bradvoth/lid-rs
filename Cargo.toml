@@ -45,11 +45,17 @@ mutation_scope = "diff"
 gate_extra = [["mdbook", "build", "book"]]
 
 [workspace.metadata.lid_rs.shape]
-# The ramp is at warn workspace-wide until burn-down 3.3d's per-slice flips.
+# The workspace-wide default; `slices` below narrows or widens it per slice.
 level = "warn"
 allow_macros = ["todo", "unimplemented"]
 dispatch_arms = 3
 wrappers = ["&", "&mut", "Option", "Result", "Vec", "Box", "Arc"]
+
+[workspace.metadata.lid_rs.shape.slices]
+# A slice flips to deny once its count has been zero; everything else stays
+# at the workspace's warn.
+noun_assertion = "deny"
+registry = "deny"
 
 # README §4.3: inlining must not erase a mutation site.
 [profile.test]
