@@ -112,13 +112,19 @@ pub struct PhasesThreeAndFourCheckTheSkeletonTypeChecks;
 // sentence edit is no rename, so none of Phase 8's alias machinery applies;
 // its validator's literal vector gains `Step::FreeMarks` under the same edit
 // the floor itself needs, and no second validator edit is owed for the words.
+//
+// It is corrected in place a third time, again same name, no alias, mark kept:
+// the shape-counts step joins the floor immediately after the free-marks step,
+// and the sentence gains "shape counts" in the one place that order puts it.
+// Its validator's literal vector gains `Step::ShapeCounts` under the same edit
+// the floor itself needs, and again no second validator edit is owed.
 
 /// When phase 7 is checked, the tool shall run the README §4.5 gate in its
 /// order, beginning with the LLD checks, then check, clippy, doc, doctests,
-/// shape, regen, lib tests, free marks, then, only when the workspace has a
-/// publishing member, one `cargo package` naming all of them at once, then
-/// `sync --check`, then `mutants` — and when the workspace has none, that same
-/// order with no package step in it at all.
+/// shape, regen, lib tests, free marks, shape counts, then, only when the
+/// workspace has a publishing member, one `cargo package` naming all of them at
+/// once, then `sync --check`, then `mutants` — and when the workspace has none,
+/// that same order with no package step in it at all.
 #[derive(Spec)]
 #[lid(free)]
 pub struct PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish;
@@ -2270,3 +2276,84 @@ pub struct TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember;
 /// tarball build and the mutation run are paid for.
 #[derive(Spec)]
 pub struct TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor;
+
+// ---- phase-check 7: the shape finding count may never rise ----------------------
+//
+// The free-mark ratchet's sequel over `docs/intent/shape.md`. `Step::Shape`
+// refuses only a denying slice with a finding, so a slice at `warn` may climb
+// gate after gate with nothing refusing it. The ratchet reads each library
+// member's shape document twice — as committed at `HEAD` and as the working
+// tree now holds it, after `Step::Shape` has rewritten it earlier in the same
+// floor — and refuses when any row of the per-slice `Slice`/`Level`/`Findings`
+// table carries a strictly greater count in the working copy. Per slice, never
+// per crate, and never the crate-wide `Rule`/`Findings` table above it. The
+// synthetic `(no slice)` row is a slice like any other here: which table a row
+// sits in decides whether it counts, never its name.
+//
+// The six claims below are new, and with the gate-order claim's third in-place
+// correction above they are this change's whole red set. They sit on the
+// parser (`shape_slice_rows` and `shape_finding_count`, composed by
+// `shape_counts_by_slice`: four claims), the step's own arm with
+// `crate_shape_count_rises` and `shape_counts_step` (one), and its place in the
+// floor (one). The two reads, `FreeMarkRise`, the comparison and the refusal
+// are the free-mark half's, reused under the claims already above; the refusal
+// and its line gain a noun parameter at Phase 3, which changes neither claim's
+// wording, so neither is re-derived here.
+//
+// Every item these claims name but `run_step`, `plan`, `Project`, `Path` and
+// the existing `Step` variants is written or widened at Phase 3, so those are
+// named in code spans and never linked. All six are written in the controlled
+// language and carry no mark; a burn-down closing free marks elsewhere is no
+// place to open new ones.
+
+/// When `shape_slice_rows` is handed a shape document's [`str`] text holding
+/// both the `| Rule | Findings |` table and the `| Slice | Level | Findings |`
+/// table, the rows it answers with shall be exactly the lines after the slice
+/// table's own `|---|---|---|` separator, up to the first line that does not
+/// both begin and end with a pipe, and never a row of the rule table, so the
+/// map `shape_counts_by_slice` answers from them holds the slice table's counts
+/// alone.
+#[derive(Spec)]
+pub struct TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable;
+
+/// When `shape_counts_by_slice` is handed a [`Path`](std::path::Path) and a
+/// text with no `| Slice | Level | Findings |` header line immediately followed
+/// by its `|---|---|---|` separator, its answer shall be `Ok` carrying the
+/// empty map — for the empty string an absent document folds to, as for a text
+/// holding only the `| Rule | Findings |` table.
+#[derive(Spec)]
+pub struct ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap;
+
+/// When `shape_finding_count` is handed a [`Path`](std::path::Path) and a row
+/// that, trimmed of its leading and trailing pipes and split on the pipes that
+/// remain, has exactly three cells whose third, trimmed, parses as `u32`, its
+/// answer shall be `Ok` carrying the first cell, trimmed, as the slice and the
+/// third cell's count.
+#[derive(Spec)]
+pub struct AWellFormedShapeTableRowAnswersItsSlicesFindingsCount;
+
+/// When `shape_finding_count` is handed a [`Path`](std::path::Path) and a row
+/// that does not split into exactly three cells, or whose third cell does not
+/// parse as `u32`, it shall refuse naming that path and the row's own first
+/// cell, never reading the row's count as zero.
+#[derive(Spec)]
+pub struct AMalformedShapeTableRowRefusesNamingTheFileAndSlice;
+
+/// When [`run_step`](crate::phase::run_step) reaches `Step::ShapeCounts` for a
+/// [`Project`](crate::project::Project), the step's answer shall be
+/// `free_marks_refusal`'s own result over every library member's rises, sorted
+/// by crate name, each crate's `docs/intent/shape.md` as committed at `HEAD`
+/// compared per slice against its working copy on its
+/// `Slice`/`Level`/`Findings` table alone, an absent copy on either side read as
+/// the empty document, and every rise named as shape findings, never as free
+/// marks.
+#[derive(Spec)]
+pub struct TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument;
+
+/// When [`plan`](crate::phase::plan) is asked for phase 7, the vector it
+/// answers with shall carry `Step::ShapeCounts` immediately after
+/// [`Step::FreeMarks`](crate::phase::Step::FreeMarks), ahead of the package,
+/// `sync --check` and mutation steps, so a rise refuses the gate before the
+/// tarball build and the mutation run are paid for.
+#[derive(Spec)]
+pub struct TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor;

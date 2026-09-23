@@ -121,6 +121,14 @@ pub enum Step {
     /// and `args_of` answers nothing for it; placed in the phase 7 floor
     /// immediately after `LibTests`, ahead of the package and mutation steps.
     FreeMarks,
+    /// The shape-finding ratchet: every library member's
+    /// `docs/intent/shape.md` as committed at `HEAD`, compared per row of its
+    /// `Slice`/`Level`/`Findings` table against the working copy the shape
+    /// pass has just written, refusing any slice whose findings count rose.
+    /// Run in-process by `shape_counts_step`, so it invokes no cargo and
+    /// `args_of` answers nothing for it; placed in the phase 7 floor
+    /// immediately after `FreeMarks`, ahead of the package and mutation steps.
+    ShapeCounts,
     /// One `cargo package -p <a> -p <b> … --allow-dirty --locked` naming
     /// every publishing package, so the members resolve against each other.
     Package(Vec<String>),
@@ -1380,6 +1388,7 @@ pub fn check(project: &Project, phase: Phase, slice: Option<&str>) -> Result<(),
     spec::TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor,
     spec::TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor,
     spec::TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor,
+    spec::TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor,
     spec::PhaseTwosPlanIsTheCheckThenTheForcedEditsStep,
 )]
 pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
@@ -1395,7 +1404,8 @@ pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<S
 /// README §4.5 in order, beginning with the LLD checks — then the cargo
 /// steps, with the shape pass immediately before the regen step and the regen
 /// step immediately before the library tests, then the free-mark ratchet
-/// immediately after the library tests, then, only when the workspace
+/// immediately after the library tests and the shape-finding ratchet
+/// immediately after that, then, only when the workspace
 /// has a publishing member, one `cargo package` naming all of them at once,
 /// then the two library steps — and
 /// after that floor, one `Step::Extra` per entry of `extra`, in the order
@@ -1413,9 +1423,11 @@ pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<S
     spec::TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor,
     spec::TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor,
     spec::TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor,
+    spec::TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor,
 )]
 fn gate(publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
-    let floor = [
+    let package = (!publishing.is_empty()).then(|| Step::Package(publishing.to_vec()));
+    [
         Step::LldChecks,
         Step::Check,
         Step::Clippy,
@@ -1425,11 +1437,13 @@ fn gate(publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
         Step::Regen,
         Step::LibTests,
         Step::FreeMarks,
+        Step::ShapeCounts,
     ]
     .into_iter()
-    .chain((!publishing.is_empty()).then_some(Step::Package(publishing.to_vec())))
-    .chain([Step::SyncCheck, Step::Mutants]);
-    floor.chain(extra.iter().cloned().map(Step::Extra)).collect()
+    .chain(package)
+    .chain([Step::SyncCheck, Step::Mutants])
+    .chain(extra.iter().cloned().map(Step::Extra))
+    .collect()
 }
 
 /// Runs steps in order against the project; the first failure is the
@@ -1457,7 +1471,8 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
 /// workspace's lib test binaries, `Regen` and `LibTests`, carry the manifest's
 /// `min_inputs` into the child as `policy::min_inputs_env` answers it, resolved
 /// when they run; every other cargo step carries no variable but its own. The
-/// free-mark step runs the ratchet in-process through `free_marks_step`.
+/// free-mark step runs the ratchet in-process through `free_marks_step`, and
+/// the shape-counts step runs its own through `shape_counts_step`.
 #[implements(
     spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish,
     spec::WarningsDoNotFailPhaseTwosCheck,
@@ -1470,6 +1485,7 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
     spec::TheShapeStepRunsTheShapeReportOverTheProject,
     spec::TheMinInputsSettingIsPassedToStepRegenAndStepLibTests,
     spec::TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember,
+    spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument,
 )]
 fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), String> {
     match step {
@@ -1482,6 +1498,7 @@ fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), S
         Step::SyncCheck => sync::check(project),
         Step::Shape => crate::shape_report::report(project),
         Step::FreeMarks => free_marks_step(project),
+        Step::ShapeCounts => shape_counts_step(project),
         Step::Mutants => mutants::run(&["--diff-base".to_string(), mutation_base(project)?]),
         Step::Extra(entry) => extra_step(project, entry),
         Step::Red => check_red(project, slice.ok_or(NO_SLICE)?),
@@ -1533,7 +1550,8 @@ fn extra_step(project: &Project, entry: &[String]) -> Result<(), String> {
 /// `-p <name>` pair in a single argument vector — so the members resolve
 /// against each other rather than each against a registry that holds no
 /// unreleased sibling — with `--allow-dirty`. A step that invokes no cargo —
-/// the library steps, the shape pass, the free-mark ratchet, the red run, the
+/// the library steps, the shape pass, the free-mark and shape-finding
+/// ratchets, the red run, the
 /// LLD checks, and an extra step, whose
 /// argument list is the entry's own and invokes whatever the workspace named
 /// — answers with nothing.
@@ -1558,6 +1576,7 @@ pub fn args_of(step: &Step) -> Vec<String> {
         Step::SyncCheck
         | Step::Shape
         | Step::FreeMarks
+        | Step::ShapeCounts
         | Step::Mutants
         | Step::Extra(_)
         | Step::Red
@@ -1724,7 +1743,7 @@ fn free_marks_step(project: &Project) -> Result<(), String> {
         .map(|(name, path)| crate_free_mark_rises(project, &path).map(|rises| (name, rises)))
         .collect::<Result<Vec<_>, String>>()?;
     rises_by_crate.sort_by(|(a, _), (b, _)| a.cmp(b));
-    free_marks_refusal(&rises_by_crate)
+    free_marks_refusal(&rises_by_crate, "free marks")
 }
 
 /// One crate's own rises: its trace document at `path` as committed at `HEAD`
@@ -1818,26 +1837,119 @@ fn free_mark_rises(committed: &BTreeMap<String, u32>, working: &BTreeMap<String,
         .collect()
 }
 
-/// One rise's own line: the crate, the slice, the committed count and the new
-/// one, in that order — what regressed, measured against what.
+/// One rise's own line: the crate, the slice, what rose — `noun`, `"free
+/// marks"` for the free-mark step and `"shape findings"` for the shape-counts
+/// step — then the committed count and the new one, in that order: what
+/// regressed, measured against what.
 #[implements(spec::AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts)]
-fn free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise) -> String {
+fn free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise, noun: &str) -> String {
     format!(
-        "{crate_name}: slice `{}` free marks rose from {} at HEAD to {} in the working tree",
+        "{crate_name}: slice `{}` {noun} rose from {} at HEAD to {} in the working tree",
         rise.slice, rise.committed, rise.working
     )
 }
 
-/// The free-mark step's whole answer over every crate's rises at once: `Ok`
-/// when no crate has one, the empty list included; otherwise a refusal joining
-/// every rise's [`free_mark_rise_line`], crate by crate.
+/// A ratchet step's whole answer over every crate's rises at once: `Ok` when
+/// no crate has one, the empty list included; otherwise a refusal joining
+/// every rise's [`free_mark_rise_line`], crate by crate, each naming what rose
+/// as `noun`.
 #[implements(spec::NoRiseAnywherePassesTheFreeMarksStep, spec::AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts)]
-fn free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)]) -> Result<(), String> {
+fn free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)], noun: &str) -> Result<(), String> {
     let lines: Vec<String> = rises_by_crate
         .iter()
-        .flat_map(|(crate_name, rises)| rises.iter().map(move |rise| free_mark_rise_line(crate_name, rise)))
+        .flat_map(|(crate_name, rises)| rises.iter().map(move |rise| free_mark_rise_line(crate_name, rise, noun)))
         .collect();
     lines.is_empty().then_some(()).ok_or_else(|| lines.join("\n"))
+}
+
+/// The shape-counts step's own body: every library member's shape document,
+/// workspace-relative as `policy::library_member_documents` answers it with
+/// `shape_report::document_path`, zipped against `Project::library_members` in
+/// the order both share; each pair mapped through [`crate_shape_count_rises`];
+/// the result sorted by crate name; and handed whole to
+/// [`free_marks_refusal`] with the noun `"shape findings"`, so a rise is never
+/// named as free marks.
+#[implements(spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument)]
+fn shape_counts_step(project: &Project) -> Result<(), String> {
+    let documents = policy::library_member_documents(project, crate::shape_report::document_path)?;
+    let mut rises_by_crate = project
+        .library_members()
+        .into_iter()
+        .zip(documents)
+        .map(|(name, path)| crate_shape_count_rises(project, &path).map(|rises| (name, rises)))
+        .collect::<Result<Vec<_>, String>>()?;
+    rises_by_crate.sort_by(|(a, _), (b, _)| a.cmp(b));
+    free_marks_refusal(&rises_by_crate, "shape findings")
+}
+
+/// One crate's own shape-finding rises: its shape document at `path` as
+/// committed at `HEAD` (`policy::document_at_head`) and as it stands in the
+/// working tree ([`working_document`]), each absent copy read as the empty
+/// document, both parsed by [`shape_counts_by_slice`] and compared by
+/// [`free_mark_rises`].
+#[implements(spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument)]
+fn crate_shape_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String> {
+    let committed = policy::document_at_head(project, path)?.unwrap_or_default();
+    let working = working_document(project, path)?.unwrap_or_default();
+    Ok(free_mark_rises(&shape_counts_by_slice(path, &committed)?, &shape_counts_by_slice(path, &working)?))
+}
+
+/// One shape document's findings count per slice, read from its rendered
+/// `Slice`/`Level`/`Findings` table — the inverse of the shape report's own
+/// row shape. Composes [`shape_slice_rows`] and [`shape_finding_count`]; a
+/// text with no such table answers the empty map from zero iterations, with
+/// nothing special-cased. A `BTreeMap`, so every later comparison and refusal
+/// reads slices in one order.
+#[implements(
+    spec::TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable,
+    spec::ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap,
+    spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument,
+)]
+fn shape_counts_by_slice(path: &Path, text: &str) -> Result<BTreeMap<String, u32>, String> {
+    shape_slice_rows(text).into_iter().map(|row| shape_finding_count(path, row)).collect()
+}
+
+/// The `Slice`/`Level`/`Findings` table's own row lines: every line after the
+/// `| Slice | Level | Findings |` header's own `|---|---|---|` separator, in
+/// order, while they begin with a pipe — up to the first line that does not,
+/// or the text's end — so a malformed row inside the table still reaches
+/// [`shape_finding_count`] to be refused rather than ending the table. Never a row of the crate-wide `| Rule | Findings |`
+/// table above it; a text with no such header-and-separator pair answers the
+/// empty list.
+#[implements(
+    spec::TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable,
+    spec::ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap,
+)]
+fn shape_slice_rows(text: &str) -> Vec<&str> {
+    let lines: Vec<&str> = text.lines().collect();
+    lines
+        .windows(2)
+        .position(|pair| pair == ["| Slice | Level | Findings |", "|---|---|---|"])
+        .map_or(&[][..], |header| &lines[header + 2..])
+        .iter()
+        .take_while(|line| line.starts_with('|'))
+        .copied()
+        .collect()
+}
+
+/// One row's own slice and findings count: `row` trimmed of its leading and
+/// trailing pipes, split on the pipes that remain, each cell trimmed — exactly
+/// three cells answers the first as the slice and the third parsed as `u32`.
+/// Anything else — other than three cells, or a third that does not parse — is
+/// refused naming `path` and the row's own first cell, never read as zero.
+#[implements(spec::AWellFormedShapeTableRowAnswersItsSlicesFindingsCount, spec::AMalformedShapeTableRowRefusesNamingTheFileAndSlice)]
+fn shape_finding_count(path: &Path, row: &str) -> Result<(String, u32), String> {
+    let cells: Vec<&str> = row.trim().trim_matches('|').split('|').map(str::trim).collect();
+    <[&str; 3]>::try_from(cells.as_slice())
+        .ok()
+        .and_then(|[slice, _, count]| Some((slice.to_string(), count.parse().ok()?)))
+        .ok_or_else(|| {
+            format!(
+                "{}: slice `{}` has no well-formed `| <slice> | <level> | <findings> |` row to read its findings count from: `{row}`",
+                path.display(),
+                cells[0]
+            )
+        })
 }
 
 /// Every library member's registry, each from its own test binary.
@@ -2579,6 +2691,7 @@ mod tests {
             Step::Regen,
             Step::LibTests,
             Step::FreeMarks,
+            Step::ShapeCounts,
             Step::Package(strings(&["a", "b"])),
             Step::SyncCheck,
             Step::Mutants,
@@ -2637,13 +2750,14 @@ mod tests {
             Step::Regen,
             Step::LibTests,
             Step::FreeMarks,
+            Step::ShapeCounts,
             Step::SyncCheck,
             Step::Mutants,
         ];
         assert_eq!(nothing, floor, "the floor minus the package step, in order");
         // The regression guard, so the fix cannot be to drop the step: given
         // publishers, the one step naming all of them is still there, in its
-        // own place between the free-marks step and `sync --check`. Its place is read
+        // own place between the shape-counts step and `sync --check`. Its place is read
         // as the steps either side of it and never as an ordinal: every step the
         // floor gains renumbers everything behind it, and the regen ahead of the
         // lib tests has already moved this one once. A step that is absent
@@ -2655,8 +2769,8 @@ mod tests {
         let neighbours = at.map(|at| (some.get(at.wrapping_sub(1)), some.get(at + 1)));
         assert_eq!(
             neighbours,
-            Some((Some(&Step::FreeMarks), Some(&Step::SyncCheck))),
-            "a workspace with publishers keeps its one package step, naming all of them, between the free-marks step and `sync --check`: {some:?}"
+            Some((Some(&Step::ShapeCounts), Some(&Step::SyncCheck))),
+            "a workspace with publishers keeps its one package step, naming all of them, between the shape-counts step and `sync --check`: {some:?}"
         );
     }
 
@@ -2829,6 +2943,40 @@ mod tests {
         }
     }
 
+    #[test]
+    #[validates(spec::TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor)]
+    fn the_shape_counts_step_runs_immediately_after_the_free_marks_step_in_the_phase_seven_floor() {
+        // The free-marks step's own position test's form: adjacency, never an
+        // ordinal, under both shapes the floor takes — with publishers and
+        // configured steps, and with neither.
+        for seven in [plan(Phase::Seven, &strings(&["a"]), &[strings(&["mdbook", "build", "book"])]), plan(Phase::Seven, &[], &[])] {
+            // One shape-counts step, and only one: a second elsewhere would
+            // satisfy the adjacency below while running the ratchet where the
+            // claim does not put it.
+            let ratchets: Vec<usize> = seven.iter().enumerate().filter(|(_, step)| **step == Step::ShapeCounts).map(|(at, _)| at).collect();
+            assert_eq!(ratchets.len(), 1, "one shape-counts step in the phase 7 plan, and only one, at {ratchets:?}: {seven:?}");
+            // Immediately after the free-marks step, the two ratchets side by
+            // side.
+            let at = ratchets[0];
+            assert_eq!(at.checked_sub(1).and_then(|before| seven.get(before)), Some(&Step::FreeMarks), "the step immediately before the shape-counts step is the free-marks step: {seven:?}");
+            // And ahead of every step that pays for a tarball build, a sync
+            // check, a mutation run or a configured extra, read as a set, by
+            // kind.
+            let behind: Vec<usize> = seven
+                .iter()
+                .enumerate()
+                .filter(|(_, step)| matches!(step, Step::Package(_) | Step::SyncCheck | Step::Mutants | Step::Extra(_)))
+                .map(|(position, _)| position)
+                .collect();
+            assert!(!behind.is_empty() && behind.iter().all(|&position| position > at), "the package, sync, mutation and extra steps all run behind the shape-counts step at {at}: {behind:?} in {seven:?}");
+        }
+        // No other phase's plan runs the ratchet at all.
+        for phase in [Phase::One, Phase::Two, Phase::Three, Phase::Four, Phase::Five] {
+            let steps = plan(phase, &[], &[]);
+            assert!(!steps.contains(&Step::ShapeCounts), "{phase:?}: {steps:?}");
+        }
+    }
+
     /// A slice → free-count map, from literal pairs.
     fn free_counts(pairs: &[(&str, u32)]) -> BTreeMap<String, u32> {
         pairs.iter().map(|(slice, free)| ((*slice).to_string(), *free)).collect()
@@ -2971,7 +3119,7 @@ mod tests {
         // One rise's line names the crate, the slice, the committed count and
         // the new one, in that order — counts chosen to appear nowhere else in
         // the line's other parts.
-        let line = free_mark_rise_line("owner", &rise("alpha", 7, 12));
+        let line = free_mark_rise_line("owner", &rise("alpha", 7, 12), "free marks");
         assert!(in_order(&line, &["owner", "alpha", "7", "12"]), "crate, slice, committed, new: {line:?}");
         assert!(!line.contains('\n'), "one rise, one line: {line:?}");
         // The refusal: one such line per rise, crate by crate, and nothing for
@@ -2981,12 +3129,12 @@ mod tests {
             ("lid-rs-macros".to_string(), Vec::new()),
             ("owner".to_string(), vec![rise("alpha", 7, 12), rise("gamma", 2, 4)]),
         ];
-        let err = free_marks_refusal(&rises).expect_err("any rise refuses");
+        let err = free_marks_refusal(&rises, "free marks").expect_err("any rise refuses");
         let lines: Vec<&str> = err.lines().collect();
         let expected = [
-            free_mark_rise_line("app", &rise("beta", 0, 1)),
-            free_mark_rise_line("owner", &rise("alpha", 7, 12)),
-            free_mark_rise_line("owner", &rise("gamma", 2, 4)),
+            free_mark_rise_line("app", &rise("beta", 0, 1), "free marks"),
+            free_mark_rise_line("owner", &rise("alpha", 7, 12), "free marks"),
+            free_mark_rise_line("owner", &rise("gamma", 2, 4), "free marks"),
         ];
         assert_eq!(lines, expected, "every rise's own line, crate by crate");
     }
@@ -2994,8 +3142,8 @@ mod tests {
     #[test]
     #[validates(spec::NoRiseAnywherePassesTheFreeMarksStep)]
     fn no_rise_anywhere_passes_the_free_marks_step() {
-        assert_eq!(free_marks_refusal(&[]), Ok(()), "no crates at all");
-        assert_eq!(free_marks_refusal(&[("owner".to_string(), Vec::new()), ("app".to_string(), Vec::new())]), Ok(()), "crates, none risen");
+        assert_eq!(free_marks_refusal(&[], "free marks"), Ok(()), "no crates at all");
+        assert_eq!(free_marks_refusal(&[("owner".to_string(), Vec::new()), ("app".to_string(), Vec::new())], "free marks"), Ok(()), "crates, none risen");
     }
 
     /// A trace document holding one crate-wide ledger line and one section per
@@ -3026,7 +3174,7 @@ mod tests {
         // and both counts.
         std::fs::write(dir.join(TRACE), trace_document("owner", &[("m", 5)])).expect("a risen working copy");
         let err = run_step(&project, None, &Step::FreeMarks).expect_err("a risen slice refuses the step");
-        assert_eq!(err, free_mark_rise_line("owner", &rise("m", 2, 5)), "the one rise, and nothing else");
+        assert_eq!(err, free_mark_rise_line("owner", &rise("m", 2, 5), "free marks"), "the one rise, and nothing else");
         assert!(in_order(&err, &["owner", "m", "2", "5"]), "naming the crate, the slice, and both counts: {err}");
         // A fall is what the burn-down is: it passes, and so does the
         // committed count unchanged.
@@ -3040,7 +3188,158 @@ mod tests {
         std::fs::write(dir.join("app/docs/intent/trace.md"), trace_document("app", &[("n", 3)])).expect("app's first working copy");
         let err = run_step(&project, None, &Step::FreeMarks).expect_err("both crates rose");
         let lines: Vec<&str> = err.lines().collect();
-        assert_eq!(lines, [free_mark_rise_line("app", &rise("n", 0, 3)), free_mark_rise_line("owner", &rise("m", 2, 4))], "every member's rises, by crate name");
+        assert_eq!(
+            lines,
+            [free_mark_rise_line("app", &rise("n", 0, 3), "free marks"), free_mark_rise_line("owner", &rise("m", 2, 4), "free marks")],
+            "every member's rises, by crate name"
+        );
+    }
+
+    /// The workspace-relative path every shape parser test names its document by.
+    const SHAPE: &str = "owner/docs/intent/shape.md";
+
+    /// A shape document for a library member named `name`, spelled out as
+    /// `shape_report`'s own template has it rather than rendered through it:
+    /// the crate-wide rule table, counts chosen to appear in no slice row,
+    /// then one finding line, then the per-slice table with one row per
+    /// `(slice, findings)` pair.
+    fn shape_document(name: &str, slices: &[(&str, u32)]) -> String {
+        let mut doc = format!(
+            "# Shape findings — {name}\n\
+             \n\
+             Generated by `cargo lid-rs shape`; do not edit.\n\
+             \n\
+             | Rule | Findings |\n\
+             |---|---|\n\
+             | A | 94 |\n\
+             | B | 207 |\n\
+             | V | 90 |\n\
+             | unparsable | 0 |\n\
+             | unreachable | 0 |\n\
+             \n\
+             - `src/m/mod.rs:3` A: a leaf with a branch\n\
+             \n\
+             | Slice | Level | Findings |\n\
+             |---|---|---|\n"
+        );
+        for (slice, findings) in slices {
+            doc.push_str(&format!("| {slice} | warn | {findings} |\n"));
+        }
+        doc
+    }
+
+    #[test]
+    #[validates(spec::TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable)]
+    fn the_shape_slice_table_is_found_only_under_its_own_header_never_the_rule_table() {
+        // The rule table above, finding lines between, then the slice table —
+        // a `(no slice)` row included — and, past a blank line, a stray
+        // pipe-bounded line that belongs to no table. Every count differs, so
+        // a row read from the wrong table shows up under the wrong key.
+        let document = "# Shape findings — owner\n\
+                        \n\
+                        | Rule | Findings |\n\
+                        |---|---|\n\
+                        | A | 94 |\n\
+                        | B | 207 |\n\
+                        | V | 90 |\n\
+                        | unparsable | 1 |\n\
+                        | unreachable | 2 |\n\
+                        \n\
+                        - `src/alpha/mod.rs:3` A: a leaf with a branch\n\
+                        - `src/lib.rs:9` B: a dispatcher doing work\n\
+                        \n\
+                        | Slice | Level | Findings |\n\
+                        |---|---|---|\n\
+                        | alpha | warn | 11 |\n\
+                        | beta | deny | 0 |\n\
+                        | (no slice) | warn | 3 |\n\
+                        \n\
+                        | stray | warn | 55 |\n";
+        assert_eq!(
+            shape_slice_rows(document),
+            ["| alpha | warn | 11 |", "| beta | deny | 0 |", "| (no slice) | warn | 3 |"],
+            "the slice table's own rows, in order, up to its end, and none of the rule table's"
+        );
+        let expected: BTreeMap<String, u32> = free_counts(&[("alpha", 11), ("beta", 0), ("(no slice)", 3)]);
+        assert_eq!(shape_counts_by_slice(Path::new(SHAPE), document), Ok(expected), "the slice rows' counts alone, `(no slice)` under its own literal name");
+    }
+
+    #[test]
+    #[validates(spec::ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap)]
+    fn a_document_with_no_slice_table_answers_the_empty_shape_counts_map() {
+        let path = Path::new(SHAPE);
+        let rule_table_only = "# Shape findings — owner\n\n| Rule | Findings |\n|---|---|\n| A | 4 |\n| B | 0 |\n";
+        // A slice header with no separator beneath it is no slice table either.
+        let header_without_separator = "| Slice | Level | Findings |\n| alpha | warn | 4 |\n";
+        for (case, text) in [("the empty document", ""), ("the rule table alone", rule_table_only), ("a header without its separator", header_without_separator)] {
+            assert_eq!(shape_slice_rows(text), Vec::<&str>::new(), "{case}: no rows");
+            assert_eq!(shape_counts_by_slice(path, text), Ok(BTreeMap::new()), "{case}: the empty map");
+        }
+    }
+
+    #[test]
+    #[validates(spec::AWellFormedShapeTableRowAnswersItsSlicesFindingsCount)]
+    fn a_well_formed_shape_table_row_answers_its_slices_findings_count() {
+        let path = Path::new(SHAPE);
+        // A multi-digit count, a zero, and the synthetic `(no slice)` row, each
+        // as `row_line` renders it.
+        assert_eq!(shape_finding_count(path, "| alpha | warn | 207 |"), Ok(("alpha".to_string(), 207)));
+        assert_eq!(shape_finding_count(path, "| beta | deny | 0 |"), Ok(("beta".to_string(), 0)));
+        assert_eq!(shape_finding_count(path, "| (no slice) | warn | 3 |"), Ok(("(no slice)".to_string(), 3)));
+    }
+
+    #[test]
+    #[validates(spec::AMalformedShapeTableRowRefusesNamingTheFileAndSlice)]
+    fn a_malformed_shape_table_row_refuses_naming_the_file_and_slice() {
+        let path = Path::new(SHAPE);
+        let rows = [
+            ("two cells", "| gamma | 4 |"),
+            ("four cells", "| gamma | warn | 4 | 5 |"),
+            ("a count that is not a number", "| gamma | warn | x |"),
+            ("a count below zero", "| gamma | warn | -1 |"),
+        ];
+        for (case, row) in rows {
+            let answer = shape_finding_count(path, row);
+            let named = answer.as_ref().err().is_some_and(|err| err.contains(SHAPE) && err.contains("gamma"));
+            assert!(named, "{case}: refused naming the file and the slice, never read as a count: {answer:?}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument)]
+    fn the_shape_counts_step_runs_the_ratchet_over_every_library_members_shape_document() {
+        // `owner` commits a shape document with two findings in `m`; `app` is
+        // left as the fixture leaves it, with no shape document committed or
+        // working.
+        let (dir, project) = fixture::two_member_workspace("shape-counts-step-runs", "", "");
+        std::fs::create_dir_all(dir.join("owner/docs/intent")).expect("dirs");
+        std::fs::write(dir.join(SHAPE), shape_document("owner", &[("m", 2)])).expect("owner's shape document");
+        fixture::git(&dir, &["add", "-A"]);
+        fixture::git(&dir, &["commit", "-q", "-m", "owner's shape document"]);
+        assert_eq!(run_step(&project, None, &Step::ShapeCounts), Ok(()), "as committed: nothing rose, and `app`'s absence is neither a rise nor a refusal");
+        // A rise in the working copy is refused as shape findings — the exact
+        // line, so a step that named the rise as free marks fails here.
+        std::fs::write(dir.join(SHAPE), shape_document("owner", &[("m", 5)])).expect("a risen working copy");
+        let err = run_step(&project, None, &Step::ShapeCounts).expect_err("a risen slice refuses the step");
+        assert_eq!(err, free_mark_rise_line("owner", &rise("m", 2, 5), "shape findings"), "the one rise, named as shape findings, and nothing else");
+        // A fall passes, and so does the committed count unchanged.
+        std::fs::write(dir.join(SHAPE), shape_document("owner", &[("m", 1)])).expect("a lowered working copy");
+        assert_eq!(run_step(&project, None, &Step::ShapeCounts), Ok(()), "a lowered count passes");
+        std::fs::write(dir.join(SHAPE), shape_document("owner", &[("m", 2)])).expect("the committed count");
+        assert_eq!(run_step(&project, None, &Step::ShapeCounts), Ok(()), "an unchanged count passes");
+        // Every library member is read, `HEAD`'s absence included: `app` gains
+        // a working copy with findings in a slice `HEAD` never saw, and both
+        // crates' rises are refused, sorted by crate name.
+        std::fs::write(dir.join(SHAPE), shape_document("owner", &[("m", 4)])).expect("owner risen again");
+        std::fs::create_dir_all(dir.join("app/docs/intent")).expect("dirs");
+        std::fs::write(dir.join("app/docs/intent/shape.md"), shape_document("app", &[("n", 3)])).expect("app's first working copy");
+        let err = run_step(&project, None, &Step::ShapeCounts).expect_err("both crates rose");
+        let lines: Vec<&str> = err.lines().collect();
+        assert_eq!(
+            lines,
+            [free_mark_rise_line("app", &rise("n", 0, 3), "shape findings"), free_mark_rise_line("owner", &rise("m", 2, 4), "shape findings")],
+            "every member's rises, by crate name, as shape findings"
+        );
     }
 
     #[test]
@@ -3380,7 +3679,7 @@ mod tests {
         // dropping the steps that answer with nothing. (`Step::Extra` answers
         // with nothing too, and is not one of these: its entry is its own
         // argument list, and a workspace may configure one that invokes cargo.)
-        for step in [Step::SyncCheck, Step::Shape, Step::FreeMarks, Step::Mutants, Step::Red, Step::LldChecks, Step::ForcedEdits] {
+        for step in [Step::SyncCheck, Step::Shape, Step::FreeMarks, Step::ShapeCounts, Step::Mutants, Step::Red, Step::LldChecks, Step::ForcedEdits] {
             assert!(args_of(&step).is_empty(), "{step:?}");
         }
     }

@@ -5786,6 +5786,352 @@ would apply to in the first place — every one of them is a single mechanical
 rule over a value already in hand, the shape `#[lid(free)]` exists to excuse
 temporarily, not the shape this ratchet's own claims take.
 
+### The shape finding count may never rise
+
+**Amendment 2026-09-23, burn-down 3.2's shape half — the free-mark half's own
+sequel.** `shape_report::document_path(crate_root: &Path) -> PathBuf`
+(`cargo-lid-rs/src/shape_report/mod.rs:407-409`) is where every library
+member's `docs/intent/shape.md` lives; `document_text`
+(`shape_report/mod.rs:579-588`) is what actually assembles one, stitching
+`document_for`'s own crate-wide `Rule`/`Findings` table and, only when a
+finding exists, its own `- `-prefixed finding lines (`shape_report/mod.rs:420-443`)
+to `slice_table_text`'s own per-slice `Slice`/`Level`/`Findings` table
+(`shape_report/mod.rs:543-546`) across exactly one blank line — a real
+document's own finding lines sit between the two tables, not beside either,
+verified directly against a committed one
+(`cargo-lid-rs/docs/intent/shape.md`, ninety-four `A` findings, two hundred
+seven `B`, ninety `V`, then the finding lines, then the slice table). The
+header this ratchet's own parser anchors on is `` `| Slice | Level |
+Findings |` ``, followed immediately by its own separator, `` `|---|---|---|`
+`` (`shape_report/mod.rs:545`) — `row_line`'s own
+`format!("| {slice} | {} | {count} |\n", spelled(level))` (`shape_report/mod.rs:556`)
+is the exact row shape a reader inverts, one row per slice the crate holds
+or a finding of `outcome` is attributed to (`slice_table_of`,
+`shape_report/mod.rs:495-518`), plus a synthetic `(no slice)` row wherever
+some finding is attributed to none (`no_slice_row`, `shape_report/mod.rs:562-564`).
+`Step::Shape` already runs in the Phase 7
+floor, in-process, immediately before `Step::Regen` (Behaviour: "The shape
+pass joins the floor," above), so by the time `Step::FreeMarks` — and now
+this step — run, the working tree already holds whatever `docs/intent/shape.md`
+this gate's own edits produced. Exactly as the trace ledger had no ratchet
+before burn-down 3.5's free-mark half landed, `docs/intent/shape.md`'s own
+per-slice findings counts have none today: `Step::Shape` itself only refuses
+a *denying* level (`ADenyingSliceWithAFindingFailsTheRun`), which most of
+this workspace's slices are not configured at, so a phase whose edits raise
+a slice's own findings count at `warn` is refused by nothing — the count is
+free to climb gate after gate with nothing at the gate saying so, the
+identical gap the free-mark half closed for `docs/intent/trace.md`.
+
+**Per slice, never per crate — and never the rule table.** `shape.md`
+carries two tables, not one: the crate-wide `Rule`/`Findings` table (`A`,
+`B`, `V`, `unparsable`, `unreachable`) and the per-slice
+`Slice`/`Level`/`Findings` table beneath it. The ratchet reads the second
+alone, for the identical reason the free-mark half reads `## <slice>`
+sections and never the trace document's own crate-wide ledger line: a
+crate-wide total would hide a finding moving from one slice's own leaf to
+another's inside the same crate, which the PO's own ruling for the
+free-mark half already refused once and refuses again here on the same
+ground. A brand-new slice, or a whole document new since `HEAD`, is held to
+the same rule an existing one is: its committed baseline is zero, because no
+row of that name exists in the committed table at all — `free_mark_rises`,
+reused unchanged (below), already reads absence this way, so nothing new is
+written for it.
+
+**Reuse, not duplication — evidence for each call.** The PO's own ruling
+asks this change to reuse `policy::document_at_head`, `working_document`,
+the rise comparison and the refusal rendering rather than write a second
+copy of any of them, deciding case by case, with evidence, whether a name
+that reads as free-mark-specific can still carry a shape-findings rise
+without any claim's own wording going false.
+
+`policy::document_at_head` and `working_document` (`policy.rs:1376-1387`,
+`mod.rs:1749-1751`) are reused exactly as they stand, with no signature
+change at all: both already take a bare `Path` and a `Project`, and neither's
+own claim — `APathPresentAtHeadAnswersSomeOfItsText`,
+`AFileAbsentAtHeadCountsAsNoCommittedTraceDocument`,
+`HeadItselfFailingToResolveRefusesRatherThanAnsweringZero`,
+`AnAbsentWorkingCopyAnswersNoDocumentTheSameAsAnAbsentCommittedOne` — asserts
+anything about what the path's *text* means; each is a fact about presence
+and content at a path, true of `docs/intent/shape.md` for exactly the reason
+it is true of `docs/intent/trace.md`. `AFileAbsentAtHeadCountsAsNoCommittedTraceDocument`'s
+own name says "trace document," a label this change's own second caller
+makes imprecise, but its *sentence* — "so a trace document new since the
+last gate commit reads every one of its slices as committed at zero" —
+states a consequence for one caller, not a universal description the claim
+itself asserts; the claim's own shall-statement is `Ok(None)` for a path
+`HEAD` does not hold, which stays true call for call. No rename is proposed
+for either leaf: a rename of a `pub` item this workspace's own claims
+already cite by name is exactly the cost the PO's ruling weighs against
+reuse, and neither leaf's wording would turn false by carrying a second
+caller.
+
+`FreeMarkRise` and `free_mark_rises` (`mod.rs:1700-1709`, `:1813-1819`) are
+reused unchanged too: the struct is already crate-agnostic (Behaviour: "The
+comparison," above — "which crate it belongs to is the caller's own
+bookkeeping, not this value's"), and the comparison itself reads two
+`BTreeMap<String, u32>`s and nothing else — no line of `free_mark_rises`'s
+own body, and no word of `ASlicesFreeCountRisingFromTheCommittedMapIsARise`,
+`ASliceAbsentFromTheCommittedMapIsComparedAgainstZero` or
+`ACountEqualToOrBelowTheCommittedOneIsNoRise`'s own sentences, says "free
+mark" rather than "count." `FreeMarkRise`'s own field docs ("The slice's
+free count at `HEAD`…") do, and stay slightly imprecise for this caller — a
+documentation debt accepted rather than fixed here (Deferred, below), since
+fixing it is a doc-comment edit on a `pub` type with no claim of its own to
+make false either way, and this change's own budget is the ratchet, not a
+naming pass over a type four other slices already cite.
+
+**Found on advisory review: `free_mark_rise_line`'s own rendering cannot be
+reused unmodified — its output text, not merely its name, would be false.**
+`free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise) -> String`
+(`mod.rs:1824-1829`) renders
+`"{crate_name}: slice `{}` free marks rose from {} at HEAD to {} in the
+working tree"` — literal words, not a label alone. Handed a shape-findings
+rise unmodified, this reads "owner: slice `phase` free marks rose from 100
+at HEAD to 109 in the working tree" for a slice whose *shape findings*, not
+its free marks, rose — a false sentence in a gate's own refusal, not merely
+an imprecise name a doc comment carries. Neither of the two claims already
+on this leaf and on `free_marks_refusal` (`mod.rs:1835-1841`) —
+`NoRiseAnywherePassesTheFreeMarksStep`,
+`AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts` — asserts the word
+"free marks" itself; both name only "the crate, the slice, the committed
+count and the new count," so **both functions gain one `noun: &str`
+parameter, spliced into the same format string in the same place, rather
+than a rename**: `free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise,
+noun: &str) -> String` and `free_marks_refusal(rises_by_crate:
+&[(String, Vec<FreeMarkRise>)], noun: &str) -> Result<(), String>`, the
+latter passing `noun` straight through to the former at its one call site.
+This is not the rename-and-alias machinery Phase 8 reserves for a claim's
+own name (Decisions, "The companion seat's claims file," above, has the
+general rule) — neither function's name changes, neither claim's name
+changes, and both keep every existing citation; only a parameter is added,
+exactly as `min_inputs_env`'s own landing widened `run_step`'s combined arm
+without renaming it (Shape, above). `free_marks_step` (`mod.rs:1718-1728`)
+passes `"free marks"` at its own call, unchanged in every other respect;
+this change's own `shape_counts_step` (below) passes `"shape findings"`.
+
+**This widening carries no new claim, and Phase 3 lands it complete, not
+`todo!()`'d.** Unlike `gate`'s own floor literal (Decisions, "`gate()`
+returns to `todo!()`," below), nothing about `free_mark_rise_line` or
+`free_marks_refusal` is red for this change to make green later: both
+already have a working body, both already pass their own two claims, and
+the widening changes neither claim's own wording, only the signature and
+the format string each renders — a pure signature cascade, the same kind
+`min_inputs_env`'s own landing already made across `run_step`'s combined
+arm without opening a red set of its own. Phase 3 therefore edits both
+signatures and both bodies in the same commit as the layer-0 skeleton, and
+updates every existing call site in the same commit, so nothing already
+gated regresses through the window before Phase 6: the production call
+inside `free_marks_step` (`mod.rs:1727`) and six test call sites
+(`mod.rs:2974`, `:2984`, `:2987-2989`, `:2997-2998`, `:3029`, `:3043`) —
+seven in all — each gain the literal `"free marks"` argument. Both existing
+validators — `any_rise_refuses_naming_the_crate_slice_committed_and_new_counts`
+and `no_rise_anywhere_passes_the_free_marks_step` (`mod.rs:2970-2999`) — stay
+green throughout, and neither assertion itself changes, since neither ever
+tested for the word "free marks" — only for the crate, the slice, and the
+two counts, which the widened line still names in the same order.
+
+**Whether the synthetic `(no slice)` row counts as a slice for this ratchet:
+yes, un-special-cased, by the same reading that keeps the crate-wide
+preamble out.** `no_slice_row` (`shape_report/mod.rs:562-564`) writes a row
+named literally `(no slice)` wherever some finding is attributed to none;
+nothing above reads a row's own name to decide whether it belongs in the
+map, only which *table* it sits in — `shape_slice_rows` (below) is anchored
+on the `Slice`/`Level`/`Findings` header, not on any row's own text, so
+`(no slice)`'s row parses exactly as any named slice's does and joins the
+map under that literal key. This is deliberate, not an oversight left for
+Deferred: filtering it out by name would be a second reading of what a row
+means beyond which table it belongs to, the reading `CLAUDE.md`'s own
+constraint against a second name-resolution pass already warns against in
+spirit, and an unattributed finding's own count rising is not a fact this
+ratchet should let through unratcheted — it is still a real regression in
+what the shape pass found, homeless or not.
+
+**The parser: two new leaves and one composing function, over the document
+as plain text — four claims, none reachable except through its own
+header.** `shape_slice_rows(text: &str) -> Vec<&str>` finds `text`'s own
+`` `| Slice | Level | Findings |` `` header line, immediately followed by
+its own `` `|---|---|---|` `` separator (`shape_report/mod.rs:545`), and
+returns every line *after that separator*, in order, up to the first line
+that does not itself begin with a pipe, or the text's end — never the
+crate-wide `` `| Rule | Findings |` `` table above it, whose own header
+shares the word "Findings" but neither "Slice" nor a three-cell row shape,
+and never a row of a document that carries no such header-and-separator
+pair at all, which answers the empty list with nothing special-cased. This
+is a real decision, not housekeeping, on the same advisory-review ground "an
+absent working copy" and "a section's own heading" already stand on above: a
+naive scan for any line shaped like a pipe row, without anchoring on the
+header, would pick up the rule table's own two-cell rows too, which the
+second parser leaf below would then have to refuse as malformed rather than
+never seeing at all — wrong for a reason the header anchor makes unnecessary
+to reach. **Landed differently at Phase 7, on a check 12 finding:** the
+stop condition tests only that a line *begins* with a pipe, not that it
+both begins and ends with one — the ends-with half was unobservable (an
+`&&`-to-`||` mutant of it survived) and, worse, harmful: a malformed row
+missing its closing pipe would have silently ended the table under the
+original rule, dropping every count after it, where the landed rule instead
+hands that row on to `shape_finding_count` (below), which refuses it by
+name. **Claims:** `TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable`,
+proposed, on `shape_slice_rows` and, so a mutant of the composing function's
+own body is reachable through more than the empty-map case alone, on
+`shape_counts_by_slice` (below) too — validated over a document holding both
+tables, asserting the returned rows, and the map `shape_counts_by_slice`
+answers from them, are exactly the slice table's own and none of the rule
+table's; `ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap`, proposed,
+on `shape_slice_rows` and on `shape_counts_by_slice` — validated over the
+empty string and over a document holding only the rule table, both
+answering the empty map.
+
+`shape_finding_count(path: &Path, row: &str) -> Result<(String, u32),
+String>` is where the second decision lives: `row` trimmed of its own
+leading and trailing pipes, split on the pipe that remains, each cell
+trimmed — exactly three cells answers the first as the slice and the third
+parsed as `u32`; anything else — not exactly three cells, or a third that
+does not parse — is refused, naming `path` and the row's own first cell,
+which a row beginning with a pipe (`shape_slice_rows` never hands this leaf
+anything else) always has, since `str::split` on any text, the empty string
+included, never yields zero pieces — there is no "the row carries no first cell"
+branch to write, and none is claimed. Mirrors `free_count_in_section`'s own
+refusal shape (Behaviour: "The parser," above) rather than answering a count
+of zero for a row it could not read, which would hide exactly the drift
+this ratchet exists to catch. **Claims:**
+`AWellFormedShapeTableRowAnswersItsSlicesFindingsCount`, proposed, on
+`shape_finding_count` — validated over a well-formed row with a multi-digit
+count and a zero count each; `AMalformedShapeTableRowRefusesNamingTheFileAndSlice`,
+proposed, on `shape_finding_count` — validated over a row with two cells,
+four cells, and a non-numeric third cell, each refused naming the path and
+the row's own first cell.
+
+`shape_counts_by_slice(path: &Path, text: &str) -> Result<BTreeMap<String,
+u32>, String>` composes the two — `shape_slice_rows(text).into_iter().map(|row|
+shape_finding_count(path, row)).collect()` — one unit of work, no branch of
+its own, a `BTreeMap` so a later comparison and refusal both read slices in
+one deterministic order, the identical reason `free_marks_by_slice` collects
+into one. Unlike `free_marks_by_slice`, which cites only its own two
+parser-level claims, `shape_counts_by_slice` cites three:
+`TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable` and
+`ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap` (both above), plus
+`TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument` (The
+step, below) — found on a real `cargo mutants` run against an earlier draft
+of this function, whose empty-map claim alone left a mutant of the
+non-empty, well-formed path unreachable: check 12 plans a mutant's
+validators from the mutated function's own citation list, and a citation
+list of one empty-document claim gives it only the empty-document fixture
+to run. The added citations widen that pool to the both-tables fixture and
+the step's own end-to-end test, each of which exercises the composing
+function's non-empty path from a different angle, mirroring "A narrow
+citation narrows the mutant plan" (a prior slice's own finding). Lives
+in `mod.rs`, beside `run_step` and `Step`, the same private-mechanism
+standing `free_marks_by_slice` already has.
+
+**The step: one arm, one small composing pair, reusing the comparison and
+the widened refusal — and where it sits in the floor.**
+`crate_shape_count_rises(project: &Project, path: &Path) ->
+Result<Vec<FreeMarkRise>, String>` mirrors `crate_free_mark_rises` exactly,
+`shape_counts_by_slice` standing in for `free_marks_by_slice`:
+`policy::document_at_head(project, path)?.unwrap_or_default()` for the
+committed text, `working_document(project, path)?.unwrap_or_default()` for
+the working one, both parsed by `shape_counts_by_slice` and compared by the
+reused, unchanged `free_mark_rises`. `shape_counts_step(project: &Project)
+-> Result<(), String>` mirrors `free_marks_step`:
+`policy::library_member_documents(project, crate::shape_report::document_path)?`
+— the exact leaf and the exact document-path function `tolerated_document_paths`
+already chains for the staged set (`policy.rs:865-868`) — zipped against
+`project.library_members()` in the same order, each pair mapped through
+`crate_shape_count_rises`, sorted by crate name, handed to
+`free_marks_refusal(&rises_by_crate, "shape findings")` — the one call site
+in this whole change that supplies the literal noun the widening in
+Behaviour above exists to carry, and the claim below states it by name
+rather than leaving "which noun" to a reader's inference: **when
+`run_step` runs `Step::ShapeCounts` over a project, every library member's
+committed and working `docs/intent/shape.md` are compared per slice — each
+crate's own `Slice`/`Level`/`Findings` table, never its rule table above it
+— and the step answers `free_marks_refusal`'s own result, naming any rise's
+crate, slice, committed count and new count as shape findings, never as
+free marks.** Both new functions cite
+`TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument`,
+proposed, reachable through the step's own end-to-end fixture test alongside
+`run_step`'s new arm, `Step::ShapeCounts => shape_counts_step(project)` —
+the identical form `Step::FreeMarks`'s own arm already takes. The "as shape
+findings, never as free marks" clause is not decoration: the step's own
+end-to-end test (Validators, below) asserts the refusal's line equals
+`free_mark_rise_line("owner", &rise(…), "shape findings")` exactly, not
+merely that it names the right crate, slice and counts, so a
+`shape_counts_step` that passed `"free marks"` by copy-paste, or dropped the
+argument to call a stale two-parameter signature, fails this claim's own
+validator directly rather than a separate one nobody wrote. `args_of`'s
+exhaustive match (`mod.rs:1560`) gains `Step::ShapeCounts` beside
+`Step::SyncCheck`, `Step::Shape`, `Step::FreeMarks`, `Step::Mutants`,
+`Step::Extra(_)`, `Step::Red`, `Step::LldChecks` and `Step::ForcedEdits`: the
+step invokes no cargo at all. `gate_job::job_step`'s own exhaustive match
+(`gate_job.rs:722-738`) gains `Step::ShapeCounts` on the same delegating
+list every other undiverted step already sits on, the identical one-line
+addition `Step::FreeMarks`'s own landing made there.
+
+Placed immediately after `Step::FreeMarks` in the floor: `[…, Shape, Regen,
+LibTests, FreeMarks, ShapeCounts, (Package), SyncCheck, Mutants, …]`. The
+dependency this step has on a freshly written working copy is satisfied the
+moment `Step::Shape` has run once, earlier in the same floor, not only when
+this step sits immediately behind it — the identical fact
+`TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor`'s own
+placement already rests on for `Step::Regen`'s write, satisfied long before
+`Step::FreeMarks` runs. Running this step immediately after `Step::Shape`
+instead — the other placement the burn-down plan named — would insert a
+step between `Step::Shape` and `Step::Regen`, falsifying
+`TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`'s own
+sentence for no gain the freshness requirement needs; immediately after
+`Step::FreeMarks` asks nothing of that claim at all, and groups the
+workspace's two ratchets together, cheapest-first, ahead of the package,
+sync and mutation steps, the identical "a rise is a few git reads and a text
+parse, cheaper than a tarball build or a quarter-hour mutation run"
+reasoning "Where the free-marks step runs in the floor" (Decisions, above)
+already gives for its own placement. **Claims:**
+`TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`,
+proposed, on `plan`/`gate`, alongside the three existing "immediately
+after/before" claims this floor already carries.
+
+**Validators: the pure leaves take inline strings; the arm mirrors the
+free-marks step's own end-to-end test.** `shape_slice_rows`,
+`shape_finding_count` and `shape_counts_by_slice` are validated the way
+`slice_sections` and `free_count_in_section` already are — hand-built
+document strings in the test body, no `Project`, no fixture.
+`crate_shape_count_rises` and `shape_counts_step` need no fixture of their
+own beyond the reused `free_mark_rises`; the step's own arm is validated the
+way `the_free_marks_step_runs_the_ratchet_over_every_library_member` already
+is (`mod.rs:3014-3045`), one step further to exercise the noun by name — over
+`fixture::two_member_workspace`, `owner`'s own `docs/intent/shape.md` written
+by hand with a `Slice`/`Level`/`Findings` table carrying one slice's count,
+committed, `app` left exactly as the fixture leaves it with no shape
+document at all, standing in for a library member with none.
+`run_step(&project, None, &Step::ShapeCounts)` asserted `Ok(())` as
+committed; then, once the working copy's count is edited upward, asserted
+`Err` equal to `free_mark_rise_line("owner", &rise("m", 2, 5), "shape
+findings")` exactly — not merely `in_order`'s own looser check, which a
+`free_marks_step`-copied body that hard-codes `"free marks"` would also
+pass — so this one assertion is what actually distinguishes "the widening
+reached this call site" from "it did not"; then `Ok(())` again once the
+count is edited back down or left unchanged, the fall the burn-down itself
+is; then, mirroring the free-marks test's own last step, `app` gains a
+working copy with findings in a slice `HEAD` never saw while `owner` rises
+again, and the refusal's lines are asserted equal to
+`[free_mark_rise_line("app", &rise(…), "shape findings"), free_mark_rise_line("owner",
+&rise(…), "shape findings")]` in that order — both crates risen, sorted by
+crate name, the same fact `crate_shape_count_rises`'s own sort exists to
+guarantee.
+
+**Every claim this change adds is controlled language, none `#[lid(free)]`
+— for Phase 2.** The six claims above —
+`TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable`,
+`ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap`,
+`AWellFormedShapeTableRowAnswersItsSlicesFindingsCount`,
+`AMalformedShapeTableRowRefusesNamingTheFileAndSlice`,
+`TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument` and
+`TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`
+— carry no `#[lid(free)]`, the same standing the free-mark half's own
+fifteen claims already have: a burn-down closing free marks elsewhere is no
+place to open new ones, and none of the six names a claim
+`Pattern::Ubiquitous` would apply to — each is a single mechanical rule over
+a value already in hand.
+
 ### Bounding the synchronous channels
 
 **Two more channels hand an agent a capture with no bound at all, and the
@@ -6363,8 +6709,14 @@ document does not imply it.
 | `slice_sections(text: &str) -> Vec<(String, String)>` | **New.** Splits `text` at each `## ` line into `(slice name, section body)` pairs; text before the first `## ` line — the crate-wide preamble — belongs to no section. **Cited, on advisory review, not left as uncited mechanism**: which lines belong to a section and which do not is a real decision a mutant could get wrong silently, so it carries the same claim `free_marks_by_slice` does rather than leaving the branch unclaimed |
 | `free_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, String>` | **New.** The second decision in the parser: a section's first `Claims: ` line splits on `", "` into three fields, the middle stripped of `" free"` and parsed as `u32`; anything that does not invert `ledger_line`'s shape cleanly is refused naming `path` and `slice`, never read as zero |
 | `FreeMarkRise { slice: String, committed: u32, working: u32 }`, `free_mark_rises(committed: &BTreeMap<String, u32>, working: &BTreeMap<String, u32>) -> Vec<FreeMarkRise>` | **New.** One rise, crate-agnostic; the comparison walks `working` alone and keeps a slice whose count there is *strictly greater than* `committed.get(slice).copied().unwrap_or(0)` — one clause covering "present in both, compared by value" and "absent from `committed`, compared against zero," and validated with an unchanged and a lowered slice too, so a `>=` mutant cannot survive unnoticed (Behaviour: "The comparison," above) |
-| `free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise) -> String`, `free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)]) -> Result<(), String>` | **New.** The step's whole answer over every crate's rises at once — `red_verdict`'s own shape (`mod.rs:1844-1854`), pass when nothing rose, otherwise the joined lines naming every crate, slice, committed count and new count. Both cited with the same refusal claim: the naming is `free_mark_rise_line`'s own body, and citing only its caller would leave a mutant of the rendering itself outside check 12's reach |
+| `free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise, noun: &str) -> String`, `free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)], noun: &str) -> Result<(), String>` | **New.** The step's whole answer over every crate's rises at once — `red_verdict`'s own shape (`mod.rs:1844-1854`), pass when nothing rose, otherwise the joined lines naming every crate, slice, committed count and new count. Both cited with the same refusal claim: the naming is `free_mark_rise_line`'s own body, and citing only its caller would leave a mutant of the rendering itself outside check 12's reach. **Widened in Phase 3:** both leaves gained one more parameter, `noun: &str`, now reflected in this row's own checked signatures; the row below carries the same widened signature in prose and the shared note on the second hand edit both rows needed |
 | `crate_free_mark_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String>`, `free_marks_step(project: &Project) -> Result<(), String>` | **New.** One crate's own rises — `policy::document_at_head(project, path)?.unwrap_or_default()` for the committed text and `working_document(project, path)?.unwrap_or_default()` for the working one (a file absent at `HEAD`, a file absent from the working tree, and a slice absent from either are all the same fact from here on) — and the step's own body: `policy::library_member_documents(project, policy::trace_document_path)?` zipped against `project.library_members()`, mapped through the former and sorted by crate name (`publishers`'s own `.sort()`, `mod.rs:2384-2388`), handed to `free_marks_refusal`. Both cite `TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember`, reachable through the step's own end-to-end fixture test, alongside `run_step`'s arm |
+| `Step::ShapeCounts` | **New.** The shape-finding ratchet, in the Phase 7 floor immediately after `Step::FreeMarks` (Behaviour: "The shape finding count may never rise," above; Decisions: "Where the shape-counts step runs in the floor," below). Carries no data and needs none, and invokes no cargo: `run_step`'s arm calls `shape_counts_step(project)` in-process, joining `Step::SyncCheck`, `Step::Shape`, `Step::FreeMarks`, `Step::Mutants`, `Step::Extra(_)`, `Step::Red`, `Step::LldChecks` and `Step::ForcedEdits` on the set `args_of` answers with nothing. Cites `TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument`, proposed (Decisions, below): a `Step::ShapeCounts => Ok(())` arm would satisfy every other rule this table names for the step and still fail this one |
+| `shape_slice_rows(text: &str) -> Vec<&str>` | **New.** The `Slice`/`Level`/`Findings` table's own row lines, found only under that table's own header and separator — never the crate-wide rule table's, which shares "Findings" but not "Slice" in its own header. Everything after the separator, up to the first line that does not itself begin with a pipe, or the text's end, is one row, in order; a document with no such header-and-separator pair answers the empty list. **Cited, on advisory review, not left as uncited mechanism**, the same standing `slice_sections` has: which lines belong to the table and which do not is a real decision a mutant could get wrong silently. **Landed with a begins-with-only stop, not a begins-and-ends-with one**, on a check 12 finding at Phase 7 (Behaviour: "The parser," above): the ends-with half was an unobservable, harmful mutant surface — a malformed row missing its closing pipe would have silently ended the table rather than reaching `shape_finding_count` to be refused by name |
+| `shape_finding_count(path: &Path, row: &str) -> Result<(String, u32), String>` | **New.** One row's own slice and findings count: `row` trimmed of its leading and trailing pipes, split on the pipe that remains, each cell trimmed — exactly three cells answers the first as the slice and the third parsed as `u32`; anything else is refused, naming `path` and the row's own first cell, which a row beginning with a pipe always has |
+| `shape_counts_by_slice(path: &Path, text: &str) -> Result<BTreeMap<String, u32>, String>` | **New.** One shape document's findings count per slice, from its own rendered `Slice`/`Level`/`Findings` table — the exact inverse of `shape_report::row_line`'s own `format!` shape (`shape_report/mod.rs:555-557`). Composes `shape_slice_rows` and `shape_finding_count` (above); a document with no such table answers the empty map with nothing special-cased for it. Cites `TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable`, `ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap` and `TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument` (below) — three, not the two `free_marks_by_slice` carries, found on a real mutants run against an earlier draft (Behaviour: "The parser," above). Lives in `mod.rs`, beside `run_step` and `Step` — the step's own private mechanism, the way `free_marks_by_slice` is |
+| `crate_shape_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String>`, `shape_counts_step(project: &Project) -> Result<(), String>` | **New.** One crate's own rises, mirroring `crate_free_mark_rises`/`free_marks_step` exactly, `shape_counts_by_slice` in place of `free_marks_by_slice` and `crate::shape_report::document_path` in place of `policy::trace_document_path`: `policy::library_member_documents(project, crate::shape_report::document_path)?` zipped against `project.library_members()`, mapped through the former and sorted by crate name, handed to `free_marks_refusal(&rises_by_crate, "shape findings")`. Both cite `TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument`, reachable through the step's own end-to-end fixture test, alongside `run_step`'s arm |
+| `free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise, noun: &str) -> String`, `free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)], noun: &str) -> Result<(), String>` | **Widened in Phase 3** (Behaviour: "Found on advisory review," above): both gained one more parameter, `noun: &str`, spliced into the same format string in the same place — `free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise, noun: &str) -> String`, `free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)], noun: &str) -> Result<(), String>` — unchanged names, unchanged claims, unchanged call sites otherwise: `free_marks_step` passes `"free marks"`, `shape_counts_step` passes `"shape findings"`, so the rendered line names what actually rose rather than always naming free marks. This row's own checked cell and the row above now carry the widened signature that landed in source, the second hand edit both rows needed once Phase 3 landed it — the orchestrator's own edit, made before Phase 5, the same standing "Shape rows need a second edit after Phase 3" already states |
 | `Step::Mutants` | The one step whose argument is not data. Never itself the thing a poll waits on — the *whole* plan is what runs detached (The gate runs detached, below), not this step alone. `run_step`'s own arm is unchanged by detachment: it always calls `mutants::run(&["--diff-base", mutation_base(project)?])` with the fixed default paths and blocks — a human's or CI's own bare `phase-check 7` reaches only this arm. The keyed paths belong to `gate_job::run_job` alone (below), which diverts this one step to `mutants::run_at` with `gate_job::prepared_paths(project, key)?`'s paths instead of calling `run_step` for it |
 | `Step::Extra(Vec<String>)` | One entry of the workspace's `gate_extra`: the program and its arguments, carried as data on the variant. `args_of` answers nothing for it, so no rule about a cargo invocation is asserted of a step that invokes no cargo |
 | `Step::ForcedEdits` | Phase 2's second step, after `Step::Check`. Carries no data: `run_step`'s arm takes the slice the same way `Step::Red`'s already does (`slice.ok_or(NO_SLICE)?`) and calls `policy::forced_edits_account_for(project, slice)`, which resolves `SliceCrates` and `SliceCode` itself at run time — exactly as `Step::Mutants` resolves `mutation_base` and `Step::Red` resolves `check_red`'s own inputs. `args_of` answers nothing for it, the same reason it answers nothing for `Step::Extra` — and belongs beside `Step::SyncCheck`, `Step::Mutants`, `Step::Red` and `Step::LldChecks` on `mod.rs:2386`'s own enumeration of the steps that invoke no cargo, which does not yet name it |
@@ -6767,6 +7119,12 @@ from the manifest," above) adds its own decisions, below.
 | Whether an absent working copy is an error or the empty document | The empty document — `working_document` answers `None`, `crate_free_mark_rises` folds it to `""` the same way it folds `document_at_head`'s `None` | A required `std::fs::read_to_string`, refusing when it fails (this document's own first draft) | **BLOCKER, found on advisory review.** `lid-rs-macros` is a library member with no `intent_graph!()` call and so no `docs/intent/trace.md` ever, committed or working (Behaviour, "BLOCKER found on advisory review," above, has the full citation trail). A required read refuses every gate, on every crate, from the moment this step lands — not a rise, a hard `Err` over a file that will never exist. The empty document costs nothing a real crate's own document does not already tolerate: `free_marks_by_slice("")` already answers the empty map for the "no sections" case, so a working copy with nothing in it and a working copy that is not there at all reach the identical map by the identical path. **Claims:** `AnAbsentWorkingCopyAnswersNoDocumentTheSameAsAnAbsentCommittedOne` (Behaviour, above), on `working_document`. |
 | Citing the rendering leaf, not just its caller | `free_mark_rise_line` cites `AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts` directly, alongside `free_marks_refusal` | Citing the claim on `free_marks_refusal` alone, the way a first draft of this row had it | On advisory review: the naming a rise's refusal must do — crate, slice, both counts — is `free_mark_rise_line`'s own body, not `free_marks_refusal`'s; a mutant that broke the rendering (dropped a field, swapped committed and working) while `free_marks_refusal`'s own join-and-branch logic stayed correct would be a mutant of `free_mark_rise_line` that no validator cited only on its caller can be relied on to reach, since check 12 plans a mutant's validators from the mutated function's own citation list, not its caller's. Citing both closes that gap the same way "A narrow citation narrows the mutant plan" (a prior slice's own finding) already states the rule. |
 | How the free-marks step runs | In-process: `run_step`'s new arm calls `free_marks_step(project)` directly, the way `Step::Shape`'s already calls `crate::shape_report::report(project)` | A `cargo lid-rs free-marks` subprocess, `cargo_step`'s own path with a bespoke argument list | The hook is `cargo-lid-rs` itself with the `Project` already loaded and every leaf this step needs already linked in; a subprocess would only re-resolve which `cargo-lid-rs` binary happens to be on `PATH` — which can lag the tree ("Stale hook binary gap," a prior slice's own finding, and Deferred item 42, below, names the concrete instance this very change hits) — for no work a subprocess does that an in-process call does not. `args_of(&Step::FreeMarks)` therefore answers nothing, joining `Step::LldChecks`, `Step::SyncCheck`, `Step::Shape`, `Step::Mutants`, `Step::Red` and `Step::ForcedEdits`. `gate_job::job_step`'s exhaustive match (`gate_job.rs:722-738`) gains `Step::FreeMarks` on the same delegating list every other undiverted step already sits on — `super::run_step(project, Some(slice), step)`, unchanged — the identical one-line addition `Step::Shape`'s own landing made there ("How the shape step runs," above). **Claims:** none beyond `TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember` ("The `Step::FreeMarks` arm's own claim," above); this row is mechanism, and the arm it describes already carries the claim. |
+| Where the shape-counts step runs in the floor | Immediately after `Step::FreeMarks` — `[…, Shape, Regen, LibTests, FreeMarks, ShapeCounts, (Package), SyncCheck, Mutants]` | Immediately after `Step::Shape`, ahead of `Step::Regen` | The step reads `Step::Shape`'s own freshly written working-tree `shape.md`, but that dependency is satisfied the moment `Step::Shape` has run once anywhere earlier in the floor, not only when this step is its immediate neighbour — the same fact `Step::FreeMarks`'s own placement already rests on for `Step::Regen`'s write. Sitting immediately after `Step::Shape` instead would insert a step between it and `Step::Regen`, falsifying `TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`'s own sentence for no gain the freshness requirement needs. Immediately after `Step::FreeMarks` groups the workspace's two ratchets together, cheapest-first, ahead of the package, sync and mutation steps — the identical reasoning "Where the free-marks step runs in the floor" (above) already gives for its own placement. **Claims:** `TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`, proposed, on `plan`/`gate`. |
+| Reusing the free-marks machinery, leaf by leaf | `policy::document_at_head`, `working_document`, `FreeMarkRise` and `free_mark_rises` reused unchanged; `free_mark_rise_line` and `free_marks_refusal` widened with one `noun: &str` parameter; only the parser (`shape_slice_rows`, `shape_finding_count`, `shape_counts_by_slice`) and the step's own pair (`crate_shape_count_rises`, `shape_counts_step`) are new | Reuse every leaf unmodified, format string included; duplicate a second `FreeMarkRise`/rendering/refusal specific to shape counts | Unmodified reuse of `free_mark_rise_line` prints a literally false sentence — "free marks rose" for a shape-findings rise (Behaviour, "Found on advisory review," above) — which none of the read-and-compare leaves' own claims would forbid, since none of *their* wording says "free mark" at all, but the rendering leaf's own output text does. Duplicating a second rendering/refusal pair is what the PO's own ruling explicitly rules out ("REUSE, do not duplicate"), and would leave two refusal formats to keep in sync for one workspace's worth of ratchets. Widening the two rendering leaves with one parameter is neither: no name changes, no claim changes, no second copy — the cheapest fix the false-text finding actually requires. |
+| Whether the synthetic `(no slice)` row is a slice for this ratchet | Yes, un-special-cased: it parses through `shape_slice_rows`/`shape_finding_count` exactly as any named slice's row does, and joins the map under that literal key | Filtering it out by name before comparing | `shape_slice_rows` is anchored on which *table* a row sits in, never on a row's own name — filtering `(no slice)` out would be a second, name-based reading of what a row means, in the same spirit `CLAUDE.md`'s own constraint against a second name-resolution pass warns against; and an unattributed finding's own count rising is a real regression in what the shape pass found, not one this ratchet should let through merely for having no slice to its name. |
+| Anchoring the parser on the slice table's own header, not a bare pipe-row scan | `shape_slice_rows` finds `text`'s own `Slice`/`Level`/`Findings` header line (`shape_report/mod.rs:545`, three cells), immediately followed by its own separator line, and reads only the rows after that separator | Scan the whole document for any line shaped like a pipe row, wherever it sits | `document_text` (`shape_report/mod.rs:579-588`) renders the crate-wide `Rule`/`Findings` table's own two-cell rows in the identical pipe-bounded shape a bare scan would also match, with the finding lines (never pipe-bounded) sitting between the two tables in a real document. Anchoring on the slice table's own header, rather than a bare shape scan, is what keeps the rule table's rows from ever reaching `shape_finding_count` at all, rather than reaching it and being refused as malformed by a parser that never should have looked at them in the first place. **Claims:** `TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable`, proposed, on `shape_slice_rows` and `shape_counts_by_slice`. |
+| The `Step::ShapeCounts` arm's own claim | Cited: `run_step`'s `Step::ShapeCounts` arm cites `TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument` (proposed) — precedent `TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember`, cited on `Step::FreeMarks`'s arm the same way ("The `Step::FreeMarks` arm's own claim," above) | *First and only reading considered*: an uncited arm, on the reasoning already rejected for `Step::Shape` and `Step::FreeMarks` | Every arm `run_step` dispatches on already carries a claim reachable through its own citation list; an uncited `Step::ShapeCounts => Ok(())` arm would be exactly the branch the dispatch/work rule warns nobody wrote a requirement for. **Claims:** `TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument`, proposed: when `run_step` runs `Step::ShapeCounts` over a project, every library member's committed and working `docs/intent/shape.md` are compared per slice — each crate's own `Slice`/`Level`/`Findings` table, never its rule table above it — and the step answers `free_marks_refusal`'s own result, naming any rise's crate, slice, committed count and new count as shape findings, never as free marks. Cited on `run_step`, on `crate_shape_count_rises`, and on `shape_counts_by_slice` (Shape, above). Its own validator asserts a rise's line equal to `free_mark_rise_line("owner", &rise(…), "shape findings")` exactly (Behaviour: "The step," above), so passing `"free marks"` or ignoring the noun fails this claim's own test directly. |
+| How the shape-counts step runs | In-process: `run_step`'s new arm calls `shape_counts_step(project)` directly, the way `Step::FreeMarks`'s already calls `free_marks_step(project)` | A `cargo lid-rs shape-counts` subprocess, `cargo_step`'s own path with a bespoke argument list | The hook is `cargo-lid-rs` itself with the `Project` already loaded and every leaf this step needs already linked in — the identical reasoning "How the free-marks step runs" (above) already gives, including the same stale-binary risk a subprocess would reintroduce (Deferred item 45, below, names the concrete instance this very change hits). `args_of(&Step::ShapeCounts)` therefore answers nothing, joining `Step::LldChecks`, `Step::SyncCheck`, `Step::Shape`, `Step::FreeMarks`, `Step::Mutants` and `Step::Red`. `gate_job::job_step`'s exhaustive match gains `Step::ShapeCounts` on the same delegating list every other undiverted step already sits on — the identical one-line addition `Step::FreeMarks`'s own landing made there. **Claims:** none beyond `TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument` ("The `Step::ShapeCounts` arm's own claim," above); this row is mechanism, and the arm it describes already carries the claim. |
 
 ### Cascade onto existing floor-order tests
 
@@ -6938,6 +7296,96 @@ same edit its own paragraph above already names in different words; this
 entry cross-references rather than repeats it, so a reader scanning this
 list for "which tests change" finds all four staged-set tests in one
 place.
+
+### Cascade onto existing floor-order tests, a third time
+
+**This change (2026-09-23, the shape half) cascades onto the same tests a
+third time, plus the same claim's sentence a third time, plus a new test
+mirroring the free-marks step's own.** `phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once`
+(`mod.rs:2571`) and `a_gate_with_nothing_to_package_names_no_package_step`
+(`mod.rs:2616`) each need `Step::ShapeCounts` inserted immediately after
+`Step::FreeMarks` — before `Step::Package(…)` in the first, before
+`Step::SyncCheck` in the second. `a_gate_with_nothing_to_package_names_no_package_step`'s
+own regression guard (`mod.rs:2658`), which already reads
+`(Some(&Step::FreeMarks), Some(&Step::SyncCheck))` as the package step's
+neighbours, is reworded a second time to `(Some(&Step::ShapeCounts),
+Some(&Step::SyncCheck))` — the fact it names becomes false the moment a
+step lands between `Step::FreeMarks` and `Step::SyncCheck`, exactly the
+reason it was reworded once already when the free-marks step itself landed
+behind the package step; its own `assert_eq!` message literal is reworded
+alongside the tuple, from "…between the free-marks step and `sync
+--check`…" to "…between the shape-counts step and `sync --check`…," the
+identical reasoning the free-mark half's own landing gives for keeping a
+regression guard's own text accurate. The comment introducing that same
+guard (`mod.rs:2646`, "…in its own place between the free-marks step and
+`sync --check`…") carries the identical words and is reworded a second time
+alongside it, for the identical reason: a comment that still named the old
+neighbour once the test's own assertion no longer does would be exactly the
+drift a regression guard's surrounding prose should not accumulate either.
+
+`the_free_marks_step_runs_immediately_after_lib_tests_in_the_phase_seven_floor`
+(`mod.rs:2799-2827`) is **unaffected**, by the same reasoning
+`the_shape_step_runs_immediately_before_the_regen_step_in_the_phase_seven_floor`
+already stood on for the free-mark half's own landing: it reads the
+free-marks step's own position as adjacent to `Step::LibTests` behind it and
+ahead of the package, sync, mutation and extra steps as a set — inserting
+`Step::ShapeCounts` between the free-marks step and that set changes neither
+fact, since `Step::ShapeCounts` is not itself a member of the set the test
+checks. A new test, `the_shape_counts_step_runs_immediately_after_the_free_marks_step_in_the_phase_seven_floor`,
+takes the identical form for the new step: exactly one `Step::ShapeCounts`
+in the floor, immediately behind `Step::FreeMarks`, ahead of the package,
+sync, mutation and extra steps as a set, and absent from every phase but
+Seven.
+
+`cargo_steps() -> [Step; 7]` (`mod.rs:3363`) is **unaffected**:
+`Step::ShapeCounts` invokes no cargo, so it does not belong in the
+fixed-size array and the array's own size does not change.
+`every_cargo_step_is_locked`'s own second loop (`mod.rs:3369-3384`), over
+the steps `args_of` answers with nothing, gains `Step::ShapeCounts` beside
+`Step::FreeMarks` — the identical, now-third instance of the gap
+`Step::Shape`'s own landing first left and closed for itself at its own
+Phase 5.
+
+`PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish`'s
+sentence (`spec.rs:116-121`) is reworded a third time, same name, still no
+alias — a sentence edit is no rename — to read "…lib tests, free marks,
+shape counts, then, only when the workspace has a publishing member, one
+`cargo package`…," inserting "shape counts" in the one place the floor's own
+order puts it. Its validator, already gaining `Step::ShapeCounts` in its
+literal vector above, needs no second, separate edit for the wording
+itself, the same economy the free-mark half's own landing already banked
+twice on this claim.
+
+**`gate()` returns to `todo!()` at this change's own Phase 3, exactly as the
+`Step::LldChecks`, `Step::Shape` and `Step::FreeMarks` amendments before
+it.** `gate`'s own body changes — its floor literal gains
+`Step::ShapeCounts` — so Phase 3 skeletons it back to `todo!()`, following
+this document's own standing precedent, invoked here for the third time.
+Every call to `plan(Phase::Seven, ..)` panics against that `todo!()` until
+Phase 6 restores the real body, which is exactly the red state Phase 5 needs
+from the two reworded literal-vector tests and the new placement test, once
+each expects `Step::ShapeCounts`: not a wrong answer from a half-finished
+skeleton, but no answer at all, which is what makes all three citable in
+this change's red set rather than merely edited alongside it. `gate_job::job_step`'s
+own exhaustive match also gains `Step::ShapeCounts` — delegating straight to
+`run_step`, the same one-line addition `Step::FreeMarks`'s own landing made
+there — and one this change's Phase 4 makes alongside the floor edit rather
+than a phase of its own, since `job_step` cites no claim this change adds or
+reworks.
+
+**No cascade onto the staged-set tests.** Unlike the shape pass and the
+regen, this step and the free-marks step before it write nothing:
+`Step::ShapeCounts` only reads `docs/intent/shape.md`, committed and
+working, and answers a refusal or nothing. The three staged-set tests the
+shape pass's own landing touched (`the_stop_stages_both_crates_staged_paths`,
+`the_bumps_root_files_join_the_staged_set_at_phase_seven_only`, and the
+regen's own validator's second assertion, all above under "Cascade onto
+existing staged-set tests") are **unaffected** by this change for the same
+reason `Step::FreeMarks` never touched them either:
+`TheRegeneratedShapeDocumentsJoinTheStagedSetAtPhaseSevenOnly`
+(`policy.rs:828-831`) already put `docs/intent/shape.md` in the staged set
+at `Step::Shape`'s own landing, and nothing about a step that only *reads*
+the document changes what is staged.
 
 ## Open Questions & Future Decisions
 
@@ -7855,6 +8303,33 @@ The defect blocks **two** of the remaining slices, not one: slice 18
     binary is refreshed — the same bootstrap gap every new floor step this
     document's precedents describe has had (`Step::Shape`'s and `Step::Regen`'s
     own landings included) and neither of them closed either.
+43. `FreeMarkRise`'s own field docs ("The slice's free count at `HEAD`…",
+    "…free count in the working tree…") still read as free-mark-specific
+    prose now that a second caller feeds it shape-findings counts. Not fixed
+    here: `FreeMarkRise` is `pub`, cited by four already-gated claims by
+    name, and a doc-comment reword changes no claim's own wording — but this
+    document's own budget is the ratchet, not a naming pass over a type
+    shared by two rises. A later slice may reword the two field comments to
+    speak of "a count" generically without renaming the type itself,
+    whenever that slice's own claims are why it is touching the file.
+44. `shape.md`'s own `Level` column — `warn` or `deny` per slice — is not
+    compared by this ratchet at all, only the `Findings` column beside it: a
+    slice whose level is edited from `warn` to `deny`, or back, between two
+    gates changes nothing this step reads, since `shape_finding_count`
+    (Behaviour, above) reads a row's third cell alone. A level flip's own
+    consequences are `Step::Shape`'s to enforce, immediately, at whichever
+    gate the manifest edit lands in (`ADenyingSliceWithAFindingFailsTheRun`);
+    this ratchet's only question is whether a slice's findings count rose
+    since `HEAD`, asked and answered the same way whatever level the slice
+    is configured at on either side of the comparison.
+45. This change's own Phase 7 lands under the *installed* `cargo-lid-rs`,
+    which carries `Step::FreeMarks` but not `Step::ShapeCounts` until `cargo
+    install --path cargo-lid-rs --locked` runs again after this slice merges
+    (Deferred item 42, above, names the identical gap for the free-mark
+    half's own landing, and neither closed it). This slice's own gate cannot
+    self-check with the very step it adds; the first gate to run
+    `Step::ShapeCounts` at all is some later slice's, once the binary is
+    refreshed a second time.
 
 ## References
 
