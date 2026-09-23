@@ -57,6 +57,12 @@ wrappers = ["&", "&mut", "Option", "Result", "Vec", "Box", "Arc"]
 noun_assertion = "deny"
 registry = "deny"
 
+[workspace.metadata.lid_rs.runtime]
+# Check 24's floor, handed to the lib test child as LID_RS_MIN_INPUTS. Exactly
+# README's default: lid-rs's own ubiquitous tests size their traces to
+# MIN_INPUTS, so any other value reddens them (phase LLD Deferred 35).
+min_inputs = 16
+
 # README §4.3: inlining must not erase a mutation site.
 [profile.test]
 opt-level = 0
