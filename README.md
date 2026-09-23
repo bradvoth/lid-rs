@@ -566,7 +566,7 @@ allowed types are names, not resolved paths. As designed, it runs as a test
 (`intent_graph!()` emitting it) and standalone as `cargo lid-rs shape`, at
 `shape.level`. Only the standalone form is built: `cargo lid-rs shape` walks
 every library member, prints its findings, and writes each crate's `warn`
-counts to `<crate>/docs/intent/shape.md`
+counts and pinned-leaf table to `<crate>/docs/intent/shape.md`
 ([§11.2](https://bradvoth.github.io/lid-rs/spec/layout.html)) — a sibling of
 `trace.md`, not a section inside it, because `trace.md`'s own renderer runs
 inside each crate's test binary through `intent_graph!()`, and `lid-rs`
@@ -583,14 +583,14 @@ crate's `shape.md` at every Phase 7. `Step::Shape` runs in-process in the
 installed `cargo-lid-rs`, so a change to the shape pass itself can land
 with documents still rendered by the previous version until the next
 gate runs; no check yet compares a committed `shape.md` to a fresh
-rendering. `[workspace.metadata.lid_rs.shape]` gained a `slices`
-sub-table so a level can narrow or widen per slice against the
-workspace default — two slices, `noun_assertion` and `registry`, are
-already flipped to `deny`.
-`trace.md` continues to commit the `#[lid(free)]` ramp's own counts in
-exactly the shape this section asks for; the shape pass's counts join that
-same principle from their own document rather than a section of `trace.md`.
-A warning is a ramp, not a resting state.
+rendering; `Step::ShapeCounts`, after `Step::FreeMarks`, refuses any per-slice
+Findings-count rise against HEAD's copy (absent = 0), enforcing `warn` as a
+ramp. `[workspace.metadata.lid_rs.shape]` gained a `slices` sub-table narrowing
+or widening a level per slice against the workspace default — four slices,
+`graph`, `noun_assertion`, `registry`, and `vocab`, are already flipped to
+`deny`. `trace.md` still commits the `#[lid(free)]` ramp's counts as this
+section asks; `Step::FreeMarks` ratchets its per-slice `Claims: … free` line
+the same way. A warning is a ramp, not a resting state.
 <!-- ANCHOR_END: mapping -->
 
 ---
@@ -1986,10 +1986,10 @@ having independently of this system.
 workspace HLD's first tenet), and it describes the target. Built and gating
 today: checks 1–14, checks 15, 16, and 18 (rules A/B/V: `cargo lid-rs
 shape` runs in the Phase 7 floor as `Step::Shape`, immediately before
-`Step::Regen`, writing and staging each crate's `docs/intent/shape.md` at
-every Phase 7 — no check yet compares the committed document to a fresh
-rendering; a workspace `level` and a per-slice `slices` sub-table govern
-it, and `noun_assertion` and `registry` are already flipped to `deny`), the
+`Step::Regen`, writing and staging each crate's `docs/intent/shape.md` at every
+Phase 7; `Step::ShapeCounts` refuses any Findings-count rise. A workspace
+`level` and per-slice `slices` sub-table govern it — four slices, `graph`,
+`noun_assertion`, `registry`, `vocab` — flip to `deny`), the
 phase agents, the skill, the workflow, the book, the
 controlled language with its lexicon
 ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) — with every
@@ -2003,11 +2003,11 @@ rules A/B/V, `signatures()`), the `tracing` span opened by `#[implements]`
 and the capturing subscriber in `#[validates]`, and the `trace.md`
 generator, emitted and freshness-gated (check 26). Exists but does not yet
 gate, each waiting on the step named: checks 23–24 (printed at warn;
-parameter recording not built). Not built: rule P (17), S1/S2 (19–20),
-check 25, `derive(Traceable)`,
-`#[flow]`/`#[leaf]`, the `conformance` and `runtime` metadata tables in
-[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html) (`shape`'s
-own table now exists), the site, and the pipeline beyond `status`.
+parameter recording not built). Not built: rule P (17) — `#[flow]`/`#[leaf]`
+exist but only `#[leaf]` gates rule B — S1/S2 (19–20), check 25,
+`derive(Traceable)`, the `conformance` table and `runtime.level` in
+[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html) (`shape`'s own
+table now exists), the site, and the pipeline beyond `status`.
 <!-- ANCHOR_END: limits -->
 
 ---
