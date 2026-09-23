@@ -54,6 +54,7 @@ wrappers = ["&", "&mut", "Option", "Result", "Vec", "Box", "Arc"]
 [workspace.metadata.lid_rs.shape.slices]
 # A slice flips to deny once its count has been zero; everything else stays
 # at the workspace's warn.
+graph = "deny"
 noun_assertion = "deny"
 registry = "deny"
 vocab = "deny"
