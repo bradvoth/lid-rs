@@ -625,6 +625,18 @@ a README↔implementation divergence under tenet 1, to be resolved by a later
 change — `shape.md` gaining a pinned-leaf count, or README's "counted" clause
 revised to match what ships — and not fixed by this amendment.
 
+**Resolved 2026-09-23 by 797490f: `shape.md` now counts and reports a pinned
+leaf.** `cargo-lid-rs`'s `shape_report` slice (0.3.40) added a second,
+separate `| Slice | Pinned |` table to every crate's `docs/intent/shape.md`,
+read from `Classification.shapes`' own `marked_leaf` field the same way
+`check` already reads `public` and `flow` for rule B — see
+`cargo-lid-rs/src/shape_report/lld.md`, "Burn-down: shape.md counts and
+reports a pinned leaf." README's "counted and reported" is implemented for
+this caller as of that change; `lid-rs/docs/intent/shape.md`'s own Pinned
+table now reads `| graph | 4 |`, one entry for each of this amendment's four
+pins. The gap named above is history, kept for the record, not current
+state.
+
 **Phases.** 1 (this amendment) → 7 (add the four `#[leaf]` marks and the
 import, run the gate, commit; no Phase 2 claim edits, no Phase 3 skeleton, no
 Phase 5 red set).
@@ -709,6 +721,13 @@ the emitted tests apply the same functions to the real registries.
    what ships, resolved by a later change to `cargo-lid-rs` or to README, not
    by this amendment ("Burn-down: the shape ramp's four findings are
    pinned," above).
+
+   **Resolved 2026-09-23 by 797490f.** `cargo-lid-rs`'s `shape_report` slice
+   (0.3.40) reads `Classification.shapes`' `marked_leaf` field and reports it
+   in a new `| Slice | Pinned |` table appended to every crate's
+   `docs/intent/shape.md` — see `cargo-lid-rs/src/shape_report/lld.md`,
+   "Burn-down: shape.md counts and reports a pinned leaf." This slice's four
+   pins now show as `lid-rs/docs/intent/shape.md`'s `| graph | 4 |` row.
 
 ## References
 

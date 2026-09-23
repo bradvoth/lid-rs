@@ -286,7 +286,10 @@ pub fn signatures(crate_root: &Path) -> Vec<Signature> {
 ///   one is doing work in the same function.
 /// - **B** — a public leaf in one of `slice_mods` is a finding unless it
 ///   carries `#[leaf]`. The mark is the escape, and a marked leaf is a finding
-///   for no rule.
+///   for no rule. (A marked leaf is still counted, just not here: the caller
+///   — `cargo-lid-rs`'s shape report — reads `Shape::marked_leaf` off this
+///   pass's `Classification` and reports it in `shape.md`'s own `Pinned`
+///   table, resolved 2026-09-23 by 797490f.)
 /// - **V** — a flow function whose parameter, or whose `Ok` type, is written as
 ///   a name the rule denies is a finding. The denied names are `String`,
 ///   `&str`, `bool`, the integer types, the float types and `char`, and no
