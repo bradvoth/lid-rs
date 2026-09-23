@@ -2003,3 +2003,113 @@ pub struct ASynchronousChecksFailureReachesRefusalForThroughTheKeylessBound;
 /// fixing it spends a bounded share of the context that fix needs.
 #[derive(Spec)]
 pub struct ClippyVerdictsFailureIsBoundedTheSameWayOnEveryEdit;
+
+// ---- phase-check 7: `min_inputs` reaches the test child, from the manifest ------
+//
+// `lid-rs` reads `LID_RS_MIN_INPUTS` at run time and cannot write it: the
+// manifest door, `Project::setting_node`, is this crate's alone. What this crate
+// owes is reading `[workspace.metadata.lid_rs.runtime] min_inputs` and handing it
+// to the two steps that run the workspace's lib test binaries, `Step::Regen` and
+// `Step::LibTests` — one compiled binary under two test filters.
+//
+// The ten claims below are new, and they are this change's whole red set. They
+// sit on four new leaves and one new arm, one decision to a leaf:
+// `policy::runtime_table_of` decides whether the `runtime` node is a table (three
+// claims, one per arm, the shape `shape_report::table_of` already has);
+// `policy::min_inputs_setting` decides whether the `min_inputs` key is a positive
+// integer (three claims, one per arm); `policy::min_inputs_env` composes the two
+// into a fact about the manifest alone (one claim, a data assertion on its
+// return); and `with_environment`, beside `cargo_step` in `mod.rs`, is the one
+// place a `Some` becomes `.env` and a `None` becomes `.env_remove` (two claims,
+// one per arm, each checkable through `Command::get_envs` with nothing spawned).
+// The last claim is the wiring itself, cited on `run_step`'s new arm and on
+// `min_inputs_env`, and validated end to end through a `phase::fixture` copy
+// whose own test runs `lid-rs`'s real `ubiquitous` at one span.
+//
+// None is cited on `Project::setting_node`, for the reason the `gate_extra`
+// claims above are not: the raw door is a hand commit no phase can write, so a
+// claim implemented only there would have no Phase 3 to leave it `todo!()`.
+// Every item these claims name but `run_step` and the `Step` variants is written
+// at Phase 3, so those are named in code spans and never linked: a link to an
+// item that does not yet exist fails the doc gate. The language still wants the
+// trigger to be a link, so each trigger links the existing thing the new leaf is
+// handed — `Project::setting_node`'s answer, a `serde_json::Value`, a
+// `Project`, a `std::process::Command` — which is what a validator constructs.
+// All ten are written in the controlled language and carry no mark; each gets
+// its own validator, named for it.
+
+/// When `policy::runtime_table_of` is handed
+/// [`setting_node`](crate::project::Project::setting_node)'s answer for a
+/// manifest carrying no `runtime` table, the table it answers with shall be the
+/// empty table, so a workspace that configures none reads every runtime key as
+/// absent rather than failing the gate.
+#[derive(Spec)]
+pub struct AnAbsentRuntimeTableIsEmpty;
+
+/// When `policy::runtime_table_of` is handed
+/// [`setting_node`](crate::project::Project::setting_node)'s answer for a
+/// `runtime` node that is not a table — a string, a list, a number, a boolean —
+/// it shall refuse, naming `runtime` and the value as written.
+#[derive(Spec)]
+pub struct ARuntimeNodeThatIsNotATableIsRefused;
+
+/// When `policy::runtime_table_of` is handed
+/// [`setting_node`](crate::project::Project::setting_node)'s answer for a
+/// `runtime` table, the table it answers with shall be that table as written,
+/// every key and value carried unchanged.
+#[derive(Spec)]
+pub struct AWellFormedRuntimeTableIsCarriedAsWritten;
+
+/// When `policy::min_inputs_setting` is handed no
+/// [`Value`](serde_json::Value) because the `runtime` table holds no
+/// `min_inputs` key, its answer shall be `Ok(None)`, no configured value,
+/// leaving the default to `lid_rs::validate::min_inputs_from` so this crate
+/// carries no second copy of `MIN_INPUTS`.
+#[derive(Spec)]
+pub struct AnAbsentMinInputsKeyAnswersNoConfiguredValue;
+
+/// When `policy::min_inputs_setting` is handed a
+/// [`Value`](serde_json::Value) that is a positive integer, its answer shall be
+/// `Ok(Some(...))` carrying that integer's decimal string.
+#[derive(Spec)]
+pub struct APositiveMinInputsSettingIsCarriedAsItsDecimalString;
+
+/// When `policy::min_inputs_setting` is handed a
+/// [`Value`](serde_json::Value) that is not a positive integer — zero, a
+/// negative number, a string, a float, a list — it shall refuse, naming
+/// `runtime.min_inputs` and the value as written, since a floor of zero would
+/// pass check 24's count rule on a claim no span ever reached.
+#[derive(Spec)]
+pub struct AMinInputsSettingThatIsNotAPositiveIntegerIsRefusedNamingItsValue;
+
+/// When `policy::min_inputs_env` reads a
+/// [`Project`](crate::project::Project) whose manifest configures no
+/// `runtime.min_inputs`, the pair it answers with shall be
+/// `("LID_RS_MIN_INPUTS", None)` — the variable's name, still paired, with no
+/// value — and never an answer that omits the pair.
+#[derive(Spec)]
+pub struct AnAbsentMinInputsKeyPairsTheVariableNameWithNoValue;
+
+/// When `with_environment` is handed a
+/// [`Command`](std::process::Command) and an entry `(key, Some(value))`, the
+/// `Command` it answers with shall carry that key set to that value, reported
+/// by `Command::get_envs` as `(key, Some(value))`.
+#[derive(Spec)]
+pub struct AnEnvironmentEntryWithAValueSetsTheVariable;
+
+/// When `with_environment` is handed a
+/// [`Command`](std::process::Command) and an entry `(key, None)`, the `Command`
+/// it answers with shall carry that key as removed, reported by
+/// `Command::get_envs` as `(key, None)`, so the child never inherits the parent
+/// process's own value for it.
+#[derive(Spec)]
+pub struct AnEnvironmentEntryWithNoValueRemovesTheVariable;
+
+/// When [`run_step`](crate::phase::run_step) runs
+/// [`Step::Regen`](crate::phase::Step::Regen) or
+/// [`Step::LibTests`](crate::phase::Step::LibTests) for a project, the cargo
+/// child it spawns shall carry `LID_RS_MIN_INPUTS` as `policy::min_inputs_env`
+/// answers it for that project, so a lib test reaching `lid-rs`'s `ubiquitous`
+/// judges the count rule at the manifest's configured floor.
+#[derive(Spec)]
+pub struct TheMinInputsSettingIsPassedToStepRegenAndStepLibTests;

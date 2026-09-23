@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use lid_rs::implements;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::Phase;
 use crate::layout;
@@ -280,6 +280,66 @@ fn extra_entry(value: &Value) -> Result<Vec<String>, String> {
         .filter(|words| !words.is_empty())
         .and_then(|words| words.iter().map(|word| word.as_str().map(str::to_string)).collect())
         .ok_or_else(|| format!("`{GATE_EXTRA_KEY}` holds an entry that is not a non-empty list of strings: {value}"))
+}
+
+/// The `runtime` node `Project::setting_node` answers, as a table: an absent
+/// node is the empty table, so a workspace that configures none reads every
+/// runtime key as absent; a table is carried as written; any other node — a
+/// string, a list, a number, a boolean, null — is refused naming `runtime` and
+/// the value as written. The same three-way shape `shape_report::table_of`
+/// has for `shape`.
+#[implements(spec::AnAbsentRuntimeTableIsEmpty, spec::AWellFormedRuntimeTableIsCarriedAsWritten, spec::ARuntimeNodeThatIsNotATableIsRefused)]
+pub fn runtime_table_of(node: Option<Value>) -> Result<Map<String, Value>, String> {
+    match node {
+        None => Ok(Map::new()),
+        Some(Value::Object(table)) => Ok(table),
+        Some(written) => Err(format!("`{RUNTIME_KEY}` in [workspace.metadata.lid_rs] must be a table, found {written}")),
+    }
+}
+
+/// The `metadata.lid_rs` key whose table carries the runtime settings.
+const RUNTIME_KEY: &str = "runtime";
+
+/// The `runtime` table's `min_inputs` entry: absent is `Ok(None)`, no
+/// configured value, leaving the default to `lid_rs::validate::min_inputs_from`
+/// so this crate carries no second copy of it; a positive integer is carried as
+/// its decimal string; anything else — zero, a negative number, a string, a
+/// float, a list — is refused naming `runtime.min_inputs` and the value as
+/// written, since a floor of zero would pass check 24's count rule on a claim
+/// no span ever reached.
+#[implements(
+    spec::AnAbsentMinInputsKeyAnswersNoConfiguredValue,
+    spec::APositiveMinInputsSettingIsCarriedAsItsDecimalString,
+    spec::AMinInputsSettingThatIsNotAPositiveIntegerIsRefusedNamingItsValue,
+)]
+pub fn min_inputs_setting(node: Option<&Value>) -> Result<Option<String>, String> {
+    match node {
+        None => Ok(None),
+        Some(written) => written
+            .as_u64()
+            .filter(|floor| *floor >= 1)
+            .map(|floor| Some(floor.to_string()))
+            .ok_or_else(|| format!("`{RUNTIME_KEY}.{MIN_INPUTS_KEY}` must be a positive integer, found {written}")),
+    }
+}
+
+/// The `runtime` table's key for check 24's floor on distinct inputs.
+const MIN_INPUTS_KEY: &str = "min_inputs";
+
+/// The variable the lib test child reads `min_inputs` from.
+const MIN_INPUTS_VARIABLE: &str = "LID_RS_MIN_INPUTS";
+
+/// The manifest's `min_inputs` as the environment entry the lib test steps
+/// carry: `runtime_table_of(project.setting_node("runtime"))` then
+/// `min_inputs_setting` over its `min_inputs` entry, always paired with the
+/// literal `"LID_RS_MIN_INPUTS"` — `Some` when a value is configured, `None`
+/// when none is. Answers data only; whether `None` sets or removes anything is
+/// `with_environment`'s decision. Called from `run_step`'s `Step::Regen` /
+/// `Step::LibTests` arm when those steps run, not eagerly from `check`.
+#[implements(spec::AnAbsentMinInputsKeyPairsTheVariableNameWithNoValue, spec::TheMinInputsSettingIsPassedToStepRegenAndStepLibTests)]
+pub fn min_inputs_env(project: &Project) -> Result<(&'static str, Option<String>), String> {
+    let runtime = runtime_table_of(project.setting_node(RUNTIME_KEY))?;
+    Ok((MIN_INPUTS_VARIABLE, min_inputs_setting(runtime.get(MIN_INPUTS_KEY))?))
 }
 
 /// A crate's `src`: the directory a crate-root slice's code is, and the one

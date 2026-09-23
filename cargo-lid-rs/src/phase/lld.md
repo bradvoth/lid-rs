@@ -5090,6 +5090,349 @@ existing validator that reads that function's answer as trace documents
 alone is spelled out in Decisions, "The cascade onto the regen's own
 validator," below.
 
+### `min_inputs` reaches the test child, from the manifest
+
+**Amendment 2026-09-23, burn-down 3.1's `phase` half; revised 2026-09-23
+after advisory review.** The `validate` half already landed (main `b4d4bae`,
+`lld/validate--min-inputs-from-env`): `lid_rs::validate::min_inputs()` reads
+`LID_RS_MIN_INPUTS` from the process environment and hands it to
+`min_inputs_from`, which answers `MIN_INPUTS` (16) when the variable is
+unset (`lid-rs/src/validate/mod.rs:66-97`), and `ubiquitous` passes
+`min_inputs()` to `enough_spans` as its third parameter
+(`lid-rs/src/validate/mod.rs:509-513`). `lid-rs` cannot write the variable
+itself — `Project::setting_node` is `cargo-lid-rs`'s alone, and `lid-rs`
+cannot depend on `cargo-lid-rs` without breaking tenet 3 — and
+`lid-rs/src/validate/lld.md`'s Deferred item 12 (`:636-657`) names exactly
+what this half owes: read `[workspace.metadata.lid_rs.runtime] min_inputs`
+and pass it as `LID_RS_MIN_INPUTS` on the steps that run the workspace's lib
+test binaries, and validate the one line that document says no test inside
+`lid-rs` may exercise — `ubiquitous` calling `min_inputs()` — from outside it
+instead.
+
+**The reading path.** `Project::setting_node(key)` (`project.rs:250-256`)
+already answers one `[workspace.metadata.lid_rs.<key>]` node as raw JSON,
+falling back to `[package.metadata.lid_rs.<key>]` on the root package's own
+manifest — the same door `policy::gate_extra` (`policy.rs:259`) and
+`shape_report::config_of` (`shape_report/mod.rs:110`) already read through.
+`setting_node("runtime")` answers the whole `runtime` table README §7
+documents (`README.md:1248-1251`: `level`, `capture`, `min_inputs`); this
+change reads one key of it, `min_inputs`, and touches neither of the other
+two — `lid-rs` has no reader for `level` or `capture` either, and giving it
+one is no part of burn-down 3.1 (`lid-rs/src/validate/lld.md`'s own "What
+this amendment does not touch," `:369-374`).
+
+**This workspace's own manifest carries no `runtime` table today, and the
+hand commit that adds one must match `MIN_INPUTS`.** `Cargo.toml:42-58` has
+`[workspace.metadata.lid_rs]` (`mutation_scope`, `gate_extra`) and
+`[workspace.metadata.lid_rs.shape]` (with its own `.slices`) — no
+`[workspace.metadata.lid_rs.runtime]` anywhere in it (verified: `grep -n
+runtime Cargo.toml` finds nothing). `setting_node("runtime")` therefore
+answers `None` on this very workspace today, so this change is inert on its
+own gate until the table is added by hand (Deferred, below). That hand
+commit is not free to pick any number: `lid-rs`'s own `#[validates]` tests
+build hand-made traces sized to the *constant* `MIN_INPUTS` and then call
+`ubiquitous(trace, spec)` directly — `ubiquitous_spans`
+(`lid-rs/src/validate/mod.rs:1324-1333`), `ubiquitous_traces`
+(`:1339-1341`, `trace(ubiquitous_spans(MIN_INPUTS))` paired with one span
+short), `the_ubiquitous_rule_decides_a_ubiquitous_claim` (`:1379-1384`) and
+`the_ubiquitous_rule_is_satisfied_by_its_three_rules_together`
+(`:1471-1494`, `ubiquitous_spans(MIN_INPUTS)` again). `ubiquitous` itself
+calls `min_inputs()`, which reads the environment — these tests assume that
+call answers exactly `MIN_INPUTS`, on one side a compile-time constant and
+on the other a runtime read. `Step::LibTests` runs `cargo test --lib` for
+the *whole* workspace, `lid-rs` included, so once a `runtime` table exists
+and this change is wired, any configured `min_inputs` other than 16 would
+redden every one of those tests — not because the wiring is wrong, but
+because they were written against the constant on one side and the real
+reader on the other. The hand commit this document defers must therefore set
+`min_inputs = 16` explicitly, matching `MIN_INPUTS`, so this workspace's own
+gate exercises the reader without reddening `lid-rs`'s own suite; making
+those tests read `min_inputs()` instead of the constant, so any configured
+value works, is `validate`'s own repair to make, not this document's
+(Deferred, below).
+
+**The step set is defined from `args_of` and `run_step`, not enumerated by
+hand.** `run_step`'s existing dispatch (`mod.rs:1446-1458`) groups
+`Step::Check | Step::Clippy | Step::DocTests | Step::Regen | Step::LibTests |
+Step::Package(_)` under one arm calling `cargo_step(project, &args_of(step),
+&[])`; `args_of` (`mod.rs:1511-1526`) answers `Step::LibTests` as `["test",
+"--lib", "--locked"]` and `Step::Regen` as that exact list with `"--",
+"--ignored", "regen"` appended — the two are, on today's source, one compiled
+test binary run under two different test-selection filters, not two
+different builds. `ubiquitous`'s callers — `#[validates]`-expanded tests
+inside `#[cfg(test)]` modules, `lid-rs`'s own ubiquitous fixtures among them
+(above) — link into that one binary, so both invocations are "the
+workspace's lib test binaries" in the one sense that matters here: whichever
+of the two happens to run a test that reaches `ubiquitous`, that test's
+process needs to see the same `LID_RS_MIN_INPUTS`. `Step::Check` and
+`Step::Clippy` (`cargo check --all-targets`, `cargo clippy --all-targets`)
+*compile* the workspace's test targets too — `--all-targets` includes
+`--tests` — but *run* none of them: check and lint stop at type-checking and
+linting, never executing a test body, so neither is a candidate regardless
+of what it compiles. `Step::Doc` and `Step::Package` build no test binary at
+all (`args_of`'s own lists: `doc`, `package`). `Step::DocTests` (`["test",
+"--doc", "--locked"]`) is excluded on the same structural ground: a doc
+example compiles as its own small binary against the crate's public API
+alone and never links the crate's own `#[cfg(test)]` module, where
+`ubiquitous`'s only callers live — confirmed nothing in `lid-rs`'s public
+docs even names `min_inputs`/`ubiquitous`/`enough_spans` (`grep -rn` over
+`lid-rs/src/lib.rs` and `README.md`: no result). `Step::Mutants` dispatches
+to `mutants::run` (`mod.rs:1452`), whose `run_group` (`mutants.rs:335-347`)
+spawns `cargo mutants ...` through
+`project.cargo()?.args(group_args(...)).status()` with no `.env()`/`.envs()`
+call anywhere on that path — it inherits whatever the parent `cargo-lid-rs`
+process's own environment happens to be, not `args_of`/`cargo_step`'s
+explicit list, so threading `LID_RS_MIN_INPUTS` through it would mean
+widening `mutants::run`'s and `run_group`'s own signatures, a change to
+check 12's own machinery this document does not otherwise touch. This is not
+a case of nothing depending on the value, though, once the hand commit
+above lands: `lid-rs`'s own ubiquitous tests (above) *do* call `min_inputs()`
+through `ubiquitous`, and those same tests are what `Step::Mutants`'s own
+`cargo mutants` run re-executes per mutant — but under whatever
+`LID_RS_MIN_INPUTS` `cargo-lid-rs`'s own process happens to carry (typically
+unset, since nothing sets it in an ordinary shell), not under the value
+`Step::LibTests` explicitly passes. The two steps could therefore judge the
+same tests at different minimums, a gap this document records rather than
+closes (Deferred, below).
+
+**Two decisions, one leaf apiece, in `policy.rs` beside `gate_extra`.**
+`runtime_table_of(node: Option<Value>) -> Result<Map<String, Value>, String>`
+answers the `runtime` table itself: absent is the empty table, an object is
+carried as written, anything else is refused naming `runtime` and the value
+as written — the identical three-way shape `shape_report::table_of` already
+has for `shape` (`shape_report/mod.rs:197-202`), read here rather than
+re-derived. `min_inputs_setting(node: Option<&Value>) -> Result<Option<String>,
+String>` answers the `min_inputs` key alone: absent is `Ok(None)` — no
+configured value, and `min_inputs_from(None)` is left to answer its own
+default, so this crate carries no second copy of 16; a positive integer is
+carried as its decimal string, `Ok(Some(...))`; anything else — zero, a
+negative number, a string, a float, a list — is refused naming
+`runtime.min_inputs` and the value as written, the same shape
+`shape_report::arms_of` already has for `dispatch_arms`
+(`shape_report/mod.rs:228-235`), narrowed from "non-negative" to "positive"
+for the reason below.
+
+**`min_inputs_env` answers data; whether that data sets or removes a
+variable is a separate leaf's decision — split 2026-09-23 after advisory
+review found the merged version unvalidatable.** A third, small leaf turns
+`min_inputs_setting`'s answer into the pair `cargo_step` will eventually
+need: `min_inputs_env(project: &Project) -> Result<(&'static str,
+Option<String>), String>` chains `runtime_table_of(project.setting_node("runtime"))?`
+and `min_inputs_setting(table.get("min_inputs"))?`, always pairing the
+literal `"LID_RS_MIN_INPUTS"` with the setting — `Some(value)` when one is
+configured, `None` when it is not. On its own this answers a fact about the
+manifest and nothing about a process: an absent key answers
+`("LID_RS_MIN_INPUTS", None)`, a pure data assertion on `min_inputs_env`'s
+own return value, checkable with no `Command` in sight. An earlier draft of
+this section put the removal claim here and validated it only through the
+end-to-end fixture's `Ok`/`Err` flip (below) — found, on review, not to
+distinguish the two hypotheses it needed to: a `Step::LibTests` run under a
+parent environment that already carries `LID_RS_MIN_INPUTS=16` (exactly
+what happens once this workspace's own manifest sets `min_inputs = 16`,
+Deferred, below, and `cargo-lid-rs`'s own gate runs its own suite under
+that value) would print the identical `Err` at one span whether the absent
+key *removed* the variable or merely *added nothing* and left the parent's
+`16` inherited — the fixture cannot tell "correctly cleared" from "happened
+to already read 16 for an unrelated reason," and no test may set the
+parent's own environment to force the distinction (`unsafe`, `set_var`,
+under this edition — the same prohibition `lid-rs/src/validate/lld.md:304-310`
+already states for a different process). The removal itself therefore needs
+its own leaf and its own, spawn-free validator (below); `min_inputs_env`
+keeps only the data claim its own body can actually make good on.
+
+**`with_environment`, a new leaf in `mod.rs` beside `cargo_step`, is the one
+place `Some`/`None` becomes `.env`/`.env_remove` — and it is checkable
+without spawning anything, through `Command::get_envs()`.** The intended
+shape: `fn with_environment(mut command: Command, env: &[(&str, Option<&str>)])
+-> Command`, one dispatch per entry — `Some(value) => { command.env(key,
+value); }`, `None => { command.env_remove(key); }` — returning `command` once
+every entry is applied. It lives beside `cargo_step` in `mod.rs`, not beside
+the manifest readers in `policy.rs`: it knows nothing of `Project` or TOML,
+only of a `Command` and the pairs it is handed, the same separation
+`policy.rs`'s readers and `mod.rs`'s runners already keep everywhere else in
+this file. `std::process::Command::get_envs(&self) -> CommandEnvs<'_>`
+(`library/std/src/process.rs:1214` in the `1.97.1` toolchain source, stable
+since 1.57.0 — verified directly against
+`~/.rustup/toolchains/1.97.1-aarch64-apple-darwin/lib/rustlib/src/rust/library/std/src/process.rs`,
+not recalled from memory) answers exactly the distinction this leaf needs
+without running the command at all: its own doc example (`:1205-1212`)
+builds a `Command`, calls `.env("TERM", "dumb").env_remove("TZ")`, and
+asserts `cmd.get_envs().collect()` equals `[(OsStr::new("TERM"),
+Some(OsStr::new("dumb"))), (OsStr::new("TZ"), None)]` — a `.env_remove`'d key
+reports as `(key, None)`, a `.env`-set key as `(key, Some(value))`, and a key
+never touched at all does not appear in the iterator (`:1191-1193`, "A
+`None` value indicates its key was explicitly removed via
+`Command::env_remove`. … An empty iterator can indicate that no explicit
+mappings were added"). A Phase 5 validation can therefore build a bare
+`Command::new("true")`, call `with_environment(command, &[("K", Some("v"))])`
+or `with_environment(command, &[("K", None)])`, and assert on
+`.get_envs().collect()` directly — no subprocess, no fixture, no `unsafe`
+env mutation of any process's own environment. **Claims:**
+`AnEnvironmentEntryWithAValueSetsTheVariable` (the `Some` arm, checked
+against `get_envs()` answering `(key, Some(value))`) and
+`AnEnvironmentEntryWithNoValueRemovesTheVariable` (the `None` arm, checked
+against `get_envs()` answering `(key, None)`), both proposed, on
+`with_environment`.
+
+**`with_environment`'s own first cell splits correctly under `ShapeAgrees`'s
+comma-depth counter — checked, not assumed.** `env: &[(&str, Option<&str>)]`
+nests a nested parenthesised tuple inside a slice inside the outer argument
+list, and a naive comma split would over-count it into three arguments
+instead of two. `top_level_arguments` (`lld_review/mod.rs:1408-1422`) tracks
+depth over `<`, `(` and `[` together as one counter, not three, and this
+tree already carries a validated case of exactly this shape:
+`the_depth_is_one_counter_over_angle_round_and_square_brackets`
+(`lld_review/mod.rs:3571-3577`) asserts `top_level_arguments("f: Fn(u8, u8),
+pairs: [(u8, u8); 2], held: Vec<(u8, u8)>")` answers three arguments, not
+six — `pairs: [(u8, u8); 2]`, a parenthesised pair nested inside a bracketed
+type, is exactly `with_environment`'s own `env: &[(&str, Option<&str>)]`
+shape. No type alias or restructuring is needed: the Shape row below states
+the real, two-argument signature as written.
+
+**`cargo_step` narrows to delegate the decision it no longer makes
+(amendment 2026-09-23).** Its signature is `fn cargo_step(project: &Project,
+args: &[String], env: &[(&str, Option<&str>)]) -> Result<(), String>`
+(`mod.rs:1633`); its body builds the `Command` from `project.cargo()?` and
+`args`, then hands it to `with_environment(command, env)` before `.output()`
+— the `Some`/`None` dispatch lives entirely in that leaf, so `cargo_step`
+makes no match of its own and stays one unit of work: build, apply the
+environment, run, capture. `cargo_step` has three call sites, all inside
+`run_step` (`mod.rs:1453`, the grouped cargo-step arm's `&[]`; `:1456`, the
+`Step::Regen`/`Step::LibTests` arm's `&[(key, value.as_deref())]`; `:1458`,
+`Step::Doc`'s `RUSTDOCFLAGS` pair) — no `#[implements]` sits on `cargo_step`
+itself, an uncited mechanism leaf both before and after this narrowing, so no
+claim is reworded by it. The grouped arm's `&[]` is unaffected in spelling —
+an empty slice type-checks against any element type — but its own step list
+narrowed (below); `Step::Doc`'s literal carries an explicit `Some(...)`:
+`&[("RUSTDOCFLAGS", Some("-D rustdoc::broken_intra_doc_links"))]`. Neither of
+the two pre-existing call sites' *behaviour* changed: both only ever set
+variables, never remove them, so `Some(...)` around an unconditional literal
+was the only edit either needed.
+
+**Zero is refused, and the reason is written where the reader sits.** README
+§7 calls `min_inputs` "a floor, not a proof" (`README.md:1944`); a floor of
+zero makes `enough_spans(trace, spec, 0)` vacuously true —
+`citing(...).len() >= 0` always holds — so `ubiquitous`'s count rule would
+pass on a claim no span ever reached, printing a pass while check 24's own
+count rule is silently disabled. `min_inputs_from` itself declines this
+question on purpose (`lid-rs/src/validate/lld.md:365-368`,
+"`LID_RS_MIN_INPUTS=0` is carried as written; whether zero is an acceptable
+*configured* value is not this reader's question") — syntax, not policy, is
+what it validates, and it hands the policy question forward to whichever
+reader owns the TOML key. `min_inputs_setting` is that reader, and it is the
+one place in either crate that can refuse a manifest before any test process
+ever starts: it is a positive-integer parser, not a non-negative one, and
+zero fails it exactly as a negative number or a string does — one clause, not
+two.
+
+**Where the refusal surfaces.** `min_inputs_env` is called from `run_step`'s
+own new arm, not eagerly from `check` the way `policy::gate_extra` is
+(`check`, `mod.rs:1351-1353`) — `min_inputs` shapes no step's own presence in
+the plan the way `gate_extra`'s entries do, only the environment of two steps
+already in it, so it is resolved when those steps run, the same timing
+`Step::Mutants`'s own `mutation_base(project)?` already has inside
+`run_step`'s own Mutants arm. `run_step`'s grouped arm narrows to `Step::Check
+| Step::Clippy | Step::DocTests | Step::Package(_)`, unchanged in body; a new
+`Step::Regen | Step::LibTests` arm resolves `min_inputs_env(project)?` — an
+owned `(&'static str, Option<String>)` — and converts it to the borrowed
+`&[(&str, Option<&str>)]` `cargo_step` takes with one `.as_deref()` on the
+value, inline in the arm's own body: `let (key, value) =
+min_inputs_env(project)?; cargo_step(project, &args_of(step), &[(key,
+value.as_deref())])`. That conversion is one unit of work, not a decision —
+no branch, no dispatch — so it stays inline rather than becoming a fourth
+leaf, the same way `Step::Doc`'s arm already builds its own env literal
+inline rather than delegating it. A malformed `min_inputs` therefore fails
+whichever of Phase 7's own floor steps reaches it first — `Step::Regen`,
+immediately ahead of `Step::LibTests` (`gate`, `mod.rs:1406`) — composed by
+`execute_with` exactly as every other step's failure already is
+(`"{step:?} failed: {e}"`, `ACheckStopsAtTheFirstFailingStep`). No phase
+before Seven ever runs `Step::Regen` or `Step::LibTests` (`plan`,
+`mod.rs:1376-1383`: Phase One is `[LldChecks, Doc, DocTests]`, Two is
+`[Check, ForcedEdits]`, Three and Four are `[Check]`, Five is `[Red]`) — a
+malformed setting is invisible until the gate, the same phase README's own
+ramp already scopes `min_inputs` to.
+
+**Validating that the wiring reaches a real trace, not only a printed
+finding.** `distinct_inputs` cannot be satisfied by a real trace with two or
+more citing spans today — no `Traceable` recording method exists yet, so
+every span carries the same, empty set of `lid.noun.*` fields, and two or
+more identical empty sets are never distinct
+(`lid-rs/src/validate/mod.rs:527-532`'s own doc comment: "It cannot be
+satisfied by a real trace until a `Traceable` recording method exists").
+With exactly one citing span, though, `distinct_inputs` is trivially true —
+a single set can never collide with itself (`:538-549`) — so `ubiquitous`'s
+answer on a one-span trace collapses to `enough_spans(trace, spec, minimum)`
+alone, i.e. `1 >= minimum`, wired through the real `min_inputs()` call and
+nothing hand-built. That is the fixture Deferred 12 asks for, and it must
+assert the verdict itself rather than read one off a print: `report` answers
+`""` — empty — precisely when a claim carries no finding
+(`lid-rs/src/validate/mod.rs:710-716`, `finding`; `:736-747`, `report`
+filters to `!finding(...).is_empty()`), `capture_around` only `eprintln!`s
+when that string is *not* empty
+(`lid-rs-macros/src/expand.rs:328-330`, "The printing is here and not in
+`report`… The findings do not fail the test: the ramp arrives at
+`Ramp::Warn`"), libtest only echoes a passing test's own captured output when
+asked to, and `cargo_step` discards a successful child's `stdout`/`stderr`
+entirely (`mod.rs:1622-1636`: only the `Err` branch reads them). A satisfied
+claim under `min_inputs = 1` would therefore print nothing distinguishable
+either way, through either channel — the fixture cannot observe the
+contrast by reading text, and must instead make its own `#[test]` fail when
+the rule does not hold.
+
+The fixture reuses `phase::fixture` rather than inventing a second synthesis
+path (`mod.rs:1833-1912`): `fixture::build` already produces a package `app`
+with `lid-rs` as a path dependency (`LidRsSource::Path(lid_rs_checkout())`),
+`init`ed and committed on `lld/hello`, cached once behind a `OnceLock`;
+`fixture::copy(name)` copies that cached source into a fresh scratch
+directory with its own `target/`, so one build of `lid-rs` and its
+dependencies is paid once and every copy after it only rebuilds the small
+fixture crate itself. `write_claims_module` and the existing
+`WARNING_MODULE`/`REWORDED_SPEC` constants (`mod.rs:2191-2216`) are already
+the precedent for writing an `#[implements]`-cited function and a
+`#[derive(lid_rs::Spec)]` claim into a copy's own `src/hello.rs` and
+`src/spec/hello.rs`; `warnings_do_not_fail_phase_twos_check`
+(`mod.rs:2217-2242`) is the precedent for then calling `run_step`/`check`
+directly against that copy's own `Project` and asserting on the real
+subprocess's `Ok`/`Err`. The claim this fixture needs is `#[lid(free)]`,
+the same attribute `REWORDED_SPEC` already carries: a claim so marked skips
+opener-based pattern detection entirely and is `Pattern::Ubiquitous` by
+construction (`lid-rs/src/claim/mod.rs:61`, "The pattern the opener named;
+`Pattern::Ubiquitous` for a free claim") — no doc-comment wording to get
+right. Its implementing function is called exactly once, captured with
+`lid_rs::validate::captured` (`pub fn`, `lid-rs/src/validate/mod.rs:376`),
+and the fixture's own `#[test]` asserts
+`lid_rs::validate::report(&trace, &[<spec::TheClaim as
+lid_rs::Spec>::NAME]).is_empty()` — every item this needs is genuinely
+public: `pub mod validate` (`lid-rs/src/lib.rs:13`), `pub fn captured`
+(`:376`), `pub fn report` (`:736`), and `pub trait Spec { const NAME: …; }`
+(`lid-rs/src/lib.rs:256-261`). A second test, `#[ignore]` and named so its
+own name contains `regen`, makes the identical assertion, so
+`args_of(&Step::Regen)`'s own `-- --ignored regen` filter selects it too and
+`run_step(&fixture_project, None, &Step::Regen)` is exercised the same way.
+
+One copy serves both configured values, on the precedent
+`fixture::with_gate_extra` already sets for editing a copy's own manifest
+text after `copy` returns (`mod.rs:1971-1979`, replacing a line inside
+`[package.metadata.lid_rs]` and reloading the `Project`): write
+`[package.metadata.lid_rs.runtime]\nmin_inputs = "1"` into the copy once,
+call `run_step(&fixture_project, None, &Step::LibTests)` — `Ok(())`, the
+assertion holds at `1 >= 1` — then rewrite the same manifest text to remove
+that table, reload the `Project`, and call `run_step` again over the *same*
+directory — `Err(...)`, the assertion now fails at `1 >= 16` under the
+removed key's default, and the fixture's own `cargo test --lib` subprocess
+exits non-zero, which `cargo_step` turns into `run_step`'s `Err`. Neither run
+needs a second copy of `lid-rs` built: only the manifest text changes
+between them, not `src/`, so cargo's own incremental build carries the
+already-compiled test binary across both invocations and only its runtime
+environment differs. Both runs are ordinary child processes `cargo_step`
+spawns — no `std::env::set_var` on the current process, so none of Phase 5's
+own "no test may set `LID_RS_MIN_INPUTS`" prohibition applies here the way it
+applies inside `lid-rs` (`lid-rs/src/validate/lld.md:304-310`). This is a
+`#[cfg(test)]` unit test inside `cargo-lid-rs/src/phase/mod.rs`'s own test
+module, reusing `phase::fixture` exactly as every other test in that module
+already does — no file under `tests/`, and no fixture seat this document
+needs to invent.
+
 ### Bounding the synchronous channels
 
 **Two more channels hand an agent a capture with no bound at all, and the
@@ -5651,9 +5994,14 @@ document does not imply it.
 | `plan(phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<Step>` | A phase's steps as data; `publishing` names who one `cargo package` runs for, when it runs at all — empty, phase 7's floor carries no package step — and `extra` the workspace's own steps, which follow the floor in the order configured. Phase 2's answer is `[Step::Check, Step::ForcedEdits]`, in that order (Decisions: step order) |
 | `execute`, `execute_with`, `run_step` | Runs steps in order; the first failure is the result |
 | `args_of(step: &Step) -> Vec<String>` | One step's cargo arguments as data — `--locked` on every one, `--document-private-items` on the doc step, `Step::LibTests`'s own list with `"--", "--ignored", "regen"` appended for `Step::Regen`, `package`'s member list and `--allow-dirty` — so what a step invokes is assertable without invoking it; a step that invokes no cargo, an extra step included, answers with nothing |
-| `Step::Regen` | The trace regen, as an ordinary cargo step in the Phase 7 floor, immediately before `Step::LibTests` (Behaviour: "Keeping each crate's `trace.md` fresh, as `Step::Regen` in the floor," above; Decisions: "Where the trace regen runs," below). Carries no data and needs none: `args_of` answers its list and `run_step`'s arm runs it through the same `cargo_step` path every other cargo step already takes, with no leaf of its own — `regenerate_trace_documents` is retired, its one invocation folded into `args_of` and the ordinary runner |
+| `Step::Regen` | The trace regen, as an ordinary cargo step in the Phase 7 floor, immediately before `Step::LibTests` (Behaviour: "Keeping each crate's `trace.md` fresh, as `Step::Regen` in the floor," above; Decisions: "Where the trace regen runs," below). Carries no data and needs none: `args_of` answers its list and `run_step`'s arm runs it through the same `cargo_step` path every other cargo step already takes, with no leaf of its own — `regenerate_trace_documents` is retired, its one invocation folded into `args_of` and the ordinary runner. **Amended 2026-09-23:** no longer grouped with the always-`&[]` cargo steps — `run_step`'s arm for `Step::Regen` now shares a combined arm with `Step::LibTests` alone, resolving `policy::min_inputs_env` (Behaviour: "`min_inputs` reaches the test child, from the manifest," above; the new row below) |
 | `Step::Shape` | **New.** The shape pass, in the Phase 7 floor immediately before `Step::Regen` (Behaviour: "The shape pass joins the floor, as `Step::Shape`," above; Decisions: "Where the shape step runs in the floor," below). Carries no data and needs none, and unlike every other step this table names, invokes no cargo at all: `run_step`'s arm calls `crate::shape_report::report(project)` in-process, the shape `Step::SyncCheck` already takes, and `args_of` answers nothing for it, joining `Step::SyncCheck`, `Step::Mutants`, `Step::Red`, `Step::LldChecks` and `Step::ForcedEdits` on the set of steps `args_of` answers with nothing. `run_step`'s arm cites `TheShapeStepRunsTheShapeReportOverTheProject`, proposed (Decisions: "The `Step::Shape` arm's own claim," below): a `Step::Shape => Ok(())` arm would satisfy every other rule this table names for the step and still fail this one |
-| `cargo_step(project, args, env)` | One cargo invocation of `args_of`'s list, its output captured into the failure |
+| `cargo_step(project, args, env)` | One cargo invocation of `args_of`'s list, its output captured into the failure. `env` is `&[(&str, Option<&str>)]`; its body hands the built `Command` to `with_environment` (row below) before running it — the `Some`/`None` dispatch lives there, so `cargo_step` makes no decision of its own. Three call sites, all inside `run_step` (`mod.rs:1453`, the grouped arm; `:1456`, the `Step::Regen`/`Step::LibTests` arm; `:1458`, `Step::Doc`'s literal) |
+| `with_environment(command: Command, env: &[(&str, Option<&str>)]) -> Command` | **New.** One dispatch per entry: `Some(value)` calls `.env(key, value)`; `None` calls `.env_remove(key)`, so an absent setting positively clears whatever the parent process happened to carry rather than leaving it inherited. Lives in `mod.rs` beside `cargo_step`, not in `policy.rs`: it reads no `Project`, only a `Command` and the pairs it is handed. Checkable without spawning anything, through `std::process::Command::get_envs()` (Behaviour: "`with_environment`, a new leaf," above; Decisions: "Whether an absent key omits the variable or removes it," below) |
+| `policy::runtime_table_of(node: Option<Value>) -> Result<Map<String, Value>, String>` | **New.** The `[workspace.metadata.lid_rs.runtime]` node as a table: absent is the empty table, an object is carried as written, anything else is refused naming `runtime` and the value as written — the identical shape `shape_report::table_of` already has for `shape` (Behaviour: "`min_inputs` reaches the test child, from the manifest," above; Decisions: "How the runtime table and its `min_inputs` key are read," below) |
+| `policy::min_inputs_setting(node: Option<&Value>) -> Result<Option<String>, String>` | **New.** The `min_inputs` key alone, handed `runtime_table_of`'s answer's own `min_inputs` entry: absent is `Ok(None)` — no configured value; a positive integer is carried as its decimal string; anything else — zero, negative, non-numeric — is refused naming `runtime.min_inputs` and the value as written. Pure and total over its input, the same reason `min_inputs_from` itself is testable without touching the process environment (Behaviour, above; Decisions, below) |
+| `policy::min_inputs_env(project: &Project) -> Result<(&'static str, Option<String>), String>` | **New.** Composes the two into a fact about the manifest alone: `runtime_table_of(project.setting_node("runtime"))?` then `min_inputs_setting(table.get("min_inputs"))?`, always pairing the literal `"LID_RS_MIN_INPUTS"` with the setting — `Some` when configured, `None` when it is not — never simply "answer nothing" for the whole pair. Answers data only; whether `None` sets or removes anything is `with_environment`'s decision, not this leaf's (Behaviour: "`min_inputs_env` answers data," above). Called from `run_step`'s own combined `Step::Regen`/`Step::LibTests` arm, not eagerly from `check` — the same lazy timing `Step::Mutants`'s own `mutation_base(project)?` already has |
+| `run_step`'s combined `Step::Regen`/`Step::LibTests` arm | **New.** Resolves `min_inputs_env(project)?`, converts the owned `(&'static str, Option<String>)` to the borrowed pair `cargo_step` takes with one `.as_deref()` inline — one unit of work, no branch, so no separate adapter leaf — and calls `cargo_step(project, &args_of(step), &[(key, value.as_deref())])`. The grouped arm every other cargo step still shares (`Step::Check`, `Step::Clippy`, `Step::DocTests`, `Step::Package(_)`) is unchanged, `&[]` (Behaviour: "Where the refusal surfaces," above; Decisions: "Which steps carry the variable," below) |
 | `Step::Mutants` | The one step whose argument is not data. Never itself the thing a poll waits on — the *whole* plan is what runs detached (The gate runs detached, below), not this step alone. `run_step`'s own arm is unchanged by detachment: it always calls `mutants::run(&["--diff-base", mutation_base(project)?])` with the fixed default paths and blocks — a human's or CI's own bare `phase-check 7` reaches only this arm. The keyed paths belong to `gate_job::run_job` alone (below), which diverts this one step to `mutants::run_at` with `gate_job::prepared_paths(project, key)?`'s paths instead of calling `run_step` for it |
 | `Step::Extra(Vec<String>)` | One entry of the workspace's `gate_extra`: the program and its arguments, carried as data on the variant. `args_of` answers nothing for it, so no rule about a cargo invocation is asserted of a step that invokes no cargo |
 | `Step::ForcedEdits` | Phase 2's second step, after `Step::Check`. Carries no data: `run_step`'s arm takes the slice the same way `Step::Red`'s already does (`slice.ok_or(NO_SLICE)?`) and calls `policy::forced_edits_account_for(project, slice)`, which resolves `SliceCrates` and `SliceCode` itself at run time — exactly as `Step::Mutants` resolves `mutation_base` and `Step::Red` resolves `check_red`'s own inputs. `args_of` answers nothing for it, the same reason it answers nothing for `Step::Extra` — and belongs beside `Step::SyncCheck`, `Step::Mutants`, `Step::Red` and `Step::LldChecks` on `mod.rs:2386`'s own enumeration of the steps that invoke no cargo, which does not yet name it |
@@ -6037,6 +6385,17 @@ The shape step (Behaviour, "The shape pass joins the floor, as
 | Tolerating a regenerated document changed outside its staged phase | Widen `outside_policy_clean` to filter against `staged_paths` *or* a new, phase-independent `policy::tolerated_document_paths(project)` (chaining the same two `library_member_documents` calls `regenerated_document_paths`'s Phase 7 arm now delegates to, moved rather than duplicated); staging itself stays Phase-7-only (Behaviour: "The fix: the regenerated documents are tolerated," above, has the full design and the residue it closes) | An orchestrator reverting the stray file by hand between phases; staging the regenerated documents at every phase, not only Phase 7 | The unattended pipeline has no orchestrator standing between phase agents to revert anything by hand. Staging at every phase would let a stop commit a `trace.md`/`shape.md` stale with respect to that stop's own edits, since only `Step::Regen`/`Step::Shape` ever refreshes them and neither runs outside the Phase 7 floor. **Claims:** `ARegeneratedDocumentChangedOutsideItsStagedPhaseDoesNotRefuseTheStop`, proposed, cited on `outside_policy_clean`; `ChangesOutsideTheStagedSetRefuseTheStop` reworded, same name, no alias, gaining the "and outside `tolerated_document_paths`'s own answer" clause. |
 | The `Step::Shape` arm's own claim | Reversed: `run_step`'s `Step::Shape` arm is cited, `TheShapeStepRunsTheShapeReportOverTheProject` (proposed) — precedent `TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor`, cited on the same function's `Step::ForcedEdits` arm (`mod.rs:1432`) | *First taken*: "Claims: none beyond the row above; this row is mechanism, not a new obligation" ("How the shape step runs," above) | `run_step`'s own dispatch is one `match` with an arm per step, and every other named arm already carries a claim of its own reachable through `run_step`'s citation list (`Step::Doc`'s `RUSTDOCFLAGS` arm, `Step::Mutants`'s, `Step::ForcedEdits`'s) — an arm with none is the one branch nobody wrote a requirement for, exactly the dispatch/work rule's own warning. `Step::Shape => Ok(())` must fail whatever validates this claim, or the claim asserts nothing an implementation could get wrong. **Claims:** `TheShapeStepRunsTheShapeReportOverTheProject`, proposed: when `run_step` runs `Step::Shape` over a project, every library member's `docs/intent/shape.md` is written and the step answers `shape_report::report`'s own result. Cited on `run_step`. The "How the shape step runs" row above is corrected to remove its own "Claims: none" line, which this row supersedes. |
 | Where the detached child's own stdout and stderr go | One log file per job, `gate_job::job_log_path`, a sibling of `result_path` under the same keyed directory; `start` redirects both streams to it, fresh, before spawning (Behaviour: "BLOCKING, and latent since the whole plan was first detached," above, has the hang and the panic this closes) | `Stdio::null()`, discarding both streams; making `shape_report::report` stop printing | `Stdio::null()` trades a hang or a panic for silent data loss — a failed detached gate's only record of what a step printed would be gone, worse than the file this row writes instead. Silencing `shape_report` fixes only this change's own step and leaves the hazard live for `Step::Mutants`, which already prints per-group findings inside the same child today, and for whatever a future step prints; it is also an edit outside `cargo-lid-rs/src/phase/`. **Claims:** `AJobsChildWritesItsOutputToTheJobsLogAndNeverToTheHooksStreams`, proposed, cited on `start` beside its existing claim, which is unreworded — a new fact about where output goes, not a clause `AJobBeginsWithOneBumpAnUnwaitedChildAndTheRunningRecord`'s own sentence ever made. |
+
+The `min_inputs` reader (Behaviour, "`min_inputs` reaches the test child,
+from the manifest," above) adds its own decisions, below.
+
+| Decision | Chosen | Alternatives Considered | Rationale |
+|---|---|---|---|
+| How the runtime table and its `min_inputs` key are read | Two pure leaves in `policy.rs`, beside `gate_extra`: `runtime_table_of(node: Option<Value>) -> Result<Map<String, Value>, String>`, mirroring `shape_report::table_of`; `min_inputs_setting(node: Option<&Value>) -> Result<Option<String>, String>`, mirroring `shape_report::arms_of`, narrowed to a positive integer | One function reading both the table's shape and the key's value in the same match; widening `Project::setting_node` itself to validate what it returns | `setting_node`'s own doc already states the rule this row follows: "the reading of the node is the caller's… this implements no claim" (`project.rs:248-249`) — `setting_node` stays a raw door, exactly as it already is for `gate_extra` and `shape_report::config_of`. A single function conflating "is `runtime` a table" and "is `min_inputs` a positive integer" would be one function making two decisions, the dispatch/work rule's own target — `shape_report::config_of` already keeps these as two separate leaves for `shape`/`dispatch_arms`, and this row follows that precedent rather than reintroducing the conflation on a second key. **Claims:** none on `setting_node`; `AnAbsentRuntimeTableIsEmpty`, `AWellFormedRuntimeTableIsCarriedAsWritten` and `ARuntimeNodeThatIsNotATableIsRefused`, proposed, on `runtime_table_of`; `AnAbsentMinInputsKeyAnswersNoConfiguredValue`, `APositiveMinInputsSettingIsCarriedAsItsDecimalString` and `AMinInputsSettingThatIsNotAPositiveIntegerIsRefusedNamingItsValue`, proposed, on `min_inputs_setting`; `AnAbsentMinInputsKeyPairsTheVariableNameWithNoValue`, proposed, on `min_inputs_env` — a pure data assertion on its return (`("LID_RS_MIN_INPUTS", None)`), checkable with no `Command` and no `Project` fixture beyond a hand-built JSON node, and deliberately not the removal claim itself (Decisions: "Whether an absent key omits the variable or removes it," below, has the reason the two are separate). |
+| Whether an absent key omits the variable or removes it, and how that is validated | Removes it, in a leaf split from `min_inputs_env` for exactly this reason: `with_environment` calls `.env_remove(key)` on `None`, checked directly against `Command::get_envs()` with no subprocess and no fixture | A single leaf answering both "what does the manifest say" and "what does the child's environment become," validated only through the end-to-end fixture's `Ok`/`Err` outcome; leaving `cargo_step`'s env at `&[]` when no key is configured, the way the grouped cargo-step arm already does for steps that need no variable at all | The merged version was tried first and rejected on review: once this workspace's own manifest sets `min_inputs = 16` (Deferred, below), `cargo-lid-rs`'s own gate runs its own `Step::LibTests` — and so the end-to-end fixture's own test process — with `LID_RS_MIN_INPUTS=16` already set, and a nested `cargo_step` call over a fixture with no `runtime` table would print the same `Err` at one span whether the key was actually removed or merely not added and left the parent's `16` inherited. The fixture's `Ok`/`Err` flip cannot distinguish those two hypotheses, and no test may force the distinction by mutating the *current* process's own environment (`unsafe` `set_var` under this edition, the same prohibition `lid-rs/src/validate/lld.md:304-310` already states). `Command::get_envs()` (`library/std/src/process.rs:1214`, stable since 1.57.0) answers a `.env_remove`'d key as `(key, None)` and a merely-unset key as absent from the iterator entirely (Behaviour: "`with_environment`, a new leaf," above, has the full citation) — a fact a bare `Command` can be asked directly, with nothing spawned and nothing inherited to confuse the answer. Splitting the leaf is what makes that question askable at all: `min_inputs_env` keeps a claim only a `Project` fixture can check (a manifest fact), `with_environment` keeps a claim only a `Command` can check (a process-construction fact), and neither leaf is asked to prove what only the other can. **Claims:** `AnEnvironmentEntryWithAValueSetsTheVariable` and `AnEnvironmentEntryWithNoValueRemovesTheVariable`, proposed, on `with_environment` (Shape, above); `min_inputs_env` keeps only its own data claim (below), and the end-to-end fixture keeps validating `TheMinInputsSettingIsPassedToStepRegenAndStepLibTests` — the wiring reaches a real trace — a claim it was always the right validator for, distinct from the removal claim it was never the right validator for. |
+| Which steps carry the variable | `Step::Regen` and `Step::LibTests` alone, as one new, combined `run_step` arm | Every cargo step, widening the shared arm covering `Step::Check`, `Step::Clippy`, `Step::DocTests` and `Step::Package(_)`'s own `&[]` too; `Step::Mutants` as well; an eager read inside `check`, the way `policy::gate_extra` is read there | `args_of` gives `Step::Regen` `Step::LibTests`'s own list with `"--", "--ignored", "regen"` appended (`mod.rs:1511-1526`) — the two run one compiled test binary under two test-selection filters, and `ubiquitous`'s callers link into it, so both are "the workspace's lib test binaries" this rule means. `Step::Check` and `Step::Clippy` compile the test target too, under `--all-targets`, but run none of it — check and lint never execute a test body; `Step::Doc` and `Step::Package` build no test binary at all; `Step::DocTests` builds a separate binary per doc example that never links the crate's own `#[cfg(test)]` module. `Step::Mutants`'s own `run_group` (`mutants.rs:335-347`) spawns `cargo mutants` with no `.env()`/`.envs()` call on that path at all, so giving it the variable means widening `mutants::run`'s and `run_group`'s own signatures — a change to check 12's machinery this document does not otherwise make. This is not "nothing depends on it," though: `lid-rs`'s own ubiquitous tests do call `min_inputs()` through `ubiquitous` (Behaviour, above), and `Step::Mutants` re-runs those same tests per mutant under whatever `LID_RS_MIN_INPUTS` `cargo-lid-rs`'s own process inherits, not under the value `Step::LibTests` explicitly passes — a gap this document records rather than closes (Deferred, below). An eager read would shape `check`'s own plan the way `gate_extra`'s entries do; `min_inputs` shapes no step's presence, only two steps' environment, so it is resolved when they run, the same timing `Step::Mutants`'s own `mutation_base(project)?` already has inside `run_step`. **Claims:** `TheMinInputsSettingIsPassedToStepRegenAndStepLibTests`, proposed, cited on `run_step`'s new arm and on `min_inputs_env` (row above) — precedent `TheShapeStepRunsTheShapeReportOverTheProject`, cited on `Step::Shape`'s arm the same way ("The `Step::Shape` arm's own claim," above): every arm `run_step` dispatches on needs a claim reachable through its own citation list, and a combined `Step::Regen`/`Step::LibTests` arm that silently dropped the env would be exactly the unclaimed branch that row already warns against. |
+| Zero, negative, and non-integer settings | Refused uniformly by `min_inputs_setting`, one clause, naming `runtime.min_inputs` and the value as written | Accepting zero, on the ground that `min_inputs_from` itself validates syntax and not policy and already carries `LID_RS_MIN_INPUTS=0` as written (`lid-rs/src/validate/lld.md:365-368`) | README calls `min_inputs` "a floor, not a proof" (`README.md:1944`); a floor of zero makes `enough_spans(trace, spec, 0)` vacuously true (`citing(...).len() >= 0` always holds), so check 24's count rule would print a pass with no span ever having reached the claim. `min_inputs_from`'s own reader explicitly hands this policy question forward rather than answering it; `min_inputs_setting` is the reader `lid-rs/src/validate/lld.md`'s Deferred item 12 names as the one that must, and a positive-integer parser answers it in the one clause that already refuses everything else malformed, rather than a second clause singling zero out. **Claims:** `AMinInputsSettingThatIsNotAPositiveIntegerIsRefusedNamingItsValue` (row above); recorded here because the zero case is the one a reader is likeliest to assume this document left open, on the precedent of `min_inputs_from`'s own explicit non-answer. |
+| The end-to-end fixture | Reuses `phase::fixture` (`mod.rs:1833-1912`): one `#[lid(free)]` claim (`Pattern::Ubiquitous` by construction, `lid-rs/src/claim/mod.rs:61`) cited by exactly one traced call, written into a `fixture::copy` the way `write_claims_module`/`REWORDED_SPEC` already write one (`mod.rs:2191-2216`); the fixture's own `#[test]` asserts `lid_rs::validate::report(&trace, &[…]).is_empty()` directly, using only `captured`, `report` and `Spec::NAME`, all genuinely `pub`; a second, `#[ignore]`d test named for "regen" gives `Step::Regen` the identical assertion. One copy serves both configured values — `min_inputs = "1"` written into its manifest first, then removed and the `Project` reloaded, on the precedent `fixture::with_gate_extra` already sets (`mod.rs:1971-1979`) — so only one build of `lid-rs` and the fixture is paid | A synthesized crate built by hand the way `xtask::selftest::synthesize` builds one, instead of reusing `phase::fixture`; asserting on the two runs' *printed* output; a hand-built `Trace`/`SpecMeta` inside `lid-rs`'s own tests; asserting only `min_inputs_env`'s return value against a constructed `Project`, never running `lid-rs`'s own `ubiquitous`; a fixture cited by two or more spans, exercising the count and distinctness rules together; two separate fixture copies, one per configured value | `phase::fixture` already builds exactly the crate this needs — `lid-rs` as a path dependency, `init`ed, committed, cached once — and `cargo-lid-rs`'s own phase seats may write only inside `src/phase/`, where `phase::fixture` already lives; a second synthesis path duplicates it for no reason. Asserting on printed output cannot work: `report` answers `""` precisely when a claim is satisfied (`lid-rs/src/validate/mod.rs:710-716`, `:736-747`), `capture_around` only `eprintln!`s a *non-empty* string (`lid-rs-macros/src/expand.rs:328-330`), and `cargo_step` discards a successful child's output entirely (`mod.rs:1622-1636`) — a satisfied run prints nothing observable either way, so the fixture's own test must assert the verdict, not read it off a channel that is silent exactly when the rule holds. `lid-rs/src/validate/lld.md:341-346` forecloses the hand-built-trace alternative: no test inside `lid-rs` may set `LID_RS_MIN_INPUTS`, which is exactly the line this validation exists to exercise from outside. Asserting only `min_inputs_env`'s return value would never run `lid-rs`'s real `min_inputs()`/`enough_spans`/`ubiquitous` at all — the residual `lid-rs/src/validate/lld.md` itself named as unclosed. A fixture cited by two or more spans is unusable today: `distinct_inputs` cannot be satisfied by a real trace with two or more citing spans until a `Traceable` recording method exists (`lid-rs/src/validate/mod.rs:527-532`) — every span carries the same empty `lid.noun.*` set — while at exactly one span `distinct_inputs` is trivially true (`:538-549`), collapsing `ubiquitous` to `enough_spans` alone, `1 >= 1` versus `1 >= 16`. Two copies would pay `lid-rs`'s own build twice for no reason: only the manifest text differs between the two runs, not `src/`, so cargo's incremental build carries the same compiled test binary across both invocations of the one copy. Both runs are ordinary child processes `cargo_step` spawns — no `std::env::set_var` on the current process, so none of Phase 5's own env-mutation prohibition applies the way it does inside `lid-rs`. **Claims:** none of its own; it validates `TheMinInputsSettingIsPassedToStepRegenAndStepLibTests` (rows above) more strongly than a unit test over `min_inputs_env` alone could. |
 
 ### Cascade onto existing floor-order tests
 
@@ -6932,6 +7291,65 @@ The defect blocks **two** of the remaining slices, not one: slice 18
     "BLOCKING, and latent since the whole plan was first detached" (above),
     whose own fix does not need this question settled to close the hang
     and the panic it targets.
+35. **Revised 2026-09-23.** This workspace's own `Cargo.toml` carries no
+    `[workspace.metadata.lid_rs.runtime]` table today ("`min_inputs` reaches
+    the test child, from the manifest," above), so this change is inert on
+    its own gate until one is added by hand — the same "inert until X" shape
+    `Step::Regen` carried before the `graph` slice's freshness test existed,
+    now retired above because that slice has since landed. That hand commit
+    is not free to pick any number, though: `lid-rs`'s own `#[validates]`
+    tests build traces sized to the *constant* `MIN_INPUTS` and then call
+    `ubiquitous` directly, which reads the *runtime* `min_inputs()` — any
+    configured value other than 16 reddens those tests the moment this
+    workspace's own `Step::LibTests` runs with the table in place, not
+    because the wiring is wrong but because the tests read the constant on
+    one side and the real reader on the other (Behaviour, above, has the full
+    argument and the four tests named). The hand commit must therefore set
+    `min_inputs = 16`, matching `MIN_INPUTS` exactly, until `validate` itself
+    fixes the underlying asymmetry — rewriting those tests to read
+    `min_inputs()` rather than the constant, so any configured value works —
+    which is `lid-rs/src/validate/lld.md`'s own deferred repair, not this
+    document's to make.
+36. Whether `Step::Mutants` should also carry `LID_RS_MIN_INPUTS`. **Revised
+    2026-09-23:** this is not a hypothetical. `lid-rs`'s own ubiquitous tests
+    already call `min_inputs()` through `ubiquitous` (Behaviour, above), and
+    `Step::Mutants`'s own `cargo mutants` run (`mutants.rs:335-347`)
+    re-executes those same tests per mutant — but under whatever
+    `LID_RS_MIN_INPUTS` `cargo-lid-rs`'s own process happens to inherit
+    (ordinarily unset), never under the value `Step::LibTests` explicitly
+    passes via `min_inputs_env`. Once this workspace's manifest configures
+    `min_inputs = 16` (item 35, above), the two happen to agree by
+    coincidence, both landing on 16 — but check 12 and `Step::LibTests` are,
+    in general, capable of judging the same claim at two different minimums,
+    silently, with no diagnostic naming the mismatch. Threading an env
+    parameter through `mutants::run`'s and `run_group`'s own signatures
+    (`mutants.rs:335-347`) would close it, and is a change to check 12's own
+    machinery this document does not otherwise make; left open rather than
+    fixed here.
+37. **Resolved 2026-09-23.** This item asked which seat the end-to-end
+    fixture belongs to, undecided between `xtask::selftest` and a dedicated
+    fixture inside `cargo-lid-rs/src/phase/mod.rs`'s own `#[cfg(test)]`
+    module. Advisory review found the answer was already built and cached:
+    `phase::fixture` (`mod.rs:1833-1912`) already gives `cargo-lid-rs`'s own
+    test module a `lid-rs`-path-dependent, `init`ed, committed package,
+    copied cheaply per test — the same seat every other fixture-driven test
+    in this module already uses, `warnings_do_not_fail_phase_twos_check`
+    (`mod.rs:2217-2242`) among them. The end-to-end fixture (Decisions, "The
+    end-to-end fixture," above) is specified against that seat directly; no
+    open question remains about where it lives.
+38. `lid-rs`'s own inline `"LID_RS_MIN_INPUTS"` literal
+    (`lid-rs/src/validate/mod.rs:96`) and this change's own second spelling
+    of it in `policy::min_inputs_env` are not tied together by any shared
+    constant — the same untied-literal shape `shape_report::document_path`
+    and `lid_rs::trace::DOCUMENT` already carry for a path ("The
+    document-path arguments `regenerated_document_paths` passes," above). A
+    typo in either spelling would silently stop the variable from crossing
+    the process boundary, caught only by the end-to-end fixture item 37
+    resolves, not by any type Phase 3 could write. Left as a fact rather than
+    a shared constant, since the two crates share no dependency edge a `pub
+    const` could live on without `lid-rs` depending on `cargo-lid-rs`, or
+    `cargo-lid-rs` gaining a reason to re-export a runtime-only string across
+    the boundary tenet 3 already draws.
 
 ## References
 

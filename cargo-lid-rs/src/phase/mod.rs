@@ -1,6 +1,7 @@
 #![doc = include_str!("lld.md")]
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use lid_rs::implements;
 
@@ -1431,7 +1432,10 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
 /// The mutation step is the one whose argument is not data: its base is
 /// resolved when the step runs, and it is the gate's — the last gate commit, or
 /// the merge base with `main` — never the trunk. An extra step carries its
-/// entry as data and `extra_step` runs it.
+/// entry as data and `extra_step` runs it. The two steps that run the
+/// workspace's lib test binaries, `Regen` and `LibTests`, carry the manifest's
+/// `min_inputs` into the child as `policy::min_inputs_env` answers it, resolved
+/// when they run; every other cargo step carries no variable but its own.
 #[implements(
     spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish,
     spec::WarningsDoNotFailPhaseTwosCheck,
@@ -1442,11 +1446,16 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
     spec::TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor,
     spec::TheMissingSliceFailureNamesTheConventionAndNoPhase,
     spec::TheShapeStepRunsTheShapeReportOverTheProject,
+    spec::TheMinInputsSettingIsPassedToStepRegenAndStepLibTests,
 )]
 fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), String> {
     match step {
-        Step::Check | Step::Clippy | Step::DocTests | Step::Regen | Step::LibTests | Step::Package(_) => cargo_step(project, &args_of(step), &[]),
-        Step::Doc => cargo_step(project, &args_of(step), &[("RUSTDOCFLAGS", "-D rustdoc::broken_intra_doc_links")]),
+        Step::Check | Step::Clippy | Step::DocTests | Step::Package(_) => cargo_step(project, &args_of(step), &[]),
+        Step::Regen | Step::LibTests => {
+            let (key, value) = policy::min_inputs_env(project)?;
+            cargo_step(project, &args_of(step), &[(key, value.as_deref())])
+        }
+        Step::Doc => cargo_step(project, &args_of(step), &[("RUSTDOCFLAGS", Some("-D rustdoc::broken_intra_doc_links"))]),
         Step::SyncCheck => sync::check(project),
         Step::Shape => crate::shape_report::report(project),
         Step::Mutants => mutants::run(&["--diff-base".to_string(), mutation_base(project)?]),
@@ -1616,16 +1625,15 @@ fn phase_number(subject: &str) -> Option<u8> {
     subject.strip_prefix("phase ")?.split_once(':')?.0.trim().parse().ok()
 }
 
-/// Runs one cargo command — `args_of`'s list for the step — its output
-/// captured into the failure so the caller — a person, or a hook whose
-/// stdout is spoken for — can show it.
-fn cargo_step(project: &Project, args: &[String], env: &[(&str, &str)]) -> Result<(), String> {
-    let output = project
-        .cargo()?
-        .args(args)
-        .envs(env.iter().copied())
-        .output()
-        .map_err(|e| format!("running cargo {}: {e}", args.join(" ")))?;
+/// Runs one cargo command — `args_of`'s list for the step, under the
+/// environment `with_environment` applies from `env` — its output captured
+/// into the failure so the caller — a person, or a hook whose stdout is spoken
+/// for — can show it. Decides nothing about the environment itself: a `None`
+/// entry is `with_environment`'s to turn into a removal.
+fn cargo_step(project: &Project, args: &[String], env: &[(&str, Option<&str>)]) -> Result<(), String> {
+    let mut command = project.cargo()?;
+    command.args(args);
+    let output = with_environment(command, env).output().map_err(|e| format!("running cargo {}: {e}", args.join(" ")))?;
     output.status.success().then_some(()).ok_or_else(|| {
         format!(
             "cargo {} exited with {}:\n{}{}",
@@ -1635,6 +1643,22 @@ fn cargo_step(project: &Project, args: &[String], env: &[(&str, &str)]) -> Resul
             String::from_utf8_lossy(&output.stderr)
         )
     })
+}
+
+/// A command with `env` applied, one dispatch per entry: `(key, Some(value))`
+/// sets the variable, `(key, None)` removes it, so an absent setting positively
+/// clears whatever the parent process carried rather than leaving it
+/// inherited. Reads no `Project`, only the command and the pairs it is handed,
+/// and is checkable without spawning anything through `Command::get_envs`.
+#[implements(spec::AnEnvironmentEntryWithAValueSetsTheVariable, spec::AnEnvironmentEntryWithNoValueRemovesTheVariable)]
+fn with_environment(mut command: Command, env: &[(&str, Option<&str>)]) -> Command {
+    for (key, value) in env {
+        match value {
+            Some(value) => command.env(key, value),
+            None => command.env_remove(key),
+        };
+    }
+    command
 }
 
 /// Every library member's registry, each from its own test binary.
@@ -2733,6 +2757,173 @@ mod tests {
         let entry = strings(&["definitely-not-a-program", "--version"]);
         let err = run_step(&project, None, &Step::Extra(entry)).expect_err("a program that cannot run fails the step");
         assert!(err.contains("definitely-not-a-program"), "names the entry: {err}");
+    }
+
+    // ---- `min_inputs` reaches the test child, from the manifest ----------------
+
+    /// A metadata document with no manifest behind it, whose workspace table
+    /// names `runtime` as the JSON given, or names nothing at all.
+    fn metadata_with_runtime(runtime: Option<&str>) -> Project {
+        let table = runtime.map_or("null".to_string(), |value| format!(r#"{{"lid_rs":{{"runtime":{value}}}}}"#));
+        Project::from_json(&format!(
+            r#"{{"workspace_root":"/w","target_directory":"/w/target","metadata":{table},"packages":[{{"name":"app","manifest_path":"/w/Cargo.toml","metadata":null}}]}}"#
+        ))
+        .expect("parses")
+    }
+
+    #[test]
+    #[validates(spec::AnAbsentRuntimeTableIsEmpty)]
+    fn an_absent_runtime_table_is_empty() {
+        // The door's own answer for a manifest naming no `runtime` table, and
+        // the bare absent node: both read as the empty table, not a refusal.
+        let project = metadata_with_runtime(None);
+        assert_eq!(project.setting_node("runtime"), None, "the manifest configures no runtime table");
+        assert_eq!(policy::runtime_table_of(project.setting_node("runtime")), Ok(serde_json::Map::new()));
+        assert_eq!(policy::runtime_table_of(None), Ok(serde_json::Map::new()));
+    }
+
+    #[test]
+    #[validates(spec::ARuntimeNodeThatIsNotATableIsRefused)]
+    fn a_runtime_node_that_is_not_a_table_is_refused() {
+        // A string, a list, a number, a boolean: each refused, and the refusal
+        // names the key and carries the value as written.
+        for written in [serde_json::json!("fast"), serde_json::json!(["min_inputs", 4]), serde_json::json!(7), serde_json::json!(true)] {
+            let err = policy::runtime_table_of(Some(written.clone())).expect_err("a node that is not a table is refused");
+            assert!(err.contains("runtime") && err.contains(&written.to_string()), "{written}: {err}");
+        }
+        // Read through the door, too: the metadata cargo reports carrying a
+        // `runtime` that is a string.
+        let project = metadata_with_runtime(Some(r#""sixteen""#));
+        let err = policy::runtime_table_of(project.setting_node("runtime")).expect_err("the door's string is refused");
+        assert!(err.contains("runtime") && err.contains("sixteen"), "{err}");
+    }
+
+    #[test]
+    #[validates(spec::AWellFormedRuntimeTableIsCarriedAsWritten)]
+    fn a_well_formed_runtime_table_is_carried_as_written() {
+        // Every key carried unchanged, the two this change never reads beside
+        // the one it does.
+        let written = serde_json::json!({"min_inputs": 4, "level": "warn", "capture": ["args"]});
+        let table = written.as_object().expect("an object").clone();
+        assert_eq!(policy::runtime_table_of(Some(written)), Ok(table.clone()));
+        let project = metadata_with_runtime(Some(r#"{"min_inputs": 4, "level": "warn", "capture": ["args"]}"#));
+        assert_eq!(policy::runtime_table_of(project.setting_node("runtime")), Ok(table));
+    }
+
+    #[test]
+    #[validates(spec::AnAbsentMinInputsKeyAnswersNoConfiguredValue)]
+    fn an_absent_min_inputs_key_answers_no_configured_value() {
+        // No key is no configured value — not a default of this crate's own.
+        assert_eq!(policy::min_inputs_setting(None), Ok(None));
+        let table = serde_json::json!({"level": "warn"});
+        assert_eq!(policy::min_inputs_setting(table.get("min_inputs")), Ok(None), "a table naming other keys only");
+    }
+
+    #[test]
+    #[validates(spec::APositiveMinInputsSettingIsCarriedAsItsDecimalString)]
+    fn a_positive_min_inputs_setting_is_carried_as_its_decimal_string() {
+        for (written, decimal) in [(serde_json::json!(1), "1"), (serde_json::json!(16), "16"), (serde_json::json!(250), "250")] {
+            assert_eq!(policy::min_inputs_setting(Some(&written)), Ok(Some(decimal.to_string())), "{written}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::AMinInputsSettingThatIsNotAPositiveIntegerIsRefusedNamingItsValue)]
+    fn a_min_inputs_setting_that_is_not_a_positive_integer_is_refused_naming_its_value() {
+        // Zero, a negative number, a string (even one spelling a number), a
+        // float, a list: each refused, naming the key and the value as written.
+        let refused = [
+            serde_json::json!(0),
+            serde_json::json!(-3),
+            serde_json::json!("16"),
+            serde_json::json!("many"),
+            serde_json::json!(1.5),
+            serde_json::json!([16]),
+        ];
+        for written in refused {
+            let err = policy::min_inputs_setting(Some(&written)).expect_err("not a positive integer");
+            assert!(err.contains("runtime.min_inputs") && err.contains(&written.to_string()), "{written}: {err}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::AnAbsentMinInputsKeyPairsTheVariableNameWithNoValue)]
+    fn an_absent_min_inputs_key_pairs_the_variable_name_with_no_value() {
+        // `init`'s scaffold configures no `runtime` table at all.
+        let (_, project) = fixture::copy("min-inputs-absent");
+        assert_eq!(project.setting_node("runtime"), None, "the fixture's manifest carries no runtime table");
+        assert_eq!(policy::min_inputs_env(&project), Ok(("LID_RS_MIN_INPUTS", None)));
+    }
+
+    #[test]
+    #[validates(spec::AnEnvironmentEntryWithAValueSetsTheVariable)]
+    fn an_environment_entry_with_a_value_sets_the_variable() {
+        // Nothing is spawned: `get_envs` reports what the command will carry.
+        let command = with_environment(Command::new("true"), &[("LID_RS_MIN_INPUTS", Some("7"))]);
+        let envs: Vec<(&std::ffi::OsStr, Option<&std::ffi::OsStr>)> = command.get_envs().collect();
+        assert_eq!(envs, [(std::ffi::OsStr::new("LID_RS_MIN_INPUTS"), Some(std::ffi::OsStr::new("7")))]);
+    }
+
+    #[test]
+    #[validates(spec::AnEnvironmentEntryWithNoValueRemovesTheVariable)]
+    fn an_environment_entry_with_no_value_removes_the_variable() {
+        // Reported as explicitly removed — `(key, None)` — which a key never
+        // touched is not: it does not appear in `get_envs` at all.
+        let command = with_environment(Command::new("true"), &[("LID_RS_MIN_INPUTS", None)]);
+        let envs: Vec<(&std::ffi::OsStr, Option<&std::ffi::OsStr>)> = command.get_envs().collect();
+        assert_eq!(envs, [(std::ffi::OsStr::new("LID_RS_MIN_INPUTS"), None)]);
+    }
+
+    /// The fixture slice's one claim, free, so it is ubiquitous by
+    /// construction and its validators may be named for anything.
+    const UBIQUITOUS_SPEC: &str =
+        "//! Claims for hello.\n\n/// When greeted, the system shall say hello.\n#[derive(lid_rs::Spec)]\n#[lid(free)]\npub struct Greets;\n";
+
+    /// The fixture slice's module: `greet`, cited, called exactly once under
+    /// `lid-rs`'s own capture, and two tests failing when the ubiquitous rule
+    /// does not hold at that one span — one run by `cargo test --lib`, one
+    /// `#[ignore]`d and named for the regen's `-- --ignored regen` filter.
+    const ONE_SPAN_MODULE: &str = "//! The hello slice.\n\nuse lid_rs::implements;\n\n\
+        /// Greets.\n#[implements(crate::spec::Greets)]\npub fn greet() -> &'static str {\n    \"hello\"\n}\n\n\
+        #[cfg(test)]\nmod tests {\n    use lid_rs::validates;\n\n\
+        /// The report on one traced call of `greet`: empty when the claim carries no finding.\n\
+        fn one_traced_call() -> String {\n\
+        let (trace, done) = lid_rs::validate::captured(super::greet);\n\
+        assert!(matches!(done, Ok(\"hello\")), \"greet returned\");\n\
+        lid_rs::validate::report(&trace, &[<crate::spec::Greets as lid_rs::Spec>::NAME])\n    }\n\n\
+        #[test]\n    #[validates(crate::spec::Greets)]\n    fn greets_once_under_the_ubiquitous_rule() {\n\
+        let report = one_traced_call();\n        assert!(report.is_empty(), \"one span, the ubiquitous rule: {report}\");\n    }\n\n\
+        #[test]\n    #[validates(crate::spec::Greets)]\n    #[ignore = \"selected by the regen filter\"]\n    fn greets_once_under_the_regen() {\n\
+        let report = one_traced_call();\n        assert!(report.is_empty(), \"one span, the ubiquitous rule: {report}\");\n    }\n}\n";
+
+    #[test]
+    #[validates(spec::TheMinInputsSettingIsPassedToStepRegenAndStepLibTests)]
+    fn the_min_inputs_setting_is_passed_to_step_regen_and_step_lib_tests() {
+        // One copy, one claim cited by exactly one traced call: with one citing
+        // span `distinct_inputs` holds trivially, so `ubiquitous` answers
+        // `1 >= min_inputs()` through the real reader in the fixture's own test
+        // process, and the fixture's tests fail exactly when it does not.
+        let (dir, _) = fixture::copy("min-inputs-reaches-the-test-child");
+        write_claims_module(&dir, "//! Claims for app.\n\nmod hello;\n\npub use hello::*;\n", UBIQUITOUS_SPEC);
+        std::fs::write(dir.join("src/hello.rs"), ONE_SPAN_MODULE).expect("module");
+        // No `runtime` table: the child is handed no value, so `min_inputs()`
+        // answers its default of 16 and one span is short of it. The regen runs
+        // first in each round, as in the gate, so the lib tests read a fresh
+        // trace document and fail only on the rule.
+        let project = Project::load_graph_at(&dir.join("Cargo.toml")).expect("cargo metadata");
+        let regen = run_step(&project, None, &Step::Regen).expect_err("1 < 16: the regen's ignored test fails");
+        assert!(regen.contains("greets_once_under_the_regen") && regen.contains("wrong outcome"), "{regen}");
+        let lib = run_step(&project, None, &Step::LibTests).expect_err("1 < 16: the lib test fails");
+        assert!(lib.contains("greets_once_under_the_ubiquitous_rule") && lib.contains("wrong outcome"), "{lib}");
+        assert!(!lib.contains("trace_document_is_fresh ... FAILED"), "the rule, not a stale document: {lib}");
+        // The same copy, the same source, `min_inputs = 1` configured: the
+        // child is handed 1, and one span is enough.
+        let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).expect("manifest");
+        std::fs::write(dir.join("Cargo.toml"), format!("{manifest}\n[package.metadata.lid_rs.runtime]\nmin_inputs = 1\n")).expect("manifest");
+        let project = Project::load_graph_at(&dir.join("Cargo.toml")).expect("cargo metadata");
+        assert_eq!(policy::min_inputs_env(&project), Ok(("LID_RS_MIN_INPUTS", Some("1".to_string()))), "the setting the steps carry");
+        assert_eq!(run_step(&project, None, &Step::Regen), Ok(()), "1 >= 1 under the regen");
+        assert_eq!(run_step(&project, None, &Step::LibTests), Ok(()), "1 >= 1 under the lib tests");
     }
 
     /// The seven steps that invoke cargo, the one `cargo package` naming a
