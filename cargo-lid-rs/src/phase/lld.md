@@ -5433,6 +5433,359 @@ module, reusing `phase::fixture` exactly as every other test in that module
 already does — no file under `tests/`, and no fixture seat this document
 needs to invent.
 
+### The free-mark count may never rise
+
+**Amendment 2026-09-23, burn-down 3.5's last part.** Every library member's
+own `docs/intent/trace.md` is written by that crate's `#[ignore]`d
+`regenerate_trace_document` test (`lid-rs/src/graph/mod.rs:316-327`, selected
+by `args_of(&Step::Regen)`'s own `-- --ignored regen` filter), which calls
+`graph::write_trace_document`; the same crate's ordinary,
+un-`#[ignore]`d `trace_document_is_fresh` test (`lid-rs/src/graph/mod.rs:280-290`)
+is check 26 — it asks `graph::trace_is_stale` whether the working tree's copy
+still matches what the registry would write today, and fails only on a
+mismatch. `document_text`, `section_text` and `ledger_line`
+(`lid-rs/src/trace/mod.rs:179-183`, `:197-206`, `:218-221`) render one
+`Claims: {controlled} controlled, {free} free, {total} total.` line above
+every `## <slice>` heading, and a second one, over every claim the crate
+registers, above the sections themselves — `ledger_line`'s own
+`format!("Claims: {} controlled, {} free, {total} total.", counts.controlled, counts.free)`
+(`:220`) is the exact shape a reader inverts. The Phase 7 floor already runs
+`Step::Regen` immediately before `Step::LibTests` (`mod.rs:1406-1407`'s
+`gate`, `TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor`), so
+by the time `Step::LibTests` runs `trace_document_is_fresh`, the working tree
+already holds what `Step::Regen` just wrote: the comparison check 26 makes is
+a file compared to itself, and whatever free count a phase's edits produced,
+check 26 cannot refuse it — there is nothing left in the tree to disagree
+with. No ratchet exists anywhere in this workspace today (`grep -rni ratchet`
+over every `.rs`/`.md`/`.toml` file finds nothing) to catch a rise a phase
+leaves behind. Burn-down 3.5's earlier stages have already removed
+`#[lid(free)]` from every claim `lid-rs`, `lid-rs-macros`, `lid-rs-pipeline`
+and `lid-rs-shape` register — counted directly, one line-exact grep per
+crate, `find <crate> -name spec.rs | xargs grep -h '^\s*#\[lid(free)\]\s*$' | wc -l`
+answers 0 for all four on `main` at `3551796` — while `cargo-lid-rs` still
+carries 303 and `xtask` 1 by the same count, both free to grow again the
+moment a Phase 2 or Phase 8 edit adds one, with nothing at the gate to say
+so.
+
+**Per slice, not per crate — the crate-wide line is never read.** A
+crate-wide ceiling would let a claim's mark move from one slice to another
+inside the same crate and show no change in the crate's own total; the PO's
+own ruling refuses exactly this ("a per-crate total hides a claim moving
+between slices"), so the baseline and the comparison are both keyed on the
+document's own `## <slice>` sections, never on the whole-document ledger
+line `document_text` writes above them (`lid-rs/src/trace/mod.rs:179-183`).
+A brand-new slice is held to the same rule as an existing one — its
+committed baseline is zero because no section of that name exists at `HEAD`
+at all, the identical fact the ratchet already reads for a slice removed
+from `HEAD` and re-added, so "a new slice may not start free" needs no
+separate mechanism.
+
+**Parsing the rendered document is allowed; a second reading of Rust source
+is not, and this is neither.** CLAUDE.md's constraint against parsing Rust
+source exists to keep name resolution inside the registry, the one place
+`linkme` assembles it; `docs/intent/trace.md` is tool output with one
+documented purpose — README's own analogy for check 26 is `cargo fmt
+--check` against `cargo fmt` (Decisions: "Where the trace regen runs,"
+above) — and nothing this step reads from it resolves a name. The PO's own
+ruling allows this on the same ground, on the condition that the line format
+is read through one parser leaf rather than re-derived loosely at each call
+site; that leaf is `free_marks_by_slice`, below, and it inverts
+`ledger_line`'s own `format!` shape exactly rather than approximating it.
+
+**The parser: two leaves, four claims, over the document as plain text — no
+uncited branch, on advisory review.** `slice_sections(text: &str) ->
+Vec<(String, String)>` splits `text` at each line beginning `## `: the
+heading's own remainder, trimmed, is the slice name, and each section's body
+is every line up to the next `## ` line or the text's end. Text before the
+first `## ` line — the crate-wide header and its own top-level `Claims: …`
+line, the identical shape a section's own line takes — belongs to no section
+and is never returned; a document with no `## ` line at all answers an empty
+list, with no special case written for it. This is a real decision, not
+housekeeping — a document has exactly one crate-wide line and, for any crate
+with more than one slice, at least one more section line of the identical
+shape, and confusing the two would silently attribute a slice's own free
+count to the crate's line above it, or the reverse — so it is not left as
+uncited mechanism the way a first draft of this row had it, on the same
+advisory finding that moved "an absent working copy" (above) off an
+unclaimed branch: `slice_sections` cites the claim below directly, since the
+branch — heading line, or body line belonging to whatever heading came last —
+lives in its own body, and `free_marks_by_slice` (below) cites it a second
+time, since that is the leaf a validator can actually call to observe the
+effect on a real document. **Claims:** `ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble`,
+proposed, on both — validated over a document with a crate-wide preamble
+`Claims: ` line and two `## ` sections carrying two more, all three counts
+distinct, asserting the returned map holds the two sections' own counts and
+neither the preamble's nor a count attributed to the wrong section.
+`free_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32,
+String>` is where the second decision lives: the first line of `body`
+beginning `Claims: ` is split on `", "` into three fields, the middle one
+stripped of its trailing `" free"` and parsed as `u32`; a well-formed line
+answers that count. Anything that does not invert `ledger_line`'s own shape
+cleanly — no line beginning `Claims: ` in the section at all, more or fewer
+than three comma-separated fields, a middle field not ending `" free"`, or a
+prefix that does not parse as `u32` — is refused, naming `path` and `slice`:
+a parser that answered zero for a line it could not read would hide exactly
+the drift this ratchet exists to catch, the same reasoning the PO's own
+ruling states for it directly. **Claims:**
+`AWellFormedClaimsLineAnswersItsSlicesFreeCount` and
+`AMissingOrMalformedClaimsLineRefusesNamingTheFileAndSlice`, both proposed,
+on `free_count_in_section`. `free_marks_by_slice(path: &Path, text: &str) ->
+Result<BTreeMap<String, u32>, String>` composes the two —
+`slice_sections(text).into_iter().map(|(slice, body)|
+free_count_in_section(path, &slice, &body).map(|free| (slice, free))).collect()`
+— one unit of work, no branch of its own, and a `BTreeMap` so a later
+comparison and a later refusal both read slices in one deterministic order.
+A document with no sections collects the empty map from zero iterations,
+with nothing written to special-case it. **Claims:**
+`ADocumentWithNoSlicesAnswersTheEmptyFreeMarksMap`, proposed, on
+`free_marks_by_slice`, over a fixture with no `## ` line in it at all —
+distinct from a document with no *working copy at all*, which
+`working_document`'s own claim covers (below), not this one.
+
+**The comparison: one small struct, one pure leaf, three claims — the third
+added so a `>` mutant cannot survive as a `>=`.** `FreeMarkRise { slice:
+String, committed: u32, working: u32 }` is one rise, crate-agnostic — which
+crate it belongs to is the caller's own bookkeeping, below, not this value's.
+`free_mark_rises(committed: &BTreeMap<String, u32>, working: &BTreeMap<String,
+u32>) -> Vec<FreeMarkRise>` walks `working` alone — a slice that only ever
+shrinks or disappears is never a rise, so nothing is gained reading
+`committed`'s own keys — and keeps a slice whose `working` count is strictly
+greater than `committed.get(slice).copied().unwrap_or(0)`, the one clause
+that is both "a slice present in both compared by value" and "a slice absent
+from `committed` compared against zero" at once: an absent slice is not a
+special case this function branches on, it is what `unwrap_or(0)` already
+answers for any key `committed` does not hold, whether that absence is a new
+slice or a whole document new since `HEAD` (below). Strictly greater is the
+whole of the burn-down's own point — a fall must pass, and an unchanged
+count is what every slice not touched this gate does, every time — so a
+mutant that widened `>` to `>=` would flag every steady slice as risen on
+every gate, failing the entire workspace immediately; nothing in the two
+claims above forces a validator to include an unchanged or a lowered slice at
+all, so a third claim states the negative directly. **Claims:**
+`ASlicesFreeCountRisingFromTheCommittedMapIsARise` and
+`ASliceAbsentFromTheCommittedMapIsComparedAgainstZero`, both proposed, on
+`free_mark_rises`, plus `ACountEqualToOrBelowTheCommittedOneIsNoRise`,
+proposed, on `free_mark_rises` — validated by one map pair carrying both an
+unchanged slice and a lowered one, asserting the result contains neither,
+which a `>=` mutant fails and the first two claims' own validators, each
+built around a single risen slice, do not exercise at all.
+
+**The refusal: naming what the PO's own ruling requires, and nothing a rise
+did not produce.** `free_mark_rise_line(crate_name: &str, rise:
+&FreeMarkRise) -> String` renders one rise's own line, naming the crate, the
+slice, the committed count and the new one, in that order — a `diff`-literate
+reader's own order, what regressed measured against what. `free_marks_refusal(rises_by_crate:
+&[(String, Vec<FreeMarkRise>)]) -> Result<(), String>` is the step's whole
+answer over every crate's rises at once: nothing when no crate has one;
+otherwise the joined lines of every rise, crate by crate — `red_verdict`'s
+own shape (`mod.rs:1844-1854`), "pass when nothing is unvalidated and
+nothing is green," read here as "pass when nothing rose." **Claims:**
+`NoRiseAnywherePassesTheFreeMarksStep`, proposed, on `free_marks_refusal`;
+`AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts`, proposed, on both
+`free_marks_refusal` and `free_mark_rise_line` — the naming itself is
+`free_mark_rise_line`'s own body, and citing it only on its caller would
+leave a mutant of the rendering itself outside any validator's reach
+(Decisions: "Citing the rendering leaf, not just its caller," below).
+
+**Reading `HEAD`'s copy: one IO leaf, structured on an exit code that
+actually distinguishes the two questions git's own text does not.** `git
+show HEAD:./<path>`'s exit code cannot tell "absent at `HEAD`" apart from
+"no such revision at all" — verified directly: `git show HEAD:./nope.txt`
+(a real `HEAD`, an absent path) and `git show badref:./f.txt` (no such
+revision) both exit 128 — which is exactly the ambiguity `read_declaration`
+(`policy.rs:1352-1356`) and `manifest_at_head` (`mod.rs:1136-1137`) never
+have to resolve, because both already know the path exists at `HEAD` before
+they ask. This leaf does not know that, so it asks first, structurally, the
+way `gate_job::alive` asks `kill -0`'s exit code and never its text
+(`gate_job.rs:450-479`): `git ls-tree HEAD -- ./<path>` exits non-zero only
+when `HEAD` itself cannot be resolved, and exits 0 with empty output for a
+`HEAD` that resolves but holds no blob at that path — verified directly:
+`git ls-tree HEAD -- nope.txt` exits 0 and prints nothing, `git ls-tree
+badref -- f.txt` exits 128 naming the bad revision. `head_ls_tree(project: &Project,
+path: &Path) -> Result<std::process::Output, String>` spawns exactly that,
+IO only, its own `Err` reserved for a host that cannot run `git` at all — the
+same standing `kill_zero` has beside `liveness_of`. `document_at_head(project:
+&Project, path: &Path) -> Result<Option<String>, String>` is the one
+decision over what it reads back, three-way the way `gate_job::act` already
+is: `HEAD` unresolvable is refused, naming the path and git's own stderr;
+`HEAD` resolvable but the path absent answers `None` — the "counts as 0"
+half of the PO's own ruling, for a whole document new since the last gate
+commit exactly as much as for a slice new within an existing one, since an
+absent document parses through `free_marks_by_slice` as the empty string,
+which is a document with no sections, which is the empty map, the same path
+"a slice absent from `HEAD`" already takes; `HEAD` resolvable and the path
+present hands the result of `crate::project::capture(project.git()?.args(["show",
+&format!("HEAD:./{}", path.display())]))` back as `Some`, `manifest_at_head`'s
+own call generalized from one fixed path to any workspace-relative one,
+`./` included for the identical reason `manifest_at_head` keeps it
+(`mod.rs:1129-1135`): `Project::git` runs at the workspace root, and a bare
+`HEAD:<path>` is relative to the repository's, which need not be the same
+directory. Lives in `policy.rs`, beside `read_declaration` and
+`trace_document_path` — the other leaves that read a path at `HEAD` or name
+where a crate's trace document lives — not in `mod.rs`. **Claims:**
+`APathPresentAtHeadAnswersSomeOfItsText`, proposed, on `document_at_head` —
+the ordinary case, and the one every real gate run actually takes for every
+crate that has ever committed a trace document at all;
+`AFileAbsentAtHeadCountsAsNoCommittedTraceDocument`, proposed, on
+`document_at_head`; `HeadItselfFailingToResolveRefusesRatherThanAnsweringZero`,
+proposed, on `document_at_head` — folding an unresolvable `HEAD` into "zero
+free marks everywhere" would let a checkout with no commit at all silently
+pass every rise, which is worse than refusing a step that, in this
+workspace's own operation, never runs without a `HEAD` to its name. (A
+detached `HEAD` is not this case at all and is not an example of it: `HEAD`
+still resolves to a real commit when detached, so `git ls-tree HEAD --
+./<path>` answers exactly as it would on a branch tip; only a checkout with
+no commit ever made — `git init` and nothing since — leaves `HEAD` with
+nothing to resolve to.)
+
+**BLOCKER found on advisory review, corrected: a library member can hold no
+working-tree trace document at all, permanently, and that is not an error.**
+`lid-rs-macros` is a library member — `is_library_kind` (`project.rs:321-323`)
+counts `"proc-macro"`, and `library_members`/`has_library_target`
+(`project.rs:116-125`, `:309-317`) filter on it — but its own `lib.rs` never
+calls `lid_rs::intent_graph!()` at all: only `lid-rs`, `cargo-lid-rs`,
+`lid-rs-shape`, `lid-rs-pipeline` and `xtask` do ("Corrected in place,"
+above, names the same five), and `lid-rs-macros`'s own claims live in the
+companion crate's `spec.rs` under the seat convention this document already
+states ("The companion seat's claims file," above) — so no `regenerate_trace_document`
+test exists for it to run, `Step::Regen` writes it nothing, and
+`docs/intent/trace.md` does not exist under `lid-rs-macros` today (verified:
+`find lid-rs-macros -iname trace.md` finds nothing, where `docs/intent/shape.md`
+already does). A first draft of this leaf read the working-tree copy with a
+required `std::fs::read_to_string`, reasoning that `Step::Regen` "guarantees"
+one — true of every crate that calls `intent_graph!()` at all, and false of
+one that never does, permanently rather than transiently. That is a
+different case from "Corrected in place" above, not the same one under a new
+name: the `graph` slice's own history was that *no* crate had a document
+*yet*, a gap every crate's regen has since closed; `lid-rs-macros` is a crate
+whose regen closes nothing, because it has none to run. Read as written, the
+first draft refused every gate outright, on every crate, the moment this
+step landed — not a rise, a hard `Err` from a file that will never exist.
+**Corrected: an absent working copy is the empty document, the identical
+answer `document_at_head` already gives an absent committed one.**
+`working_document(project: &Project, path: &Path) -> Result<Option<String>,
+String>` reads `std::fs::read_to_string(project.root()?.join(path)).ok()` —
+`gate_job::finished`'s own idiom (`gate_job.rs:487-489`) for folding "not
+there" into `None` with no separate branch to claim, since the fold is the
+read's own natural shape and not a business decision about what to do with a
+found file. **Claims:** `AnAbsentWorkingCopyAnswersNoDocumentTheSameAsAnAbsentCommittedOne`,
+proposed, on `working_document` — validated directly, no fixture beyond a
+directory with no trace document in it at all, and a second time, end to
+end, by the step's own fixture test (below) over a real `lid-rs-macros`-shaped
+member: a library member present in `project.library_members()` with no
+`docs/intent/trace.md` anywhere, committed or working, contributes no rise
+and no refusal, only an empty section map.
+
+**The step: one arm, one small composing pair, and where it sits in the
+floor.** `crate_free_mark_rises(project: &Project, path: &Path) ->
+Result<Vec<FreeMarkRise>, String>` is one crate's own answer:
+`policy::document_at_head(project, path)?.unwrap_or_default()` for the
+committed text and `working_document(project, path)?.unwrap_or_default()`
+for the working one — the two `unwrap_or_default`s are where "a file absent
+at `HEAD`," "a file absent from the working tree," and "a slice absent from
+either" all become the same fact, not three rules, as above — both parsed by
+`free_marks_by_slice` and compared by `free_mark_rises`. Cites
+`TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember` (Decisions, "The
+`Step::FreeMarks` arm's own claim," below): the step's own end-to-end
+fixture test is what actually runs this function, so the citation is one
+check 12's mutant plan can reach, not a name attached to a function no
+validator of that claim exercises. `free_marks_step(project: &Project) ->
+Result<(), String>` is the step's own body: `policy::library_member_documents(project,
+policy::trace_document_path)?`, the exact leaf the staged set already reuses
+for "every library member's trace document, workspace-relative" (Shape,
+above), zipped against `project.library_members()` in the same order
+`library_member_documents` already preserves; each pair mapped through
+`crate_free_mark_rises`, the result sorted by crate name — `publishers`'s own
+`.sort()` (`mod.rs:2384-2388`) is the precedent, so a run that finds more
+than one crate risen prints them in the same order every time — and handed
+whole to `free_marks_refusal`. Cites the same claim, for the same reason.
+Lives in `mod.rs`, beside `run_step` and `Step`: unlike `document_at_head`
+and `working_document`, nothing here reads a path itself, and what it
+composes is the step's own private mechanism the way `with_environment` is
+`cargo_step`'s. `run_step` gains one new arm, `Step::FreeMarks =>
+free_marks_step(project)`, citing the same claim a third time — the
+established form, `Step::Shape`'s own arm citing `TheShapeStepRunsTheShapeReportOverTheProject`
+directly rather than leaving it to a callee — and `args_of`'s own exhaustive
+match (`mod.rs:1533`) gains `Step::FreeMarks` beside `Step::SyncCheck`,
+`Step::Shape`, `Step::Mutants`, `Step::Extra(_)`, `Step::Red`,
+`Step::LldChecks` and `Step::ForcedEdits`: the step invokes no cargo at all.
+`gate_job::job_step`'s own exhaustive match (`gate_job.rs:722-738`) gains
+`Step::FreeMarks` on the same undiverted list every other non-`Step::Mutants`
+step already sits on, delegating to `super::run_step(project, Some(slice),
+step)` — the identical addition `Step::Shape`'s own landing made there
+("How the shape step runs," above: "`job_step`'s exhaustive match gains the
+same delegating arm every other undiverted step already has"). Where the new
+free-marks step runs in the floor," below.
+
+**Validators: the pure leaves take inline strings; the arm mirrors
+`Step::Shape`'s own end-to-end test.** `free_marks_by_slice`,
+`free_count_in_section` and `free_mark_rises` are all validated the way
+`top_level_arguments` and `red_verdict` already are — hand-built strings and
+maps in the test body, no `Project`, no `Command`, no fixture:
+`ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble`'s own fixture is a
+string with one crate-wide `Claims: 9 controlled, 9 free, 18 total.` line
+before either `## `, `alpha`'s own `Claims: 1 controlled, 2 free, 3 total.`
+and `beta`'s own `Claims: 3 controlled, 4 free, 7 total.` after, asserting
+the map holds exactly `{"alpha": 2, "beta": 4}`;
+`ACountEqualToOrBelowTheCommittedOneIsNoRise`'s is a `committed`/`working`
+pair carrying one slice unchanged and one lowered, asserting the empty
+`Vec`. `working_document`'s own claim is validated directly too, no fixture
+beyond a directory with no such path in it at all, asserting `Ok(None)`.
+`document_at_head` needs a real `git` history, the same reason
+`fixture::two_member_workspace` (`mod.rs:2025-2038`) commits one: a fixture
+built and committed once, then asked about a path it never wrote at all
+(`AFileAbsentAtHeadCountsAsNoCommittedTraceDocument`'s own case, `Ok(None)`)
+and about the path it did commit (`APathPresentAtHeadAnswersSomeOfItsText`'s
+case, `Ok(Some(text))`, text equal to what was written). The unresolvable-
+`HEAD` claim needs a repository with no commit at all, which
+`fixture::two_member_workspace` cannot give — it commits once by construction
+— so its own fixture is built directly from the two lower primitives that
+one composes: `fixture::scratch("free-marks-no-head")` (`mod.rs:1889-1895`)
+for the directory, a hand-written minimal `Cargo.toml` and empty `src/lib.rs`
+so `Project::load_at` resolves metadata at all, and `fixture::git(&dir,
+&["init", "-q"])` (`mod.rs:1878-1887`) with no `commit` call ever made —
+`git rev-parse HEAD` and `git ls-tree HEAD` both fail on this tree, verified
+directly, so `document_at_head` over it answers `Err`.
+
+The step's own arm is validated the way
+`the_shape_step_runs_the_shape_report_over_the_project` (`mod.rs:2580-2604`)
+already validates `Step::Shape`'s: over `fixture::two_member_workspace`, with
+`owner`'s own `docs/intent/trace.md` written by hand (a bare `##
+m\n\nClaims: … free, … total.\n` line is enough; nothing here needs a real
+registry) and committed, while `app` is left exactly as `two_member_workspace`
+already leaves it — no `docs/intent/trace.md` at all, committed or working —
+standing in for `lid-rs-macros` without inventing a third fixture member.
+`run_step(&project, None, &Step::FreeMarks)` first asserted `Ok(())` as
+built, confirming `app`'s total absence contributes neither a rise nor a
+refusal; then `owner`'s working copy edited to a higher free count and the
+same call asserted `Err`, naming the crate `owner`, the slice `m`, and both
+counts; then edited to a lower or equal count and the call asserted `Ok(())`
+again — the fall the burn-down itself is.
+
+**Every claim this change adds is controlled language, none `#[lid(free)]`
+— for Phase 2.** The fifteen claims above —
+`ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble`,
+`AWellFormedClaimsLineAnswersItsSlicesFreeCount`,
+`AMissingOrMalformedClaimsLineRefusesNamingTheFileAndSlice`,
+`ADocumentWithNoSlicesAnswersTheEmptyFreeMarksMap`,
+`AnAbsentWorkingCopyAnswersNoDocumentTheSameAsAnAbsentCommittedOne`,
+`ASlicesFreeCountRisingFromTheCommittedMapIsARise`,
+`ASliceAbsentFromTheCommittedMapIsComparedAgainstZero`,
+`ACountEqualToOrBelowTheCommittedOneIsNoRise`,
+`NoRiseAnywherePassesTheFreeMarksStep`,
+`AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts`,
+`APathPresentAtHeadAnswersSomeOfItsText`,
+`AFileAbsentAtHeadCountsAsNoCommittedTraceDocument`,
+`HeadItselfFailingToResolveRefusesRatherThanAnsweringZero`,
+`TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember` and
+`TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor` — all
+fifteen — carry no `#[lid(free)]`, the same standing `TheShapeStepRunsTheShapeReportOverTheProject`
+already has: a burn-down closing free marks elsewhere would be an odd place
+to open fifteen new ones, and none of the fifteen names a claim `Pattern::Ubiquitous`
+would apply to in the first place — every one of them is a single mechanical
+rule over a value already in hand, the shape `#[lid(free)]` exists to excuse
+temporarily, not the shape this ratchet's own claims take.
+
 ### Bounding the synchronous channels
 
 **Two more channels hand an agent a capture with no bound at all, and the
@@ -6002,6 +6355,16 @@ document does not imply it.
 | `policy::min_inputs_setting(node: Option<&Value>) -> Result<Option<String>, String>` | **New.** The `min_inputs` key alone, handed `runtime_table_of`'s answer's own `min_inputs` entry: absent is `Ok(None)` — no configured value; a positive integer is carried as its decimal string; anything else — zero, negative, non-numeric — is refused naming `runtime.min_inputs` and the value as written. Pure and total over its input, the same reason `min_inputs_from` itself is testable without touching the process environment (Behaviour, above; Decisions, below) |
 | `policy::min_inputs_env(project: &Project) -> Result<(&'static str, Option<String>), String>` | **New.** Composes the two into a fact about the manifest alone: `runtime_table_of(project.setting_node("runtime"))?` then `min_inputs_setting(table.get("min_inputs"))?`, always pairing the literal `"LID_RS_MIN_INPUTS"` with the setting — `Some` when configured, `None` when it is not — never simply "answer nothing" for the whole pair. Answers data only; whether `None` sets or removes anything is `with_environment`'s decision, not this leaf's (Behaviour: "`min_inputs_env` answers data," above). Called from `run_step`'s own combined `Step::Regen`/`Step::LibTests` arm, not eagerly from `check` — the same lazy timing `Step::Mutants`'s own `mutation_base(project)?` already has |
 | `run_step`'s combined `Step::Regen`/`Step::LibTests` arm | **New.** Resolves `min_inputs_env(project)?`, converts the owned `(&'static str, Option<String>)` to the borrowed pair `cargo_step` takes with one `.as_deref()` inline — one unit of work, no branch, so no separate adapter leaf — and calls `cargo_step(project, &args_of(step), &[(key, value.as_deref())])`. The grouped arm every other cargo step still shares (`Step::Check`, `Step::Clippy`, `Step::DocTests`, `Step::Package(_)`) is unchanged, `&[]` (Behaviour: "Where the refusal surfaces," above; Decisions: "Which steps carry the variable," below) |
+| `Step::FreeMarks` | **New.** The free-mark ratchet, in the Phase 7 floor immediately after `Step::LibTests` (Behaviour: "The free-mark count may never rise," above; Decisions: "Where the free-marks step runs in the floor," below). Carries no data and needs none, and invokes no cargo: `run_step`'s arm calls `free_marks_step(project)` in-process, joining `Step::SyncCheck`, `Step::Shape`, `Step::Mutants`, `Step::Extra(_)`, `Step::Red`, `Step::LldChecks` and `Step::ForcedEdits` on the set `args_of` answers with nothing. Cites `TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember`, proposed (Decisions, below): a `Step::FreeMarks => Ok(())` arm would satisfy every other rule this table names for the step and still fail this one |
+| `policy::document_at_head(project: &Project, path: &Path) -> Result<Option<String>, String>` | **New.** The path's text as committed at `HEAD` — `Some` for the ordinary case, `None` when `HEAD` resolves but holds no blob there, the "counts as 0" half of the ratchet's own ruling. Splits presence from content: `head_ls_tree` (below) answers whether `HEAD:./<path>` exists at all, and only a present path is handed to `crate::project::capture(project.git()?.args(["show", …]))`, `manifest_at_head`'s own call generalized to any workspace-relative path. Lives in `policy.rs`, beside `read_declaration` and `trace_document_path` (Behaviour: "Reading `HEAD`'s copy," above) |
+| `policy::head_ls_tree(project: &Project, path: &Path) -> Result<std::process::Output, String>` | **New.** `git ls-tree HEAD -- ./<path>`, IO only: its own `Err` is reserved for a host `git` cannot be spawned on at all, the same standing `gate_job::kill_zero` has beside `gate_job::liveness_of`. Uncited mechanism, the way `kill_zero` and `cargo_step` are: `document_at_head` is where the claim about what an absent or unresolvable answer means actually lives |
+| `working_document(project: &Project, path: &Path) -> Result<Option<String>, String>` | **New.** The path's text in the *working* tree, or `None` when it is not there at all — a library member whose crate never calls `intent_graph!()` (`lid-rs-macros`, permanently, not merely before some future slice lands) writes no trace document for `Step::Regen` to have "already guaranteed," so this is `Option`-returning symmetric with `document_at_head`, not a required read. `std::fs::read_to_string(project.root()?.join(path)).ok()` — `gate_job::finished`'s own fold-not-found-into-`None` idiom, no separate branch to claim. Lives in `mod.rs`, beside `crate_free_mark_rises` (Behaviour: "BLOCKER found on advisory review," above) |
+| `free_marks_by_slice(path: &Path, text: &str) -> Result<BTreeMap<String, u32>, String>` | **New.** One trace document's free count per `## <slice>` section, from its own rendered text — the exact inverse of `ledger_line`'s `format!` shape (`lid-rs/src/trace/mod.rs:218-221`). Composes `slice_sections` (below) and `free_count_in_section` (below); a document with no sections answers the empty map with nothing special-cased for it. Lives in `mod.rs`, beside `run_step` and `Step` — the step's own private mechanism, the way `with_environment` is `cargo_step`'s (Behaviour: "The parser," above) |
+| `slice_sections(text: &str) -> Vec<(String, String)>` | **New.** Splits `text` at each `## ` line into `(slice name, section body)` pairs; text before the first `## ` line — the crate-wide preamble — belongs to no section. **Cited, on advisory review, not left as uncited mechanism**: which lines belong to a section and which do not is a real decision a mutant could get wrong silently, so it carries the same claim `free_marks_by_slice` does rather than leaving the branch unclaimed |
+| `free_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, String>` | **New.** The second decision in the parser: a section's first `Claims: ` line splits on `", "` into three fields, the middle stripped of `" free"` and parsed as `u32`; anything that does not invert `ledger_line`'s shape cleanly is refused naming `path` and `slice`, never read as zero |
+| `FreeMarkRise { slice: String, committed: u32, working: u32 }`, `free_mark_rises(committed: &BTreeMap<String, u32>, working: &BTreeMap<String, u32>) -> Vec<FreeMarkRise>` | **New.** One rise, crate-agnostic; the comparison walks `working` alone and keeps a slice whose count there is *strictly greater than* `committed.get(slice).copied().unwrap_or(0)` — one clause covering "present in both, compared by value" and "absent from `committed`, compared against zero," and validated with an unchanged and a lowered slice too, so a `>=` mutant cannot survive unnoticed (Behaviour: "The comparison," above) |
+| `free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise) -> String`, `free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)]) -> Result<(), String>` | **New.** The step's whole answer over every crate's rises at once — `red_verdict`'s own shape (`mod.rs:1844-1854`), pass when nothing rose, otherwise the joined lines naming every crate, slice, committed count and new count. Both cited with the same refusal claim: the naming is `free_mark_rise_line`'s own body, and citing only its caller would leave a mutant of the rendering itself outside check 12's reach |
+| `crate_free_mark_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String>`, `free_marks_step(project: &Project) -> Result<(), String>` | **New.** One crate's own rises — `policy::document_at_head(project, path)?.unwrap_or_default()` for the committed text and `working_document(project, path)?.unwrap_or_default()` for the working one (a file absent at `HEAD`, a file absent from the working tree, and a slice absent from either are all the same fact from here on) — and the step's own body: `policy::library_member_documents(project, policy::trace_document_path)?` zipped against `project.library_members()`, mapped through the former and sorted by crate name (`publishers`'s own `.sort()`, `mod.rs:2384-2388`), handed to `free_marks_refusal`. Both cite `TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember`, reachable through the step's own end-to-end fixture test, alongside `run_step`'s arm |
 | `Step::Mutants` | The one step whose argument is not data. Never itself the thing a poll waits on — the *whole* plan is what runs detached (The gate runs detached, below), not this step alone. `run_step`'s own arm is unchanged by detachment: it always calls `mutants::run(&["--diff-base", mutation_base(project)?])` with the fixed default paths and blocks — a human's or CI's own bare `phase-check 7` reaches only this arm. The keyed paths belong to `gate_job::run_job` alone (below), which diverts this one step to `mutants::run_at` with `gate_job::prepared_paths(project, key)?`'s paths instead of calling `run_step` for it |
 | `Step::Extra(Vec<String>)` | One entry of the workspace's `gate_extra`: the program and its arguments, carried as data on the variant. `args_of` answers nothing for it, so no rule about a cargo invocation is asserted of a step that invokes no cargo |
 | `Step::ForcedEdits` | Phase 2's second step, after `Step::Check`. Carries no data: `run_step`'s arm takes the slice the same way `Step::Red`'s already does (`slice.ok_or(NO_SLICE)?`) and calls `policy::forced_edits_account_for(project, slice)`, which resolves `SliceCrates` and `SliceCode` itself at run time — exactly as `Step::Mutants` resolves `mutation_base` and `Step::Red` resolves `check_red`'s own inputs. `args_of` answers nothing for it, the same reason it answers nothing for `Step::Extra` — and belongs beside `Step::SyncCheck`, `Step::Mutants`, `Step::Red` and `Step::LldChecks` on `mod.rs:2386`'s own enumeration of the steps that invoke no cargo, which does not yet name it |
@@ -6396,6 +6759,14 @@ from the manifest," above) adds its own decisions, below.
 | Which steps carry the variable | `Step::Regen` and `Step::LibTests` alone, as one new, combined `run_step` arm | Every cargo step, widening the shared arm covering `Step::Check`, `Step::Clippy`, `Step::DocTests` and `Step::Package(_)`'s own `&[]` too; `Step::Mutants` as well; an eager read inside `check`, the way `policy::gate_extra` is read there | `args_of` gives `Step::Regen` `Step::LibTests`'s own list with `"--", "--ignored", "regen"` appended (`mod.rs:1511-1526`) — the two run one compiled test binary under two test-selection filters, and `ubiquitous`'s callers link into it, so both are "the workspace's lib test binaries" this rule means. `Step::Check` and `Step::Clippy` compile the test target too, under `--all-targets`, but run none of it — check and lint never execute a test body; `Step::Doc` and `Step::Package` build no test binary at all; `Step::DocTests` builds a separate binary per doc example that never links the crate's own `#[cfg(test)]` module. `Step::Mutants`'s own `run_group` (`mutants.rs:335-347`) spawns `cargo mutants` with no `.env()`/`.envs()` call on that path at all, so giving it the variable means widening `mutants::run`'s and `run_group`'s own signatures — a change to check 12's machinery this document does not otherwise make. This is not "nothing depends on it," though: `lid-rs`'s own ubiquitous tests do call `min_inputs()` through `ubiquitous` (Behaviour, above), and `Step::Mutants` re-runs those same tests per mutant under whatever `LID_RS_MIN_INPUTS` `cargo-lid-rs`'s own process inherits, not under the value `Step::LibTests` explicitly passes — a gap this document records rather than closes (Deferred, below). An eager read would shape `check`'s own plan the way `gate_extra`'s entries do; `min_inputs` shapes no step's presence, only two steps' environment, so it is resolved when they run, the same timing `Step::Mutants`'s own `mutation_base(project)?` already has inside `run_step`. **Claims:** `TheMinInputsSettingIsPassedToStepRegenAndStepLibTests`, proposed, cited on `run_step`'s new arm and on `min_inputs_env` (row above) — precedent `TheShapeStepRunsTheShapeReportOverTheProject`, cited on `Step::Shape`'s arm the same way ("The `Step::Shape` arm's own claim," above): every arm `run_step` dispatches on needs a claim reachable through its own citation list, and a combined `Step::Regen`/`Step::LibTests` arm that silently dropped the env would be exactly the unclaimed branch that row already warns against. |
 | Zero, negative, and non-integer settings | Refused uniformly by `min_inputs_setting`, one clause, naming `runtime.min_inputs` and the value as written | Accepting zero, on the ground that `min_inputs_from` itself validates syntax and not policy and already carries `LID_RS_MIN_INPUTS=0` as written (`lid-rs/src/validate/lld.md:365-368`) | README calls `min_inputs` "a floor, not a proof" (`README.md:1944`); a floor of zero makes `enough_spans(trace, spec, 0)` vacuously true (`citing(...).len() >= 0` always holds), so check 24's count rule would print a pass with no span ever having reached the claim. `min_inputs_from`'s own reader explicitly hands this policy question forward rather than answering it; `min_inputs_setting` is the reader `lid-rs/src/validate/lld.md`'s Deferred item 12 names as the one that must, and a positive-integer parser answers it in the one clause that already refuses everything else malformed, rather than a second clause singling zero out. **Claims:** `AMinInputsSettingThatIsNotAPositiveIntegerIsRefusedNamingItsValue` (row above); recorded here because the zero case is the one a reader is likeliest to assume this document left open, on the precedent of `min_inputs_from`'s own explicit non-answer. |
 | The end-to-end fixture | Reuses `phase::fixture` (`mod.rs:1833-1912`): one `#[lid(free)]` claim (`Pattern::Ubiquitous` by construction, `lid-rs/src/claim/mod.rs:61`) cited by exactly one traced call, written into a `fixture::copy` the way `write_claims_module`/`REWORDED_SPEC` already write one (`mod.rs:2191-2216`); the fixture's own `#[test]` asserts `lid_rs::validate::report(&trace, &[…]).is_empty()` directly, using only `captured`, `report` and `Spec::NAME`, all genuinely `pub`; a second, `#[ignore]`d test named for "regen" gives `Step::Regen` the identical assertion. One copy serves both configured values — `min_inputs = "1"` written into its manifest first, then removed and the `Project` reloaded, on the precedent `fixture::with_gate_extra` already sets (`mod.rs:1971-1979`) — so only one build of `lid-rs` and the fixture is paid | A synthesized crate built by hand the way `xtask::selftest::synthesize` builds one, instead of reusing `phase::fixture`; asserting on the two runs' *printed* output; a hand-built `Trace`/`SpecMeta` inside `lid-rs`'s own tests; asserting only `min_inputs_env`'s return value against a constructed `Project`, never running `lid-rs`'s own `ubiquitous`; a fixture cited by two or more spans, exercising the count and distinctness rules together; two separate fixture copies, one per configured value | `phase::fixture` already builds exactly the crate this needs — `lid-rs` as a path dependency, `init`ed, committed, cached once — and `cargo-lid-rs`'s own phase seats may write only inside `src/phase/`, where `phase::fixture` already lives; a second synthesis path duplicates it for no reason. Asserting on printed output cannot work: `report` answers `""` precisely when a claim is satisfied (`lid-rs/src/validate/mod.rs:710-716`, `:736-747`), `capture_around` only `eprintln!`s a *non-empty* string (`lid-rs-macros/src/expand.rs:328-330`), and `cargo_step` discards a successful child's output entirely (`mod.rs:1622-1636`) — a satisfied run prints nothing observable either way, so the fixture's own test must assert the verdict, not read it off a channel that is silent exactly when the rule holds. `lid-rs/src/validate/lld.md:341-346` forecloses the hand-built-trace alternative: no test inside `lid-rs` may set `LID_RS_MIN_INPUTS`, which is exactly the line this validation exists to exercise from outside. Asserting only `min_inputs_env`'s return value would never run `lid-rs`'s real `min_inputs()`/`enough_spans`/`ubiquitous` at all — the residual `lid-rs/src/validate/lld.md` itself named as unclosed. A fixture cited by two or more spans is unusable today: `distinct_inputs` cannot be satisfied by a real trace with two or more citing spans until a `Traceable` recording method exists (`lid-rs/src/validate/mod.rs:527-532`) — every span carries the same empty `lid.noun.*` set — while at exactly one span `distinct_inputs` is trivially true (`:538-549`), collapsing `ubiquitous` to `enough_spans` alone, `1 >= 1` versus `1 >= 16`. Two copies would pay `lid-rs`'s own build twice for no reason: only the manifest text differs between the two runs, not `src/`, so cargo's incremental build carries the same compiled test binary across both invocations of the one copy. Both runs are ordinary child processes `cargo_step` spawns — no `std::env::set_var` on the current process, so none of Phase 5's own env-mutation prohibition applies the way it does inside `lid-rs`. **Claims:** none of its own; it validates `TheMinInputsSettingIsPassedToStepRegenAndStepLibTests` (rows above) more strongly than a unit test over `min_inputs_env` alone could. |
+| Where the free-marks step runs in the floor | Immediately after `Step::LibTests`, ahead of `Step::Package(_)`/`Step::SyncCheck`/`Step::Mutants` — `[…, Regen, LibTests, FreeMarks, (Package), SyncCheck, Mutants]` | Immediately after `Step::Regen`, ahead of `Step::LibTests`; at the very end of the floor, after `Mutants` and the configured extras; early, right after `Step::LldChecks` | The step reads `Step::Regen`'s own freshly written working-tree copy, so it cannot run ahead of the regen at all — the same hard dependency `Step::Regen` itself has on `Step::Check`/`Step::Clippy`/`Step::Doc`/`Step::DocTests` compiling first ("Where the trace regen runs," above). Between `Regen` and `LibTests` is the earliest slot that dependency would otherwise allow, and it is exactly the slot `TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor` already claims for `LibTests` alone — reordering there makes that claim false for no gain this step needs, the identical reasoning "Where the shape step runs in the floor" (above) already gives for not wedging `Step::Shape` between the same two steps. The next-earliest slot that respects both the dependency and the existing adjacency is immediately after `Step::LibTests`, and the floor's own cheapest-and-most-specific-first bias — the reasoning that moved `Step::LldChecks` to the very front — argues for taking it rather than the end: a rise is a few git reads and a text parse, cheaper than `Step::Package`'s tarball build and far cheaper than `Step::Mutants`'s own quarter-hour, so a refused gate should not pay for either when a rise alone already answers it. Early, right after `Step::LldChecks`, is unavailable on the same hard-dependency ground as "between `Regen` and `LibTests`": nothing this step reads exists that early. **Claims:** `TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor`, proposed, on `plan`/`gate`, alongside `TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor` and `TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor` — the same "immediately after/before" form, so a later reorder of any one of the three is caught the same way. |
+| The `Step::FreeMarks` arm's own claim | Cited: `run_step`'s `Step::FreeMarks` arm cites `TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember` (proposed) — precedent `TheShapeStepRunsTheShapeReportOverTheProject`, cited on `Step::Shape`'s arm the same way ("The `Step::Shape` arm's own claim," above) | *First and only reading considered*: an uncited arm, on the reasoning already rejected for `Step::Shape` | Every arm `run_step` dispatches on already carries a claim reachable through its own citation list; an uncited `Step::FreeMarks => Ok(())` arm would be exactly the branch the dispatch/work rule warns nobody wrote a requirement for, and it would satisfy every other rule this document states for the step while never running the ratchet at all. **Claims:** `TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember`, proposed: when `run_step` runs `Step::FreeMarks` over a project, every library member's committed and working `docs/intent/trace.md` are compared per slice and the step answers `free_marks_refusal`'s own result. Cited on `run_step`. |
+| Per-slice ratchet, not per-crate | The baseline and the comparison are both keyed on a document's own `## <slice>` sections; the crate-wide `Claims: …` line `document_text` writes above every section (`lid-rs/src/trace/mod.rs:179-183`) is never read | A single crate-wide total, read once per document instead of once per section | PO ruling: "a per-crate total hides a claim moving between slices" — a claim's `#[lid(free)]` mark dropped in one slice while a different claim in the same crate gains one elsewhere would leave the crate's own total unchanged while the drift the ratchet exists to catch actually happened. Per-slice costs nothing extra to read: `section_text` (`lid-rs/src/trace/mod.rs:197-206`) already writes one `Claims: …` line per section, so the parser reads exactly the lines the document already carries, one level lower than the crate-wide line rather than instead of it. **Claims:** `AWellFormedClaimsLineAnswersItsSlicesFreeCount` (Shape, above), written against a section's own line and never the document's top-level one, plus `ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble` (Shape, above; added on advisory review, since the first draft left `slice_sections`'s own preamble/section split as an uncited branch) — validated by one document carrying a preamble `Claims: …` line and two sections with three distinct counts, so a mutant that let the preamble leak into a section, or swapped two sections' counts, fails it. |
+| No ceiling configuration; the generated document is parsed directly | `free_marks_by_slice` reads `docs/intent/trace.md` as rendered text; no `[workspace.metadata.lid_rs]` ceiling table, no number a human raises by hand | A ceiling table, one entry per crate, raised by a human commit whenever a burn-down stage lowers it; relying on human review of the `trace.md` diff at each gate (the status quo this amendment closes) | PO ruling rejects both explicitly: a ceiling is "a second number a human raises by hand," a second source of truth that can drift from what the registry actually holds and that a rushed reviewer can raise past what a burn-down stage actually delivered; human review of the diff is what this workspace already has today and is exactly the gap check 26's self-comparison leaves open (Behaviour, above). Parsing the rendered document is not the parsing CLAUDE.md's constraint refuses: that constraint keeps name resolution inside the registry `linkme` assembles, and `docs/intent/trace.md` resolves no name — it is tool output whose own repair command regenerates it byte for byte, README's own analogy for check 26 being `cargo fmt --check` against `cargo fmt`. The PO's own condition for allowing it — one parser leaf, not a loose re-derivation at each call site — is `free_marks_by_slice`/`free_count_in_section` (Shape, above). |
+| How `HEAD`'s copy is read | `document_at_head`: an existence probe (`git ls-tree HEAD -- ./<path>`) decided on exit status and output emptiness, then a conditional `git show` | `git show HEAD:./<path>` alone, with its failure read by matching git's own English text (`"does not exist in"` versus `"invalid object name"`) the way `marker_check` (`ending.rs:144`) already reads a fixed marker out of captured text; a `git cat-file -e HEAD:<path>` probe | `git show`'s own exit code is 128 for both "absent at `HEAD`" and "no such revision," verified directly (`git show HEAD:./nope.txt` and `git show badref:./f.txt` both exit 128) — indistinguishable without reading stderr's own wording, and `marker_check`'s precedent reads a *fixed, chosen* marker string this project's own commits print, not another program's own diagnostic text that a future git release is free to reword. `git cat-file -e` was measured and rejected for the identical reason: `git cat-file -e HEAD:nope.txt` and `git cat-file -e badref:f.txt` also both exit 128. `git ls-tree HEAD -- <path>` is the one probe that answers the question structurally: exit 0 with output for a path `HEAD` holds, exit 0 with nothing printed for a path it does not, exit non-zero only when `HEAD` itself will not resolve — verified directly against all three cases. Note that a detached `HEAD` is none of these: it still resolves to a real commit, so it takes the ordinary present/absent path, never the unresolvable one. **Claims:** `APathPresentAtHeadAnswersSomeOfItsText`, `AFileAbsentAtHeadCountsAsNoCommittedTraceDocument` and `HeadItselfFailingToResolveRefusesRatherThanAnsweringZero` (Behaviour, above), all three on `document_at_head`. |
+| Whether an absent working copy is an error or the empty document | The empty document — `working_document` answers `None`, `crate_free_mark_rises` folds it to `""` the same way it folds `document_at_head`'s `None` | A required `std::fs::read_to_string`, refusing when it fails (this document's own first draft) | **BLOCKER, found on advisory review.** `lid-rs-macros` is a library member with no `intent_graph!()` call and so no `docs/intent/trace.md` ever, committed or working (Behaviour, "BLOCKER found on advisory review," above, has the full citation trail). A required read refuses every gate, on every crate, from the moment this step lands — not a rise, a hard `Err` over a file that will never exist. The empty document costs nothing a real crate's own document does not already tolerate: `free_marks_by_slice("")` already answers the empty map for the "no sections" case, so a working copy with nothing in it and a working copy that is not there at all reach the identical map by the identical path. **Claims:** `AnAbsentWorkingCopyAnswersNoDocumentTheSameAsAnAbsentCommittedOne` (Behaviour, above), on `working_document`. |
+| Citing the rendering leaf, not just its caller | `free_mark_rise_line` cites `AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts` directly, alongside `free_marks_refusal` | Citing the claim on `free_marks_refusal` alone, the way a first draft of this row had it | On advisory review: the naming a rise's refusal must do — crate, slice, both counts — is `free_mark_rise_line`'s own body, not `free_marks_refusal`'s; a mutant that broke the rendering (dropped a field, swapped committed and working) while `free_marks_refusal`'s own join-and-branch logic stayed correct would be a mutant of `free_mark_rise_line` that no validator cited only on its caller can be relied on to reach, since check 12 plans a mutant's validators from the mutated function's own citation list, not its caller's. Citing both closes that gap the same way "A narrow citation narrows the mutant plan" (a prior slice's own finding) already states the rule. |
+| How the free-marks step runs | In-process: `run_step`'s new arm calls `free_marks_step(project)` directly, the way `Step::Shape`'s already calls `crate::shape_report::report(project)` | A `cargo lid-rs free-marks` subprocess, `cargo_step`'s own path with a bespoke argument list | The hook is `cargo-lid-rs` itself with the `Project` already loaded and every leaf this step needs already linked in; a subprocess would only re-resolve which `cargo-lid-rs` binary happens to be on `PATH` — which can lag the tree ("Stale hook binary gap," a prior slice's own finding, and Deferred item 42, below, names the concrete instance this very change hits) — for no work a subprocess does that an in-process call does not. `args_of(&Step::FreeMarks)` therefore answers nothing, joining `Step::LldChecks`, `Step::SyncCheck`, `Step::Shape`, `Step::Mutants`, `Step::Red` and `Step::ForcedEdits`. `gate_job::job_step`'s exhaustive match (`gate_job.rs:722-738`) gains `Step::FreeMarks` on the same delegating list every other undiverted step already sits on — `super::run_step(project, Some(slice), step)`, unchanged — the identical one-line addition `Step::Shape`'s own landing made there ("How the shape step runs," above). **Claims:** none beyond `TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember` ("The `Step::FreeMarks` arm's own claim," above); this row is mechanism, and the arm it describes already carries the claim. |
 
 ### Cascade onto existing floor-order tests
 
@@ -6459,6 +6830,77 @@ sentence already names the floor's order start to finish. Its validator,
 sentence now matches and gains `Step::Shape` in it at Phase 5, the same
 edit that vector needs regardless of the claim's own wording — no second,
 separate validator edit for the rewording itself.
+
+**This change (2026-09-23) cascades onto the same four tests again, plus the
+same claim's sentence a second time.** `phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once`
+(`mod.rs:2392`, current line) and `a_gate_with_nothing_to_package_names_no_package_step`
+(`mod.rs:2436`) both still build their expected floor by hand, `Step::Shape`
+already in it; each needs `Step::FreeMarks` inserted immediately after
+`Step::LibTests` — before `Step::Package(…)` in the first, before
+`Step::SyncCheck` in the second. `a_gate_with_nothing_to_package_names_no_package_step`'s
+own "regression guard" (`mod.rs:2463-2479`, above) asserts the package step's
+neighbours are `(Some(&Step::LibTests), Some(&Step::SyncCheck))`: once
+`Step::FreeMarks` sits between them, that assertion goes false on its left
+neighbour alone and is reworded to `(Some(&Step::FreeMarks),
+Some(&Step::SyncCheck))` — the fact it names, "the package step keeps its
+place between the lib tests and `sync --check`," becomes false the moment a
+step lands between them, which is exactly what makes it a regression guard
+worth keeping accurate rather than deleting. Its own `assert_eq!`'s message
+literal (`mod.rs:2478`, "a workspace with publishers keeps its one package
+step, naming all of them, between the lib tests and `sync --check`:
+{some:?}") is reworded alongside the tuple it explains, to "…between the
+free-marks step and `sync --check`…" — a message that still says "the lib
+tests" once the neighbour it names no longer is one is exactly the kind of
+drift a regression guard exists to prevent everywhere else, and should not
+introduce in its own text. `the_regen_step_runs_immediately_before_lib_tests_in_the_phase_seven_floor`
+(`mod.rs:2484`) and `the_shape_step_runs_immediately_before_the_regen_step_in_the_phase_seven_floor`
+(`mod.rs:2523`) are both **unaffected** by the same reasoning already given
+for `Step::Shape`'s own landing: both read adjacency and precedence among
+steps that all sit ahead of `Step::LibTests`, and a step landing behind
+`Step::LibTests` changes neither fact. `cargo_steps() -> [Step; 7]`
+(`mod.rs:2933`) is **unaffected**: `Step::FreeMarks` invokes no cargo, so it
+does not belong in the fixed-size array and the array's own size does not
+change. The same test's second loop (`mod.rs:2953`), over the steps
+`args_of` answers with nothing, is **incomplete but not false** again, the
+identical gap `Step::Shape` left before Phase 5 closed it: `Step::FreeMarks`
+belongs on that list too, and its absence leaves `args_of(&Step::FreeMarks)`
+unvalidated as empty without making any of the test's current assertions
+wrong.
+
+`PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish`'s
+sentence (`spec.rs:109-114`) is reworded a second time, same name, still no
+alias — the claim is still `#[lid(free)]`, and a sentence edit never needs
+the rename-and-alias machinery Phase 8 reserves for a claim's *name*
+(Decisions, "The companion seat's claims file," above, has the general rule)
+— to read "…shape, regen, lib tests, free marks, then, only when the
+workspace has a publishing member, one `cargo package` naming all of them at
+once, then `sync --check`, then `mutants`…," inserting "free marks" in the
+one place the floor's own order puts it. Its validator,
+`phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once`,
+already gains `Step::FreeMarks` in its literal vector for the reason above —
+no second, separate validator edit for the rewording itself, the same
+economy the `Step::Shape` amendment already banked once on this claim.
+
+**`gate()` returns to `todo!()` at this change's own Phase 3, exactly as the
+`Step::LldChecks` and `Step::Shape` amendments before it — the two
+floor-order validators are red for that reason, not for a wrong answer.**
+`gate`'s own body changes — its floor literal gains `Step::FreeMarks` — so
+Phase 3 skeletons it back to `todo!()`, following this document's own
+standing precedent ("A cascade into working code still needs `todo!()`," a
+prior slice's own finding, already invoked twice above for the
+`Step::LldChecks` and `Step::Shape` landings). Every call to
+`plan(Phase::Seven, ..)` panics against that `todo!()` until Phase 6 restores
+the real body, which is exactly the red state Phase 5 needs from
+`phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once` and
+`a_gate_with_nothing_to_package_names_no_package_step` once each is reworded
+to expect `Step::FreeMarks` in its literal vector: not a wrong answer from a
+half-finished skeleton, but no answer at all, which is what makes both
+citable in this change's red set rather than merely edited alongside it.
+`gate_job::job_step`'s own exhaustive match also gains `Step::FreeMarks`
+(Behaviour, "The step," above) — delegating straight to `run_step`, the same
+one-line addition `Step::Shape`'s own landing made there, and one this
+change's Phase 4 makes alongside the floor edit rather than a phase of its
+own, since `job_step` cites no claim this change adds or reworks.
 
 ### Cascade onto existing staged-set tests
 
@@ -7350,6 +7792,69 @@ The defect blocks **two** of the remaining slices, not one: slice 18
     const` could live on without `lid-rs` depending on `cargo-lid-rs`, or
     `cargo-lid-rs` gaining a reason to re-export a runtime-only string across
     the boundary tenet 3 already draws.
+39. A slice rename resets that name's baseline to zero at `HEAD`, so renaming
+    a slice that still holds free marks is refused by the very ratchet this
+    change adds — the renamed section is, to `free_marks_by_slice`, a slice
+    that did not exist in the committed document at all, exactly the "new
+    slice may not start free" case (Behaviour, "Per slice, not per crate,"
+    above), and every free mark the old name carried reads as a rise under
+    the new one in the same commit. **Corrected on advisory review: the
+    refusal names the *new* slice, with a committed count of zero — never
+    the old name or the old count, since `free_mark_rises` walks `working`'s
+    own keys alone and the old name simply is not one of them; `committed`
+    is read once, under the new name, and `unwrap_or(0)` is what answers it.**
+    **Accepted, not fixed here.** A slice rename is a Phase 1 LLD edit a
+    human already reviews before any phase runs, `docs/intent/<slice>/lld.md`'s
+    own move or a crate-root's `lld.md` edit; a rename that would carry free
+    marks forward under a new name is precisely the silent drift this
+    ratchet exists to make loud rather than reviewable-by-diff-alone, and the
+    refusal names the new slice, its zero committed baseline, and its
+    working count directly, giving the human two honest choices — finish
+    burning the slice down in the same change, or land the rename and the
+    burn-down as two separate gated commits — rather than a third, wrong one
+    where the rename quietly carries the marks across under a name `HEAD`
+    has never seen. Reopening this would mean reading `HEAD`'s trace
+    document for a section that no longer exists under any current slice
+    name and guessing which current section replaced it, a second,
+    heuristic reading of history this document does not propose.
+40. The ratchet runs at Phase 7 only, the same phase-scoping `Step::Shape`
+    and `Step::Regen` already have and for the identical reason: it is the
+    Phase 7 floor's own `gate()` that gains `Step::FreeMarks`, and
+    `plan`'s other phases' step lists are untouched, so a Phase 2 rework
+    (`undo_tip`'s `git reset --soft HEAD~1`) or a Phase 3/4 skeleton never
+    sees a rise mid-flight — only the phase that actually regenerates
+    `docs/intent/trace.md` and stages it does. A free mark added at Phase 2
+    and never removed is caught the first time the slice's own Phase 7 runs,
+    not before; catching it earlier would mean running the regen and the
+    ratchet at phases whose own plan carries no `Step::Regen` today, a
+    change to those phases' own floors this document does not make.
+41. `HEAD`'s copy is only ever as fresh as the last commit that actually ran
+    `Step::Regen` over it — a hand commit that adds a free mark by editing
+    `spec.rs` directly, bypassing the gate entirely (`policy-refused` writes,
+    or a commit made outside any phase agent), never runs `Step::Regen` and
+    so never touches `docs/intent/trace.md` at all; `HEAD`'s own committed
+    document still shows the count from before the hand edit. This is not a
+    hole this ratchet leaves open, only a delay in when it closes: the very
+    next commit whose own gate runs `Step::Regen`, on this slice or on
+    whichever slice's Phase 7 next executes over that crate, regenerates the
+    working copy to the true, now-higher count, compares it against the
+    still-stale `HEAD` baseline the hand commit left behind, and refuses
+    there — the drift surfaces in a later change rather than the one that
+    introduced it, named against a baseline older than the edit that caused
+    it. Closing this gap fully would mean running `Step::Regen` (and this
+    step) on every commit, hand-made ones included, which is exactly what
+    the gate — a thing every phase 7 runs, not every `git commit` — does not
+    do today.
+42. This change's own Phase 7 lands under the *installed* `cargo-lid-rs`,
+    which does not carry `Step::FreeMarks` until `cargo install --path
+    cargo-lid-rs --locked` runs after this slice merges (CLAUDE.md's own
+    "The hooks run the installed `cargo-lid-rs`, not the working tree,"
+    "Stale hook binary gap," a prior slice's own finding). This slice's own
+    gate therefore cannot self-check with the very step it adds — the first
+    gate to run `Step::FreeMarks` at all is some later slice's, once the
+    binary is refreshed — the same bootstrap gap every new floor step this
+    document's precedents describe has had (`Step::Shape`'s and `Step::Regen`'s
+    own landings included) and neither of them closed either.
 
 ## References
 

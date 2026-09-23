@@ -1,5 +1,6 @@
 #![doc = include_str!("lld.md")]
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -113,6 +114,13 @@ pub enum Step {
     Regen,
     /// `cargo test --lib --locked`.
     LibTests,
+    /// The free-mark ratchet: every library member's `docs/intent/trace.md`
+    /// as committed at `HEAD`, compared per `## <slice>` section against the
+    /// working copy the regen has just written, refusing any slice whose free
+    /// count rose. Run in-process by `free_marks_step`, so it invokes no cargo
+    /// and `args_of` answers nothing for it; placed in the phase 7 floor
+    /// immediately after `LibTests`, ahead of the package and mutation steps.
+    FreeMarks,
     /// One `cargo package -p <a> -p <b> … --allow-dirty --locked` naming
     /// every publishing package, so the members resolve against each other.
     Package(Vec<String>),
@@ -1371,6 +1379,7 @@ pub fn check(project: &Project, phase: Phase, slice: Option<&str>) -> Result<(),
     spec::TheExtraStepsFollowTheMutationStepInTheOrderConfigured,
     spec::TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor,
     spec::TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor,
+    spec::TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor,
     spec::PhaseTwosPlanIsTheCheckThenTheForcedEditsStep,
 )]
 pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
@@ -1385,7 +1394,8 @@ pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<S
 
 /// README §4.5 in order, beginning with the LLD checks — then the cargo
 /// steps, with the shape pass immediately before the regen step and the regen
-/// step immediately before the library tests, then, only when the workspace
+/// step immediately before the library tests, then the free-mark ratchet
+/// immediately after the library tests, then, only when the workspace
 /// has a publishing member, one `cargo package` naming all of them at once,
 /// then the two library steps — and
 /// after that floor, one `Step::Extra` per entry of `extra`, in the order
@@ -1402,12 +1412,23 @@ pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<S
     spec::TheExtraStepsFollowTheMutationStepInTheOrderConfigured,
     spec::TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor,
     spec::TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor,
+    spec::TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor,
 )]
 fn gate(publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
-    let floor = [Step::LldChecks, Step::Check, Step::Clippy, Step::Doc, Step::DocTests, Step::Shape, Step::Regen, Step::LibTests]
-        .into_iter()
-        .chain((!publishing.is_empty()).then_some(Step::Package(publishing.to_vec())))
-        .chain([Step::SyncCheck, Step::Mutants]);
+    let floor = [
+        Step::LldChecks,
+        Step::Check,
+        Step::Clippy,
+        Step::Doc,
+        Step::DocTests,
+        Step::Shape,
+        Step::Regen,
+        Step::LibTests,
+        Step::FreeMarks,
+    ]
+    .into_iter()
+    .chain((!publishing.is_empty()).then_some(Step::Package(publishing.to_vec())))
+    .chain([Step::SyncCheck, Step::Mutants]);
     floor.chain(extra.iter().cloned().map(Step::Extra)).collect()
 }
 
@@ -1435,7 +1456,8 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
 /// entry as data and `extra_step` runs it. The two steps that run the
 /// workspace's lib test binaries, `Regen` and `LibTests`, carry the manifest's
 /// `min_inputs` into the child as `policy::min_inputs_env` answers it, resolved
-/// when they run; every other cargo step carries no variable but its own.
+/// when they run; every other cargo step carries no variable but its own. The
+/// free-mark step runs the ratchet in-process through `free_marks_step`.
 #[implements(
     spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish,
     spec::WarningsDoNotFailPhaseTwosCheck,
@@ -1447,6 +1469,7 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
     spec::TheMissingSliceFailureNamesTheConventionAndNoPhase,
     spec::TheShapeStepRunsTheShapeReportOverTheProject,
     spec::TheMinInputsSettingIsPassedToStepRegenAndStepLibTests,
+    spec::TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember,
 )]
 fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), String> {
     match step {
@@ -1458,6 +1481,7 @@ fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), S
         Step::Doc => cargo_step(project, &args_of(step), &[("RUSTDOCFLAGS", Some("-D rustdoc::broken_intra_doc_links"))]),
         Step::SyncCheck => sync::check(project),
         Step::Shape => crate::shape_report::report(project),
+        Step::FreeMarks => free_marks_step(project),
         Step::Mutants => mutants::run(&["--diff-base".to_string(), mutation_base(project)?]),
         Step::Extra(entry) => extra_step(project, entry),
         Step::Red => check_red(project, slice.ok_or(NO_SLICE)?),
@@ -1509,7 +1533,8 @@ fn extra_step(project: &Project, entry: &[String]) -> Result<(), String> {
 /// `-p <name>` pair in a single argument vector — so the members resolve
 /// against each other rather than each against a registry that holds no
 /// unreleased sibling — with `--allow-dirty`. A step that invokes no cargo —
-/// the library steps, the red run, the LLD checks, and an extra step, whose
+/// the library steps, the shape pass, the free-mark ratchet, the red run, the
+/// LLD checks, and an extra step, whose
 /// argument list is the entry's own and invokes whatever the workspace named
 /// — answers with nothing.
 #[implements(
@@ -1530,7 +1555,14 @@ pub fn args_of(step: &Step) -> Vec<String> {
             .chain(names.iter().flat_map(|name| ["-p".to_string(), name.clone()]))
             .chain(["--allow-dirty".to_string(), "--locked".to_string()])
             .collect(),
-        Step::SyncCheck | Step::Shape | Step::Mutants | Step::Extra(_) | Step::Red | Step::LldChecks | Step::ForcedEdits => Vec::new(),
+        Step::SyncCheck
+        | Step::Shape
+        | Step::FreeMarks
+        | Step::Mutants
+        | Step::Extra(_)
+        | Step::Red
+        | Step::LldChecks
+        | Step::ForcedEdits => Vec::new(),
     }
 }
 
@@ -1659,6 +1691,153 @@ fn with_environment(mut command: Command, env: &[(&str, Option<&str>)]) -> Comma
         };
     }
     command
+}
+
+/// One slice's free-mark rise: the slice's own name, its free count as
+/// committed at `HEAD`, and its free count in the working tree now — which
+/// crate it belongs to is the caller's bookkeeping, not this value's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FreeMarkRise {
+    /// The `## <slice>` heading's own trimmed name.
+    pub slice: String,
+    /// The slice's free count at `HEAD`, zero where `HEAD` holds no such
+    /// section or no such document.
+    pub committed: u32,
+    /// The slice's free count in the working tree, strictly greater than
+    /// `committed`.
+    pub working: u32,
+}
+
+/// The free-mark step's own body: every library member's trace document,
+/// workspace-relative as `policy::library_member_documents` answers it with
+/// `policy::trace_document_path`, zipped against `Project::library_members` in
+/// the order both share; each pair mapped through [`crate_free_mark_rises`];
+/// the result sorted by crate name, so more than one risen crate prints in the
+/// same order every run; and handed whole to [`free_marks_refusal`].
+#[implements(spec::TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember)]
+fn free_marks_step(project: &Project) -> Result<(), String> {
+    let documents = policy::library_member_documents(project, policy::trace_document_path)?;
+    let mut rises_by_crate = project
+        .library_members()
+        .into_iter()
+        .zip(documents)
+        .map(|(name, path)| crate_free_mark_rises(project, &path).map(|rises| (name, rises)))
+        .collect::<Result<Vec<_>, String>>()?;
+    rises_by_crate.sort_by(|(a, _), (b, _)| a.cmp(b));
+    free_marks_refusal(&rises_by_crate)
+}
+
+/// One crate's own rises: its trace document at `path` as committed at `HEAD`
+/// (`policy::document_at_head`) and as it stands in the working tree
+/// ([`working_document`]), each absent copy read as the empty document, both
+/// parsed by [`free_marks_by_slice`] and compared by [`free_mark_rises`]. A file
+/// absent at `HEAD`, a file absent from the working tree, and a slice absent
+/// from either are one fact from here on, not three rules.
+#[implements(spec::TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember)]
+fn crate_free_mark_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String> {
+    let committed = policy::document_at_head(project, path)?.unwrap_or_default();
+    let working = working_document(project, path)?.unwrap_or_default();
+    Ok(free_mark_rises(&free_marks_by_slice(path, &committed)?, &free_marks_by_slice(path, &working)?))
+}
+
+/// The path's text in the working tree, `path` workspace-relative, or `None`
+/// when nothing is there — a library member that never calls
+/// `intent_graph!()` writes no trace document for the regen to have written,
+/// so an absent copy is the empty document, the same answer
+/// `policy::document_at_head` gives a path absent at `HEAD`, never a refusal.
+#[implements(spec::AnAbsentWorkingCopyAnswersNoDocumentTheSameAsAnAbsentCommittedOne)]
+fn working_document(project: &Project, path: &Path) -> Result<Option<String>, String> {
+    Ok(std::fs::read_to_string(project.root()?.join(path)).ok())
+}
+
+/// One trace document's free count per `## <slice>` section, read from its
+/// rendered text — the inverse of the trace ledger line's own shape. Composes
+/// [`slice_sections`] and [`free_count_in_section`]; a text with no section
+/// answers the empty map from zero iterations, with nothing special-cased. A
+/// `BTreeMap`, so every later comparison and refusal reads slices in one order.
+#[implements(spec::ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble, spec::ADocumentWithNoSlicesAnswersTheEmptyFreeMarksMap)]
+fn free_marks_by_slice(path: &Path, text: &str) -> Result<BTreeMap<String, u32>, String> {
+    slice_sections(text)
+        .into_iter()
+        .map(|(slice, body)| free_count_in_section(path, &slice, &body).map(|free| (slice, free)))
+        .collect()
+}
+
+/// `text` split at each line beginning `## ` into `(slice name, section body)`
+/// pairs: the heading's own remainder, trimmed, is the name, and the body is
+/// every line up to the next `## ` line or the text's end. Text before the
+/// first `## ` line — the crate-wide preamble and its own `Claims: ` line —
+/// belongs to no section and is never returned.
+#[implements(spec::ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble)]
+fn slice_sections(text: &str) -> Vec<(String, String)> {
+    format!("\n{text}")
+        .split("\n## ")
+        .skip(1)
+        .map(|section| {
+            let (heading, body) = section.split_once('\n').unwrap_or((section, ""));
+            (heading.trim().to_string(), body.to_string())
+        })
+        .collect()
+}
+
+/// One section's free count: the first line of `body` beginning `Claims: `,
+/// split on `", "` into three fields, the middle one stripped of its trailing
+/// `" free"` and parsed as `u32`. Anything that does not invert the ledger
+/// line's shape cleanly — no such line, other than three fields, a middle field
+/// not ending `" free"`, a count that does not parse — is refused naming `path`
+/// and `slice`, never read as zero.
+#[implements(spec::AWellFormedClaimsLineAnswersItsSlicesFreeCount, spec::AMissingOrMalformedClaimsLineRefusesNamingTheFileAndSlice)]
+fn free_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, String> {
+    body.lines()
+        .find_map(|line| line.strip_prefix("Claims: "))
+        .and_then(|ledger| <[&str; 3]>::try_from(ledger.split(", ").collect::<Vec<_>>()).ok())
+        .and_then(|[_, free, _]| free.strip_suffix(" free")?.parse().ok())
+        .ok_or_else(|| {
+            format!(
+                "{}: section `{slice}` has no well-formed `Claims: <n> controlled, <n> free, <n> total.` line to read its free count from",
+                path.display()
+            )
+        })
+}
+
+/// Every slice of `working` whose count is strictly greater than
+/// `committed`'s count for it, a slice `committed` does not hold compared
+/// against zero — one clause, walking `working` alone, since a slice that only
+/// shrinks or disappears is never a rise. An unchanged or a fallen count is no
+/// rise.
+#[implements(
+    spec::ASlicesFreeCountRisingFromTheCommittedMapIsARise,
+    spec::ASliceAbsentFromTheCommittedMapIsComparedAgainstZero,
+    spec::ACountEqualToOrBelowTheCommittedOneIsNoRise,
+)]
+fn free_mark_rises(committed: &BTreeMap<String, u32>, working: &BTreeMap<String, u32>) -> Vec<FreeMarkRise> {
+    working
+        .iter()
+        .map(|(slice, &count)| FreeMarkRise { slice: slice.clone(), committed: committed.get(slice).copied().unwrap_or(0), working: count })
+        .filter(|rise| rise.working > rise.committed)
+        .collect()
+}
+
+/// One rise's own line: the crate, the slice, the committed count and the new
+/// one, in that order — what regressed, measured against what.
+#[implements(spec::AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts)]
+fn free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise) -> String {
+    format!(
+        "{crate_name}: slice `{}` free marks rose from {} at HEAD to {} in the working tree",
+        rise.slice, rise.committed, rise.working
+    )
+}
+
+/// The free-mark step's whole answer over every crate's rises at once: `Ok`
+/// when no crate has one, the empty list included; otherwise a refusal joining
+/// every rise's [`free_mark_rise_line`], crate by crate.
+#[implements(spec::NoRiseAnywherePassesTheFreeMarksStep, spec::AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts)]
+fn free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)]) -> Result<(), String> {
+    let lines: Vec<String> = rises_by_crate
+        .iter()
+        .flat_map(|(crate_name, rises)| rises.iter().map(move |rise| free_mark_rise_line(crate_name, rise)))
+        .collect();
+    lines.is_empty().then_some(()).ok_or_else(|| lines.join("\n"))
 }
 
 /// Every library member's registry, each from its own test binary.
@@ -2399,6 +2578,7 @@ mod tests {
             Step::Shape,
             Step::Regen,
             Step::LibTests,
+            Step::FreeMarks,
             Step::Package(strings(&["a", "b"])),
             Step::SyncCheck,
             Step::Mutants,
@@ -2456,13 +2636,14 @@ mod tests {
             Step::Shape,
             Step::Regen,
             Step::LibTests,
+            Step::FreeMarks,
             Step::SyncCheck,
             Step::Mutants,
         ];
         assert_eq!(nothing, floor, "the floor minus the package step, in order");
         // The regression guard, so the fix cannot be to drop the step: given
         // publishers, the one step naming all of them is still there, in its
-        // own place between the lib tests and `sync --check`. Its place is read
+        // own place between the free-marks step and `sync --check`. Its place is read
         // as the steps either side of it and never as an ordinal: every step the
         // floor gains renumbers everything behind it, and the regen ahead of the
         // lib tests has already moved this one once. A step that is absent
@@ -2474,8 +2655,8 @@ mod tests {
         let neighbours = at.map(|at| (some.get(at.wrapping_sub(1)), some.get(at + 1)));
         assert_eq!(
             neighbours,
-            Some((Some(&Step::LibTests), Some(&Step::SyncCheck))),
-            "a workspace with publishers keeps its one package step, naming all of them, between the lib tests and `sync --check`: {some:?}"
+            Some((Some(&Step::FreeMarks), Some(&Step::SyncCheck))),
+            "a workspace with publishers keeps its one package step, naming all of them, between the free-marks step and `sync --check`: {some:?}"
         );
     }
 
@@ -2611,6 +2792,255 @@ mod tests {
         std::fs::write(dir.join("owner/src/hello/mod.rs"), "pub fn counted() { let total = left + right; answer(total) }\n").expect("module");
         let denying = Project::load_at(&dir.join("Cargo.toml")).expect("cargo metadata");
         assert_eq!(run_step(&denying, None, &Step::Shape), Err("shape: 1 finding(s) at level deny, in hello".to_string()));
+    }
+
+    #[test]
+    #[validates(spec::TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor)]
+    fn the_free_marks_step_runs_immediately_after_lib_tests_in_the_phase_seven_floor() {
+        // The regen's own position test's form: adjacency, never an ordinal,
+        // under both shapes the floor takes — with publishers and configured
+        // steps, and with neither — so the package step and an extra step are
+        // each present in one shape and absent in the other.
+        for seven in [plan(Phase::Seven, &strings(&["a"]), &[strings(&["mdbook", "build", "book"])]), plan(Phase::Seven, &[], &[])] {
+            // One free-marks step, and only one: a second elsewhere would
+            // satisfy the adjacency below while running the ratchet where the
+            // claim does not put it.
+            let ratchets: Vec<usize> = seven.iter().enumerate().filter(|(_, step)| **step == Step::FreeMarks).map(|(at, _)| at).collect();
+            assert_eq!(ratchets.len(), 1, "one free-marks step in the phase 7 plan, and only one, at {ratchets:?}: {seven:?}");
+            // Immediately after the lib tests.
+            let at = ratchets[0];
+            assert_eq!(at.checked_sub(1).and_then(|before| seven.get(before)), Some(&Step::LibTests), "the step immediately before the free-marks step is the lib tests: {seven:?}");
+            // And ahead of every step that pays for a tarball build, a sync
+            // check, a mutation run or a configured extra — read as a set, by
+            // kind, since the package step's payload and an extra's entry are
+            // no part of what is claimed.
+            let behind: Vec<usize> = seven
+                .iter()
+                .enumerate()
+                .filter(|(_, step)| matches!(step, Step::Package(_) | Step::SyncCheck | Step::Mutants | Step::Extra(_)))
+                .map(|(position, _)| position)
+                .collect();
+            assert!(!behind.is_empty() && behind.iter().all(|&position| position > at), "the package, sync, mutation and extra steps all run behind the ratchet at {at}: {behind:?} in {seven:?}");
+        }
+        // No other phase's plan runs the ratchet at all.
+        for phase in [Phase::One, Phase::Two, Phase::Three, Phase::Four, Phase::Five] {
+            let steps = plan(phase, &[], &[]);
+            assert!(!steps.contains(&Step::FreeMarks), "{phase:?}: {steps:?}");
+        }
+    }
+
+    /// A slice → free-count map, from literal pairs.
+    fn free_counts(pairs: &[(&str, u32)]) -> BTreeMap<String, u32> {
+        pairs.iter().map(|(slice, free)| ((*slice).to_string(), *free)).collect()
+    }
+
+    /// One rise, from literals.
+    fn rise(slice: &str, committed: u32, working: u32) -> FreeMarkRise {
+        FreeMarkRise { slice: slice.to_string(), committed, working }
+    }
+
+    /// The workspace-relative path every parser test names its document by.
+    const TRACE: &str = "owner/docs/intent/trace.md";
+
+    #[test]
+    #[validates(spec::ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble)]
+    fn a_sections_free_count_is_keyed_by_its_own_heading_never_the_preamble() {
+        // The crate-wide ledger line sits above either heading in the very
+        // shape a section's own line takes; all three free counts differ, so
+        // a count read from the wrong line shows up under the wrong key.
+        let document = "# Trace — owner\n\
+                        \n\
+                        Claims: 9 controlled, 9 free, 18 total.\n\
+                        \n\
+                        ## alpha\n\
+                        \n\
+                        Claims: 1 controlled, 2 free, 3 total.\n\
+                        \n\
+                        | Claim | Validated |\n\
+                        \n\
+                        ## beta \n\
+                        \n\
+                        Claims: 3 controlled, 4 free, 7 total.\n";
+        assert_eq!(free_marks_by_slice(Path::new(TRACE), document), Ok(free_counts(&[("alpha", 2), ("beta", 4)])), "each section's own count under its own trimmed heading");
+        // The split itself: two sections, named by their trimmed headings, the
+        // preamble in neither and each carrying its own ledger line alone.
+        let sections = slice_sections(document);
+        let names: Vec<&str> = sections.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["alpha", "beta"], "one section per `## ` line, the heading trimmed: {sections:?}");
+        let own = [("alpha", "2 free"), ("beta", "4 free")];
+        for ((name, body), (expected, count)) in sections.iter().zip(own) {
+            assert!(body.contains(count), "{name}'s body carries its own ledger line, {expected}'s: {body:?}");
+            assert!(!body.contains("9 free"), "{name}'s body carries none of the preamble: {body:?}");
+            assert!(!body.contains("## "), "{name}'s body stops at the next heading: {body:?}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::AWellFormedClaimsLineAnswersItsSlicesFreeCount)]
+    fn a_well_formed_claims_line_answers_its_slices_free_count() {
+        let path = Path::new(TRACE);
+        // The line as `ledger_line` renders it, below a blank line and above a
+        // table, as a section body holds it.
+        assert_eq!(free_count_in_section(path, "alpha", "\nClaims: 1 controlled, 2 free, 3 total.\n\n| Claim | Validated |\n"), Ok(2));
+        // A count of more than one digit, and zero: the whole middle field is
+        // the count.
+        assert_eq!(free_count_in_section(path, "alpha", "Claims: 40 controlled, 263 free, 303 total.\n"), Ok(263));
+        assert_eq!(free_count_in_section(path, "alpha", "Claims: 5 controlled, 0 free, 5 total.\n"), Ok(0));
+        // The first line beginning `Claims: ` is the one read, not a later one.
+        assert_eq!(free_count_in_section(path, "alpha", "Claims: 1 controlled, 12 free, 13 total.\nClaims: 0 controlled, 5 free, 5 total.\n"), Ok(12));
+    }
+
+    #[test]
+    #[validates(spec::AMissingOrMalformedClaimsLineRefusesNamingTheFileAndSlice)]
+    fn a_missing_or_malformed_claims_line_refuses_naming_the_file_and_slice() {
+        let path = Path::new(TRACE);
+        let bodies = [
+            ("no ledger line at all", "\n| Claim | Validated |\n"),
+            ("two fields", "Claims: 1 controlled, 2 free.\n"),
+            ("four fields", "Claims: 1 controlled, 2 free, 3 total, 4 more.\n"),
+            ("a middle field not ending ` free`", "Claims: 1 controlled, 2 loose, 3 total.\n"),
+            ("a count that is not a number", "Claims: 1 controlled, x free, 3 total.\n"),
+            ("a count below zero", "Claims: 1 controlled, -1 free, 3 total.\n"),
+        ];
+        for (case, body) in bodies {
+            let answer = free_count_in_section(path, "gamma", body);
+            let named = answer.as_ref().err().is_some_and(|err| err.contains(TRACE) && err.contains("gamma"));
+            assert!(named, "{case}: refused naming the file and the slice, never read as a count: {answer:?}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::ADocumentWithNoSlicesAnswersTheEmptyFreeMarksMap)]
+    fn a_document_with_no_slices_answers_the_empty_free_marks_map() {
+        let path = Path::new(TRACE);
+        // The empty string an absent document folds to, and a document holding
+        // only the crate-wide ledger line: neither has a section to count.
+        assert_eq!(free_marks_by_slice(path, ""), Ok(BTreeMap::new()), "the empty document");
+        assert_eq!(free_marks_by_slice(path, "# Trace — owner\n\nClaims: 9 controlled, 9 free, 18 total.\n"), Ok(BTreeMap::new()), "a preamble and no `## ` line");
+    }
+
+    #[test]
+    #[validates(spec::AnAbsentWorkingCopyAnswersNoDocumentTheSameAsAnAbsentCommittedOne)]
+    fn an_absent_working_copy_answers_no_document_the_same_as_an_absent_committed_one() {
+        // A directory and nothing else, as the workspace root: no trace
+        // document in it at all.
+        let dir = fixture::scratch("free-marks-absent-working-copy");
+        let metadata = serde_json::json!({"workspace_root": dir, "target_directory": dir.join("target"), "packages": []});
+        let project = Project::from_json(&metadata.to_string()).expect("parses");
+        assert_eq!(working_document(&project, Path::new(TRACE)), Ok(None), "nothing there is no document, never a refusal");
+        // The control: the same path, once written, is read — so the `None`
+        // above is the absence's answer, not the leaf's only one.
+        std::fs::create_dir_all(dir.join("owner/docs/intent")).expect("dirs");
+        std::fs::write(dir.join(TRACE), "# Trace — owner\n").expect("document");
+        assert_eq!(working_document(&project, Path::new(TRACE)), Ok(Some("# Trace — owner\n".to_string())), "a present working copy is its text");
+    }
+
+    #[test]
+    #[validates(spec::ASlicesFreeCountRisingFromTheCommittedMapIsARise)]
+    fn a_slices_free_count_rising_from_the_committed_map_is_a_rise() {
+        assert_eq!(free_mark_rises(&free_counts(&[("alpha", 1)]), &free_counts(&[("alpha", 3)])), [rise("alpha", 1, 3)]);
+    }
+
+    #[test]
+    #[validates(spec::ASliceAbsentFromTheCommittedMapIsComparedAgainstZero)]
+    fn a_slice_absent_from_the_committed_map_is_compared_against_zero() {
+        // A slice new since `HEAD` with free marks is a rise from zero; one
+        // with none is no rise at all.
+        assert_eq!(free_mark_rises(&BTreeMap::new(), &free_counts(&[("fresh", 2), ("clean", 0)])), [rise("fresh", 0, 2)]);
+    }
+
+    #[test]
+    #[validates(spec::ACountEqualToOrBelowTheCommittedOneIsNoRise)]
+    fn a_count_equal_to_or_below_the_committed_one_is_no_rise() {
+        let committed = free_counts(&[("same", 3), ("fell", 5), ("gone", 4)]);
+        let working = free_counts(&[("same", 3), ("fell", 2)]);
+        assert_eq!(free_mark_rises(&committed, &working), [], "an unchanged count, a fallen one, and a slice that disappeared all pass");
+    }
+
+    /// Whether `line` holds every one of `parts`, each after the one before.
+    fn in_order(line: &str, parts: &[&str]) -> bool {
+        parts
+            .iter()
+            .try_fold(0, |from, part| line.get(from..).and_then(|rest| rest.find(part)).map(|at| from + at + part.len()))
+            .is_some()
+    }
+
+    #[test]
+    #[validates(spec::AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts)]
+    fn any_rise_refuses_naming_the_crate_slice_committed_and_new_counts() {
+        // One rise's line names the crate, the slice, the committed count and
+        // the new one, in that order — counts chosen to appear nowhere else in
+        // the line's other parts.
+        let line = free_mark_rise_line("owner", &rise("alpha", 7, 12));
+        assert!(in_order(&line, &["owner", "alpha", "7", "12"]), "crate, slice, committed, new: {line:?}");
+        assert!(!line.contains('\n'), "one rise, one line: {line:?}");
+        // The refusal: one such line per rise, crate by crate, and nothing for
+        // a crate that has none.
+        let rises = [
+            ("app".to_string(), vec![rise("beta", 0, 1)]),
+            ("lid-rs-macros".to_string(), Vec::new()),
+            ("owner".to_string(), vec![rise("alpha", 7, 12), rise("gamma", 2, 4)]),
+        ];
+        let err = free_marks_refusal(&rises).expect_err("any rise refuses");
+        let lines: Vec<&str> = err.lines().collect();
+        let expected = [
+            free_mark_rise_line("app", &rise("beta", 0, 1)),
+            free_mark_rise_line("owner", &rise("alpha", 7, 12)),
+            free_mark_rise_line("owner", &rise("gamma", 2, 4)),
+        ];
+        assert_eq!(lines, expected, "every rise's own line, crate by crate");
+    }
+
+    #[test]
+    #[validates(spec::NoRiseAnywherePassesTheFreeMarksStep)]
+    fn no_rise_anywhere_passes_the_free_marks_step() {
+        assert_eq!(free_marks_refusal(&[]), Ok(()), "no crates at all");
+        assert_eq!(free_marks_refusal(&[("owner".to_string(), Vec::new()), ("app".to_string(), Vec::new())]), Ok(()), "crates, none risen");
+    }
+
+    /// A trace document holding one crate-wide ledger line and one section per
+    /// `(slice, free)` pair — the shape `lid_rs::trace` renders, spelled out
+    /// here rather than rendered through it.
+    fn trace_document(name: &str, sections: &[(&str, u32)]) -> String {
+        let mut doc = format!("# Trace — {name}\n\nClaims: 0 controlled, 99 free, 99 total.\n");
+        for (slice, free) in sections {
+            doc.push_str(&format!("\n## {slice}\n\nClaims: 1 controlled, {free} free, {} total.\n", free + 1));
+        }
+        doc
+    }
+
+    #[test]
+    #[validates(spec::TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember)]
+    fn the_free_marks_step_runs_the_ratchet_over_every_library_member() {
+        // `owner` commits a trace document with two free marks in `m`; `app`
+        // is left as the fixture leaves it, with no trace document committed
+        // or working — a library member that never writes one, as
+        // `lid-rs-macros` does not.
+        let (dir, project) = fixture::two_member_workspace("free-marks-step-runs", "", "");
+        std::fs::create_dir_all(dir.join("owner/docs/intent")).expect("dirs");
+        std::fs::write(dir.join(TRACE), trace_document("owner", &[("m", 2)])).expect("owner's trace document");
+        fixture::git(&dir, &["add", "-A"]);
+        fixture::git(&dir, &["commit", "-q", "-m", "owner's trace document"]);
+        assert_eq!(run_step(&project, None, &Step::FreeMarks), Ok(()), "as committed: nothing rose, and `app`'s absence is neither a rise nor a refusal");
+        // A rise in the working copy is refused, naming the crate, the slice
+        // and both counts.
+        std::fs::write(dir.join(TRACE), trace_document("owner", &[("m", 5)])).expect("a risen working copy");
+        let err = run_step(&project, None, &Step::FreeMarks).expect_err("a risen slice refuses the step");
+        assert_eq!(err, free_mark_rise_line("owner", &rise("m", 2, 5)), "the one rise, and nothing else");
+        assert!(in_order(&err, &["owner", "m", "2", "5"]), "naming the crate, the slice, and both counts: {err}");
+        // A fall is what the burn-down is: it passes, and so does the
+        // committed count unchanged.
+        std::fs::write(dir.join(TRACE), trace_document("owner", &[("m", 1)])).expect("a lowered working copy");
+        assert_eq!(run_step(&project, None, &Step::FreeMarks), Ok(()), "a lowered count passes");
+        // Every library member is read, `HEAD`'s absence included: `app`
+        // gains a working copy with free marks in a slice `HEAD` never saw,
+        // and both crates' rises are refused, sorted by crate name.
+        std::fs::write(dir.join(TRACE), trace_document("owner", &[("m", 4)])).expect("owner risen again");
+        std::fs::create_dir_all(dir.join("app/docs/intent")).expect("dirs");
+        std::fs::write(dir.join("app/docs/intent/trace.md"), trace_document("app", &[("n", 3)])).expect("app's first working copy");
+        let err = run_step(&project, None, &Step::FreeMarks).expect_err("both crates rose");
+        let lines: Vec<&str> = err.lines().collect();
+        assert_eq!(lines, [free_mark_rise_line("app", &rise("n", 0, 3)), free_mark_rise_line("owner", &rise("m", 2, 4))], "every member's rises, by crate name");
     }
 
     #[test]
@@ -2950,7 +3380,7 @@ mod tests {
         // dropping the steps that answer with nothing. (`Step::Extra` answers
         // with nothing too, and is not one of these: its entry is its own
         // argument list, and a workspace may configure one that invokes cargo.)
-        for step in [Step::SyncCheck, Step::Shape, Step::Mutants, Step::Red, Step::LldChecks, Step::ForcedEdits] {
+        for step in [Step::SyncCheck, Step::Shape, Step::FreeMarks, Step::Mutants, Step::Red, Step::LldChecks, Step::ForcedEdits] {
             assert!(args_of(&step).is_empty(), "{step:?}");
         }
     }

@@ -105,13 +105,20 @@ pub struct PhasesThreeAndFourCheckTheSkeletonTypeChecks;
 // lists the floor as `gate` writes it. Nothing it names is new behaviour
 // beyond the shape step, which its validator's literal vector gains at Phase 5
 // under the same edit the floor itself needs.
+//
+// It is corrected in place a second time, again same name, no alias, mark
+// kept: the free-marks step joins the floor immediately after the lib tests,
+// and the sentence gains "free marks" in the one place that order puts it. A
+// sentence edit is no rename, so none of Phase 8's alias machinery applies;
+// its validator's literal vector gains `Step::FreeMarks` under the same edit
+// the floor itself needs, and no second validator edit is owed for the words.
 
 /// When phase 7 is checked, the tool shall run the README §4.5 gate in its
 /// order, beginning with the LLD checks, then check, clippy, doc, doctests,
-/// shape, regen, lib tests, then, only when the workspace has a publishing
-/// member, one `cargo package` naming all of them at once, then `sync
-/// --check`, then `mutants` — and when the workspace has none, that same order
-/// with no package step in it at all.
+/// shape, regen, lib tests, free marks, then, only when the workspace has a
+/// publishing member, one `cargo package` naming all of them at once, then
+/// `sync --check`, then `mutants` — and when the workspace has none, that same
+/// order with no package step in it at all.
 #[derive(Spec)]
 #[lid(free)]
 pub struct PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish;
@@ -2113,3 +2120,153 @@ pub struct AnEnvironmentEntryWithNoValueRemovesTheVariable;
 /// judges the count rule at the manifest's configured floor.
 #[derive(Spec)]
 pub struct TheMinInputsSettingIsPassedToStepRegenAndStepLibTests;
+
+// ---- phase-check 7: the free-mark count may never rise --------------------------
+//
+// Check 26 cannot refuse a rise: `Step::Regen` rewrites every library member's
+// `docs/intent/trace.md` immediately before `Step::LibTests` compares it, so
+// the comparison is a file against itself. The ratchet reads each crate's
+// document twice — as committed at `HEAD` and as the working tree now holds
+// it — and refuses when any `## <slice>` section's free count is strictly
+// greater in the working copy. Per slice, never per crate: the crate-wide
+// `Claims: ` line above the first section is never read, since a crate total
+// hides a mark moving between slices. A slice or a whole document absent from
+// `HEAD` is compared against zero, so a new slice may not start free either.
+//
+// The fifteen claims below are new, and they are this change's whole red set
+// but for the gate-order claim's second in-place correction above. They sit on
+// the parser (`slice_sections`, `free_count_in_section`, composed by
+// `free_marks_by_slice`: four claims), the comparison (`free_mark_rises`:
+// three, the third so a `>` widened to `>=` cannot survive), the refusal
+// (`free_marks_refusal`, `free_mark_rise_line`: two), the two reads
+// (`policy::document_at_head`: three; `working_document`: one), the step's own
+// arm with `crate_free_mark_rises` and `free_marks_step` (one), and its place in
+// the floor (one, beside the regen's and the shape step's).
+//
+// Every item these claims name but `run_step`, `plan`, `Project` and the
+// existing `Step` variants is written at Phase 3, so those are named in code
+// spans and never linked: a link to an item that does not yet exist fails the
+// doc gate. Each trigger links the existing thing the new leaf is handed — a
+// `Path`, a `BTreeMap`, a `Vec`, a `Project` — which is what a validator
+// constructs. All fifteen are written in the controlled language and carry no
+// mark; a burn-down closing free marks elsewhere is no place to open new ones.
+
+/// When a trace document's text at a [`Path`](std::path::Path) is split into
+/// sections by `slice_sections` and read by `free_marks_by_slice`, the map it
+/// answers with shall carry each `## ` section's free count under that
+/// section's own trimmed heading, and never a count read from the text before
+/// the first `## ` line, which belongs to no section.
+#[derive(Spec)]
+pub struct ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble;
+
+/// When `free_count_in_section` is handed a [`Path`](std::path::Path), a slice
+/// and a section body whose first line beginning `Claims: ` has the shape
+/// `Claims: {controlled} controlled, {free} free, {total} total.`
+/// that `ledger_line` renders, its answer shall be `Ok` carrying that line's
+/// `{free}` count, the middle of its three `", "`-separated fields stripped of
+/// `" free"` and parsed as `u32`.
+#[derive(Spec)]
+pub struct AWellFormedClaimsLineAnswersItsSlicesFreeCount;
+
+/// When `free_count_in_section` is handed a [`Path`](std::path::Path), a slice
+/// and a section body with no line beginning `Claims: `, or whose first such
+/// line does not split into three `", "`-separated fields, or whose middle
+/// field does not end in `" free"`, or whose count does not parse as `u32`, it
+/// shall refuse naming that path and that slice, never reading the section's
+/// free count as zero.
+#[derive(Spec)]
+pub struct AMissingOrMalformedClaimsLineRefusesNamingTheFileAndSlice;
+
+/// When `free_marks_by_slice` is handed a [`Path`](std::path::Path) and a text
+/// with no line beginning `## `, its answer shall be `Ok` carrying the empty
+/// map — for the empty string an absent document folds to, as for a text
+/// holding only a crate-wide `Claims: ` line.
+#[derive(Spec)]
+pub struct ADocumentWithNoSlicesAnswersTheEmptyFreeMarksMap;
+
+/// When `working_document` reads a [`Project`](crate::project::Project) whose
+/// root holds nothing at the path it is handed, its answer shall be
+/// `Ok(None)`, the same answer `policy::document_at_head` gives a path absent
+/// at `HEAD`, so a library member that never writes a `docs/intent/trace.md`
+/// contributes no rise and no refusal.
+#[derive(Spec)]
+pub struct AnAbsentWorkingCopyAnswersNoDocumentTheSameAsAnAbsentCommittedOne;
+
+/// When `free_mark_rises` compares a working
+/// [`BTreeMap`](std::collections::BTreeMap) holding a slice whose count is
+/// strictly greater than the committed map's count for it, the list it answers
+/// with shall carry a `FreeMarkRise` naming that slice, its committed count and
+/// its working count.
+#[derive(Spec)]
+pub struct ASlicesFreeCountRisingFromTheCommittedMapIsARise;
+
+/// When `free_mark_rises` compares a working
+/// [`BTreeMap`](std::collections::BTreeMap) holding a slice the committed map
+/// does not hold at all, that slice shall be compared against a committed
+/// count of zero, so a positive working count is a `FreeMarkRise` whose
+/// `committed` is zero and a working count of zero is no rise.
+#[derive(Spec)]
+pub struct ASliceAbsentFromTheCommittedMapIsComparedAgainstZero;
+
+/// When `free_mark_rises` compares a working
+/// [`BTreeMap`](std::collections::BTreeMap) whose count for a slice is equal to
+/// or below the committed map's count for it, the list it answers with shall
+/// carry no `FreeMarkRise` for that slice, an unchanged count and a fallen one
+/// both passing.
+#[derive(Spec)]
+pub struct ACountEqualToOrBelowTheCommittedOneIsNoRise;
+
+/// When `free_marks_refusal` is handed crates whose every
+/// [`Vec`](std::vec::Vec) of `FreeMarkRise` is empty, its answer shall be
+/// `Ok(())` — the empty list of crates included — so a gate at which nothing
+/// rose passes this step.
+#[derive(Spec)]
+pub struct NoRiseAnywherePassesTheFreeMarksStep;
+
+/// When `free_marks_refusal` is handed crates of which any
+/// [`Vec`](std::vec::Vec) of `FreeMarkRise` is non-empty, it shall refuse with
+/// one line per rise, crate by crate, each rendered by `free_mark_rise_line`
+/// naming the crate, the slice, the committed count and the new count in that
+/// order.
+#[derive(Spec)]
+pub struct AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts;
+
+/// When `policy::document_at_head` asks a
+/// [`Project`](crate::project::Project)'s `HEAD` for a path that `HEAD` holds,
+/// its answer shall be `Ok(Some(text))`, `text` being that path's committed
+/// content as `git show HEAD:./<path>` prints it.
+#[derive(Spec)]
+pub struct APathPresentAtHeadAnswersSomeOfItsText;
+
+/// When `policy::document_at_head` asks a
+/// [`Project`](crate::project::Project) whose `HEAD` resolves for a path that
+/// `HEAD` holds no blob at, its answer shall be `Ok(None)`, so a trace
+/// document new since the last gate commit reads every one of its slices as
+/// committed at zero.
+#[derive(Spec)]
+pub struct AFileAbsentAtHeadCountsAsNoCommittedTraceDocument;
+
+/// When `policy::document_at_head` asks a
+/// [`Project`](crate::project::Project) whose `HEAD` does not resolve at all,
+/// as in a repository with no commit ever made, it shall refuse naming the path
+/// and git's own stderr, and never answer `Ok(None)`, which would pass every
+/// rise as a count over zero.
+#[derive(Spec)]
+pub struct HeadItselfFailingToResolveRefusesRatherThanAnsweringZero;
+
+/// When [`run_step`](crate::phase::run_step) reaches `Step::FreeMarks` for a
+/// [`Project`](crate::project::Project), the step's answer shall be
+/// `free_marks_refusal`'s own result over every library member's rises, sorted
+/// by crate name, each crate's `docs/intent/trace.md` as committed at `HEAD`
+/// compared per slice against its working copy, and an absent copy on either
+/// side read as the empty document.
+#[derive(Spec)]
+pub struct TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember;
+
+/// When [`plan`](crate::phase::plan) is asked for phase 7, the vector it
+/// answers with shall carry `Step::FreeMarks` immediately after
+/// [`Step::LibTests`](crate::phase::Step::LibTests), ahead of the package,
+/// `sync --check` and mutation steps, so a rise refuses the gate before the
+/// tarball build and the mutation run are paid for.
+#[derive(Spec)]
+pub struct TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor;

@@ -1355,6 +1355,50 @@ pub fn read_declaration(project: &Project, file: &Path) -> Result<Declaration, S
     Ok(Declaration { before, after })
 }
 
+/// The path's text as committed at `HEAD`, `path` workspace-relative — one
+/// decision, three ways, over what [`head_ls_tree`]'s probe answers: a `HEAD`
+/// that does not resolve at all is refused, naming the path and git's own
+/// stderr, never folded into "absent"; a `HEAD` that resolves but holds no blob
+/// at the path answers `None`, the committed-at-zero half of the free-mark
+/// ratchet; and a present path is handed to `git show HEAD:./<path>` —
+/// [`read_declaration`]'s own call generalized to any path, `./` kept because
+/// `Project::git` runs at the workspace root — its text answered as `Some`.
+///
+/// The probe exists because `git show`'s own exit code cannot tell an absent
+/// path from an unresolvable `HEAD`: both exit 128, where `git ls-tree HEAD --
+/// ./<path>` exits 0 with nothing printed for the first and non-zero for the
+/// second.
+#[implements(
+    spec::APathPresentAtHeadAnswersSomeOfItsText,
+    spec::AFileAbsentAtHeadCountsAsNoCommittedTraceDocument,
+    spec::HeadItselfFailingToResolveRefusesRatherThanAnsweringZero,
+)]
+pub fn document_at_head(project: &Project, path: &Path) -> Result<Option<String>, String> {
+    let probe = head_ls_tree(project, path)?;
+    match (probe.status.success(), probe.stdout.is_empty()) {
+        (false, _) => Err(format!(
+            "`HEAD` does not resolve, so {} has no committed copy to compare against: {}",
+            path.display(),
+            String::from_utf8_lossy(&probe.stderr).trim()
+        )),
+        (true, true) => Ok(None),
+        (true, false) => crate::project::capture(project.git()?.args(["show", &format!("HEAD:./{}", path.display())])).map(Some),
+    }
+}
+
+/// `git ls-tree HEAD -- ./<path>`, its output returned whole: IO only, its own
+/// failure reserved for a host `git` cannot be spawned on at all — the standing
+/// `gate_job`'s `kill -0` probe has beside the decision that reads its status.
+/// What the status and output mean is [`document_at_head`]'s decision, not
+/// this function's.
+fn head_ls_tree(project: &Project, path: &Path) -> Result<std::process::Output, String> {
+    project
+        .git()?
+        .args(["ls-tree", "HEAD", "--", &format!("./{}", path.display())])
+        .output()
+        .map_err(|e| format!("running git ls-tree HEAD for {}: {e}", path.display()))
+}
+
 /// The *shape* dispatch, with one step of work ahead of it — both sides split
 /// into raw lines — then a three-way branch and no fourth: equal raw counts →
 /// [`every_differing_pair_is_a_rename`] over those raw lines;
@@ -3246,5 +3290,56 @@ mod tests {
         std::fs::write(dir.join("src/hello.rs"), format!("{module}\n// a line no forced form admits\n")).expect("module");
         let err = crate::phase::check(&project, Phase::Two, Some("hello")).expect_err("an in-scope entry neither form admits");
         assert!(err.contains("src/hello.rs"), "{err}");
+    }
+
+    #[test]
+    #[validates(spec::APathPresentAtHeadAnswersSomeOfItsText)]
+    fn a_path_present_at_head_answers_some_of_its_text() {
+        // `two_member_workspace` writes the slice's LLD and commits it, so the
+        // path is present at `HEAD` with a text this test knows byte for byte.
+        let (dir, project) = fixture::two_member_workspace("free-marks-present-at-head", "", "");
+        let path = Path::new("owner/docs/intent/m/lld.md");
+        let written = std::fs::read_to_string(dir.join(path)).expect("the fixture's own LLD");
+        assert_eq!(document_at_head(&project, path), Ok(Some(written.clone())), "the committed text, whole and untrimmed");
+        // Read at `HEAD`, not from the working tree: an edit left uncommitted
+        // changes the file on disk and leaves the answer where it was.
+        std::fs::write(dir.join(path), "# m\n\nAn uncommitted edit.\n").expect("edit the working copy");
+        assert_eq!(document_at_head(&project, path), Ok(Some(written)), "the text as committed, never the working copy");
+    }
+
+    #[test]
+    #[validates(spec::AFileAbsentAtHeadCountsAsNoCommittedTraceDocument)]
+    fn a_file_absent_at_head_counts_as_no_committed_trace_document() {
+        // `HEAD` resolves — the fixture commits once — but holds no trace
+        // document for either member: the committed-at-zero half of the
+        // ratchet, answered as `None` rather than refused.
+        let (dir, project) = fixture::two_member_workspace("free-marks-absent-at-head", "", "");
+        let path = Path::new("owner/docs/intent/trace.md");
+        assert_eq!(document_at_head(&project, path), Ok(None), "a path `HEAD` holds no blob at");
+        // Still `None` with the file written but not committed: what `HEAD`
+        // holds is the question, not what the working tree does.
+        std::fs::create_dir_all(dir.join("owner/docs/intent")).expect("dirs");
+        std::fs::write(dir.join(path), "# Trace\n").expect("an uncommitted document");
+        assert_eq!(document_at_head(&project, path), Ok(None), "an uncommitted file is absent at `HEAD`");
+    }
+
+    #[test]
+    #[validates(spec::HeadItselfFailingToResolveRefusesRatherThanAnsweringZero)]
+    fn head_itself_failing_to_resolve_refuses_rather_than_answering_zero() {
+        // A repository with no commit ever made: `HEAD` names a branch with
+        // nothing on it, so there is nothing for it to resolve to. The minimal
+        // manifest and library are only so `cargo metadata` can load a project.
+        let dir = fixture::scratch("free-marks-no-head");
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"nohead\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n").expect("manifest");
+        std::fs::create_dir_all(dir.join("src")).expect("src");
+        std::fs::write(dir.join("src/lib.rs"), "").expect("lib");
+        fixture::git(&dir, &["init", "-q"]);
+        let project = Project::load_at(&dir.join("Cargo.toml")).expect("cargo metadata");
+        let path = Path::new("docs/intent/trace.md");
+        let err = document_at_head(&project, path).expect_err("an unresolvable `HEAD` is refused, never read as an absent document");
+        // Naming the path it was asked about, and carrying git's own stderr,
+        // which every `git` failure opens with `fatal:`.
+        assert!(err.contains("docs/intent/trace.md"), "naming the path: {err}");
+        assert!(err.contains("fatal"), "carrying git's own stderr: {err}");
     }
 }

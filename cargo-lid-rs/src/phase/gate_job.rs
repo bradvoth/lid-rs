@@ -730,6 +730,7 @@ fn job_step(project: &Project, slice: &str, key: &JobKey, step: &Step) -> Result
         | Step::Package(_)
         | Step::SyncCheck
         | Step::Shape
+        | Step::FreeMarks
         | Step::Extra(_)
         | Step::Red
         | Step::LldChecks
