@@ -44,6 +44,13 @@ mutation_scope = "diff"
 # The workspace's own gate step, run by `phase-check 7` after the floor.
 gate_extra = [["mdbook", "build", "book"]]
 
+[workspace.metadata.lid_rs.shape]
+# The ramp is at warn workspace-wide until burn-down 3.3d's per-slice flips.
+level = "warn"
+allow_macros = ["todo", "unimplemented"]
+dispatch_arms = 3
+wrappers = ["&", "&mut", "Option", "Result", "Vec", "Box", "Arc"]
+
 # README §4.3: inlining must not erase a mutation site.
 [profile.test]
 opt-level = 0

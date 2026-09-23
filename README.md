@@ -564,17 +564,26 @@ The shape pass is a `syn` pass over the source of one crate — permitted by
 constraint 2 because it resolves nothing: F1–F6 are token shapes, and rule V's
 allowed types are names, not resolved paths. As designed, it runs as a test
 (`intent_graph!()` emitting it) and standalone as `cargo lid-rs shape`, at
-`shape.level`, with its `warn` counts committed in `trace.md`
-([§11.2](https://bradvoth.github.io/lid-rs/spec/layout.html)) so the ramp is
-visible in the PR diff, and flipping a slice to `deny` a one-line change once
-its count has been zero for a while. None of that wiring exists yet:
-`intent_graph!()` emits no shape test, `cargo lid-rs shape` is not a
-dispatchable subcommand, and no `[workspace.metadata.lid_rs.shape]` table
-exists to make `shape.level` readable. What already holds is the ledger the
-ramp depends on: `trace.md` commits the `#[lid(free)]` ramp's counts in
-exactly the shape this section asks for, and the shape pass's own counts join
-that same ledger line once the pass has a caller. A warning is a ramp, not a
-resting state.
+`shape.level`. Only the standalone form is built: `cargo lid-rs shape` walks
+every library member, prints its findings, and writes each crate's `warn`
+counts to `<crate>/docs/intent/shape.md`
+([§11.2](https://bradvoth.github.io/lid-rs/spec/layout.html)) — a sibling of
+`trace.md`, not a section inside it, because `trace.md`'s own renderer runs
+inside each crate's test binary through `intent_graph!()`, and `lid-rs`
+cannot depend on `lid-rs-shape` without depending back on itself through that
+same macro's emission — a cyclic package, refused at manifest resolution.
+`cargo-lid-rs` carries no such cycle, so it is the caller, and its own
+document is where the counts land. The document is committed so the ramp is
+visible in the PR diff, and flipping a slice to `deny` stays a one-line
+change once its count has been zero for a while. `intent_graph!()` still
+emits no shape test — that form waits on the same dev-dependency decision —
+and the pass is not yet a gate step: it now has a caller and a
+`[workspace.metadata.lid_rs.shape]` table to read `shape.level` from, but no
+freshness check on `shape.md` and no per-slice level, both still to come.
+`trace.md` continues to commit the `#[lid(free)]` ramp's own counts in
+exactly the shape this section asks for; the shape pass's counts join that
+same principle from their own document rather than a section of `trace.md`.
+A warning is a ramp, not a resting state.
 <!-- ANCHOR_END: mapping -->
 
 ---
@@ -830,8 +839,11 @@ which fixes its inputs, its report, and its exit code; the pipeline document
 ### 4.6 Tier 1 — shape (at `shape.level`)
 
 The rules of [§3.7](https://bradvoth.github.io/lid-rs/spec/mapping.html),
-as checks. Emitted by `intent_graph!()`, and available standalone as
-`cargo lid-rs shape`, which builds nothing and answers in about a second.
+as checks. Available standalone as `cargo lid-rs shape`, which builds
+nothing and answers in about a second; not yet emitted by `intent_graph!()`
+as a test ([§3.7](https://bradvoth.github.io/lid-rs/spec/mapping.html)), and
+not yet run by the gate — the table below names the checks it answers once
+it is.
 
 | # | Check | Failure means |
 |---|---|---|
@@ -1244,9 +1256,12 @@ max-fn-params-bools            = 0
 ```
 
 **`[workspace.metadata.lid_rs]`** — LID-rs's own knobs, read by the tool. The
-`level` knobs are ramps: a brownfield crate starts at `warn`, commits the
-counts in `trace.md`, and flips to `deny` when a slice's count has been zero
-for a while ([§3.7](https://bradvoth.github.io/lid-rs/spec/mapping.html)).
+`level` knobs are ramps: a brownfield crate starts at `warn` and flips to
+`deny` when a slice's count has been zero for a while
+([§3.7](https://bradvoth.github.io/lid-rs/spec/mapping.html)). The shape
+ramp's counts are committed in each crate's own `docs/intent/shape.md`,
+a sibling of `trace.md` ([§11.2](https://bradvoth.github.io/lid-rs/spec/layout.html));
+conformance and runtime have no committed ledger yet.
 
 `cognitive-complexity-threshold = 4` is a starting point, not scripture. The
 shape rules make flow nodes hold exactly one decision structure, so the
@@ -1772,6 +1787,7 @@ docs/
     hld.md                     -> included by lib.rs
     lexicon.toml               the verbs, with definitions and templates (§3.5)
     trace.md                   generated, committed, freshness-gated (§11.2)
+    shape.md                   generated per crate, committed, not yet freshness-gated (§11.2)
 src/
   lib.rs                       doc includes + #[cfg(test)] intent_graph!()
   auth/
@@ -1866,13 +1882,16 @@ ledger line, `Claims: N controlled, N free, N total.`, counts the
 today. The document is generated from the registry, committed, and
 freshness-gated (check 26) the way `cargo fmt --check` works: small enough
 to belong in PR diffs, where a claim's wording change appears in the same
-row as its validators. There is no shape section and no conformance
-section: the shape pass has no caller anywhere in the workspace and the
-conformance checks have no level to count against, and a permanently empty
-section is the kind of report nobody reads that constraint 3 exists to
-prevent. Both return once each has a producer and a level to ramp. And
-`cargo test`'s output is the requirements checklist, because validators are
-named after their claims.
+row as its validators. There is no shape section and no conformance section
+inside `trace.md` itself. Shape's counts are committed instead, one document
+per crate at `docs/intent/shape.md` ([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)),
+written by `cargo lid-rs shape` because `lid-rs` cannot depend on
+`lid-rs-shape` without a cyclic package edge through `intent_graph!()`'s own
+emission. Conformance still has no caller and no level to count against, and
+a permanently empty section is the kind of report nobody reads that
+constraint 3 exists to prevent; it returns once it has both. And `cargo
+test`'s output is the requirements checklist, because validators are named
+after their claims.
 
 **History.** One commit per phase makes `git log` on a slice read as the
 refinement narrative — LLD, claims, skeleton, layers, validators, leaves, gate —
@@ -1965,11 +1984,14 @@ impls (no derive yet), the shape pass as a library (`lid-rs-shape`: F1–F6,
 rules A/B/V, `signatures()`), the `tracing` span opened by `#[implements]`
 and the capturing subscriber in `#[validates]`, and the `trace.md`
 generator, emitted and freshness-gated (check 26). Exists but does not yet
-gate, each waiting on the step named: rules A/B/V (checks 15, 16, 18: no
-caller yet), checks 23–24 (printed at warn; parameter recording not built).
-Not built: rule P (17), S1/S2 (19–20), check 25, `derive(Traceable)`, `#[flow]`/`#[leaf]`,
-the metadata tables in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html),
-the site, and the pipeline beyond `status`.
+gate, each waiting on the step named: rules A/B/V (checks 15, 16, 18: the
+pass now has a caller, `cargo lid-rs shape`, which writes each crate's
+`docs/intent/shape.md`, but neither the command nor the document is in the
+gate floor yet), checks 23–24 (printed at warn; parameter recording not
+built). Not built: rule P (17), S1/S2 (19–20), check 25, `derive(Traceable)`,
+`#[flow]`/`#[leaf]`, the `conformance` and `runtime` metadata tables in
+[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html) (`shape`'s
+own table now exists), the site, and the pipeline beyond `status`.
 <!-- ANCHOR_END: limits -->
 
 ---

@@ -218,16 +218,21 @@ The default when `shape.level` is absent — which is this workspace's state tod
 lookup falls back workspace → root package, as `Project::configured_scope` does
 (`cargo-lid-rs/src/project.rs:102-111`).
 
-**What records the counts in the interval: nothing committed, and that is a
-real gap.** README makes a `warn` ramp legitimate on a condition — "`warn`
-counts are committed in `trace.md` so the ramp is visible in the PR diff"
-(README.md:566-571). `trace.md` does not exist anywhere in the tree and is
-slice 21's (Deferred 3). In the interval the count is printed by the command
-and written to `shape.json`, which is a build artifact and not committed, so
-the ramp is **not** visible in the PR diff and tenet 2's "no development window
-where the repo would fail its own methodology" is strained rather than
-satisfied. This document does not paper over that: the choice of what closes it
-is Open Question 1.
+**Settled: the gap is closed, from the other side.** README made a `warn`
+ramp legitimate on a condition — "`warn` counts are committed in `trace.md`
+so the ramp is visible in the PR diff" — and this section's own words above
+recorded that nothing committed the interval's counts. The counts are now
+committed, but not by this slice and not in `trace.md`: `cargo-lid-rs`
+0.3.26 (`bec5178`, the `shape_report` slice) walks every library member and
+writes each crate's own `docs/intent/shape.md`, a sibling of `trace.md`
+under the same `docs/intent/` directory, because `lid-rs` cannot depend on
+`lid-rs-shape` without depending back on itself through `intent_graph!()`'s
+own emission (Decisions, "One entry point"). `cargo-lid-rs` carries no such
+cycle, so it is the caller and the writer. What is still open is exactly
+what was open before: **freshness gating** — nothing compares `shape.md`
+against a fresh run the way check 26 compares `trace.md` against the
+registry — which is `shape_report`'s own Deferred 3, carried forward to
+burn-down step 3.3d. See Open Question 1, below, for the corrected record.
 
 ### The threshold is a measurement this slice makes and does not act on
 
@@ -339,16 +344,21 @@ stop:
    the proposal contradicted the Decisions row it did not edit, which is this
    repository's most-recorded defect and was its sixth instance.
 
-   **What is still owed to slice 21, stated so it is not discovered.**
-   README fixes `trace.md`'s content as one row per claim "plus the shape and
-   conformance `warn` counts — generated from the registry and the shape
-   pass" (`README.md:1847-1849`). This slice ships no counts document, so
-   slice 21's LLD must decide what a shape count section looks like, and it
-   is the only document that can. The 21→18 edge is discharged by this
-   slice's Phase 7 — check 26 needs the **pass**, which this slice
-   delivers — but the 18→21 direction is **renamed, not removed**: a ramp
-   still wants committed counts, and the ramp now lives wholly on the caller
-   side, in `cargo-lid-rs` and `trace.md`. Neither is this slice's.
+   **Settled, and the 21→18 direction never materialised: the caller wrote
+   its own document instead.** This paragraph originally predicted that
+   slice 21's `trace.md` would gain a shape count section, since README once
+   fixed `trace.md`'s content as one row per claim "plus the shape and
+   conformance `warn` counts". That prediction was wrong: `cargo-lid-rs`
+   0.3.26's `shape_report` slice (`bec5178`) writes each crate's counts to
+   its own `docs/intent/shape.md`, a sibling of `trace.md`, not a section
+   inside it — `lid-rs` cannot depend on `lid-rs-shape` (see the Decisions
+   row above), so nothing in `lid-rs`'s own `trace`/`graph` modules could
+   ever read this pass's counts to fold them in. The 21→18 edge — check 26
+   needing the pass — is discharged by this slice's Phase 7 as originally
+   said. The ramp's committed counts live in `cargo-lid-rs` and `shape.md`,
+   which is neither this slice's nor slice 21's; both were right that it was
+   not theirs, and wrong about where it would land. README §3.7 and §11.2
+   carry the correction, in the documentation commit that follows `bec5178`.
 
 2. **Settled: the slice is `lid-rs-shape`, on branch `lld/lid-rs-shape`.**
    Not a preference — the layout slice's rule determines it, and this
@@ -381,14 +391,21 @@ stop:
 1. Changing `cognitive-complexity-threshold`, and
    `cargo-lid-rs/templates/clippy.toml` with it, on this slice's
    warnings-at-1 measurement.
-2. Nothing about `[workspace.metadata.lid_rs.shape]` is deferred by this
-   slice: all four keys are injected by the caller, and reading them is
-   `cargo-lid-rs`'s work under "What lands by hand". What remains deferred is
-   **adding the table to this workspace's root `Cargo.toml`**, which holds only
-   `mutation_scope` today and which no phase may write.
-3. `docs/intent/trace.md`, which README §3.7 says carries the `warn` counts and
-   check 26 gates. The document does not exist anywhere in the tree; it is
-   slice 21's. See Open Question 1.
+2. **Closed.** Nothing about `[workspace.metadata.lid_rs.shape]` was ever
+   deferred by this slice: all four keys are injected by the caller, and
+   reading them was always `cargo-lid-rs`'s work under "What lands by hand".
+   What remained deferred — adding the table to this workspace's own root
+   `Cargo.toml` — is done: the table now sits beside `mutation_scope` and
+   `gate_extra`, added in the same documentation pass as `shape.md` and the
+   README correction (following `bec5178`).
+3. **Closed.** This item asked after `docs/intent/trace.md`, which README §3.7
+   once said carried the `warn` counts, and which did not exist anywhere in
+   the tree at the time. `trace.md` has since landed (slice 21, `432acb4`)
+   and check 26 gates it, but it carries no shape counts: those are
+   `cargo-lid-rs`'s `docs/intent/shape.md`, a sibling document, written by
+   the `shape_report` slice (`bec5178`) — see "Settled: the gap is closed,
+   from the other side," above, and Open Question 1. `shape.md` itself is
+   not yet freshness-gated; that remains open, at burn-down step 3.3d.
 4. Classifying test bodies. The pipeline's `shape-classify.json` says "every fn
    → flow/leaf" and §4.6 exempts nothing, but a large share of this
    workspace's functions are in `#[cfg(test)]` modules and no rule of §3.7 was
@@ -400,10 +417,12 @@ stop:
    (`CLAUDE.md:93-98` already carries the carve-out and names this slice.)
 6. README §3.6 owes either an amendment or a note that the deny clause is rule
    V's ramp, once something enumerates the vocabulary names.
-7. README §3.7 says the pass also runs as a test emitted by `intent_graph!()`.
-   This slice builds only `cargo lid-rs shape`, for the cycle reason above.
-   README owes an amendment, or a note that the test form waits on a
-   dev-dependency decision.
+7. **Closed.** README §3.7 said the pass also runs as a test emitted by
+   `intent_graph!()`; this slice built only `cargo lid-rs shape`, for the
+   cycle reason above. README now carries the note this item asked for —
+   "`intent_graph!()` still emits no shape test — that form waits on the
+   same dev-dependency decision" — added in the documentation pass following
+   `bec5178`.
 
 ### To measure at Phase 7, with the pass this slice builds
 
