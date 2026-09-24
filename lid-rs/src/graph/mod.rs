@@ -219,22 +219,27 @@ pub fn write_trace_document(
 }
 
 /// Formats one registration's `LID-DUMP\tCLAIM\t…` line: its name, then its
-/// claim's verb, trigger, actor, subject and templates (trailing,
-/// variable-length), unchanged from [`ClaimMeta`](crate::claim::ClaimMeta)
-/// and in that order. A free claim's line carries all four of `verb`,
-/// `trigger`, `actor` and `subject` empty and no trailing templates —
+/// claim's verb, trigger, actor, subject, object, owner, negation (`true` or
+/// `false`) and templates (trailing, variable-length), unchanged from
+/// [`ClaimMeta`](crate::claim::ClaimMeta) and in that order. A free claim's
+/// line carries all six of `verb`, `trigger`, `actor`, `subject`, `object`
+/// and `owner` empty, its negation `false`, and no trailing templates —
 /// "empty rather than absent," not a branch this leaf adds.
 ///
 /// Consumed by `cargo-lid-rs`'s S1/S2 join (checks 19–20, out of scope
 /// here) the same way `registry_dump_for_tooling` already emits the
 /// `SPEC`/`IMPL`/`VALID` lines that join consumes.
-#[implements(spec::ClaimDumpLineCarriesTheClaimsPartsAndRoles)]
+#[implements(spec::ClaimDumpLineCarriesTheClaimsPartsRolesAndObject)]
 #[leaf]
 pub fn claim_dump_line(meta: &SpecMeta) -> String {
+    let negated = meta.claim.negated.to_string();
     let trailing: Vec<&str> = std::iter::once(meta.claim.verb)
         .chain(std::iter::once(meta.claim.trigger))
         .chain(std::iter::once(meta.claim.actor))
         .chain(std::iter::once(meta.claim.subject))
+        .chain(std::iter::once(meta.claim.object))
+        .chain(std::iter::once(meta.claim.owner))
+        .chain(std::iter::once(negated.as_str()))
         .chain(meta.claim.templates.iter().copied())
         .collect();
     format!("LID-DUMP\tCLAIM\t{}\t{}", meta.name, trailing.join("\t"))
@@ -737,100 +742,98 @@ mod tests {
 
     // ---- `claim_dump_line`, Stage 4.2 A's leaf ---------------------------------
 
-    /// A controlled claim's `SpecMeta`, built by hand so every field this leaf
-    /// reads is distinct from every other field in the same fixture: a swapped
-    /// `verb`/`trigger`/`actor`/`subject`/template fails whichever case uses
-    /// it, and so does one field emitted in another's place.
-    fn controlled_claim(
-        name: &'static str,
-        verb: &'static str,
-        trigger: &'static str,
-        actor: &'static str,
-        subject: &'static str,
-        templates: &'static [&'static str],
-    ) -> SpecMeta {
-        SpecMeta {
-            name,
-            file: "synthetic.rs",
-            line: 1,
-            claim: crate::claim::ClaimMeta {
-                language: crate::claim::Language::Controlled,
-                pattern: crate::claim::Pattern::EventDriven,
-                trigger,
-                actor,
-                subject,
-                verb,
-                negated: false,
-                object: "",
-                owner: "",
-                templates,
-            },
-        }
+    /// A controlled claim's `SpecMeta` at a fixed location, carrying `claim`
+    /// whole. The parts arrive as one [`ClaimMeta`](crate::claim::ClaimMeta)
+    /// literal rather than one parameter each, so every field this leaf reads
+    /// is named beside its value at the call site; each case below gives
+    /// trigger, actor, subject, object and owner different strings, so a
+    /// swapped or dropped field fails whichever case uses it, and so does one
+    /// field emitted in another's place.
+    fn controlled_claim(name: &'static str, claim: crate::claim::ClaimMeta) -> SpecMeta {
+        SpecMeta { name, file: "synthetic.rs", line: 1, claim }
     }
 
-    /// The controlled case with an actor, a subject and two templates: after
-    /// the `LID-DUMP\tCLAIM\t{name}` prefix, the verb, trigger, actor, subject
-    /// and each template in order must appear in exactly that order, joined by
-    /// tabs.
+    /// The controlled case with every role, a negation and two templates:
+    /// after the `LID-DUMP\tCLAIM\t{name}` prefix, the verb, trigger, actor,
+    /// subject, object, owner, `true` and each template must appear in exactly
+    /// that order, joined by tabs.
     ///
-    /// Trigger, actor and subject are three different paths, so a line that
-    /// carried the trigger in the actor's place, or the actor and subject
-    /// swapped, is a different line and fails.
+    /// Trigger, actor, subject, object and owner are five different paths, so
+    /// a line that carried one in another's place, or dropped one, is a
+    /// different line and fails. The claim is negated, so a line that wrote
+    /// `false` for every claim fails here.
     #[test]
-    #[validates(spec::ClaimDumpLineCarriesTheClaimsPartsAndRoles)]
-    fn claim_dump_line_carries_the_claims_parts_and_roles() {
+    #[validates(spec::ClaimDumpLineCarriesTheClaimsPartsRolesAndObject)]
+    fn claim_dump_line_carries_the_claims_parts_roles_and_object() {
         let spec = controlled_claim(
             "lid_rs::synthetic::ControlledClaim",
-            "return",
-            "crate::synthetic::Trigger",
-            "crate::synthetic::run",
-            "crate::synthetic::Log",
-            &["first template", "second template"],
+            crate::claim::ClaimMeta {
+                language: crate::claim::Language::Controlled,
+                pattern: crate::claim::Pattern::EventDriven,
+                verb: "return",
+                trigger: "crate::synthetic::Trigger",
+                actor: "crate::synthetic::run",
+                subject: "crate::synthetic::Log",
+                object: "crate::synthetic::Outcome::Written",
+                owner: "crate::synthetic::Outcome",
+                negated: true,
+                templates: &["first template", "second template"],
+            },
         );
         assert_eq!(
             claim_dump_line(&spec),
-            "LID-DUMP\tCLAIM\tlid_rs::synthetic::ControlledClaim\treturn\tcrate::synthetic::Trigger\tcrate::synthetic::run\tcrate::synthetic::Log\tfirst template\tsecond template"
+            "LID-DUMP\tCLAIM\tlid_rs::synthetic::ControlledClaim\treturn\tcrate::synthetic::Trigger\tcrate::synthetic::run\tcrate::synthetic::Log\tcrate::synthetic::Outcome::Written\tcrate::synthetic::Outcome\ttrue\tfirst template\tsecond template"
         );
     }
 
-    /// A controlled claim with an actor, no subject and zero templates: the
-    /// seven fixed fields — prefix, name, verb, trigger, actor and subject —
-    /// with the empty subject kept as an empty field at its own position, so
-    /// the line ends in the tab before it, and with no further tab for the
-    /// empty template list.
+    /// A controlled claim whose object is one segment, so its owner is empty,
+    /// not negated, and with zero templates: the ten fixed fields — prefix,
+    /// name, verb, trigger, actor, subject, object, owner and negation — with
+    /// the empty owner kept as an empty field at its own position, so the line
+    /// reads `\t\tfalse` after the object, and with no tab after `false` for
+    /// the empty template list.
     ///
-    /// An empty subject is carried "empty rather than absent," never dropped:
-    /// a line that skipped it would end at the actor. An empty template list
-    /// truthfully has zero entries to enumerate, not one padded empty one: a
-    /// line that padded it would end in two tabs.
+    /// An empty owner is carried "empty rather than absent," never dropped: a
+    /// line that skipped it would read `\tfalse` after the object. An empty
+    /// template list truthfully has zero entries to enumerate, not one padded
+    /// empty one: a line that padded it would end in a tab. The claim is not
+    /// negated, so a line that wrote `true` for every claim fails here.
     #[test]
-    #[validates(spec::ClaimDumpLineCarriesTheClaimsPartsAndRoles)]
-    fn claim_dump_line_carries_the_claims_parts_and_roles_with_no_templates() {
+    #[validates(spec::ClaimDumpLineCarriesTheClaimsPartsRolesAndObject)]
+    fn claim_dump_line_carries_the_claims_parts_roles_and_object_with_no_templates() {
         let spec = controlled_claim(
             "lid_rs::synthetic::NoTemplatesClaim",
-            "fail",
-            "crate::synthetic::OtherTrigger",
-            "crate::synthetic::other_run",
-            "",
-            &[],
+            crate::claim::ClaimMeta {
+                language: crate::claim::Language::Controlled,
+                pattern: crate::claim::Pattern::EventDriven,
+                verb: "fail",
+                trigger: "crate::synthetic::OtherTrigger",
+                actor: "crate::synthetic::other_run",
+                subject: "crate::synthetic::OtherLog",
+                object: "Refused",
+                owner: "",
+                negated: false,
+                templates: &[],
+            },
         );
         assert_eq!(
             claim_dump_line(&spec),
-            "LID-DUMP\tCLAIM\tlid_rs::synthetic::NoTemplatesClaim\tfail\tcrate::synthetic::OtherTrigger\tcrate::synthetic::other_run\t"
+            "LID-DUMP\tCLAIM\tlid_rs::synthetic::NoTemplatesClaim\tfail\tcrate::synthetic::OtherTrigger\tcrate::synthetic::other_run\tcrate::synthetic::OtherLog\tRefused\t\tfalse"
         );
     }
 
     /// A free claim (`Language::Free`, via [`meta`]): `verb`, `trigger`,
-    /// `actor` and `subject` are each carried "empty rather than absent" and
-    /// no templates trail, so the line is seven fields with the last four
-    /// empty — the plain consequence of that rule, not a branch this leaf adds.
+    /// `actor`, `subject`, `object` and `owner` are each carried "empty rather
+    /// than absent," the negation reads `false`, and no templates trail, so the
+    /// line is ten fields — six empty, then `false`, with no trailing tab —
+    /// the plain consequence of that rule, not a branch this leaf adds.
     #[test]
-    #[validates(spec::ClaimDumpLineCarriesTheClaimsPartsAndRoles)]
-    fn claim_dump_line_carries_the_claims_parts_and_roles_for_a_free_claim() {
+    #[validates(spec::ClaimDumpLineCarriesTheClaimsPartsRolesAndObject)]
+    fn claim_dump_line_carries_the_claims_parts_roles_and_object_for_a_free_claim() {
         let spec = meta("lid_rs::synthetic::FreeClaim");
         assert_eq!(
             claim_dump_line(&spec),
-            "LID-DUMP\tCLAIM\tlid_rs::synthetic::FreeClaim\t\t\t\t"
+            "LID-DUMP\tCLAIM\tlid_rs::synthetic::FreeClaim\t\t\t\t\t\t\tfalse"
         );
     }
 }

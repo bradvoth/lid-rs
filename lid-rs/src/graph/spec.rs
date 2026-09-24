@@ -141,14 +141,25 @@ pub struct TheRegenerationNamesThePathItCouldNotWrite;
 /// When [`claim_dump_line`](fn@crate::graph::claim_dump_line) is given a
 /// [`SpecMeta`](crate::SpecMeta), the line it returns shall carry the
 /// `LID-DUMP\tCLAIM` prefix, then that registration's name and its claim's
-/// verb, trigger, actor, subject and templates, unchanged and in that order.
+/// verb, trigger, actor, subject, object, owner, negation and templates,
+/// unchanged and in that order.
 #[derive(Spec)]
-pub struct ClaimDumpLineCarriesTheClaimsPartsAndRoles;
+pub struct ClaimDumpLineCarriesTheClaimsPartsRolesAndObject;
 
-/// The name [`ClaimDumpLineCarriesTheClaimsPartsAndRoles`] carried while the
-/// line it states held no actor and no subject, running from the claim's verb
-/// and trigger straight to its templates. The alias registers no claim, so the
+/// The name [`ClaimDumpLineCarriesTheClaimsPartsRolesAndObject`] carried while
+/// the line it states held no object and no owner, running from the claim's
+/// subject straight to its templates. The alias registers no claim, so the
 /// graph sees only the claim it points at; every citation of this name warns
 /// with its replacement, and those citations are the later phases' work list.
-#[deprecated = "replaced by ClaimDumpLineCarriesTheClaimsPartsAndRoles"]
-pub type ClaimDumpLineCarriesTheClaimsParts = ClaimDumpLineCarriesTheClaimsPartsAndRoles;
+#[deprecated = "replaced by ClaimDumpLineCarriesTheClaimsPartsRolesAndObject"]
+pub type ClaimDumpLineCarriesTheClaimsPartsAndRoles =
+    ClaimDumpLineCarriesTheClaimsPartsRolesAndObject;
+
+/// The name [`ClaimDumpLineCarriesTheClaimsPartsRolesAndObject`] carried while
+/// the line it states held no actor and no subject, running from the claim's
+/// verb and trigger straight to its templates. The alias registers no claim, so
+/// the graph sees only the claim it points at; every citation of this name
+/// warns with its replacement, and those citations are the later phases' work
+/// list.
+#[deprecated = "replaced by ClaimDumpLineCarriesTheClaimsPartsRolesAndObject"]
+pub type ClaimDumpLineCarriesTheClaimsParts = ClaimDumpLineCarriesTheClaimsPartsRolesAndObject;

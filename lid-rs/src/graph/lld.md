@@ -700,6 +700,29 @@ change for this part, or its widening, to land inert, the same sequencing
 "Check 26 joins `intent_graph!()`" used for `Step::Regen` landing ahead of
 its own emission.
 
+**Amendment 2026-09-24, step 6a of the three-role decision:** widening the
+line a second time to also carry `object` and `owner` moves both widths
+further still from `parse_dump`'s five-element pattern, not closer: a free
+claim's line grows from seven fields to nine (`name`, `verb`, `trigger`,
+`actor`, `subject`, `object`, `owner`, all but `name` empty, no trailing
+templates), and a controlled claim's line from seven-or-more to
+nine-or-more. Both still fail `["LID-DUMP", kind, spec_name, item, file]`'s
+five-element destructuring and are `continue`d exactly as they already were
+after step 5 (change A) — nine fields is no closer to five than seven fields
+was. `mutants.rs` needs no change for this widening either, for the same
+reason step 5 (change A) needed none for its own.
+
+**PO ruling 2026-09-24, R6a-7:** the line widens a third time, in the same
+Phase 1 window, to also carry `negated`. A free claim's line grows from nine
+fields to ten (`name`, `verb`, `trigger`, `actor`, `subject`, `object`,
+`owner`, `negated`, all but `name` and `negated` empty, no trailing
+templates — `negated` is never empty, since a claim always parses to one of
+`true`/`false`), and a controlled claim's line from nine-or-more to
+ten-or-more. Both still fail the five-element destructuring and are
+`continue`d, for the same reason the two widenings above already gave: ten
+fields is no closer to five than nine fields was. `mutants.rs` needs no
+change for this widening either.
+
 ### The line: name, verb, trigger, actor, subject, then the templates trailing
 
 `LID-DUMP\tCLAIM\t{name}\t{verb}\t{trigger}\t{template}...` — `name` is
@@ -789,6 +812,110 @@ stripped form directly — e.g. `fn_actor.actor == "crate::f"` for a
 `meta.claim.actor` and `meta.claim.subject` verbatim, the same way it already
 copies `verb` and `trigger`; it neither re-strips nor re-marks anything.
 
+**Amendment 2026-09-24, step 6a of the three-role decision:** the line above
+is superseded a second time by
+`LID-DUMP\tCLAIM\t{name}\t{verb}\t{trigger}\t{actor}\t{subject}\t{object}\t{owner}\t{template}...`
+— `object` and `owner` join as two more fixed fields, inserted after
+`subject` and before the still variable-length `templates`, empty-stringed
+when the claim carries neither, exactly as `verb`, `trigger`, `actor` and
+`subject` already are. Every "fixed field" statement above now reads across
+six fields, not four.
+
+**Why insert after `subject`, not replace anything or trail the
+templates.** Dropping `trigger` now was considered and rejected, for the same
+reason step 5 (change A) already gave for not dropping it then: change C, a
+later coordinated change, retires `trigger` from `ClaimMeta`, this line and
+conformance together, and dropping it here would shift the positions
+conformance's `claim_row_of` reads (`rest[3]` actor, `rest[4]` subject,
+`cargo-lid-rs/src/conformance/mod.rs:232`) — a rename this landing does not
+own. Appending `object` and `owner` after the templates instead was also
+considered and rejected, for the same reason `actor`/`subject` were not
+appended there: `templates` is the one part of this line with no fixed
+width, so a field placed after it would land at a different tab position on
+every claim with a different verb — the opposite of the fixed-position
+property every other field on this line keeps.
+
+A `#[lid(free)]` claim's `ClaimMeta` now carries `trigger: ""`, `actor: ""`,
+`subject: ""`, `object: ""`, `owner: ""`, `verb: ""` and `templates: &[]` —
+"empty rather than absent" still. Nothing here special-cases it:
+`claim_dump_line` reads those fields the same way for every claim, so a free
+claim's line is now
+`LID-DUMP\tCLAIM\t{name}\t\t\t\t\t\t` — nine fields, the last six empty, no
+trailing templates — the same consequence carried one layer further, not a
+new branch.
+
+**What `object` and `owner` carry.** `ClaimMeta`'s own fields document them
+in different words than `actor`/`subject`'s: "the response object's target
+**as written**, or empty" for `object`, and "the response object's target
+with its last segment removed, **as written**, or empty" for `owner`
+(`lid-rs/src/claim/mod.rs:78-83`) — not "its marks stripped," the phrase
+`actor` and `subject`'s own doc comments use. The difference is real, not a
+looser retelling of the same fact: `object` carries no operation-prefix mark
+of `actor`'s own four kinds to begin with, but a response object *can* carry
+an explicit `variant@` mark for readability, and today that mark is kept
+whole rather than stripped — `lid-rs/tests/ui/claim/pass/forms.rs:6-13`
+records this directly, "the owner the derive records for it is
+`variant@crate::AuthError`, not `crate::AuthError`," a fact stated as a
+present limitation of the derive, not of this leaf. `claim_dump_line` takes
+no side on that distinction: it copies `meta.claim.object` and
+`meta.claim.owner` verbatim, the same way it already copies `verb`,
+`trigger`, `actor` and `subject`, whatever the derive put there — it neither
+strips a mark `ClaimMeta` left in nor adds one `ClaimMeta` already removed.
+
+**PO ruling 2026-09-24, R6a-7: the line widens a third time, for
+`negated`.** `LID-DUMP\tCLAIM\t{name}\t{verb}\t{trigger}\t{actor}\t{subject}\t{object}\t{owner}\t{negated}\t{template}...`
+— `negated` joins as one more fixed field, inserted after `owner` and before
+the still variable-length `templates`.
+
+**Why here, and why now rather than a third rename later.** README's own S1
+(check 19, `:871`) reads a claim's `object` and its verb's templates to check
+"an implementer's return type matches none of the verb's templates, with
+`{object}` bound to the claim's object type" — and a *negated* claim ("shall
+not return X") promises no return shape at all, so S1 must give it no
+finding, not a false one. `lid-rs` is a published crate: a downstream
+consumer can already write a negated claim whose verb binds a placeholder,
+and without `negated` on this line, S1 (step 6b) has no way to tell that
+claim apart from an ordinary one — a false finding over a claim that never
+promised a shape. This workspace itself has zero negated claims among its
+own templated (non-`signature = "*"`) verbs today (checked over every
+`spec.rs` in the workspace), so the case cannot be demonstrated here and
+would go untested if left for a later change to notice — the evidence, not a
+guess, is why this ships now rather than waiting for a defect report.
+Deferring it, so that a third `ClaimDumpLineCarriesTheClaimsParts…` rename
+would be needed once S1 (or a consumer) actually needs it, was considered
+and rejected: it repeats the whole rename cycle this document, and step 5
+before it, each already paid once, for a field this document already knows
+S1 needs. Placing `negated` right after `verb` — nearer the field it
+describes — was also considered and rejected: it would land before `actor`
+and `subject`, shifting conformance's `rest[3]`/`rest[4]` reads
+(`cargo-lid-rs/src/conformance/mod.rs:232`) the same way inserting before
+`trigger` was already rejected in step 5, for the same reason.
+
+A `#[lid(free)]` claim's `ClaimMeta` still carries `negated: false` — never
+empty, unlike every other field this line carries, because a claim always
+parses to one of exactly two values here, with no third "absent" case
+`ClaimMeta` could record. A free claim's line is therefore
+`LID-DUMP\tCLAIM\t{name}\t\t\t\t\t\tfalse` — ten fields, the seven role
+fields all empty, `negated` reading `false`, no trailing templates.
+
+**What `negated` carries.** `ClaimMeta::negated: bool` — whether `not` stood
+between the modal and the verb (`lid-rs/src/claim/mod.rs:76-77`).
+`claim_dump_line` writes it through `bool`'s own `Display`,
+`meta.claim.negated.to_string()`, the literal text `"true"` or `"false"` —
+no branch of this leaf's own writing decides between them, `Display`
+already has. This
+leaf's trailing fields are a `Vec<&str>`, and `to_string()` answers an owned
+`String`, not a `&'static str`; the fix is not to avoid `to_string()` but to
+bind its answer to a local, `let negated = meta.claim.negated.to_string();`,
+before the `let trailing = ...` chain, and push `negated.as_str()` into the
+chain in `negated`'s place — an ordinary local borrow, not a `'static` one:
+`trailing` only has to outlive the `format!` call two lines below it, which
+`negated`, bound one line above `trailing`, already does. No lifetime
+obstacle ever stood between this leaf and `Display`; see "Rule B:
+`claim_dump_line` is pinned, not hidden," below, for why an `if`/`else`
+selection was considered and rejected instead, and for the classifier's
+re-verification of this sketch.
+
 ### `claim_dump_line`: the leaf a `macro_rules!` body cannot carry
 
 Joining a variable number of trailing fields is a unit of work, not one of
@@ -826,6 +953,31 @@ Phase 8 rename (not reworded in place — see "Step 5 of the three-role
 decision, change A" below for why), to
 `ClaimDumpLineCarriesTheClaimsPartsAndRoles`. The proposal above is kept
 verbatim as the historical record of Stage 4.2 A's own Phase 2.
+
+**Superseded again 2026-09-24** — step 6a of the three-role decision widens
+the line once more to also carry `object` and `owner`, which by the same
+argument makes `ClaimDumpLineCarriesTheClaimsPartsAndRoles`'s own sentence
+false of the line `claim_dump_line` now returns. That claim is renamed in
+turn, by a second Phase 8 rename (see "Step 6a of the three-role decision,"
+below), to `ClaimDumpLineCarriesTheClaimsPartsRolesAndObject`. Both
+superseded sentences are kept verbatim above, as the historical record of
+their own Phase 2s.
+
+**Reworded, not superseded, 2026-09-24 — R6a-7.** The line widens a third
+time, in this same Phase 1 window, to also carry `negated`. Unlike the two
+widenings above, this one does not rename
+`ClaimDumpLineCarriesTheClaimsPartsRolesAndObject`: Phase 2 committed that
+struct (`14c7d9d`) but Phase 3 has not yet repointed `claim_dump_line`'s
+`#[implements]` or its three validators' `#[validates]` to it — they still
+cite the older, now-`#[deprecated]` `ClaimDumpLineCarriesTheClaimsPartsAndRoles`
+(`lid-rs/src/graph/mod.rs:231`, `:780`, `:807`, `:828`). Nothing implements or
+validates `ClaimDumpLineCarriesTheClaimsPartsRolesAndObject` yet, so it is
+*ungated*: no red set has been proven against its current wording, and no
+green one either, so widening what it says cannot falsify anything already
+proven. It is reworded in place instead — see "Step 6a of the three-role
+decision," below, "p2b" — which is what the rejected alternative in R6a-7 (a
+third rename) would otherwise have repeated for no reason this window
+affords.
 
 ### Field safety: no escaping, on the evidence read here
 
@@ -867,6 +1019,29 @@ above already found for every trigger — so the same evidence, and the same
 open gap for a future bare-backtick link, applies to them without a second
 survey.
 
+**Amendment 2026-09-24 (step 6a):** `object` and `owner` are read from the
+same joined, newline-free doc-comment text as every other role — the
+response object link is parsed by the same `Link::first`/`Link::read` pass
+(`lid-rs-macros/src/claim/mod.rs:650-680`) — so the newline exclusion above
+covers them without a second argument. The tab caveat extends the same way,
+on the same evidence and the same open gap: every response object read while
+drafting this document (`lid-rs/src/graph/spec.rs:141-146`,
+`lid-rs/tests/ui/claim/pass/forms.rs:36`) is a bracketed-path link, and none
+carries a tab. It also extends to the one quirk "What `object` and `owner`
+carry" (above) already names: a `variant@` mark, where the derive keeps it
+whole rather than stripping it, adds no tab either — `variant@` has none —
+so it changes nothing about this gap, only about what a future reader of
+`owner` would see there.
+
+**PO ruling 2026-09-24, R6a-7:** `negated` needs neither argument. It is
+never read from doc-comment text at all — it is the two-armed literal
+`"true"` or `"false"` "What `negated` carries" (above) settles on — and
+neither literal carries a tab or a newline, categorically, for every claim
+that will ever exist: there is no third value and no way to write either
+literal with either character in it. This is the one field on the line whose
+safety needs no evidence gathered from what this workspace happens to write
+today, unlike every field derived from a claim's own sentence.
+
 ### Existing claims: none change
 
 `SPEC`, `IMPL` and `VALID` lines, `ClaimMeta`, `SpecMeta`, and every claim
@@ -881,6 +1056,23 @@ of the three-role decision, change A", below). `SPEC`, `IMPL` and `VALID`
 lines, `ClaimMeta`, `SpecMeta`, and every other claim remain exactly as this
 section originally said, and `claim_dump_line`'s own signature is still
 untouched — only its citation and its body change.
+
+**Amended again 2026-09-24 (step 6a)**: the same one claim is renamed a
+second time, from `ClaimDumpLineCarriesTheClaimsPartsAndRoles` to
+`ClaimDumpLineCarriesTheClaimsPartsRolesAndObject` (see "Step 6a of the
+three-role decision," below). `SPEC`, `IMPL` and `VALID` lines, `ClaimMeta`,
+`SpecMeta`, and every other claim of this slice remain exactly as this
+section originally said; `claim_dump_line`'s own signature is still
+untouched — only its citation and its body change, again.
+
+**Amended a third time 2026-09-24 (R6a-7)**: the same one claim is touched
+again, but this time reworded in place rather than renamed —
+`ClaimDumpLineCarriesTheClaimsPartsRolesAndObject` keeps its name (see "Step
+6a of the three-role decision," "p2b," below). `SPEC`, `IMPL` and `VALID`
+lines, `ClaimMeta`, `SpecMeta`, and every other claim of this slice still
+remain exactly as this section originally said; `claim_dump_line`'s own
+signature is still untouched — only its citation, its body, and now the one
+claim's wording change.
 
 ### Rule B: `claim_dump_line` is pinned, not hidden
 
@@ -904,7 +1096,93 @@ at its own Phase 3 (below); the `#[leaf]` mark, its placement directly below
 `#[implements]`, and its reasoning are all unchanged — the pin is about the
 body's shape, not about which claim is cited.
 
-### Phases
+**Amended again 2026-09-24 (step 6a)**: the `#[implements]` argument is
+repointed a second time, to `ClaimDumpLineCarriesTheClaimsPartsRolesAndObject`,
+at this amendment's own Phase 3 (below); the `#[leaf]` mark, its placement
+and its reasoning are unchanged again. Verified with the real classifier,
+not merely asserted by analogy: `lid_rs_shape::classify` run over a fixture
+carrying this leaf's post-Phase-7 body — the existing `.chain()` with two
+more `.chain(std::iter::once(...))` links added for `object` and `owner`,
+between the existing `subject` and `templates` links — reports the same
+verdict as the pre-amendment body, `flow=false`, `first_failed=Some(6)`,
+`dispatch_arity=0`: adding two more single-element `.chain()` links changes
+no rule the body satisfies or fails, so the pin still describes the body
+that carries it.
+
+**Amended a third time 2026-09-24 (R6a-7)**: the `#[implements]` argument is
+not repointed again — the claim keeps its name, reworded in place (see
+"Amended a third time," "Existing claims," above) — but the body gains a
+third `.chain(std::iter::once(...))`, for `negated`, between `owner` and
+`templates`.
+
+**PO correction 2026-09-24, R6a-8: no branch, even one the classifier calls
+harmless.** The prior draft of this amendment wrote the `"true"`/`"false"`
+selection as `std::iter::once(if meta.claim.negated { "true" } else {
+"false" })`, inline inside the `.chain()` pipeline, and defended it by
+measurement: the classifier reports `flow=false`, `first_failed=Some(6)`,
+`dispatch_arity=0` for it, identical to the pre-R6a-7 body. That measurement
+is true and is not the point. This workspace's own dispatch/work rule (the
+root `CLAUDE.md`) says every branch is a decision and every decision must
+exist as a claim — "a leaf with a branch in it is a requirement nobody wrote
+down" — and says nothing about where in a body the branch sits or whether a
+downstream tool happens to classify the body as a leaf regardless. An `if`
+choosing between two string literals is a branch, full stop, wherever it is
+written; that `lid-rs-shape`'s F1–F3 pass does not happen to inspect an
+argument buried in a method-call receiver chain (see the now-superseded
+rejected alternative below) is a fact about that pass's own reach, not a
+license to put a decision there. This workspace never shapes code to steer
+the classifier — the classifier is read, not written to.
+
+The corrected sketch carries no branch: `let negated =
+meta.claim.negated.to_string();`, bound before the `let trailing = ...`
+chain, then `.chain(std::iter::once(negated.as_str()))` in `negated`'s
+position after `owner`. `bool::to_string()` (`Display`) is one call, already
+admitted by F1's own call forms; nothing in this leaf decides `"true"` from
+`"false"` at all, `Display` already has, in a type this leaf does not own
+and did not have to write. "What `negated` carries," above, corrects the
+earlier claim that `Display`/`to_string()` "cannot" be used here for a
+lifetime reason: they were never blocked by one. `Vec<&str>` needs no
+`'static` borrow, only one that outlives its own use two lines later, which
+a `let` bound one line earlier already supplies — the same ordinary local
+borrow every other local variable in this crate uses.
+
+Re-verified with the real classifier, not assumed: the corrected sketch
+measures `flow=false`, `first_failed=Some(6)`, `dispatch_arity=0` —
+identical to every prior measurement of this leaf, before any of `object`,
+`owner` or `negated` existed — and `lid_rs_shape::check` over the resulting
+`Classification` (`dispatch_arms=3`, the four vocabulary-primitive wrappers)
+raises no rule-A, rule-P or rule-V finding. Rule B is unaffected for a
+different, structural reason: `check`'s own rule B fires only where
+`slice_mods` names the function's file (`lid-rs-shape/src/violations.rs:69`,
+`slice_mods.contains(&shape.file)`), and this leaf already carries `#[leaf]`
+in the real crate — confirmed by pointing `slice_mods` at a scratch copy of
+this sketch with the mark removed, which does draw the rule-B finding
+`RuleB { function: "claim_dump_line", saw: "a leaf under F6" }`, the same
+`F6` `first_failed` already reports, so the mark this file already carries
+(unchanged by this correction) is what keeps rule B silent on the real code,
+not any property of this particular sketch.
+
+**The rejected alternative, restated.** Writing the selection *inline* in
+the `.chain()` argument was proposed and is now rejected, for the reason
+above — it is a branch, and the dispatch/work rule forbids a leaf carrying
+one regardless of what any checker reports. Its own measurement is kept here
+only as the fact that first exposed the question, not as a justification:
+`std::iter::once(if meta.claim.negated { "true" } else { "false" })` also
+measured `flow=false`, `first_failed=Some(6)`, `dispatch_arity=0` — the
+classifier cannot see a branch nested inside a method-call receiver chain's
+argument, which is a fact about that pass's own reach (F3's `arguments_of`
+treats a method call's own receiver as no argument of it, so it never
+descends into the chain beneath the outermost call of a statement,
+`lid-rs-shape/src/rule.rs:185-195`), not a property that makes the branch
+not a branch.
+Hoisting the same `if`/`else` into its own statement first — `let negated =
+if meta.claim.negated { "true" } else { "false" };` before the `let
+trailing = ...` binding — was already rejected in the prior draft, and stays
+rejected, now for the same primary reason as the inline form (it is a
+branch) rather than the secondary one the prior draft gave (it also
+measures `first_failed=Some(1)`, `dispatch_arity=2` instead of `Some(6)`,
+`0` — still a leaf, by the same classifier, but for a reason that observation
+never needed in the first place).
 
 1 (this amendment) → 2 (derive `ClaimDumpLineCarriesTheClaimsParts` in
 `lid-rs/src/graph/spec.rs`) → 3 (skeleton: `claim_dump_line`'s signature,
@@ -1035,6 +1313,173 @@ nothing to descend into, the same as its original landing.
   Deferred item 9 below, so the unpark moves that bound rather than
   re-verifying the old one.
 
+## Step 6a of the three-role decision: the CLAIM line gains object and owner
+
+**Amendment 2026-09-24.** Step 6a of the owner's three-role decision
+(`lid-rs-macros/src/claim/lld.md`, "Three roles: actor, subject, object") is
+the prerequisite for check 19 (S1, README `:871`): "an implementer's return
+type matches none of the verb's templates, with `{object}` bound to the
+claim's object type." S1 needs a claim's `object` and its `owner` —
+`ClaimMeta` already carries both (`lid-rs/src/claim/mod.rs:78-83`), the
+response object's target as written and that same target with its last
+segment removed, as written — but the `CLAIM` dump line this slice emits
+carries neither, and S1 has nothing to bind `{object}`/`{owner}` against
+until it does. This document widens the line a second time, immediately
+following step 5 (change A, above), which widened it once already for S2's
+`actor` and `subject`. S1 itself — reading the widened line's new fields,
+joining them against `lid_rs_shape::signatures()`, and the conformance check
+this feeds — is out of scope here, the same way parts B–D of Stage 4.2 A and
+change B of step 5 are: this document only gives S1 something to read.
+
+The widened line, the revised harmlessness argument for `parse_dump`, the
+field-insertion rationale, and what `object`/`owner` carry are all written in
+place, above ("A new line kind, not a wider `SPEC` line"; "The line: name,
+verb, trigger, actor, subject, then the templates trailing"; "Field safety";
+"Existing claims: none change"; "Rule B"); this section covers what those
+in-place edits do not: why the existing claim cannot simply be reworded a
+second time, the two-alias rename mechanics this rename needs that step 5's
+own single-alias rename did not, and the phase breakdown.
+
+### The claim is renamed, not reworded, a second time
+
+`ClaimDumpLineCarriesTheClaimsPartsAndRoles` (`lid-rs/src/graph/spec.rs
+:141-146`) reads: "…the line it returns shall carry the `LID-DUMP\tCLAIM`
+prefix, then that registration's name and its claim's verb, trigger, actor,
+subject and templates, unchanged and in that order." Its three validators —
+`claim_dump_line_carries_the_claims_parts_and_roles`, `..._with_no_templates`,
+and `..._for_a_free_claim` (`lid-rs/src/graph/mod.rs:780`, `:807`, `:828`) —
+assert the returned `String` byte-exactly against a hand-assembled line. Once
+`claim_dump_line` inserts `object` and `owner`, every one of those three
+assertions fails: the line the claim describes is no longer the line the
+function returns — the same situation step 5 (change A) already found for
+the claim it renamed, and for the same reason: this is a meaning change to a
+gated claim, README §3's spec-retirement path, not a reword.
+
+The new claim, in the same sentence shape as the last two:
+
+> **`ClaimDumpLineCarriesTheClaimsPartsRolesAndObject`**: When
+> `claim_dump_line` is given a `SpecMeta`, the line it returns shall carry
+> the `LID-DUMP\tCLAIM` prefix, then that registration's name and its
+> claim's verb, trigger, actor, subject, object, owner and templates,
+> unchanged and in that order.
+
+`ClaimDumpLineCarriesTheClaimsPartsAndRoles` becomes a `#[deprecated]` type
+alias pointing directly at the new claim —
+`#[deprecated = "replaced by ClaimDumpLineCarriesTheClaimsPartsRolesAndObject"]
+pub type ClaimDumpLineCarriesTheClaimsPartsAndRoles =
+ClaimDumpLineCarriesTheClaimsPartsRolesAndObject;` — added at
+`lid-rs/src/graph/spec.rs`, the same recipe step 5 (change A) already used at
+the name it retired.
+
+**The existing alias needs a second, direct repoint — this is the one
+mechanic step 5 did not have to do.** `ClaimDumpLineCarriesTheClaimsParts`
+(`lid-rs/src/graph/spec.rs:153-154`) is already a `#[deprecated]` alias,
+added by step 5, reading `pub type ClaimDumpLineCarriesTheClaimsParts =
+ClaimDumpLineCarriesTheClaimsPartsAndRoles;`. Left as it stands, it would now
+point at a name that is itself about to become `#[deprecated]` — a chain of
+two deprecated type aliases, which this workspace has already found fails
+`-D warnings` with no later phase able to clear it (the rename recipe's own
+rule, restated above at "The claim is renamed, not reworded" for step 5's
+single alias). `ClaimDumpLineCarriesTheClaimsParts` is therefore repointed,
+in this amendment's own Phase 2, directly at
+`ClaimDumpLineCarriesTheClaimsPartsRolesAndObject` — never through
+`ClaimDumpLineCarriesTheClaimsPartsAndRoles` — and its own message updated to
+name the same target:
+`#[deprecated = "replaced by ClaimDumpLineCarriesTheClaimsPartsRolesAndObject"]
+pub type ClaimDumpLineCarriesTheClaimsParts =
+ClaimDumpLineCarriesTheClaimsPartsRolesAndObject;`. Two aliases then point
+directly at the one live struct — `ClaimDumpLineCarriesTheClaimsPartsAndRoles`
+and `ClaimDumpLineCarriesTheClaimsParts` — neither through the other, which
+is what keeps a citation of either name one `#[deprecated]` warning away from
+the live struct rather than two.
+
+**Verified before writing this document.** A scratch crate depending on this
+worktree's `lid-rs` by path compiled `#[derive(Spec)]` over the sentence
+above, with a fake module and a fake `SpecMeta` type for the doc links to
+target syntactically (check 13 resolves no link's target); `cargo build`
+exited 0. A second scratch crate modelled exactly the two-alias shape this
+rename needs — one live struct and two `#[deprecated]` type aliases, each
+naming the struct directly, neither naming the other — and
+`cargo clippy --all-targets -- -D warnings` exited 0 over it.
+
+### Phases
+
+1 (this amendment) → 2 (derive `ClaimDumpLineCarriesTheClaimsPartsRolesAndObject`
+in `lid-rs/src/graph/spec.rs` with the sentence above; add the
+`#[deprecated]` alias at `ClaimDumpLineCarriesTheClaimsPartsAndRoles`'s
+vacated name; repoint `ClaimDumpLineCarriesTheClaimsParts`'s existing alias
+directly at the new struct, with its message updated to name it) —
+**committed `14c7d9d`** → 3 (repoint `claim_dump_line`'s `#[implements]` at
+`lid-rs/src/graph/mod.rs:231` to the new claim and KEEP its body — the
+seven-field line it emits today (name, verb, trigger, actor, subject, then
+any templates); `cargo check --all-targets` passes. The body is not returned
+to `todo!()`: `phase-check 5`'s red run computes its red set by running each
+crate's dump, `cargo test -p <crate> --lib -- --exact
+intent_graph::registry_dump_for_tooling` with `LID_DUMP=1`, which calls
+`claim_dump_line` for every registered claim — a `todo!()` here panics the
+red check itself, exactly the failure step 5's own Phase 3 first hit at
+c631a09. Keeping the body does not make the red run unsatisfiable: the
+validators Phase 5 writes assert the ten-field line, which the kept
+seven-field body cannot produce, so they are red for the right reason — the
+missing `object`, `owner` and `negated`.) → 5 (repoint the three validators
+at `lid-rs/src/graph/mod.rs:780`, `:807` and `:828` to the new claim,
+renamed to the new claim's snake_case with the same suffixes as today, and
+vary their fixtures so every new dimension is actually exercised, not left
+an unvaried pass-through: extend the `controlled_claim` synthetic builder to
+also take `object`, `owner` and `negated`, giving trigger, actor, subject,
+object and owner five different strings in every fixture so a swapped or
+dropped field fails whichever case uses it, and cover, at minimum, (a) a
+claim with an object, an owner and `negated: true`, (b) a claim with an
+object but an empty owner — a one-segment object — and `negated: false`, and
+(c) the existing free-claim case, whose `negated` is `false` (`meta`'s
+synthetic claim is never negated) and whose expected line grows from
+`"LID-DUMP\tCLAIM\t{name}\t\t\t\t"` to
+`"LID-DUMP\tCLAIM\t{name}\t\t\t\t\t\t\tfalse"` — all three confirmed red
+against the kept seven-field body) → 7 (implement: bind `let negated =
+meta.claim.negated.to_string();` before the `let trailing = ...` chain, then
+extend that chain with `std::iter::once(meta.claim.object)`,
+`std::iter::once(meta.claim.owner)` and
+`std::iter::once(negated.as_str())`, in that order, between the existing
+`subject` and `templates` links — no `if`/`else` anywhere in this leaf; see
+"Rule B: `claim_dump_line` is pinned, not hidden," above, R6a-8, for why;
+gate; commit). No Phase 4: `claim_dump_line` is one leaf, nothing to descend
+into, the same as its original landing and step 5's own change to it.
+
+**Redo, 2026-09-24 (R6a-7).** Phase 2 (`14c7d9d`) landed before this ruling
+arrived, deriving `ClaimDumpLineCarriesTheClaimsPartsRolesAndObject` with
+the object/owner sentence "Step 6a of the three-role decision" (above)
+originally gave it. **p2b** reopens that same Phase 2 seat, once more before
+Phase 3 begins: reword that one struct's doc comment in place, in
+`lid-rs/src/graph/spec.rs`, to the sentence R6a-7 gives (see "R6a-7: the
+claim is reworded in place," in "The line: name, verb, trigger, actor,
+subject, then the templates trailing," above) — no new struct, no new
+alias, since Phase 3 has not yet repointed anything to the name p2b edits,
+so nothing is gated against the words being replaced. **p3 onwards is
+unchanged**: the walkthrough above already describes Phase 3 keeping the
+body, Phase 5 varying the fixtures, and Phase 7 extending the `.chain()` —
+each phase's own numbered paragraph above already folds `negated` in beside
+`object` and `owner`, so no second pass through Phases 3, 5 or 7 is needed
+once p2b lands; there is exactly one Phase 3, one Phase 5 and one Phase 7
+ahead of this branch, covering all three fields together.
+
+### What follows
+
+- **Part C** (`cargo-lid-rs`, out of scope here and in Stage 4.2 A alike)
+  parses the widened line's `object`, `owner` and `negated` fields and
+  performs S1's own join against `lid_rs_shape::signatures()`, now that this
+  amendment gives it all three to read — `negated` specifically so S1 can
+  give a negated templated claim no finding at all, per R6a-7's own evidence
+  above ("Why here, and why now rather than a third rename later").
+- **Change C** retires `trigger` from `ClaimMeta`, this line, and
+  conformance, once nothing downstream still reads it — unchanged from step
+  5's own note, and still not this amendment's to do.
+- The parked S1 draft's field index moves a third time. Step 5 (change A)
+  recorded that `templates` moves from `rest[3..]` to `rest[5..]`; the
+  object/owner widening above moved it again, to `rest[7..]`; R6a-7 moves it
+  once more, to `rest[8..]` (past `negated` too) — recorded here, and as a
+  further update to Deferred item 9 below, so a third unpark moves that
+  bound again rather than re-verifying any of the three prior values.
+
 ## Shape
 
 | Item | Role |
@@ -1048,7 +1493,7 @@ nothing to descend into, the same as its original landing.
 | `intent_graph!()` | `macro_rules!` emitting seven `#[test]` fns: `registry_is_populated`, `every_spec_has_an_implementer`, `every_spec_has_a_validation` — each calling `graph_orphans` against the real registries via `$crate` — `every_variant_has_a_claim`, calling `outcome_orphans` against `env!("CARGO_CRATE_NAME")`, `$crate::SPECS`, `$crate::CLAIMED_OWNERS` and `$crate::OUTCOMES`, `.expect()`-ing the outcome canary and asserting the report empty, mirroring `every_spec_has_an_implementer`'s own `graph_orphans(...).expect(...)` shape — `trace_document_is_fresh`, calling `trace_is_stale` against the same four registry slices plus `env!("CARGO_MANIFEST_DIR")`, `.expect()`-ing the canary and asserting the verdict `None` — the inert `registry_dump_for_tooling` test the mutation xtask reads (`xtask/docs/intent/xtask/lld.md`) — and `regenerate_trace_document`, `#[ignore]`d so `cargo test --lib` never writes into a source tree on its own, calling `write_trace_document` against the same arguments and `.expect()`-ing its `Result<(), String>` — the message names whichever of the canary or an I/O failure occurred — run by `Step::Regen` as `cargo test --lib -- --ignored regen`. |
 | `CanaryStripped` | Error carried when the canary triple is absent: the registry cannot be trusted, so no orphan claim is made at all. Reused unchanged by `trace_is_stale`, the same way `render` already reuses it — `write_trace_document` reaches the same refusal through `render` but reports it as a `String`, since its own return type must also carry an I/O failure `CanaryStripped` has no room for. |
 | `OutcomeCanaryStripped` | Error carried when the outcome canary (`outcome::canary::present`) is absent: `OUTCOMES` cannot be trusted, so `outcome_orphans` makes no unclaimed-variant report at all. Distinct from `CanaryStripped`, which names the original triple specifically. New — no existing signature altered. |
-| `claim_dump_line(meta: &SpecMeta) -> String` | Work leaf: formats one registration's `LID-DUMP\tCLAIM\t…` line — its name, then its claim's verb, trigger, actor, subject and templates (trailing, variable-length), unchanged from `ClaimMeta`. **Amended 2026-09-24** (step 5 of the three-role decision, change A): gains two more `once(...)` links in the same `.chain()`, for `actor` and `subject`, between `trigger` and `templates`; the signature is unchanged. Consumed by `cargo-lid-rs`'s S1/S2 join (parts B–D and change B, out of scope here) the same way `dump_registry` already consumes the `SPEC`/`IMPL`/`VALID` lines. |
+| `claim_dump_line(meta: &SpecMeta) -> String` | Work leaf: formats one registration's `LID-DUMP\tCLAIM\t…` line — its name, then its claim's verb, trigger, actor, subject, object, owner, negation and templates (trailing, variable-length), unchanged from `ClaimMeta`. **Amended 2026-09-24** (step 5 of the three-role decision, change A): gains two more `once(...)` links in the same `.chain()`, for `actor` and `subject`, between `trigger` and `templates`; the signature is unchanged. **Amended again 2026-09-24** (step 6a): gains two more `once(...)` links in the same `.chain()`, for `object` and `owner`, between `subject` and `templates`; the signature is still unchanged, and `lid_rs_shape::classify` reports the same verdict before and after (`flow=false`, `first_failed=Some(6)`). **Amended a third time 2026-09-24** (R6a-7, corrected by R6a-8): gains a `let negated = meta.claim.negated.to_string();` bound before the chain, and one more `once(negated.as_str())` link between `owner` and `templates` — `bool`'s own `Display`, one call, no branch; an inline or hoisted `if`/`else` selecting between `"true"` and `"false"` was proposed and rejected, because it is a branch and the dispatch/work rule forbids one in a leaf regardless of what the classifier reports (see Decisions, below). The signature is still unchanged, and `lid_rs_shape::classify`/`check` report the same verdict again: `flow=false`, `first_failed=Some(6)`, `dispatch_arity=0`, no rule-A/P/V finding. Consumed by `cargo-lid-rs`'s S1/S2 join (part C and change B, out of scope here) the same way `dump_registry` already consumes the `SPEC`/`IMPL`/`VALID` lines. |
 
 Everything is parameterized over slices (the `triple_is_present` trick from
 the registry slice), so every failure branch — orphaned spec, foreign-crate
@@ -1078,6 +1523,11 @@ the emitted tests apply the same functions to the real registries.
 | A new `CLAIM` line kind, not a wider `SPEC` line (Stage 4.2 A) | `LID-DUMP\tCLAIM\t{name}\t{verb}\t{trigger}\t{actor}\t{subject}\t{templates...}` (widened 2026-09-24, step 5 change A, to add `actor` and `subject`), variable-width, a line kind of its own | Add columns to the existing `SPEC` line | `parse_dump` destructures exactly five tab fields (`let ["LID-DUMP", kind, spec_name, item, file] = fields.as_slice() else { continue; }`, `cargo-lid-rs/src/mutants.rs:197-213`); a wider `SPEC` line fails that pattern and is silently `continue`d past, so check 12 would plan against no specs at all — a silent failure. A `CLAIM` line of either width is ignored by the same parser exactly as harmlessly today: before the widening, a free claim's five fields matched the pattern and fell to `_ => {}` on `kind`, and a controlled claim's six or more fields failed the destructuring and were `continue`d; after it, a free claim's seven fields and a controlled claim's seven or more both fail the destructuring outright and are `continue`d — either way, `mutants.rs` needs no change for this part, or its later widening, to land inert. |
 | `actor` and `subject` are inserted after `trigger`, before the templates (step 5, change A) | Two more fixed fields, empty-stringed when absent, in the same tab-position discipline `verb` and `trigger` already establish | Replace `trigger` with `actor`/`subject` now; append `actor` and `subject` after the templates | Replacing `trigger` would break the landed conformance slice's `claim_row_of`, which still reads `rest[2]` (the field after `name`/`verb`) as the trigger (`cargo-lid-rs/src/conformance/mod.rs:202-206`), before change B has taught it to read `actor`/`subject` instead — retiring `trigger` is change C, not this one. Appending after the templates would put `actor`/`subject` at a different tab position on every claim with a different verb, since `templates` is the one part of this line with no fixed width. |
 | The claim is reworded by a Phase 8 rename, not edited in place (step 5, change A) | `ClaimDumpLineCarriesTheClaimsParts` becomes a `#[deprecated]` type alias pointing directly at a new claim, `ClaimDumpLineCarriesTheClaimsPartsAndRoles`; `claim_dump_line`'s `#[implements]` is repointed to the new claim at Phase 3 | Reword `ClaimDumpLineCarriesTheClaimsParts`'s own sentence in place, the way "Burn-down 3.5" reworded its six free claims | Burn-down 3.5's six claims kept the same meaning and the same validated behaviour, so no red set was needed. This claim's three validators assert the returned line byte-exactly (`lid-rs/src/graph/mod.rs:765-814`), and adding two fields to what the line carries makes the *old* sentence false of the *new* line — the claim's meaning changes, which is the spec-retirement path (README §3), not a reword. The alias points directly at the new claim, never through another, because a chain of `#[deprecated]` aliases fails `-D warnings`. |
+| `object` and `owner` are inserted after `subject`, before the templates (step 6a) | Two more fixed fields, empty-stringed when absent, in the same tab-position discipline `verb`, `trigger`, `actor` and `subject` already establish | Drop `trigger` now that `object`/`owner` need a slot too; append `object`/`owner` after the templates | Dropping `trigger` is change C's job, not this one: conformance's `claim_row_of` still reads `rest[3]`/`rest[4]` as `actor`/`subject` (`cargo-lid-rs/src/conformance/mod.rs:232`), and dropping a field before those indices would shift them, breaking a slice this landing does not own. Appending after the templates would put `object`/`owner` at a different tab position on every claim with a different verb, for the same reason `actor`/`subject` were not appended there in step 5. |
+| The claim is renamed by a second Phase 8 rename, not edited in place (step 6a) | `ClaimDumpLineCarriesTheClaimsPartsAndRoles` becomes a `#[deprecated]` type alias pointing directly at a new claim, `ClaimDumpLineCarriesTheClaimsPartsRolesAndObject`; the existing `ClaimDumpLineCarriesTheClaimsParts` alias is repointed directly at the same new claim rather than left pointing at the newly-deprecated intermediate name; `claim_dump_line`'s `#[implements]` is repointed to the new claim at Phase 3 | Reword `ClaimDumpLineCarriesTheClaimsPartsAndRoles`'s own sentence in place; leave `ClaimDumpLineCarriesTheClaimsParts` pointing at `ClaimDumpLineCarriesTheClaimsPartsAndRoles` | Same reasoning step 5 already gave for its own rename: this claim's three validators assert the returned line byte-exactly (`lid-rs/src/graph/mod.rs:780`, `:807`, `:828`), and adding two more fields makes the *old* sentence false of the *new* line — a meaning change, README §3's path, not a reword. Leaving the existing alias unrepointed would chain two `#[deprecated]` type aliases through each other (`ClaimDumpLineCarriesTheClaimsParts` → `ClaimDumpLineCarriesTheClaimsPartsAndRoles` → the live struct), which this workspace has already found fails `-D warnings` with no later phase able to clear it; repointing both aliases directly at the live struct, verified in a scratch crate (`cargo clippy --all-targets -- -D warnings` exits 0), avoids the chain entirely. |
+| `negated` is inserted after `owner`, before the templates (R6a-7) | One more fixed field, formatted `true`/`false`, never empty, in the same tab-position discipline every prior field establishes | A third Phase 8 rename later, once S1 or a consumer actually needs it; place `negated` right after `verb`, nearer the field it describes | `lid-rs` is published and this workspace already has evidence S1 needs it (a negated templated claim must get no S1 finding, not a false one) while having zero negated templated claims of its own to demonstrate the gap with — deferring would leave the case untested by construction, not by oversight, and would repeat the whole rename cycle a third time for a field already known to be needed. Placing it after `verb` would land it before `actor`/`subject`, shifting conformance's `rest[3]`/`rest[4]` reads, the same reason step 5 rejected inserting before `trigger`. |
+| `ClaimDumpLineCarriesTheClaimsPartsRolesAndObject` is reworded in place for `negated`, not renamed a third time (R6a-7) | Edit the struct's doc comment directly, in a second Phase 2 seat ("p2b"), keeping its name | Rename again, with a third `#[deprecated]` alias at `ClaimDumpLineCarriesTheClaimsPartsRolesAndObject`'s own vacated name | PO ruling: this claim is ungated — Phase 3 has not yet repointed `claim_dump_line`'s `#[implements]` or its validators' `#[validates]` to it (they still cite the older, now-`#[deprecated]` name), so nothing implements or validates its current wording. A reword here falsifies no proven red or green set, unlike step 5's and step 6a's own renames, each of which touched a claim three validators already asserted against byte-exactly. |
+| `negated`'s `true`/`false` is written through `bool`'s own `Display`, bound to a local before the chain (R6a-8) | `let negated = meta.claim.negated.to_string();` before `let trailing = ...`, then `.chain(std::iter::once(negated.as_str()))` in `negated`'s position | An inline `if`/`else`, `.chain(std::iter::once(if meta.claim.negated { "true" } else { "false" }))`, written as the argument of `std::iter::once` in place; the same `if`/`else` hoisted into its own statement first, `let negated = if meta.claim.negated { "true" } else { "false" };`, then `.chain(std::iter::once(negated))` | PO ruling, R6a-8: both rejected alternatives are a branch, and the dispatch/work rule (root `CLAUDE.md`) forbids a leaf carrying one — "a leaf with a branch in it is a requirement nobody wrote down" — regardless of what `lid_rs_shape::classify` reports for it; this workspace never shapes code to steer the classifier. The inline form had been chosen on exactly that classifier evidence (`flow=false`, `first_failed=Some(6)`, `dispatch_arity=0`, unchanged from before `negated` existed) before this ruling corrected it — the measurement was real, but it answered the wrong question. `to_string()` was believed blocked by a `'static` lifetime the `Vec<&str>` trailing fields supposedly needed; they need no such thing, only an ordinary local borrow that outlives its own two-line use, which binding `negated` one statement before `trailing` already supplies. The chosen form is one call (`Display`, already an admitted F1 form) and decides nothing itself. Re-verified with the real classifier: `flow=false`, `first_failed=Some(6)`, `dispatch_arity=0`, and `lid_rs_shape::check` (`dispatch_arms=3`, the four wrapper types) raises no rule-A/P/V finding; rule B is unaffected because it fires on a missing `#[leaf]` mark, which this function already carries in the real crate, not on anything this sketch changes. |
 
 ## Open Questions & Future Decisions
 
@@ -1151,6 +1601,27 @@ the emitted tests apply the same functions to the real registries.
    `rest[5..]`. The unpark must move that slice bound; re-verifying the old
    one would silently keep reading `actor` and `subject` as if they were the
    first two templates.
+
+   **Updated 2026-09-24 (step 6a).** "Step 6a of the three-role decision"
+   (above) inserts `object` and `owner` at indices 5 and 6, so `templates`
+   now starts at `rest[7..]`, not `rest[5..]`. The unpark must move the bound
+   a second time; re-verifying either prior value would silently keep reading
+   `object` and `owner` as if they were the first two templates.
+
+   **Updated again 2026-09-24 (R6a-7).** `negated` joins at index 7, so
+   `templates` now starts at `rest[8..]`, not `rest[7..]`. The unpark must
+   move the bound a third time; re-verifying any of the three prior values
+   would silently keep reading `negated` as if it were the first template.
+10. **`ClaimMeta.trigger`'s doc comment is now stale, and not fixed here.**
+    `lid-rs/src/claim/mod.rs:63-66` still reads: "Transitional: kept stripped
+    of its marks until step 5 splits it into `actor` and `subject`." Step 5
+    is done — `actor` and `subject` already exist as their own `ClaimMeta`
+    fields, populated since `e0dceac` (0.3.49) — so the comment describes a
+    split as future that already happened. The fix is a doc-comment edit in
+    `lid-rs/src/claim/mod.rs`, which belongs to the claim slice (change C's
+    own eventual retirement of `trigger`), not to this graph change: this
+    document edits only `lid-rs/src/graph/`, the same boundary Stage 4.2 A
+    and step 5 both already held to.
 
 ## References
 
