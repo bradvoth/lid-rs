@@ -2000,12 +2000,12 @@ const parameter, the shape pass as a library (`lid-rs-shape`: F1–F6, rules A/B
 `signatures()`), the `tracing` span opened by `#[implements]` and the capturing subscriber in
 `#[validates]`, and the `trace.md` generator, emitted and freshness-gated (check 26). Exists
 but does not yet gate, each waiting on the step named: checks 23–24 (printed at warn;
-parameter recording not built), and S2-op and S2-noun (20) as `cargo lid-rs conform` at
-`conformance.level`, reading each claim's actor and subject. A `derive@`/`macro@` actor's
-S2-op is unjoinable until the companion-edge gap closes. Not built: S1 (19), `fail` and
-`refuse` as failure verbs, the subject assertion `derive(Spec)` will add once the
-workspace-wide burn-down is done (`lld/noun_assertion--subjects`), check 25,
-`conformance.aliases` and `runtime.level` in
+parameter recording not built), and S1 (19), S2-op and S2-noun (20) as `cargo lid-rs conform`
+at `conformance.level`: S1 matches implementers' return types against the verb's templates;
+S2 reads actor and subject. A `derive@`/`macro@` actor's S2-op is unjoinable until the
+companion-edge gap closes. Not built: `fail` and `refuse` as failure verbs, the subject
+assertion `derive(Spec)` will add once the workspace-wide burn-down is done
+(`lld/noun_assertion--subjects`), check 25, `conformance.aliases` and `runtime.level` in
 [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline
 beyond `status`.
 <!-- ANCHOR_END: limits -->

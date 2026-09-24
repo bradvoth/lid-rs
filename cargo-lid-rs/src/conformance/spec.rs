@@ -1,16 +1,21 @@
-//! Claims for the `conformance` slice — `cargo lid-rs conform` runs check 20
-//! (S2) over the workspace (`cargo-lid-rs/src/conformance/lld.md`).
+//! Claims for the `conformance` slice — `cargo lid-rs conform` runs checks 19
+//! (S1) and 20 (S2) over the workspace (`cargo-lid-rs/src/conformance/lld.md`).
 //!
 //! The slice reads each library member's registry dump, keeps the claims and
-//! implementation edges its own crate owns, and checks each claim in two halves
-//! that share one total and one `conformance.level`: S2-op asks whether the
+//! implementation edges its own crate owns, and checks each claim twice. S1
+//! asks whether the return type of every implementer citing the claim matches
+//! one of its verb's templates. S2 asks in two halves: S2-op whether the
 //! claim's actor cites it, and S2-noun whether the claim's subject is among
 //! that actor's parameter or receiver types, or among its implementers' where
-//! the claim names no actor. The claims below are the
+//! the claim names no actor. S1 and S2 share one `conformance.level`, and at
+//! `deny` the run fails on their combined total. The claims below are the
 //! configuration, the dump's two line kinds, the crate scope, the join and its
 //! report, what a subject names, the actor's resolved form, S2-op's verdict and
-//! its wording, S2-noun's verdict and its wording, the order the two halves
-//! report in, and the exit status.
+//! its wording, S2-noun's verdict and its wording, what each half of S2
+//! contributes to a claim's lines, whether S1 applies to a claim at all, how a
+//! template is bound, the return type an implementer is read as, the
+//! structural match and its verdict, S1's lines and their wording, how one
+//! claim's S1 and S2 lines combine, and the exit status.
 //!
 //! **One claim, one deciding leaf.** Each claim is stated of the leaf or the
 //! flow dispatcher that decides it, never restated on a function composing
@@ -19,8 +24,8 @@
 //! call, and has no fact of its own a unit validator could observe. A
 //! composition that does hold a fact of its own states it as its own claim: the
 //! order `resolved_actor` applies its two steps in, the one outcome
-//! `s2_op_matched` answers an edge for, and the order `s2_lines_for` puts the
-//! two halves' lines in.
+//! `s2_op_matched` answers an edge for, what `s2_lines_for` carries from each
+//! half, and the field `claim_lines` puts each composed list in.
 //!
 //! **The join classifies; the outcome reports.** `join_for` answers how many
 //! signatures an edge matches on its file and function name — one claim for
@@ -51,11 +56,30 @@
 //! reports nothing, S2-op's line having already said what there is to say. A
 //! claim with no subject has no S2-noun line.
 //!
-//! **What has no claim here.** S1 (check 19) is `lld/conformance--s1`'s own
-//! change, and so are its claims. That `conform_status` takes no unjoinable
-//! count is a fact about its signature, not a behaviour. The `conform`
-//! subcommand's dispatch arm is uncited routing under the crate-root slice's
-//! own `UnknownSubcommandsFailWithUsage`.
+//! **S1 checks every citing edge's return type against the verb's
+//! templates.** Before any signature is read, a claim that is negated, or whose
+//! verb's templates are free — none, or exactly `*` — has no S1 line, and one
+//! whose template needs `{object}` or `{owner}` while that field is empty has
+//! one nothing-to-bind line and no finding (`s1_applicability`). Otherwise each
+//! edge that cites the claim is joined and checked on its own, whatever S2-op
+//! matched: an unjoinable edge reports its own line, and a joined signature's
+//! return — `()` where none is written, `Self` replaced by its owner — is
+//! compared with each template, `{object}` and `{owner}` bound to the field's
+//! last segment with any `kind@` mark stripped. The comparison is structural,
+//! over `syn::Type`: `_` matches anything, a path compares its last segment's
+//! identifier and its generic arguments pairwise, a tuple and a reference
+//! compare their parts, and any other shape falls back to derived equality. A
+//! signature's verdict is the best of its templates' — a match over an
+//! unmatchable template over no match. No match is a finding naming the
+//! implementer; an unmatchable verdict is a line of its own, never a finding.
+//! A claim's S1 unjoinable lines join S2-noun's without repeating one S2-noun
+//! already reports.
+//!
+//! **What has no claim here.** That `conform_status` takes no unjoinable
+//! count, and one total rather than S1's and S2's apart, is a fact about its
+//! signature, not a behaviour; the sum is `combined_total`'s claim. The
+//! `conform` subcommand's dispatch arm is uncited routing under the crate-root
+//! slice's own `UnknownSubcommandsFailWithUsage`.
 //!
 //! These claims are written in the controlled language; none is marked free,
 //! and the derive checks that language on each one as the crate compiles.
@@ -122,26 +146,48 @@ pub struct AnyOtherLevelIsRefusedNamingIt;
 pub struct AnImplLineParsesItsThreeFields;
 
 /// When [`parse_dump_lines`](fn@crate::conformance::parse_dump_lines) reads a
-/// line `LID-DUMP\tCLAIM\t<name>\t<verb>\t<trigger>\t<actor>\t<subject>`
+/// line
+/// `LID-DUMP\tCLAIM\t<name>\t<verb>\t<trigger>\t<actor>\t<subject>\t<object>\t<owner>\t<negated>`
 /// followed by any number of tab-separated template fields, the claims it
 /// answers shall carry one [`ClaimRow`](crate::conformance::ClaimRow) whose
-/// `name`, `actor` and `subject` are those three fields as written.
+/// `name`, `actor`, `subject`, `object`, `owner` and `negated` are six of those
+/// eight fixed-position fields, each as written (`verb` and `trigger` are read
+/// but not stored), and whose `templates` is the trailing, variable-width
+/// remainder.
 #[derive(Spec)]
-pub struct AClaimLineParsesItsNameActorAndSubject;
+pub struct AClaimLineParsesItsNameRolesObjectOwnerAndNegation;
 
-/// The name [`AClaimLineParsesItsNameActorAndSubject`] carried while a claim
-/// line was read for its name and its trigger alone. The alias registers no
-/// claim, so the graph sees only the claim it points at; every citation of this
-/// name warns with its replacement, and those citations are the later phases'
-/// work list.
-#[deprecated = "replaced by AClaimLineParsesItsNameActorAndSubject"]
-pub type AClaimLineParsesItsNameAndTrigger = AClaimLineParsesItsNameActorAndSubject;
+/// The name [`AClaimLineParsesItsNameRolesObjectOwnerAndNegation`] carried
+/// while a claim line was read for its name and its trigger alone. The alias
+/// registers no claim, so the graph sees only the claim it points at; every
+/// citation of this name warns with its replacement, and those citations are
+/// the later phases' work list.
+#[deprecated = "replaced by AClaimLineParsesItsNameRolesObjectOwnerAndNegation"]
+pub type AClaimLineParsesItsNameAndTrigger = AClaimLineParsesItsNameRolesObjectOwnerAndNegation;
+
+/// The name [`AClaimLineParsesItsNameRolesObjectOwnerAndNegation`] carried
+/// while a claim line was read for its name, its actor and its subject alone.
+/// The alias registers no claim, so the graph sees only the claim it points
+/// at; every citation of this name warns with its replacement, and those
+/// citations are the later phases' work list.
+#[deprecated = "replaced by AClaimLineParsesItsNameRolesObjectOwnerAndNegation"]
+pub type AClaimLineParsesItsNameActorAndSubject =
+    AClaimLineParsesItsNameRolesObjectOwnerAndNegation;
 
 /// When [`claim_row_in`](fn@crate::conformance::claim_row_in) is given a line
-/// whose fields after `CLAIM` number fewer than five, the answer it gives shall
-/// be `None`.
+/// whose fields after `CLAIM` number fewer than eight, the answer it gives
+/// shall be `None`.
 #[derive(Spec)]
-pub struct AClaimLineTooShortToCarryActorAndSubjectIsIgnored;
+pub struct AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored;
+
+/// The name [`AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored`]
+/// carried while a claim line needed only five fields after `CLAIM`, through
+/// its subject. The alias registers no claim, so the graph sees only the claim
+/// it points at; every citation of this name warns with its replacement, and
+/// those citations are the later phases' work list.
+#[deprecated = "replaced by AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored"]
+pub type AClaimLineTooShortToCarryActorAndSubjectIsIgnored =
+    AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored;
 
 /// When [`parse_dump_lines`](fn@crate::conformance::parse_dump_lines) reads a
 /// line that is neither an `IMPL` line nor a `CLAIM` line of the dump, the
@@ -578,7 +624,393 @@ pub struct S2LinesForCarriesEachHalfsFinding;
 #[derive(Spec)]
 pub struct S2LinesForCarriesEachHalfsUnjoinableLines;
 
+// ---- S1: whether a claim is checked at all ------------------------------------
+
+/// When [`s1_applicability`](fn@crate::conformance::s1_applicability) is given
+/// a claim marked negated, the gate it answers shall be
+/// [`S1Gate::Skip`](crate::conformance::S1Gate::Skip).
+#[derive(Spec)]
+pub struct ANegatedClaimHasNoS1Line;
+
+/// When [`s1_applicability`](fn@crate::conformance::s1_applicability) is given
+/// a claim whose templates [`s1_applies`](fn@crate::conformance::s1_applies)
+/// refuses, the gate it answers shall be
+/// [`S1Gate::Skip`](crate::conformance::S1Gate::Skip).
+#[derive(Spec)]
+pub struct AFreeVerbHasNoS1Line;
+
+/// When [`s1_applicability`](fn@crate::conformance::s1_applicability) is given
+/// a non-negated claim whose templates are not free and which has a binding
+/// gap, the gate it answers shall be
+/// [`S1Gate::NothingToBind`](crate::conformance::S1Gate::NothingToBind).
+#[derive(Spec)]
+pub struct ABindingGapAnswersNothingToBind;
+
+/// When [`s1_applicability`](fn@crate::conformance::s1_applicability) is given
+/// a non-negated claim whose templates are not free and which has no binding
+/// gap, the gate it answers shall be
+/// [`S1Gate::Applies`](crate::conformance::S1Gate::Applies).
+#[derive(Spec)]
+pub struct ANonNegatedTemplatedClaimWithNoBindingGapAnswersApplies;
+
+/// When [`s1_applies`](fn@crate::conformance::s1_applies) is given templates
+/// that are neither empty nor exactly `["*"]`, the answer it gives shall be
+/// `true`.
+#[derive(Spec)]
+pub struct ATemplatedVerbsOwnTemplatesMakeS1Applicable;
+
+/// When [`s1_applies`](fn@crate::conformance::s1_applies) is given templates
+/// that are empty or exactly `["*"]`, the answer it gives shall be `false`.
+#[derive(Spec)]
+pub struct AFreeVerbsOwnTemplatesMakeS1Inapplicable;
+
+/// When [`s1_binding_gap`](fn@crate::conformance::s1_binding_gap) is given a
+/// claim with a template naming `{object}` while the claim's `object` is empty,
+/// or naming `{owner}` while the claim's `owner` is empty, the answer it gives
+/// shall be `true`.
+#[derive(Spec)]
+pub struct ATemplateNeedingAnAbsentObjectOrOwnerHasNothingToBind;
+
+/// When
+/// [`template_needs_absent_field`](fn@crate::conformance::template_needs_absent_field)
+/// is given a template naming `{object}` while the claim's `object` is present,
+/// or naming `{owner}` while the claim's `owner` is present, or naming neither,
+/// the answer it gives shall be `false`.
+#[derive(Spec)]
+pub struct ATemplateWithItsNeededFieldPresentIsNotABindingGap;
+
+/// When [`s1_binding_gap`](fn@crate::conformance::s1_binding_gap) is given a
+/// claim whose templates need `{object}`, `{owner}`, or neither, and whichever
+/// of those the claim's own templates need is present, the answer it gives
+/// shall be `false`.
+#[derive(Spec)]
+pub struct ATemplateWithBothFieldsPresentHasNoBindingGap;
+
+// ---- S1: binding a template ---------------------------------------------------
+
+/// When [`bound_field`](fn@crate::conformance::bound_field) is given a field
+/// carrying a leading `kind@` mark, the segment it answers shall be
+/// [`last_segment`](fn@crate::conformance::last_segment)'s own answer for the
+/// field with that mark removed.
+#[derive(Spec)]
+pub struct AMarkIsStrippedBeforeTakingTheLastSegment;
+
+/// When [`unmarked`](fn@crate::conformance::unmarked) is given a field with no
+/// `@`, the field it answers shall equal that field, unchanged.
+#[derive(Spec)]
+pub struct AFieldWithNoMarkIsUnchangedBeforeTakingItsLastSegment;
+
+/// When [`unmarked`](fn@crate::conformance::unmarked) is given a field carrying
+/// a leading `kind@` mark, the field it answers shall be the text after that
+/// mark's `@`.
+#[derive(Spec)]
+pub struct AMarkedFieldAnswersTheTextAfterTheMark;
+
+/// When [`bound_template`](fn@crate::conformance::bound_template) is given a
+/// template naming `{object}`, the text it answers shall carry
+/// [`bound_field`](fn@crate::conformance::bound_field)'s own answer for the
+/// claim's `object` in that placeholder's place.
+#[derive(Spec)]
+pub struct AnObjectPlaceholderBecomesTheBoundObjectsLastSegment;
+
+/// When [`bound_template`](fn@crate::conformance::bound_template) is given a
+/// template naming `{owner}`, the text it answers shall carry
+/// [`bound_field`](fn@crate::conformance::bound_field)'s own answer for the
+/// claim's `owner` in that placeholder's place.
+#[derive(Spec)]
+pub struct AnOwnerPlaceholderBecomesTheBoundOwnersLastSegment;
+
+// ---- S1: the return type an implementer is read as ----------------------------
+
+/// When [`template_matches`](fn@crate::conformance::template_matches) is given
+/// no written return type, the actual type it compares against the template
+/// shall be `()`.
+#[derive(Spec)]
+pub struct ANoWrittenReturnIsReadAsUnit;
+
+/// When
+/// [`owner_matched_returns`](fn@crate::conformance::owner_matched_returns) is
+/// given a signature that carries an owner, the return type it answers shall
+/// be that signature's own written return with `Self` replaced by
+/// [`normalized_owner`](fn@crate::conformance::normalized_owner)'s own answer
+/// for that owner.
+#[derive(Spec)]
+pub struct ASelfReturnSubstitutesTheSignaturesOwner;
+
+/// When
+/// [`owner_matched_returns`](fn@crate::conformance::owner_matched_returns) is
+/// given a signature that carries no owner, the return type it answers shall
+/// equal that signature's own written return, unchanged.
+#[derive(Spec)]
+pub struct AnOwnerlessSignaturesReturnIsUnchanged;
+
+/// When [`self_substituted`](fn@crate::conformance::self_substituted) is given
+/// a written return type where `Self` appears as a whole identifier token and
+/// an owner, the text it answers shall carry that owner in place of every such
+/// occurrence.
+#[derive(Spec)]
+pub struct AWholeIdentifierSelfIsReplacedByTheOwner;
+
+/// When [`self_substituted`](fn@crate::conformance::self_substituted) is given
+/// a written return type where `Self` appears only as part of a longer
+/// identifier, the text it answers shall carry that identifier, unchanged.
+#[derive(Spec)]
+pub struct OnlyTheWholeIdentifierSelfIsReplaced;
+
+// ---- S1: the structural match -------------------------------------------------
+
+/// When [`parsed_verdict`](fn@crate::conformance::parsed_verdict) is given a
+/// template or an actual type that failed to parse, the verdict it answers
+/// shall be
+/// [`TemplateVerdict::Unmatchable`](crate::conformance::TemplateVerdict::Unmatchable).
+#[derive(Spec)]
+pub struct AParseFailureOnEitherSideIsUnmatchable;
+
+/// When [`parsed_verdict`](fn@crate::conformance::parsed_verdict) is given a
+/// template and an actual type that both parsed and that
+/// [`type_matches`](fn@crate::conformance::type_matches) accepts, the verdict
+/// it answers shall be
+/// [`TemplateVerdict::Match`](crate::conformance::TemplateVerdict::Match).
+#[derive(Spec)]
+pub struct AParsedPairIsMatchedStructurally;
+
+/// When [`parsed_verdict`](fn@crate::conformance::parsed_verdict) is given a
+/// template and an actual type that both parsed but that
+/// [`type_matches`](fn@crate::conformance::type_matches) refuses, the verdict
+/// it answers shall be
+/// [`TemplateVerdict::NoMatch`](crate::conformance::TemplateVerdict::NoMatch).
+#[derive(Spec)]
+pub struct AParsedPairThatDoesNotStructurallyMatchIsNoMatch;
+
+/// When [`type_matches`](fn@crate::conformance::type_matches) is given a
+/// template written `_`, the answer it gives shall be `true`, whatever the
+/// actual type.
+#[derive(Spec)]
+pub struct AnInferredTemplateMatchesAnyActualType;
+
+/// When [`type_matches`](fn@crate::conformance::type_matches) is given a
+/// template and an actual type of different `syn::Type` variants, neither
+/// written `_`, the answer it gives shall be `false`.
+#[derive(Spec)]
+pub struct DifferingTypeShapesNeverMatch;
+
+/// When [`type_matches`](fn@crate::conformance::type_matches) is given a
+/// template and an actual type both written as a path, the answer it gives
+/// shall be `true` only when their last segments' identifiers are equal and
+/// [`arguments_match`](fn@crate::conformance::arguments_match) accepts their
+/// generic arguments.
+#[derive(Spec)]
+pub struct MatchingPathsCompareTheirLastSegmentAndArguments;
+
+/// When [`path_matches`](fn@crate::conformance::path_matches) is given a
+/// template and an actual type whose last segments' identifiers differ, the
+/// answer it gives shall be `false`.
+#[derive(Spec)]
+pub struct DifferingLastSegmentIdentifiersNeverMatch;
+
+/// When [`generic_arguments`](fn@crate::conformance::generic_arguments) is
+/// given a path segment's own arguments, the types it answers shall be empty
+/// for `PathArguments::None` and for `PathArguments::Parenthesized`, and
+/// [`angle_bracketed_types`](fn@crate::conformance::angle_bracketed_types)'s
+/// own answer for `PathArguments::AngleBracketed`.
+#[derive(Spec)]
+pub struct TheGenericArgumentPositionDispatchesOnPathArguments;
+
+/// When
+/// [`angle_bracketed_types`](fn@crate::conformance::angle_bracketed_types) is
+/// given angle-bracketed generic arguments, the types it answers shall be
+/// exactly its `GenericArgument::Type` entries, in order, with every lifetime
+/// and const argument dropped.
+#[derive(Spec)]
+pub struct AngleBracketedArgumentsExtractOnlyTypeArguments;
+
+/// When [`arguments_match`](fn@crate::conformance::arguments_match) is given a
+/// template and a written path segment's own arguments whose extracted types
+/// differ in count, the answer it gives shall be `false`.
+#[derive(Spec)]
+pub struct UnequalGenericArgumentCountsNeverMatch;
+
+/// When [`arguments_match`](fn@crate::conformance::arguments_match) is given a
+/// template and a written path segment's own arguments whose extracted types
+/// are equal in count, the answer it gives shall be `true` only when
+/// [`type_matches`](fn@crate::conformance::type_matches) accepts every pair in
+/// order.
+#[derive(Spec)]
+pub struct EqualCountGenericArgumentsMatchPairwise;
+
+/// When [`tuple_matches`](fn@crate::conformance::tuple_matches) is given a
+/// template and an actual type both written as a tuple, the answer it gives
+/// shall be `true` only when they hold the same number of elements and
+/// [`type_matches`](fn@crate::conformance::type_matches) accepts every pair in
+/// order, `()` included.
+#[derive(Spec)]
+pub struct MatchingTuplesCompareTheirElementsPairwiseIncludingUnit;
+
+/// When [`tuple_matches`](fn@crate::conformance::tuple_matches) is given a
+/// template and an actual type both written as a tuple with differing element
+/// counts, the answer it gives shall be `false`.
+#[derive(Spec)]
+pub struct MismatchedTupleArityNeverMatches;
+
+/// When [`reference_matches`](fn@crate::conformance::reference_matches) is
+/// given a template and an actual type whose references differ in mutability,
+/// the answer it gives shall be `false`.
+#[derive(Spec)]
+pub struct AReferenceMatchesOnlyWithTheSameMutability;
+
+/// When [`reference_matches`](fn@crate::conformance::reference_matches) is
+/// given a template and an actual type whose references agree in mutability,
+/// the answer it gives shall be
+/// [`type_matches`](fn@crate::conformance::type_matches)'s own answer for their
+/// inner types.
+#[derive(Spec)]
+pub struct MatchingReferencesPeelToTheirInnerTypes;
+
+/// When [`type_matches`](fn@crate::conformance::type_matches) is given a
+/// template and an actual type neither `_`, a path, a tuple, nor a reference,
+/// the answer it gives shall be `template == actual`, `syn::Type`'s own derived
+/// structural equality (`extra-traits`, enabled).
+#[derive(Spec)]
+pub struct UnhandledTypeShapesCompareByDerivedEquality;
+
+// ---- S1: a signature's verdict and the lines it gives -------------------------
+
+/// When [`s1_verdict`](fn@crate::conformance::s1_verdict) is given a claim with
+/// more than one template whose individual verdicts differ, the verdict it
+/// answers shall be the greatest of them,
+/// [`TemplateVerdict::Match`](crate::conformance::TemplateVerdict::Match)
+/// outranking
+/// [`TemplateVerdict::Unmatchable`](crate::conformance::TemplateVerdict::Unmatchable)
+/// outranking
+/// [`TemplateVerdict::NoMatch`](crate::conformance::TemplateVerdict::NoMatch).
+#[derive(Spec)]
+pub struct AMatchOutranksAnUnmatchableTemplateWhichOutranksNoMatch;
+
+/// When
+/// [`s1_lines_for_verdict`](fn@crate::conformance::s1_lines_for_verdict) is
+/// given [`TemplateVerdict::Match`](crate::conformance::TemplateVerdict::Match),
+/// the lines it answers shall carry neither a finding nor an unmatchable line.
+#[derive(Spec)]
+pub struct AJoinedSignatureThatMatchesIsNoS1Finding;
+
+/// When
+/// [`s1_lines_for_verdict`](fn@crate::conformance::s1_lines_for_verdict) is
+/// given
+/// [`TemplateVerdict::NoMatch`](crate::conformance::TemplateVerdict::NoMatch),
+/// the lines it answers shall carry
+/// [`s1_finding_text`](fn@crate::conformance::s1_finding_text)'s own line for
+/// that claim and edge, and nothing else.
+#[derive(Spec)]
+pub struct AJoinedSignatureThatDoesNotMatchIsAnS1Finding;
+
+/// When
+/// [`s1_lines_for_verdict`](fn@crate::conformance::s1_lines_for_verdict) is
+/// given
+/// [`TemplateVerdict::Unmatchable`](crate::conformance::TemplateVerdict::Unmatchable),
+/// the lines it answers shall carry
+/// [`s1_unmatchable_text`](fn@crate::conformance::s1_unmatchable_text)'s own
+/// line for that claim and edge, never a finding.
+#[derive(Spec)]
+pub struct AnUnmatchableJoinedSignatureIsReportedNeverAFinding;
+
+/// When [`s1_finding_text`](fn@crate::conformance::s1_finding_text) is given a
+/// claim and the edge whose signature failed to match, the line it answers
+/// shall be
+/// `<name>: S1: <item>'s return type matches none of the verb's templates`,
+/// each named field as written.
+#[derive(Spec)]
+pub struct AnS1FindingNamesTheClaimAndImplementerVerbatim;
+
+/// When [`s1_unmatchable_text`](fn@crate::conformance::s1_unmatchable_text) is
+/// given a claim and the edge whose signature could not be compared, the line
+/// it answers shall be
+/// `<name>: S1: <item>'s return type could not be compared to the verb's templates`,
+/// each named field as written.
+#[derive(Spec)]
+pub struct AnS1UnmatchableLineNamesTheClaimAndImplementerVerbatim;
+
+// ---- S1: every citing edge, per claim -----------------------------------------
+
+/// When [`s1_lines_for_edge`](fn@crate::conformance::s1_lines_for_edge) is
+/// given an edge whose join outcome is unjoinable, the lines it answers shall
+/// carry that outcome's own line and no finding.
+#[derive(Spec)]
+pub struct AnUnjoinableEdgeGivesS1NothingToCheck;
+
+/// When [`s1_applies_lines`](fn@crate::conformance::s1_applies_lines) is given
+/// several citing edges each of whose joined signature's verdict is
+/// `TemplateVerdict::NoMatch`, the findings it answers shall carry one finding
+/// per such edge.
+#[derive(Spec)]
+pub struct EachCitingEdgesNoMatchVerdictBecomesItsOwnS1Finding;
+
+/// When [`s1_applies_lines`](fn@crate::conformance::s1_applies_lines) is given
+/// an edge that does not cite the claim, the lines it answers shall carry
+/// nothing for that edge.
+#[derive(Spec)]
+pub struct ANonCitingEdgeContributesNoS1Line;
+
+/// When [`s1_applies_lines`](fn@crate::conformance::s1_applies_lines) is given
+/// more than one citing edge, the findings it answers shall carry a finding for
+/// every one whose own joined signature's verdict is
+/// [`TemplateVerdict::NoMatch`](crate::conformance::TemplateVerdict::NoMatch),
+/// not stopping at the first citing edge.
+#[derive(Spec)]
+pub struct EveryCitingEdgeIsCheckedNotOnlyTheFirst;
+
+/// When [`s1_lines_for`](fn@crate::conformance::s1_lines_for) is given a claim
+/// that [`s1_applicability`](fn@crate::conformance::s1_applicability) answers
+/// `S1Gate::Skip` for, the lines it answers shall carry no finding, no
+/// unjoinable line, and no unmatchable line.
+#[derive(Spec)]
+pub struct ASkippedClaimProducesNoS1Lines;
+
+/// When [`s1_lines_for`](fn@crate::conformance::s1_lines_for) is given a claim
+/// that [`s1_applicability`](fn@crate::conformance::s1_applicability) answers
+/// `S1Gate::NothingToBind` for, the lines it answers shall carry no finding, no
+/// unjoinable line, and exactly one unmatchable-position line:
+/// [`s1_nothing_to_bind_text`](fn@crate::conformance::s1_nothing_to_bind_text)'s
+/// own line for that claim.
+#[derive(Spec)]
+pub struct ANothingToBindGateProducesExactlyOneUnmatchableLine;
+
+/// When
+/// [`s1_nothing_to_bind_text`](fn@crate::conformance::s1_nothing_to_bind_text)
+/// is given a claim, the line it answers shall be
+/// `<name>: S1: its verb's template has nothing to bind`, the named field the
+/// claim's own as written.
+#[derive(Spec)]
+pub struct TheNothingToBindLineNamesTheClaimVerbatim;
+
+// ---- S1 and S2, per claim -----------------------------------------------------
+
+/// When [`combine_unjoinable`](fn@crate::conformance::combine_unjoinable) is
+/// given S1's own unjoinable lines and S2-noun's own for one claim, the lines
+/// it answers shall be S2-noun's own lines, in S2-noun's own order, followed by
+/// each of S1's own lines that S2-noun's own do not already contain, in S1's
+/// own order, keeping any duplicate within either list as many times as it
+/// appears.
+#[derive(Spec)]
+pub struct CombiningKeepsEachDistinctUnjoinableLineOnce;
+
+/// When [`claim_lines`](fn@crate::conformance::claim_lines) is given a claim,
+/// its own citing edges and the crate's signatures, the
+/// [`PerClaimLines`](crate::conformance::PerClaimLines) it answers shall carry
+/// [`s2_lines_for`](fn@crate::conformance::s2_lines_for)'s own finding as `s2`,
+/// [`s1_lines_for`](fn@crate::conformance::s1_lines_for)'s own findings as
+/// `s1`, [`s1_lines_for`](fn@crate::conformance::s1_lines_for)'s own
+/// unmatchable lines as `unmatchable` unchanged, and
+/// [`combine_unjoinable`](fn@crate::conformance::combine_unjoinable)'s own
+/// answer over the two unjoinable lists as `unjoinable`.
+#[derive(Spec)]
+pub struct PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines;
+
 // ---- The exit status ----------------------------------------------------------
+
+/// When [`combined_total`](fn@crate::conformance::combined_total) is given an
+/// S1 total and an S2 total, the count it answers shall be their sum.
+#[derive(Spec)]
+pub struct TheDenyThresholdCountsS1AndS2FindingsTogether;
 
 /// When [`conform_status`](fn@crate::conformance::conform_status) is given
 /// [`Level::Warn`](crate::conformance::Level::Warn), the answer it gives shall
@@ -593,7 +1025,16 @@ pub struct FindingsAtWarnNeverFailTheRun;
 pub struct FindingsAtDenyWithZeroTotalAnswerOk;
 
 /// When [`conform_status`](fn@crate::conformance::conform_status) is given
-/// [`Level::Deny`](crate::conformance::Level::Deny) and an S2 total above zero,
-/// it shall refuse, naming that total.
+/// [`Level::Deny`](crate::conformance::Level::Deny) and a total above zero, it
+/// shall refuse with `<total> S1+S2 findings at conformance level deny`, naming
+/// that total.
 #[derive(Spec)]
-pub struct FindingsAtDenyFailNamingTheTotal;
+pub struct FindingsAtDenyFailNamingTheCombinedTotal;
+
+/// The name [`FindingsAtDenyFailNamingTheCombinedTotal`] carried while the
+/// total refused at `deny` was S2's alone and the claim stated no wording for
+/// the refusal. The alias registers no claim, so the graph sees only the claim
+/// it points at; every citation of this name warns with its replacement, and
+/// those citations are the later phases' work list.
+#[deprecated = "replaced by FindingsAtDenyFailNamingTheCombinedTotal"]
+pub type FindingsAtDenyFailNamingTheTotal = FindingsAtDenyFailNamingTheCombinedTotal;

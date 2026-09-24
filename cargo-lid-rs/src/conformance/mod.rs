@@ -15,7 +15,7 @@ use crate::shape_report;
 enum Level {
     /// Findings are printed; the run never fails on them.
     Warn,
-    /// A run with any S2 finding fails, naming the total.
+    /// A run with any S1 or S2 finding fails, naming their total.
     Deny,
 }
 
@@ -27,8 +27,8 @@ struct Config {
     level: Level,
 }
 
-/// One `CLAIM` line of the registry dump: only the fields S2-op and S2-noun
-/// read.
+/// One `CLAIM` line of the registry dump: only the fields S1, S2-op and
+/// S2-noun read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ClaimRow {
     /// The claim's `Spec::NAME`, rooted at its crate's module path.
@@ -37,6 +37,17 @@ struct ClaimRow {
     actor: String,
     /// The claim's subject link target, empty where it names none.
     subject: String,
+    /// The claim's response object link target as written, empty where it
+    /// names none.
+    object: String,
+    /// The object's link target with its last segment removed, as written,
+    /// empty where it names none.
+    owner: String,
+    /// Whether `not` stood between the claim's modal and its verb.
+    negated: bool,
+    /// The verb's templates as the lexicon writes them: `*` for a behaviour
+    /// verb, and none for a free claim.
+    templates: Vec<String>,
 }
 
 /// One `IMPL` line of the registry dump.
@@ -86,16 +97,66 @@ enum ActorJoin<'a> {
     Matched(&'a ImplEdge),
 }
 
-/// One crate's S2-op and S2-noun findings and unjoinable lines.
+/// Whether S1 checks one claim at all, answered before any signature is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
+enum S1Gate {
+    /// Negated, or the verb's templates are `*` or none: not this check's
+    /// concern at all.
+    Skip,
+    /// The verb needs `{object}` or `{owner}` and the claim's field is empty:
+    /// there is nothing to bind, reported once for the claim, not once per
+    /// implementer.
+    NothingToBind,
+    /// Every implementer the claim's own citing edges reach is checked.
+    Applies,
+}
+
+/// One template's verdict against one signature's return type, declared in the
+/// order several templates' verdicts reduce by: a match outranks an
+/// unmatchable template, which outranks no match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Traceable)]
+enum TemplateVerdict {
+    /// Both parsed, and the return type does not have the template's shape.
+    NoMatch,
+    /// The template or the return type could not be parsed as a type.
+    Unmatchable,
+    /// Both parsed, and the return type has the template's shape.
+    Match,
+}
+
+/// One claim's contribution to each of the four lists of an [`Outcome`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PerClaimLines {
+    /// The claim's S1 findings: one per implementer whose return type matches
+    /// none of the verb's templates.
+    s1: Vec<String>,
+    /// The claim's S2-op and S2-noun findings.
+    s2: Vec<String>,
+    /// The claim's S2 unjoinable lines, then each S1 unjoinable line S2-noun
+    /// did not already report.
+    unjoinable: Vec<String>,
+    /// The claim's S1 lines that are neither findings nor unjoinable: its one
+    /// nothing-to-bind line, or one per implementer whose return type could not
+    /// be compared.
+    unmatchable: Vec<String>,
+}
+
+/// One crate's S1 and S2 findings, unjoinable lines and unmatchable lines.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Outcome {
+    /// Every S1 finding line: at most one per citing edge of each claim.
+    s1: Vec<String>,
     /// Every S2-op and every S2-noun finding line: at most one of each per
     /// claim.
     s2: Vec<String>,
-    /// Every S2-op unjoinable line, at most one per claim, and every S2-noun
+    /// Every S2-op unjoinable line, at most one per claim, every S2-noun
     /// unjoinable line, one per citing edge read that joins no single
-    /// signature.
+    /// signature, and every S1 unjoinable line S2-noun did not already report.
     unjoinable: Vec<String>,
+    /// Every S1 line that is neither a finding nor unjoinable: a claim's
+    /// nothing-to-bind line, and an implementer's return type that could not
+    /// be compared.
+    unmatchable: Vec<String>,
 }
 
 /// Reads the project's `conformance` configuration through
@@ -185,7 +246,7 @@ fn dump(project: &Project, package: &str) -> Result<String, String> {
 /// Every `IMPL` edge and every `CLAIM` row in a dump's output.
 #[implements(
     spec::AnImplLineParsesItsThreeFields,
-    spec::AClaimLineParsesItsNameActorAndSubject,
+    spec::AClaimLineParsesItsNameRolesObjectOwnerAndNegation,
     spec::ALineOfNeitherKindIsIgnored
 )]
 fn parse_dump_lines(output: &str) -> (Vec<ImplEdge>, Vec<ClaimRow>) {
@@ -204,17 +265,17 @@ fn impl_edge_in(line: &str) -> Option<ImplEdge> {
     }
 }
 
-/// The claim row one line carries, where it is a `CLAIM` line of five or more
-/// fields.
+/// The claim row one line carries, where it is a `CLAIM` line of eight or more
+/// fields after `CLAIM`.
 #[implements(
-    spec::AClaimLineParsesItsNameActorAndSubject,
-    spec::AClaimLineTooShortToCarryActorAndSubjectIsIgnored,
+    spec::AClaimLineParsesItsNameRolesObjectOwnerAndNegation,
+    spec::AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored,
     spec::ALineOfNeitherKindIsIgnored
 )]
 fn claim_row_in(line: &str) -> Option<ClaimRow> {
     let fields: Vec<&str> = line.split('\t').collect();
     match fields.as_slice() {
-        ["LID-DUMP", "CLAIM", rest @ ..] if rest.len() >= 5 => Some(claim_row_of(rest)),
+        ["LID-DUMP", "CLAIM", rest @ ..] if rest.len() >= 8 => Some(claim_row_of(rest)),
         _ => None,
     }
 }
@@ -225,11 +286,20 @@ fn impl_edge_of(fields: &[&str]) -> ImplEdge {
     ImplEdge { spec: fields[0].to_string(), item: fields[1].to_string(), file: fields[2].to_string() }
 }
 
-/// The claim row a `CLAIM` line's fields spell: `name`, `actor` and `subject`,
-/// with the `verb`, the `trigger` and any template read past.
-#[implements(spec::AClaimLineParsesItsNameActorAndSubject)]
+/// The claim row a `CLAIM` line's fields spell: `name`, `actor`, `subject`,
+/// `object`, `owner` and `negated` at their fixed positions and the trailing
+/// `templates`, with the `verb` and the `trigger` read past.
+#[implements(spec::AClaimLineParsesItsNameRolesObjectOwnerAndNegation)]
 fn claim_row_of(fields: &[&str]) -> ClaimRow {
-    ClaimRow { name: fields[0].to_string(), actor: fields[3].to_string(), subject: fields[4].to_string() }
+    ClaimRow {
+        name: fields[0].to_string(),
+        actor: fields[3].to_string(),
+        subject: fields[4].to_string(),
+        object: fields[5].to_string(),
+        owner: fields[6].to_string(),
+        negated: fields[7] == "true",
+        templates: fields[8..].iter().map(ToString::to_string).collect(),
+    }
 }
 
 /// Whether `name` lies in the crate whose module prefix is `prefix`.
@@ -663,27 +733,440 @@ fn s2_lines_for(
     (op_finding.into_iter().chain(noun_finding).collect(), op_unjoinable.into_iter().chain(noun_unjoinable).collect())
 }
 
-/// One crate's S2-op and S2-noun findings and unjoinable lines, over its own
-/// claims and edges.
+/// Whether S1 checks a claim: skipped where it is negated or its verb's
+/// templates are free, nothing to bind where a template needs a field the claim
+/// leaves empty, and checked otherwise.
+#[implements(
+    spec::ANegatedClaimHasNoS1Line,
+    spec::AFreeVerbHasNoS1Line,
+    spec::ABindingGapAnswersNothingToBind,
+    spec::ANonNegatedTemplatedClaimWithNoBindingGapAnswersApplies
+)]
+fn s1_applicability(claim: &ClaimRow) -> S1Gate {
+    if claim.negated {
+        return S1Gate::Skip;
+    }
+    if !s1_applies(&claim.templates) {
+        return S1Gate::Skip;
+    }
+    if s1_binding_gap(claim) {
+        return S1Gate::NothingToBind;
+    }
+    S1Gate::Applies
+}
+
+/// Whether a verb's templates are ones S1 checks: neither none nor exactly
+/// `*`.
+#[implements(spec::ATemplatedVerbsOwnTemplatesMakeS1Applicable, spec::AFreeVerbsOwnTemplatesMakeS1Inapplicable)]
+fn s1_applies(templates: &[String]) -> bool {
+    !(templates.is_empty() || templates == ["*"])
+}
+
+/// Whether any of a claim's templates needs a field the claim leaves empty, by
+/// [`template_needs_absent_field`].
+#[implements(
+    spec::ATemplateNeedingAnAbsentObjectOrOwnerHasNothingToBind,
+    spec::ATemplateWithBothFieldsPresentHasNoBindingGap
+)]
+fn s1_binding_gap(claim: &ClaimRow) -> bool {
+    claim.templates.iter().any(|template| template_needs_absent_field(template, claim))
+}
+
+/// Whether one template names `{object}` while the claim's object is empty, or
+/// `{owner}` while its owner is.
+#[implements(
+    spec::ATemplateNeedingAnAbsentObjectOrOwnerHasNothingToBind,
+    spec::ATemplateWithItsNeededFieldPresentIsNotABindingGap
+)]
+fn template_needs_absent_field(template: &str, claim: &ClaimRow) -> bool {
+    (template.contains("{object}") && claim.object.is_empty()) || (template.contains("{owner}") && claim.owner.is_empty())
+}
+
+/// The line of a claim whose verb's template has nothing to bind, naming the
+/// claim.
+#[implements(spec::TheNothingToBindLineNamesTheClaimVerbatim)]
+fn s1_nothing_to_bind_text(claim: &ClaimRow) -> String {
+    format!("{}: S1: its verb's template has nothing to bind", claim.name)
+}
+
+/// The S1 lines of a claim whose template has nothing to bind: its one
+/// nothing-to-bind line, among the unmatchable lines, and nothing else.
+fn nothing_to_bind_lines(claim: &ClaimRow) -> (Vec<String>, Vec<String>, Vec<String>) {
+    (Vec::new(), Vec::new(), vec![s1_nothing_to_bind_text(claim)])
+}
+
+/// A field with its leading `kind@` mark removed: the text after its `@`, and
+/// the field unchanged where it carries none.
+#[implements(spec::AFieldWithNoMarkIsUnchangedBeforeTakingItsLastSegment, spec::AMarkedFieldAnswersTheTextAfterTheMark)]
+fn unmarked(field: &str) -> &str {
+    match field.split_once('@') {
+        Some((_, rest)) => rest,
+        None => field,
+    }
+}
+
+/// What a template's placeholder binds a field to: [`last_segment`] of the
+/// field [`unmarked`].
+#[implements(spec::AMarkIsStrippedBeforeTakingTheLastSegment)]
+fn bound_field(field: &str) -> &str {
+    last_segment(unmarked(field))
+}
+
+/// A template with `{object}` and `{owner}` each replaced by [`bound_field`]'s
+/// answer for the claim's own field of that name.
+#[implements(
+    spec::AnObjectPlaceholderBecomesTheBoundObjectsLastSegment,
+    spec::AnOwnerPlaceholderBecomesTheBoundOwnersLastSegment
+)]
+fn bound_template(template: &str, claim: &ClaimRow) -> String {
+    template.replace("{object}", bound_field(&claim.object)).replace("{owner}", bound_field(&claim.owner))
+}
+
+/// A signature's written return, with `Self` read as [`normalized_owner`]'s
+/// answer for its owner where it has one, and unchanged where it has none.
+#[implements(spec::ASelfReturnSubstitutesTheSignaturesOwner, spec::AnOwnerlessSignaturesReturnIsUnchanged)]
+fn owner_matched_returns(signature: &Signature) -> Option<String> {
+    match (&signature.returns, &signature.owner) {
+        (Some(returns), Some(owner)) => Some(self_substituted(returns, &normalized_owner(owner))),
+        (returns, _) => returns.clone(),
+    }
+}
+
+/// A written return type with every whole identifier `Self` replaced by
+/// `owner`, and an identifier that only contains `Self` left as written.
+#[implements(spec::AWholeIdentifierSelfIsReplacedByTheOwner, spec::OnlyTheWholeIdentifierSelfIsReplaced)]
+fn self_substituted(returns: &str, owner: &str) -> String {
+    let is_boundary = |character: char| !(character.is_alphanumeric() || character == '_');
+    returns
+        .split_inclusive(is_boundary)
+        .map(|piece| {
+            let word = piece.trim_end_matches(is_boundary);
+            let rest = &piece[word.len()..];
+            if word == "Self" { format!("{owner}{rest}") } else { piece.to_string() }
+        })
+        .collect()
+}
+
+/// One template's verdict against a written return type: the template bound
+/// for the claim by [`bound_template`], no written return read as `()`, and
+/// both parsed as types and judged by [`parsed_verdict`].
+#[implements(spec::ANoWrittenReturnIsReadAsUnit)]
+fn template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> TemplateVerdict {
+    let bound = bound_template(template, claim);
+    let normalized = bound.strip_prefix("-> ").unwrap_or(&bound);
+    let actual = returns.unwrap_or("()");
+    let parsed_template = syn::parse_str::<syn::Type>(normalized).ok();
+    let parsed_actual = syn::parse_str::<syn::Type>(actual).ok();
+    parsed_verdict(parsed_template, parsed_actual)
+}
+
+/// The verdict on a template and a return type as parsed: unmatchable where
+/// either failed to parse, and otherwise a match where [`type_matches`] accepts
+/// them and no match where it refuses them.
+#[implements(
+    spec::AParseFailureOnEitherSideIsUnmatchable,
+    spec::AParsedPairIsMatchedStructurally,
+    spec::AParsedPairThatDoesNotStructurallyMatchIsNoMatch
+)]
+fn parsed_verdict(parsed_template: Option<syn::Type>, parsed_actual: Option<syn::Type>) -> TemplateVerdict {
+    match (parsed_template, parsed_actual) {
+        (Some(template), Some(actual)) if type_matches(&template, &actual) => matching_verdict(),
+        (Some(_), Some(_)) => nomatch_verdict(),
+        _ => unmatchable_verdict(),
+    }
+}
+
+/// The verdict on a return type that has the template's shape.
+fn matching_verdict() -> TemplateVerdict {
+    TemplateVerdict::Match
+}
+
+/// The verdict on a return type that does not have the template's shape.
+fn nomatch_verdict() -> TemplateVerdict {
+    TemplateVerdict::NoMatch
+}
+
+/// The verdict on a template or a return type that could not be parsed.
+fn unmatchable_verdict() -> TemplateVerdict {
+    TemplateVerdict::Unmatchable
+}
+
+/// Whether a written type has the shape a template writes: a template written
+/// `_` matches anything, two paths are judged by [`path_matches`], two tuples by
+/// [`tuple_matches`], two references by [`reference_matches`], and any other
+/// pair by [`token_equal`].
+#[implements(
+    spec::AnInferredTemplateMatchesAnyActualType,
+    spec::DifferingTypeShapesNeverMatch,
+    spec::MatchingPathsCompareTheirLastSegmentAndArguments,
+    spec::UnhandledTypeShapesCompareByDerivedEquality
+)]
+fn type_matches(template: &syn::Type, actual: &syn::Type) -> bool {
+    match (template, actual) {
+        (syn::Type::Infer(_), _) => always_matches(),
+        (syn::Type::Path(templated), syn::Type::Path(written)) => path_matches(templated, written),
+        (syn::Type::Tuple(templated), syn::Type::Tuple(written)) => tuple_matches(templated, written),
+        (syn::Type::Reference(templated), syn::Type::Reference(written)) => reference_matches(templated, written),
+        _ => token_equal(template, actual),
+    }
+}
+
+/// The answer for a template written `_`: a match, whatever the written type.
+fn always_matches() -> bool {
+    true
+}
+
+/// The last segment of a path.
+fn last_path_segment(path: &syn::Path) -> &syn::PathSegment {
+    path.segments.last().unwrap()
+}
+
+/// Whether two paths' last segments have the same identifier and generic
+/// arguments [`arguments_match`] accepts.
+#[implements(spec::MatchingPathsCompareTheirLastSegmentAndArguments, spec::DifferingLastSegmentIdentifiersNeverMatch)]
+fn path_matches(templated: &syn::TypePath, written: &syn::TypePath) -> bool {
+    let template_segment = last_path_segment(&templated.path);
+    let written_segment = last_path_segment(&written.path);
+    template_segment.ident == written_segment.ident && arguments_match(&template_segment.arguments, &written_segment.arguments)
+}
+
+/// The type arguments among angle-bracketed generic arguments, in order, with
+/// every lifetime and const argument dropped.
+#[implements(spec::AngleBracketedArgumentsExtractOnlyTypeArguments)]
+fn angle_bracketed_types(angle: &syn::AngleBracketedGenericArguments) -> Vec<&syn::Type> {
+    angle
+        .args
+        .iter()
+        .filter_map(|argument| if let syn::GenericArgument::Type(inner) = argument { Some(inner) } else { None })
+        .collect()
+}
+
+/// The type arguments of a path segment's arguments: none for no arguments and
+/// for parenthesized ones, and [`angle_bracketed_types`]'s answer for
+/// angle-bracketed ones.
+#[implements(spec::TheGenericArgumentPositionDispatchesOnPathArguments)]
+fn generic_arguments(arguments: &syn::PathArguments) -> Vec<&syn::Type> {
+    match arguments {
+        syn::PathArguments::None => Vec::new(),
+        syn::PathArguments::AngleBracketed(angle) => angle_bracketed_types(angle),
+        syn::PathArguments::Parenthesized(_) => Vec::new(),
+    }
+}
+
+/// Whether two path segments' type arguments are equal in count and
+/// [`type_matches`] accepts every pair, in order.
+#[implements(spec::UnequalGenericArgumentCountsNeverMatch, spec::EqualCountGenericArgumentsMatchPairwise)]
+fn arguments_match(template: &syn::PathArguments, written: &syn::PathArguments) -> bool {
+    let template_types = generic_arguments(template);
+    let written_types = generic_arguments(written);
+    template_types.len() == written_types.len()
+        && template_types.iter().zip(written_types.iter()).all(|(templated, actual)| type_matches(templated, actual))
+}
+
+/// Whether two tuples hold as many elements and [`type_matches`] accepts every
+/// pair, in order; `()` is the tuple of none.
+#[implements(spec::MatchingTuplesCompareTheirElementsPairwiseIncludingUnit, spec::MismatchedTupleArityNeverMatches)]
+fn tuple_matches(template: &syn::TypeTuple, written: &syn::TypeTuple) -> bool {
+    template.elems.len() == written.elems.len()
+        && template.elems.iter().zip(written.elems.iter()).all(|(templated, actual)| type_matches(templated, actual))
+}
+
+/// Whether two references agree in mutability and [`type_matches`] accepts
+/// their inner types.
+#[implements(spec::AReferenceMatchesOnlyWithTheSameMutability, spec::MatchingReferencesPeelToTheirInnerTypes)]
+fn reference_matches(template: &syn::TypeReference, written: &syn::TypeReference) -> bool {
+    template.mutability.is_some() == written.mutability.is_some() && type_matches(&template.elem, &written.elem)
+}
+
+/// Whether two types are equal by `syn`'s derived structural equality: the
+/// comparison of every pair of shapes [`type_matches`] does not name.
+#[implements(spec::UnhandledTypeShapesCompareByDerivedEquality)]
+fn token_equal(template: &syn::Type, actual: &syn::Type) -> bool {
+    template == actual
+}
+
+/// One signature's verdict for a claim: the greatest of its templates' verdicts
+/// against the signature's return as [`owner_matched_returns`] reads it.
+#[implements(spec::AMatchOutranksAnUnmatchableTemplateWhichOutranksNoMatch)]
+fn s1_verdict(claim: &ClaimRow, signature: &Signature) -> TemplateVerdict {
+    claim
+        .templates
+        .iter()
+        .map(|template| template_matches(template, claim, owner_matched_returns(signature).as_deref()))
+        .max()
+        .unwrap_or(TemplateVerdict::NoMatch)
+}
+
+/// The line of an S1 finding, naming the claim and the implementer whose
+/// return type matches none of the verb's templates.
+#[implements(spec::AnS1FindingNamesTheClaimAndImplementerVerbatim)]
+fn s1_finding_text(claim: &ClaimRow, edge: &ImplEdge) -> String {
+    format!("{}: S1: {}'s return type matches none of the verb's templates", claim.name, edge.item)
+}
+
+/// The line of an implementer whose return type could not be compared to the
+/// verb's templates, naming the claim and the implementer.
+#[implements(spec::AnS1UnmatchableLineNamesTheClaimAndImplementerVerbatim)]
+fn s1_unmatchable_text(claim: &ClaimRow, edge: &ImplEdge) -> String {
+    format!("{}: S1: {}'s return type could not be compared to the verb's templates", claim.name, edge.item)
+}
+
+/// S1 lines carrying nothing: no finding, no unjoinable line and no
+/// unmatchable line.
+fn empty_s1_lines() -> (Vec<String>, Vec<String>, Vec<String>) {
+    (vec![], vec![], vec![])
+}
+
+/// S1 lines carrying one implementer's finding and nothing else.
+fn s1_finding_lines(claim: &ClaimRow, edge: &ImplEdge) -> (Vec<String>, Vec<String>, Vec<String>) {
+    (vec![s1_finding_text(claim, edge)], Vec::new(), Vec::new())
+}
+
+/// S1 lines carrying one implementer's unmatchable line and nothing else.
+fn s1_unmatchable_lines(claim: &ClaimRow, edge: &ImplEdge) -> (Vec<String>, Vec<String>, Vec<String>) {
+    (Vec::new(), Vec::new(), vec![s1_unmatchable_text(claim, edge)])
+}
+
+/// One joined signature's S1 lines, by its verdict: nothing for a match, its
+/// finding for no match, and its unmatchable line for an unmatchable verdict.
+#[implements(
+    spec::AJoinedSignatureThatMatchesIsNoS1Finding,
+    spec::AJoinedSignatureThatDoesNotMatchIsAnS1Finding,
+    spec::AnUnmatchableJoinedSignatureIsReportedNeverAFinding
+)]
+fn s1_lines_for_verdict(verdict: TemplateVerdict, claim: &ClaimRow, edge: &ImplEdge) -> (Vec<String>, Vec<String>, Vec<String>) {
+    match verdict {
+        TemplateVerdict::Match => empty_s1_lines(),
+        TemplateVerdict::NoMatch => s1_finding_lines(claim, edge),
+        TemplateVerdict::Unmatchable => s1_unmatchable_lines(claim, edge),
+    }
+}
+
+/// One joined signature's S1 lines: [`s1_lines_for_verdict`] on
+/// [`s1_verdict`]'s answer for it.
+fn s1_lines_for_signature(claim: &ClaimRow, edge: &ImplEdge, signature: &Signature) -> (Vec<String>, Vec<String>, Vec<String>) {
+    s1_lines_for_verdict(s1_verdict(claim, signature), claim, edge)
+}
+
+/// S1 lines carrying one edge's unjoinable line and nothing else.
+fn unjoinable_s1_lines(line: String) -> (Vec<String>, Vec<String>, Vec<String>) {
+    (Vec::new(), vec![line], Vec::new())
+}
+
+/// One citing edge's S1 lines: an edge that joins no single signature answers
+/// only its own unjoinable line, and a joined one its signature's lines.
+#[implements(spec::AnUnjoinableEdgeGivesS1NothingToCheck)]
+fn s1_lines_for_edge(
+    claim: &ClaimRow,
+    edge: &ImplEdge,
+    signatures: &[Signature],
+    root: &Path,
+) -> (Vec<String>, Vec<String>, Vec<String>) {
+    match join_outcome(join_for(edge, signatures, root), claim, edge) {
+        JoinOutcome::Unjoinable(line) => unjoinable_s1_lines(line),
+        JoinOutcome::Signature(signature) => s1_lines_for_signature(claim, edge, signature),
+    }
+}
+
+/// Two sets of S1 lines as one: each list of `one` after the same list of
+/// `into`.
+fn merge_s1_lines(
+    into: (Vec<String>, Vec<String>, Vec<String>),
+    one: (Vec<String>, Vec<String>, Vec<String>),
+) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let (mut findings, mut unjoinable, mut unmatchable) = into;
+    findings.extend(one.0);
+    unjoinable.extend(one.1);
+    unmatchable.extend(one.2);
+    (findings, unjoinable, unmatchable)
+}
+
+/// A claim's S1 lines once S1 applies to it: every edge citing it checked on
+/// its own, and the lines of all of them merged in edge order.
+#[implements(
+    spec::EachCitingEdgesNoMatchVerdictBecomesItsOwnS1Finding,
+    spec::ANonCitingEdgeContributesNoS1Line,
+    spec::EveryCitingEdgeIsCheckedNotOnlyTheFirst
+)]
+fn s1_applies_lines(
+    claim: &ClaimRow,
+    edges: &[ImplEdge],
+    signatures: &[Signature],
+    root: &Path,
+) -> (Vec<String>, Vec<String>, Vec<String>) {
+    edges
+        .iter()
+        .filter(|edge| cites_claim(edge, claim))
+        .map(|edge| s1_lines_for_edge(claim, edge, signatures, root))
+        .fold(empty_s1_lines(), merge_s1_lines)
+}
+
+/// One claim's S1 findings, unjoinable lines and unmatchable lines: nothing
+/// where [`s1_applicability`] skips it, its nothing-to-bind line where it has
+/// nothing to bind, and every citing edge's lines where S1 applies.
+#[implements(
+    spec::ASkippedClaimProducesNoS1Lines,
+    spec::ANothingToBindGateProducesExactlyOneUnmatchableLine,
+    spec::EachCitingEdgesNoMatchVerdictBecomesItsOwnS1Finding,
+    spec::ANonCitingEdgeContributesNoS1Line,
+    spec::EveryCitingEdgeIsCheckedNotOnlyTheFirst
+)]
+fn s1_lines_for(
+    claim: &ClaimRow,
+    edges: &[ImplEdge],
+    signatures: &[Signature],
+    root: &Path,
+) -> (Vec<String>, Vec<String>, Vec<String>) {
+    match s1_applicability(claim) {
+        S1Gate::Skip => empty_s1_lines(),
+        S1Gate::NothingToBind => nothing_to_bind_lines(claim),
+        S1Gate::Applies => s1_applies_lines(claim, edges, signatures, root),
+    }
+}
+
+/// One claim's unjoinable lines: S2-noun's, in their order, then each of S1's
+/// that S2-noun's do not already hold, in theirs.
+#[implements(spec::CombiningKeepsEachDistinctUnjoinableLineOnce)]
+fn combine_unjoinable(s1: &[String], s2_noun: &[String]) -> Vec<String> {
+    let extra: Vec<String> = s1.iter().filter(|line| !s2_noun.contains(line)).cloned().collect();
+    let mut combined = s2_noun.to_vec();
+    combined.extend(extra);
+    combined
+}
+
+/// One claim's S1 and S2 lines: each check's findings in its own list, S1's
+/// unmatchable lines unchanged, and the two checks' unjoinable lines combined
+/// by [`combine_unjoinable`].
+#[implements(spec::PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines)]
+fn claim_lines(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], prefix: &str, root: &Path) -> PerClaimLines {
+    let (s2_findings, s2_unjoinable) = s2_lines_for(claim, edges, signatures, prefix, root);
+    let (s1_findings, s1_unjoinable, unmatchable) = s1_lines_for(claim, edges, signatures, root);
+    PerClaimLines { s1: s1_findings, s2: s2_findings, unjoinable: combine_unjoinable(&s1_unjoinable, &s2_unjoinable), unmatchable }
+}
+
+/// One crate's S1 and S2 findings, unjoinable lines and unmatchable lines,
+/// over its own claims and edges.
 fn outcome_of(project: &Project, crate_: &shape_report::Crate) -> Result<Outcome, String> {
     let root = project.root()?;
     let prefix = crate_module_prefix(&crate_.name);
     let (impls, claims) = parse_dump_lines(&dump(project, &crate_.name)?);
     let signatures = lid_rs_shape::signatures(&crate_.root);
     let edges: Vec<ImplEdge> = impls.into_iter().filter(|edge| owned_by_crate(&edge.spec, &prefix)).collect();
-    let per_claim: Vec<(Vec<String>, Vec<String>)> = claims
+    let per_claim: Vec<PerClaimLines> = claims
         .iter()
         .filter(|claim| owned_by_crate(&claim.name, &prefix))
-        .map(|claim| s2_lines_for(claim, &edges, &signatures, &prefix, &root))
+        .map(|claim| claim_lines(claim, &edges, &signatures, &prefix, &root))
         .collect();
     Ok(Outcome {
-        s2: per_claim.iter().flat_map(|(findings, _)| findings).cloned().collect(),
-        unjoinable: per_claim.into_iter().flat_map(|(_, lines)| lines).collect(),
+        s1: per_claim.iter().flat_map(|lines| &lines.s1).cloned().collect(),
+        s2: per_claim.iter().flat_map(|lines| &lines.s2).cloned().collect(),
+        unjoinable: per_claim.iter().flat_map(|lines| &lines.unjoinable).cloned().collect(),
+        unmatchable: per_claim.into_iter().flat_map(|lines| lines.unmatchable).collect(),
     })
 }
 
-/// Runs S2 over every library member, prints every line, and answers
-/// [`conform_status`].
+/// Runs S1 and S2 over every library member, prints every line, and answers
+/// [`conform_status`] on [`combined_total`]'s count of their findings.
 fn report(project: &Project) -> Result<(), String> {
     let config = config_of(project)?;
     let outcomes = shape_report::crates_of(project)
@@ -692,21 +1175,30 @@ fn report(project: &Project) -> Result<(), String> {
         .collect::<Result<Vec<Outcome>, String>>()?;
     outcomes
         .iter()
-        .flat_map(|outcome| outcome.s2.iter().chain(&outcome.unjoinable))
+        .flat_map(|outcome| outcome.s1.iter().chain(&outcome.s2).chain(&outcome.unjoinable).chain(&outcome.unmatchable))
         .for_each(|line| println!("{line}"));
-    conform_status(config.level, outcomes.iter().map(|outcome| outcome.s2.len()).sum())
+    let s1_total: usize = outcomes.iter().map(|outcome| outcome.s1.len()).sum();
+    let s2_total: usize = outcomes.iter().map(|outcome| outcome.s2.len()).sum();
+    conform_status(config.level, combined_total(s1_total, s2_total))
+}
+
+/// The count the deny threshold is compared with: S1's findings and S2's,
+/// together.
+#[implements(spec::TheDenyThresholdCountsS1AndS2FindingsTogether)]
+fn combined_total(s1_total: usize, s2_total: usize) -> usize {
+    s1_total + s2_total
 }
 
 /// The run's exit status: a refusal naming the total only at deny with any
-/// S2 finding.
+/// finding, the total being [`combined_total`]'s count of S1's and S2's.
 #[implements(
     spec::FindingsAtWarnNeverFailTheRun,
     spec::FindingsAtDenyWithZeroTotalAnswerOk,
-    spec::FindingsAtDenyFailNamingTheTotal
+    spec::FindingsAtDenyFailNamingTheCombinedTotal
 )]
-fn conform_status(level: Level, s2_total: usize) -> Result<(), String> {
-    if level == Level::Deny && s2_total > 0 {
-        Err(format!("{s2_total} S2 findings at conformance level deny"))
+fn conform_status(level: Level, total: usize) -> Result<(), String> {
+    if level == Level::Deny && total > 0 {
+        Err(format!("{total} S1+S2 findings at conformance level deny"))
     } else {
         Ok(())
     }
@@ -757,6 +1249,21 @@ mod tests {
     //! variant-shaped subject and one that is not, an empty subject, the
     //! fallback with and without a satisfying implementer, an actor edge that
     //! joins no single signature, and an actor that matched no edge.
+    //!
+    //! For S1: a negated claim, a free verb's templates and a lone `*`, a
+    //! template needing an object or an owner the claim leaves empty, and each
+    //! of those gates given edges that would otherwise give every kind of line;
+    //! a mark before a path and before a bare identifier; an object and an
+    //! owner that differ, neither `_`, so a swapped or dropped placeholder
+    //! shows; `Self` as a whole token and inside `SelfRef`, `TSelf` and
+    //! `SelfDestruct`; each side of a comparison failing to parse; `_`, paths
+    //! differing in their last segment and in their argument count, tuples of
+    //! different arity, references differing only in mutability, and shapes
+    //! the matcher does not name; templates whose verdicts differ, in both
+    //! orders; and a claim's citing edges one by one — two that do not match,
+    //! one that does beside one that does not, one citing another claim, one
+    //! joining no single signature, and the actor's own unjoinable edge, which
+    //! S2-noun reports too.
 
     use std::path::PathBuf;
 
@@ -787,15 +1294,64 @@ mod tests {
     const LOGIN: &str = "crate::auth::login";
     /// A subject naming a noun type, by its full link path.
     const CREDENTIALS: &str = "crate::auth::Credentials";
+    /// A response object naming a noun type, by its full link path.
+    const SESSION: &str = "crate::auth::Session";
+    /// The owner of [`SESSION`]: its link path with its last segment removed.
+    const AUTH: &str = "crate::auth";
+    /// A response object naming an enum's variant, by its marked link path.
+    const BACKEND: &str = "variant@crate::errors::AuthError::Backend";
+    /// The owner of [`BACKEND`]: the enum the variant belongs to.
+    const AUTH_ERROR: &str = "crate::errors::AuthError";
+    /// The lexicon's templates for the verb `return`.
+    const RETURN: &[&str] = &["-> Result<{object}, _>", "-> {object}"];
+    /// The lexicon's template for the verb `reject`.
+    const REJECT: &[&str] = &["-> Result<_, {owner}>"];
+    /// The lexicon's templates for the verbs `emit` and `log`.
+    const EMIT: &[&str] = &["-> Result<(), _>", "-> ()"];
+    /// S1's finding for the `lookup` implementer of [`REJECTS`], read against
+    /// [`RETURN`] bound to [`SESSION`].
+    const LOOKUP_FINDING: &str =
+        "app::auth::spec::Rejects: S1: app::auth::lookup's return type matches none of the verb's templates";
+    /// S1's finding for the `resume` implementer of [`REJECTS`], read against
+    /// [`RETURN`] bound to [`SESSION`].
+    const RESUME_FINDING: &str =
+        "app::auth::spec::Rejects: S1: app::auth::resume's return type matches none of the verb's templates";
+    /// S1's unmatchable line for the `restore` implementer of [`REJECTS`],
+    /// whose return does not parse.
+    const RESTORE_UNMATCHABLE: &str =
+        "app::auth::spec::Rejects: S1: app::auth::restore's return type could not be compared to the verb's templates";
+    /// The join's line for the `login` edge of [`REJECTS`], which no signature
+    /// in [`s1_signatures`] matches.
+    const LOGIN_UNJOINABLE: &str = "app::auth::spec::Rejects: app::auth::login matches no signature";
+    /// The join's line for the `check` edge of [`REJECTS`], which two
+    /// signatures in [`s1_signatures`] match.
+    const CHECK_AMBIGUOUS: &str = "app::auth::spec::Rejects: app::auth::check matches 2 signatures, ambiguous";
 
     /// The synthetic workspace root, as a path.
     fn root() -> &'static Path {
         Path::new(ROOT)
     }
 
-    /// A claim row with that name, actor and subject.
+    /// A claim row with that name, actor and subject, and none of the fields
+    /// only S1 reads: no object and no owner, not negated, and no templates.
     fn claim(name: &str, actor: &str, subject: &str) -> ClaimRow {
-        ClaimRow { name: name.to_string(), actor: actor.to_string(), subject: subject.to_string() }
+        ClaimRow {
+            name: name.to_string(),
+            actor: actor.to_string(),
+            subject: subject.to_string(),
+            object: String::new(),
+            owner: String::new(),
+            negated: false,
+            templates: Vec::new(),
+        }
+    }
+
+    /// A claim row for S1 with that name, object, owner and templates, naming
+    /// no actor and no subject, and not negated. A fixture that negates the
+    /// claim, or needs its actor or subject too, overrides the field with
+    /// struct-update syntax over this row.
+    fn s1_claim(name: &str, object: &str, owner: &str, templates: &[&str]) -> ClaimRow {
+        ClaimRow { object: object.to_string(), owner: owner.to_string(), templates: strings(templates), ..claim(name, "", "") }
     }
 
     /// An edge citing `spec` from `item`, declared in the workspace-relative
@@ -831,6 +1387,39 @@ mod tests {
     /// The entries of a JSON object written as a fixture.
     fn object(value: &Value) -> Map<String, Value> {
         value.as_object().cloned().unwrap_or_default()
+    }
+
+    /// `declared` with `returns` written as its return type.
+    fn returning(declared: Signature, returns: &str) -> Signature {
+        Signature { returns: Some(returns.to_string()), ..declared }
+    }
+
+    /// `written` parsed as the `syn` node a fixture needs; every fixture is
+    /// written to parse.
+    fn parsed<T: syn::parse::Parse>(written: &str) -> T {
+        syn::parse_str(written).expect("a fixture parses as the node it is written for")
+    }
+
+    /// Angle-bracketed path arguments, written as `written`.
+    fn angled(written: &str) -> syn::PathArguments {
+        syn::PathArguments::AngleBracketed(parsed(written))
+    }
+
+    /// The signatures S1's per-edge fixtures join against, all in [`FILE`]:
+    /// `open`, a method of `Session` returning `Self`, which reads as
+    /// [`SESSION`]; `lookup` and `resume`, whose returns match neither of
+    /// [`RETURN`]'s templates bound to it; `check`, declared twice, returning
+    /// neither; and `restore`, whose return does not parse. None is named
+    /// `login`.
+    fn s1_signatures() -> [Signature; 6] {
+        [
+            returning(method(FILE, "Session", "open", &["&str"]), "Self"),
+            returning(signature(FILE, "lookup", &[]), "Option<Session>"),
+            returning(signature(FILE, "resume", &[]), "Result<Account, Error>"),
+            returning(signature(FILE, "check", &[]), "Option<Session>"),
+            returning(signature(FILE, "check", &["u32"]), "Option<Session>"),
+            returning(signature(FILE, "restore", &[]), "Option<"),
+        ]
     }
 
     // ---- The subcommand takes no argument -----------------------------------------
@@ -915,34 +1504,54 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::AClaimLineParsesItsNameActorAndSubject)]
-    fn a_claim_line_parses_its_name_actor_and_subject() {
-        let output = "LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Password\tcrate::auth::login\tcrate::auth::Credentials\n\
-                      LID-DUMP\tCLAIM\tapp::store::spec::Keeps\tsave\tcrate::store::Record\tcrate::store::Store::save\tcrate::store::Store\t-> Result<(), String>\n\
-                      LID-DUMP\tCLAIM\tapp::store::spec::Answers\tanswer\t\t\t\t-> Option<{object}>\t-> Result<{object}, _>\n";
+    #[validates(spec::AClaimLineParsesItsNameRolesObjectOwnerAndNegation)]
+    fn a_claim_line_parses_its_name_roles_object_owner_and_negation() {
+        // Every stored field differs from every other and from the verb and the
+        // trigger, so a field read from the wrong position is a different row.
+        // The first line carries two templates, the second is negated and
+        // carries `*` alone, and the third is a free claim's: eight fields
+        // after `CLAIM`, its name, six empty and `false`, and no template.
+        let output = "LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Password\tcrate::auth::login\tcrate::auth::Credentials\tcrate::auth::Session\tcrate::auth\tfalse\t-> Result<{object}, _>\t-> {object}\n\
+                      LID-DUMP\tCLAIM\tapp::store::spec::Keeps\tfail\tcrate::store::Full\tcrate::store::save\tcrate::store::Store\tvariant@crate::store::Refusal::Full\tcrate::store::Refusal\ttrue\t*\n\
+                      LID-DUMP\tCLAIM\tapp::auth::spec::Free\t\t\t\t\t\t\tfalse\n";
+        let keeps = s1_claim(KEEPS, "variant@crate::store::Refusal::Full", "crate::store::Refusal", &["*"]);
         assert_eq!(
             parse_dump_lines(output),
             (
                 Vec::new(),
                 vec![
-                    claim(REJECTS, LOGIN, CREDENTIALS),
-                    claim(KEEPS, "crate::store::Store::save", "crate::store::Store"),
-                    claim("app::store::spec::Answers", "", ""),
+                    ClaimRow { actor: LOGIN.to_string(), subject: CREDENTIALS.to_string(), ..s1_claim(REJECTS, SESSION, AUTH, RETURN) },
+                    ClaimRow {
+                        actor: "crate::store::save".to_string(),
+                        subject: "crate::store::Store".to_string(),
+                        negated: true,
+                        ..keeps
+                    },
+                    claim("app::auth::spec::Free", "", ""),
                 ],
             ),
         );
     }
 
     #[test]
-    #[validates(spec::AClaimLineTooShortToCarryActorAndSubjectIsIgnored)]
-    fn a_claim_line_too_short_to_carry_actor_and_subject_is_ignored() {
+    #[validates(spec::AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored)]
+    fn a_claim_line_too_short_to_carry_its_roles_object_owner_and_negation_is_ignored() {
+        // Five, six and seven fields after `CLAIM` are too short; the eighth,
+        // the negation, completes the line.
+        let through_subject = "LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Password\tcrate::auth::login\tcrate::auth::Credentials";
         assert_eq!(
             [
-                claim_row_in("LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Password"),
-                claim_row_in("LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Password\t-> Result<(), String>"),
-                claim_row_in("LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Password\tcrate::auth::login\tcrate::auth::Credentials"),
+                claim_row_in(through_subject),
+                claim_row_in(&format!("{through_subject}\tcrate::auth::Session")),
+                claim_row_in(&format!("{through_subject}\tcrate::auth::Session\tcrate::auth")),
+                claim_row_in(&format!("{through_subject}\tcrate::auth::Session\tcrate::auth\tfalse")),
             ],
-            [None, None, Some(claim(REJECTS, LOGIN, CREDENTIALS))],
+            [
+                None,
+                None,
+                None,
+                Some(ClaimRow { actor: LOGIN.to_string(), subject: CREDENTIALS.to_string(), ..s1_claim(REJECTS, SESSION, AUTH, &[]) }),
+            ],
         );
     }
 
@@ -953,7 +1562,7 @@ mod tests {
                       LID-DUMP\tSPEC\tapp::auth::spec::Rejects\tapp/src/auth/spec.rs\t12\n\
                       LID-DUMP\tIMPL\tapp::auth::spec::Rejects\tapp::auth::login\tapp/src/auth/mod.rs\n\
                       LID-DUMP\tVALID\tapp::store::spec::Keeps\tapp::store::tests::keeps\tapp/src/store/mod.rs\n\
-                      LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Credentials\tcrate::auth::login\tcrate::auth::Credentials\n\
+                      LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Credentials\tcrate::auth::login\tcrate::auth::Credentials\t\t\tfalse\n\
                       LID-DUMP\tIMPL\tapp::auth::spec::Rejects\tapp::auth::login\n\
                       LID-DUMP\tIMPL\tapp::auth::spec::Rejects\tapp::auth::login\tapp/src/auth/mod.rs\textra\n\
                       LID-DUMP\tCLAIM\tapp::store::spec::Keeps\tfail\n\
@@ -1719,7 +2328,845 @@ mod tests {
         );
     }
 
+    // ---- S1: whether a claim is checked at all ------------------------------------
+
+    #[test]
+    #[validates(spec::ANegatedClaimHasNoS1Line)]
+    fn a_negated_claim_has_no_s1_line() {
+        // The second claim also leaves its object empty: negation is read
+        // before the binding gap.
+        assert_eq!(
+            [
+                s1_applicability(&ClaimRow { negated: true, ..s1_claim(REJECTS, SESSION, AUTH, RETURN) }),
+                s1_applicability(&ClaimRow { negated: true, ..s1_claim(REJECTS, "", AUTH, RETURN) }),
+            ],
+            [S1Gate::Skip, S1Gate::Skip],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AFreeVerbHasNoS1Line)]
+    fn a_free_verb_has_no_s1_line() {
+        assert_eq!(
+            [
+                s1_applicability(&s1_claim(REJECTS, SESSION, AUTH, &[])),
+                s1_applicability(&s1_claim(REJECTS, "", "", &["*"])),
+            ],
+            [S1Gate::Skip, S1Gate::Skip],
+        );
+    }
+
+    #[test]
+    #[validates(spec::ABindingGapAnswersNothingToBind)]
+    fn a_binding_gap_answers_nothing_to_bind() {
+        assert_eq!(
+            [
+                s1_applicability(&s1_claim(REJECTS, "", AUTH, RETURN)),
+                s1_applicability(&s1_claim(REJECTS, BACKEND, "", REJECT)),
+            ],
+            [S1Gate::NothingToBind, S1Gate::NothingToBind],
+        );
+    }
+
+    #[test]
+    #[validates(spec::ANonNegatedTemplatedClaimWithNoBindingGapAnswersApplies)]
+    fn a_non_negated_templated_claim_with_no_binding_gap_answers_applies() {
+        // `emit`'s templates need neither field, so leaving both empty is no gap.
+        assert_eq!(
+            [
+                s1_applicability(&s1_claim(REJECTS, SESSION, AUTH, RETURN)),
+                s1_applicability(&s1_claim(REJECTS, BACKEND, AUTH_ERROR, REJECT)),
+                s1_applicability(&s1_claim(REJECTS, "", "", EMIT)),
+            ],
+            [S1Gate::Applies, S1Gate::Applies, S1Gate::Applies],
+        );
+    }
+
+    #[test]
+    #[validates(spec::ATemplatedVerbsOwnTemplatesMakeS1Applicable)]
+    fn a_templated_verbs_own_templates_make_s1_applicable() {
+        // The last holds `*` beside a template, and so is not exactly `["*"]`.
+        assert_eq!(
+            [
+                s1_applies(&strings(RETURN)),
+                s1_applies(&strings(REJECT)),
+                s1_applies(&strings(EMIT)),
+                s1_applies(&strings(&["*", "-> ()"])),
+            ],
+            [true, true, true, true],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AFreeVerbsOwnTemplatesMakeS1Inapplicable)]
+    fn a_free_verbs_own_templates_make_s1_inapplicable() {
+        assert_eq!([s1_applies(&[]), s1_applies(&strings(&["*"]))], [false, false]);
+    }
+
+    #[test]
+    #[validates(spec::ATemplateNeedingAnAbsentObjectOrOwnerHasNothingToBind)]
+    fn a_template_needing_an_absent_object_or_owner_has_nothing_to_bind() {
+        // The third claim's first template needs nothing; its second needs the
+        // object the claim leaves empty.
+        let no_object = s1_claim(REJECTS, "", AUTH, RETURN);
+        let no_owner = s1_claim(REJECTS, BACKEND, "", REJECT);
+        let second_needs_it = s1_claim(REJECTS, "", AUTH, &["-> ()", "-> {object}"]);
+        assert_eq!(
+            [
+                s1_binding_gap(&no_object),
+                s1_binding_gap(&no_owner),
+                s1_binding_gap(&second_needs_it),
+                template_needs_absent_field("-> {object}", &no_object),
+                template_needs_absent_field("-> Result<_, {owner}>", &no_owner),
+            ],
+            [true, true, true, true, true],
+        );
+    }
+
+    #[test]
+    #[validates(spec::ATemplateWithItsNeededFieldPresentIsNotABindingGap)]
+    fn a_template_with_its_needed_field_present_is_not_a_binding_gap() {
+        // Each claim leaves empty the one field its template does not name, so a
+        // placeholder read against the other field answers `true`.
+        let object_only = s1_claim(REJECTS, SESSION, "", RETURN);
+        let owner_only = s1_claim(REJECTS, "", AUTH_ERROR, REJECT);
+        let neither = s1_claim(REJECTS, "", "", EMIT);
+        assert_eq!(
+            [
+                template_needs_absent_field("-> {object}", &object_only),
+                template_needs_absent_field("-> Result<{object}, _>", &object_only),
+                template_needs_absent_field("-> Result<_, {owner}>", &owner_only),
+                template_needs_absent_field("-> ()", &neither),
+            ],
+            [false, false, false, false],
+        );
+    }
+
+    #[test]
+    #[validates(spec::ATemplateWithBothFieldsPresentHasNoBindingGap)]
+    fn a_template_with_both_fields_present_has_no_binding_gap() {
+        assert_eq!(
+            [
+                s1_binding_gap(&s1_claim(REJECTS, SESSION, "", RETURN)),
+                s1_binding_gap(&s1_claim(REJECTS, BACKEND, AUTH_ERROR, REJECT)),
+                s1_binding_gap(&s1_claim(REJECTS, "", "", EMIT)),
+                s1_binding_gap(&s1_claim(REJECTS, SESSION, AUTH, &["-> ()", "-> Result<{object}, {owner}>"])),
+            ],
+            [false, false, false, false],
+        );
+    }
+
+    // ---- S1: binding a template ---------------------------------------------------
+
+    #[test]
+    #[validates(spec::AMarkIsStrippedBeforeTakingTheLastSegment)]
+    fn a_mark_is_stripped_before_taking_the_last_segment() {
+        // The first catches a body that stops at `unmarked`; the second, a body
+        // that never calls it, `last_segment` finding no `::` in `variant@B`.
+        assert_eq!([bound_field("variant@crate::a::B"), bound_field("variant@B")], ["B", "B"]);
+    }
+
+    #[test]
+    #[validates(spec::AFieldWithNoMarkIsUnchangedBeforeTakingItsLastSegment)]
+    fn a_field_with_no_mark_is_unchanged_before_taking_its_last_segment() {
+        assert_eq!([unmarked("crate::a::B"), unmarked("B"), unmarked("")], ["crate::a::B", "B", ""]);
+    }
+
+    #[test]
+    #[validates(spec::AMarkedFieldAnswersTheTextAfterTheMark)]
+    fn a_marked_field_answers_the_text_after_the_mark() {
+        assert_eq!(
+            [unmarked("variant@crate::a::B"), unmarked("fn@crate::auth::open"), unmarked("variant@B")],
+            ["crate::a::B", "crate::auth::open", "B"],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnObjectPlaceholderBecomesTheBoundObjectsLastSegment)]
+    fn an_object_placeholder_becomes_the_bound_objects_last_segment() {
+        // The object and the owner differ and neither is `_`: a swapped, a
+        // dropped or a wildcarded placeholder each answers something else.
+        let row = s1_claim(REJECTS, SESSION, AUTH_ERROR, RETURN);
+        let marked = s1_claim(REJECTS, "variant@crate::auth::Outcome::Opened", "crate::auth::Outcome", RETURN);
+        assert_eq!(
+            [
+                bound_template("-> Result<{object}, _>", &row),
+                bound_template("-> {object}", &row),
+                bound_template("-> Result<{object}, {owner}>", &row),
+                bound_template("-> {object}", &marked),
+            ],
+            ["-> Result<Session, _>", "-> Session", "-> Result<Session, AuthError>", "-> Opened"],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnOwnerPlaceholderBecomesTheBoundOwnersLastSegment)]
+    fn an_owner_placeholder_becomes_the_bound_owners_last_segment() {
+        // As above, the object and the owner differ and neither is `_`; the
+        // last claim's owner keeps the mark its object's link carried.
+        let row = s1_claim(REJECTS, BACKEND, AUTH_ERROR, REJECT);
+        let marked = s1_claim(REJECTS, BACKEND, "variant@crate::errors::AuthError", REJECT);
+        assert_eq!(
+            [
+                bound_template("-> Result<_, {owner}>", &row),
+                bound_template("-> Result<{object}, {owner}>", &row),
+                bound_template("-> Result<_, {owner}>", &marked),
+            ],
+            ["-> Result<_, AuthError>", "-> Result<Backend, AuthError>", "-> Result<_, AuthError>"],
+        );
+    }
+
+    // ---- S1: the return type an implementer is read as ----------------------------
+
+    #[test]
+    #[validates(spec::ANoWrittenReturnIsReadAsUnit)]
+    fn a_no_written_return_is_read_as_unit() {
+        // The last fixture writes a return, and it is read as written.
+        let emits = s1_claim(REJECTS, "", "", EMIT);
+        let returns = s1_claim(REJECTS, SESSION, AUTH, RETURN);
+        assert_eq!(
+            [
+                template_matches("-> ()", &emits, None),
+                template_matches("-> Result<(), _>", &emits, None),
+                template_matches("-> {object}", &returns, None),
+                template_matches("-> Result<{object}, _>", &returns, Some("Result<Session, Error>")),
+            ],
+            [TemplateVerdict::Match, TemplateVerdict::NoMatch, TemplateVerdict::NoMatch, TemplateVerdict::Match],
+        );
+    }
+
+    #[test]
+    #[validates(spec::ASelfReturnSubstitutesTheSignaturesOwner)]
+    fn a_self_return_substitutes_the_signatures_owner() {
+        // The second owner is written as `syn`'s printer spaces a generic path,
+        // and reads as its normalised last segment.
+        let open = method(FILE, "Session", "open", &["&str"]);
+        let generic = method(FILE, "crate :: auth :: Session < 'a >", "open", &["&str"]);
+        assert_eq!(
+            [
+                owner_matched_returns(&returning(open.clone(), "Self")),
+                owner_matched_returns(&returning(generic, "Result < Self , Error >")),
+                owner_matched_returns(&returning(open.clone(), "Option < u32 >")),
+                owner_matched_returns(&open),
+            ],
+            [
+                Some("Session".to_string()),
+                Some("Result < Session , Error >".to_string()),
+                Some("Option < u32 >".to_string()),
+                None,
+            ],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnOwnerlessSignaturesReturnIsUnchanged)]
+    fn an_ownerless_signatures_return_is_unchanged() {
+        let open = signature(FILE, "open", &["&str"]);
+        assert_eq!(
+            [owner_matched_returns(&returning(open.clone(), "Result < Session , Error >")), owner_matched_returns(&open)],
+            [Some("Result < Session , Error >".to_string()), None],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AWholeIdentifierSelfIsReplacedByTheOwner)]
+    fn a_whole_identifier_self_is_replaced_by_the_owner() {
+        assert_eq!(
+            [
+                self_substituted("Self", "Session"),
+                self_substituted("Box<Self>", "Session"),
+                self_substituted("&Self", "Session"),
+                self_substituted("Option<Self>", "Session"),
+                self_substituted("Result < Self , Self >", "Session"),
+                self_substituted("Result<Self, SelfRef>", "Session"),
+            ],
+            [
+                "Session",
+                "Box<Session>",
+                "&Session",
+                "Option<Session>",
+                "Result < Session , Session >",
+                "Result<Session, SelfRef>",
+            ],
+        );
+    }
+
+    #[test]
+    #[validates(spec::OnlyTheWholeIdentifierSelfIsReplaced)]
+    fn only_the_whole_identifier_self_is_replaced() {
+        assert_eq!(
+            [
+                self_substituted("SelfRef", "Session"),
+                self_substituted("TSelf", "Session"),
+                self_substituted("SelfDestruct", "Session"),
+                self_substituted("Option<TSelf>", "Session"),
+                self_substituted("Self_", "Session"),
+            ],
+            ["SelfRef", "TSelf", "SelfDestruct", "Option<TSelf>", "Self_"],
+        );
+    }
+
+    // ---- S1: the structural match -------------------------------------------------
+
+    #[test]
+    #[validates(spec::AParseFailureOnEitherSideIsUnmatchable)]
+    fn a_parse_failure_on_either_side_is_unmatchable() {
+        let unparseable = syn::parse_str::<syn::Type>("not(valid").ok();
+        assert_eq!(
+            [
+                parsed_verdict(unparseable.clone(), Some(parsed("String"))),
+                parsed_verdict(Some(parsed("String")), unparseable.clone()),
+                parsed_verdict(unparseable, syn::parse_str::<syn::Type>("Option<").ok()),
+            ],
+            [TemplateVerdict::Unmatchable, TemplateVerdict::Unmatchable, TemplateVerdict::Unmatchable],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AParsedPairIsMatchedStructurally)]
+    fn a_parsed_pair_is_matched_structurally() {
+        // The second pair is not equal: `_` matches `Error` only structurally.
+        assert_eq!(
+            [
+                parsed_verdict(Some(parsed("String")), Some(parsed("String"))),
+                parsed_verdict(Some(parsed("Result<Session, _>")), Some(parsed("Result<Session, Error>"))),
+            ],
+            [TemplateVerdict::Match, TemplateVerdict::Match],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AParsedPairThatDoesNotStructurallyMatchIsNoMatch)]
+    fn a_parsed_pair_that_does_not_structurally_match_is_no_match() {
+        assert_eq!(
+            [
+                parsed_verdict(Some(parsed("String")), Some(parsed("usize"))),
+                parsed_verdict(Some(parsed("Result<(), _>")), Some(parsed("io::Result<()>"))),
+            ],
+            [TemplateVerdict::NoMatch, TemplateVerdict::NoMatch],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnInferredTemplateMatchesAnyActualType)]
+    fn an_inferred_template_matches_any_actual_type() {
+        let inferred: syn::Type = parsed("_");
+        assert_eq!(
+            [
+                type_matches(&inferred, &parsed("String")),
+                type_matches(&inferred, &parsed("()")),
+                type_matches(&inferred, &parsed("&mut Session")),
+                type_matches(&inferred, &parsed("Option<Session>")),
+                type_matches(&inferred, &parsed("[u8; 4]")),
+                type_matches(&inferred, &parsed("_")),
+            ],
+            [true, true, true, true, true, true],
+        );
+    }
+
+    #[test]
+    #[validates(spec::DifferingTypeShapesNeverMatch)]
+    fn differing_type_shapes_never_match() {
+        assert_eq!(
+            [
+                type_matches(&parsed("Session"), &parsed("()")),
+                type_matches(&parsed("()"), &parsed("Session")),
+                type_matches(&parsed("&Session"), &parsed("Session")),
+                type_matches(&parsed("Session"), &parsed("&Session")),
+                type_matches(&parsed("Vec<u8>"), &parsed("[u8]")),
+            ],
+            [false, false, false, false, false],
+        );
+    }
+
+    #[test]
+    #[validates(spec::MatchingPathsCompareTheirLastSegmentAndArguments)]
+    fn matching_paths_compare_their_last_segment_and_arguments() {
+        // `Result<{object}, _>` bound to `Session`, against a matching return,
+        // one qualified differently, one with a different argument, and the
+        // alias `io::Result`, which takes one argument, not two. The two after
+        // `auth::Session` nest a tuple and a reference holding `_` in their arguments.
+        assert_eq!(
+            [
+                type_matches(&parsed("Result<Session, _>"), &parsed("Result<Session, Error>")),
+                type_matches(&parsed("Result<Session, _>"), &parsed("std::result::Result<Session, io::Error>")),
+                type_matches(&parsed("Result<Session, _>"), &parsed("Result<Account, Error>")),
+                type_matches(&parsed("Result<(), _>"), &parsed("io::Result<()>")),
+                type_matches(&parsed("Session"), &parsed("auth::Session")),
+                type_matches(&parsed("Result<(Session, _), _>"), &parsed("Result<(Session, Error), Error>")),
+                type_matches(&parsed("Option<&_>"), &parsed("Option<&Session>")),
+                path_matches(&parsed("Result<Session, _>"), &parsed("Result<Session, Error>")),
+                path_matches(&parsed("Result<(), _>"), &parsed("io::Result<()>")),
+            ],
+            [true, true, false, false, true, true, true, true, false],
+        );
+    }
+
+    #[test]
+    #[validates(spec::DifferingLastSegmentIdentifiersNeverMatch)]
+    fn differing_last_segment_identifiers_never_match() {
+        // The last two agree on their generic arguments or their first segment.
+        assert_eq!(
+            [
+                path_matches(&parsed("Session"), &parsed("Account")),
+                path_matches(&parsed("Result<Session, _>"), &parsed("Option<Session>")),
+                path_matches(&parsed("Session"), &parsed("Session::Account")),
+                path_matches(&parsed("Vec<u8>"), &parsed("Box<u8>")),
+                path_matches(&parsed("auth::Session"), &parsed("auth::Account")),
+            ],
+            [false, false, false, false, false],
+        );
+    }
+
+    #[test]
+    #[validates(spec::TheGenericArgumentPositionDispatchesOnPathArguments)]
+    fn the_generic_argument_position_dispatches_on_path_arguments() {
+        // The parenthesized arguments hold a type, `u32`, that is not answered.
+        let parenthesized = syn::PathArguments::Parenthesized(parsed("(u32) -> bool"));
+        let angle = angled("<'a, Session, Account>");
+        let (session, account): (syn::Type, syn::Type) = (parsed("Session"), parsed("Account"));
+        assert_eq!(
+            [generic_arguments(&syn::PathArguments::None), generic_arguments(&parenthesized), generic_arguments(&angle)],
+            [Vec::new(), Vec::new(), vec![&session, &account]],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AngleBracketedArgumentsExtractOnlyTypeArguments)]
+    fn angle_bracketed_arguments_extract_only_type_arguments() {
+        let mixed: syn::AngleBracketedGenericArguments = parsed("<'a, Session, 3, Account>");
+        let lifetimes: syn::AngleBracketedGenericArguments = parsed("<'a, 'b>");
+        let reordered: syn::AngleBracketedGenericArguments = parsed("<Account, { N }, Session>");
+        let (session, account): (syn::Type, syn::Type) = (parsed("Session"), parsed("Account"));
+        assert_eq!(
+            [angle_bracketed_types(&mixed), angle_bracketed_types(&lifetimes), angle_bracketed_types(&reordered)],
+            [vec![&session, &account], Vec::new(), vec![&account, &session]],
+        );
+    }
+
+    #[test]
+    #[validates(spec::UnequalGenericArgumentCountsNeverMatch)]
+    fn unequal_generic_argument_counts_never_match() {
+        // Each pair agrees wherever both have an argument: only the count tells
+        // them apart. The first is `Result<(), _>` against `io::Result<()>`.
+        assert_eq!(
+            [
+                arguments_match(&angled("<(), _>"), &angled("<()>")),
+                arguments_match(&angled("<Session, _>"), &angled("<Session, Error, u32>")),
+                arguments_match(&syn::PathArguments::None, &angled("<Session>")),
+                arguments_match(&angled("<_>"), &syn::PathArguments::None),
+            ],
+            [false, false, false, false],
+        );
+    }
+
+    #[test]
+    #[validates(spec::EqualCountGenericArgumentsMatchPairwise)]
+    fn equal_count_generic_arguments_match_pairwise() {
+        // The lifetime is no type argument, so the last pair is one type each.
+        assert_eq!(
+            [
+                arguments_match(&angled("<Session, _>"), &angled("<Session, Error>")),
+                arguments_match(&angled("<Session, Error>"), &angled("<Error, Session>")),
+                arguments_match(&angled("<_, Session>"), &angled("<Error, Account>")),
+                arguments_match(&syn::PathArguments::None, &syn::PathArguments::None),
+                arguments_match(&angled("<'a, Session>"), &angled("<Session>")),
+            ],
+            [true, false, false, true, true],
+        );
+    }
+
+    #[test]
+    #[validates(spec::MatchingTuplesCompareTheirElementsPairwiseIncludingUnit)]
+    fn matching_tuples_compare_their_elements_pairwise_including_unit() {
+        assert_eq!(
+            [
+                tuple_matches(&parsed("()"), &parsed("()")),
+                tuple_matches(&parsed("(Session, _)"), &parsed("(Session, Error)")),
+                tuple_matches(&parsed("(Session, Error)"), &parsed("(Session, Account)")),
+                tuple_matches(&parsed("(_, Session)"), &parsed("(Error, Account)")),
+            ],
+            [true, true, false, false],
+        );
+    }
+
+    #[test]
+    #[validates(spec::MismatchedTupleArityNeverMatches)]
+    fn mismatched_tuple_arity_never_matches() {
+        // The second pair agrees on every element both tuples hold.
+        assert_eq!(
+            [
+                tuple_matches(&parsed("()"), &parsed("(u32, bool)")),
+                tuple_matches(&parsed("(Session, _)"), &parsed("(Session, Error, u32)")),
+                tuple_matches(&parsed("(u32, bool)"), &parsed("()")),
+            ],
+            [false, false, false],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AReferenceMatchesOnlyWithTheSameMutability)]
+    fn a_reference_matches_only_with_the_same_mutability() {
+        // Every pair's inner types match: only the mutability tells them apart.
+        assert_eq!(
+            [
+                reference_matches(&parsed("&Foo"), &parsed("&mut Foo")),
+                reference_matches(&parsed("&mut Foo"), &parsed("&Foo")),
+                reference_matches(&parsed("&mut _"), &parsed("&Foo")),
+                reference_matches(&parsed("&_"), &parsed("&mut Foo")),
+            ],
+            [false, false, false, false],
+        );
+    }
+
+    #[test]
+    #[validates(spec::MatchingReferencesPeelToTheirInnerTypes)]
+    fn matching_references_peel_to_their_inner_types() {
+        // A lifetime is not the inner type, and `_` inside is read structurally.
+        assert_eq!(
+            [
+                reference_matches(&parsed("&Foo"), &parsed("&Foo")),
+                reference_matches(&parsed("&mut _"), &parsed("&mut Foo")),
+                reference_matches(&parsed("&Foo"), &parsed("&Bar")),
+                reference_matches(&parsed("&'a Session"), &parsed("&Session")),
+                reference_matches(&parsed("&Result<Session, _>"), &parsed("&Result<Session, Error>")),
+            ],
+            [true, true, false, true, true],
+        );
+    }
+
+    #[test]
+    #[validates(spec::UnhandledTypeShapesCompareByDerivedEquality)]
+    fn unhandled_type_shapes_compare_by_derived_equality() {
+        // `[_]` is not `[u8]`: `_` matches anything only where the matcher
+        // reads it, and it does not read inside a slice.
+        assert_eq!(
+            [
+                type_matches(&parsed("[u8; 4]"), &parsed("[u8; 4]")),
+                type_matches(&parsed("[u8; 4]"), &parsed("[u8; 8]")),
+                type_matches(&parsed("[_]"), &parsed("[u8]")),
+                type_matches(&parsed("!"), &parsed("!")),
+                type_matches(&parsed("*const u8"), &parsed("*mut u8")),
+                token_equal(&parsed("[u8; 4]"), &parsed("[u8; 4]")),
+                token_equal(&parsed("[u8]"), &parsed("[u16]")),
+            ],
+            [true, false, false, true, false, true, false],
+        );
+    }
+
+    // ---- S1: a signature's verdict and the lines it gives -------------------------
+
+    #[test]
+    #[validates(spec::AMatchOutranksAnUnmatchableTemplateWhichOutranksNoMatch)]
+    fn a_match_outranks_an_unmatchable_template_which_outranks_no_match() {
+        // `-> Option<` never parses. Each pair of templates is tried in both
+        // orders, so neither the first nor the last template decides.
+        let session = returning(signature(FILE, "open", &[]), "Session");
+        let optional = returning(signature(FILE, "lookup", &[]), "Option<Session>");
+        let reversed = s1_claim(REJECTS, SESSION, AUTH, &["-> {object}", "-> Result<{object}, _>"]);
+        let unparseable_first = s1_claim(REJECTS, SESSION, AUTH, &["-> Option<", "-> {object}"]);
+        let unparseable_last = s1_claim(REJECTS, SESSION, AUTH, &["-> {object}", "-> Option<"]);
+        assert_eq!(
+            [
+                s1_verdict(&s1_claim(REJECTS, SESSION, AUTH, RETURN), &session),
+                s1_verdict(&reversed, &session),
+                s1_verdict(&unparseable_first, &session),
+                s1_verdict(&unparseable_last, &session),
+                s1_verdict(&unparseable_first, &optional),
+                s1_verdict(&unparseable_last, &optional),
+            ],
+            [
+                TemplateVerdict::Match,
+                TemplateVerdict::Match,
+                TemplateVerdict::Match,
+                TemplateVerdict::Match,
+                TemplateVerdict::Unmatchable,
+                TemplateVerdict::Unmatchable,
+            ],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AJoinedSignatureThatMatchesIsNoS1Finding)]
+    fn a_joined_signature_that_matches_is_no_s1_finding() {
+        let row = s1_claim(REJECTS, SESSION, AUTH, RETURN);
+        assert_eq!(
+            s1_lines_for_verdict(TemplateVerdict::Match, &row, &edge(REJECTS, "app::auth::open", FILE)),
+            (Vec::new(), Vec::new(), Vec::new()),
+        );
+    }
+
+    #[test]
+    #[validates(spec::AJoinedSignatureThatDoesNotMatchIsAnS1Finding)]
+    fn a_joined_signature_that_does_not_match_is_an_s1_finding() {
+        let row = s1_claim(REJECTS, SESSION, AUTH, RETURN);
+        assert_eq!(
+            s1_lines_for_verdict(TemplateVerdict::NoMatch, &row, &edge(REJECTS, "app::auth::lookup", FILE)),
+            (strings(&[LOOKUP_FINDING]), Vec::new(), Vec::new()),
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnUnmatchableJoinedSignatureIsReportedNeverAFinding)]
+    fn an_unmatchable_joined_signature_is_reported_never_a_finding() {
+        let row = s1_claim(REJECTS, SESSION, AUTH, RETURN);
+        assert_eq!(
+            s1_lines_for_verdict(TemplateVerdict::Unmatchable, &row, &edge(REJECTS, "app::auth::restore", FILE)),
+            (Vec::new(), Vec::new(), strings(&[RESTORE_UNMATCHABLE])),
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnS1FindingNamesTheClaimAndImplementerVerbatim)]
+    fn an_s1_finding_names_the_claim_and_implementer_verbatim() {
+        assert_eq!(
+            [
+                s1_finding_text(&s1_claim(REJECTS, SESSION, AUTH, RETURN), &edge(REJECTS, "app::auth::lookup", FILE)),
+                s1_finding_text(&s1_claim(KEEPS, "", "", EMIT), &edge(KEEPS, "app::store::Store::save", OTHER_FILE)),
+            ],
+            [
+                "app::auth::spec::Rejects: S1: app::auth::lookup's return type matches none of the verb's templates",
+                "app::store::spec::Keeps: S1: app::store::Store::save's return type matches none of the verb's templates",
+            ],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnS1UnmatchableLineNamesTheClaimAndImplementerVerbatim)]
+    fn an_s1_unmatchable_line_names_the_claim_and_implementer_verbatim() {
+        assert_eq!(
+            [
+                s1_unmatchable_text(&s1_claim(REJECTS, SESSION, AUTH, RETURN), &edge(REJECTS, "app::auth::restore", FILE)),
+                s1_unmatchable_text(&s1_claim(KEEPS, "", "", EMIT), &edge(KEEPS, "app::store::Store::save", OTHER_FILE)),
+            ],
+            [
+                "app::auth::spec::Rejects: S1: app::auth::restore's return type could not be compared to the verb's templates",
+                "app::store::spec::Keeps: S1: app::store::Store::save's return type could not be compared to the verb's templates",
+            ],
+        );
+    }
+
+    // ---- S1: every citing edge, per claim -----------------------------------------
+
+    #[test]
+    #[validates(spec::AnUnjoinableEdgeGivesS1NothingToCheck)]
+    fn an_unjoinable_edge_gives_s1_nothing_to_check() {
+        // Both `check` signatures return a type neither template matches, so an
+        // edge read past its join would give findings.
+        let row = s1_claim(REJECTS, SESSION, AUTH, RETURN);
+        let signatures = s1_signatures();
+        assert_eq!(
+            [
+                s1_lines_for_edge(&row, &edge(REJECTS, "app::auth::login", FILE), &signatures, root()),
+                s1_lines_for_edge(&row, &edge(REJECTS, "app::auth::check", FILE), &signatures, root()),
+            ],
+            [
+                (Vec::new(), strings(&[LOGIN_UNJOINABLE]), Vec::new()),
+                (Vec::new(), strings(&[CHECK_AMBIGUOUS]), Vec::new()),
+            ],
+        );
+    }
+
+    #[test]
+    #[validates(spec::EachCitingEdgesNoMatchVerdictBecomesItsOwnS1Finding)]
+    fn each_citing_edges_no_match_verdict_becomes_its_own_s1_finding() {
+        let row = s1_claim(REJECTS, SESSION, AUTH, RETURN);
+        let edges = [edge(REJECTS, "app::auth::lookup", FILE), edge(REJECTS, "app::auth::resume", FILE)];
+        let signatures = s1_signatures();
+        let two_findings = (strings(&[LOOKUP_FINDING, RESUME_FINDING]), Vec::new(), Vec::new());
+        assert_eq!(s1_applies_lines(&row, &edges, &signatures, root()), two_findings);
+        assert_eq!(s1_lines_for(&row, &edges, &signatures, root()), two_findings);
+    }
+
+    #[test]
+    #[validates(spec::ANonCitingEdgeContributesNoS1Line)]
+    fn a_non_citing_edge_contributes_no_s1_line() {
+        // Citing this claim, `lookup`, `login` and `restore` would each give a
+        // line; here they cite another, alone and beside one citing this one.
+        let row = s1_claim(REJECTS, SESSION, AUTH, RETURN);
+        let lookup = edge(KEEPS, "app::auth::lookup", FILE);
+        let login = edge(KEEPS, "app::auth::login", FILE);
+        let restore = edge(KEEPS, "app::auth::restore", FILE);
+        let others = [lookup.clone(), login.clone(), restore.clone()];
+        let beside = [lookup, edge(REJECTS, "app::auth::resume", FILE), login, restore];
+        let signatures = s1_signatures();
+        let resume_alone = (strings(&[RESUME_FINDING]), Vec::new(), Vec::new());
+        assert_eq!(s1_applies_lines(&row, &others, &signatures, root()), (Vec::new(), Vec::new(), Vec::new()));
+        assert_eq!(s1_applies_lines(&row, &beside, &signatures, root()), resume_alone);
+        assert_eq!(s1_lines_for(&row, &others, &signatures, root()), (Vec::new(), Vec::new(), Vec::new()));
+        assert_eq!(s1_lines_for(&row, &beside, &signatures, root()), resume_alone);
+    }
+
+    #[test]
+    #[validates(spec::EveryCitingEdgeIsCheckedNotOnlyTheFirst)]
+    fn every_citing_edge_is_checked_not_only_the_first() {
+        // `open` returns `Self` on `Session`, which matches; the edges after it,
+        // and after the first finding, are read all the same.
+        let row = s1_claim(REJECTS, SESSION, AUTH, RETURN);
+        let open = edge(REJECTS, "app::auth::open", FILE);
+        let lookup = edge(REJECTS, "app::auth::lookup", FILE);
+        let match_then_miss = [open.clone(), lookup.clone()];
+        let miss_match_miss = [lookup, open, edge(REJECTS, "app::auth::resume", FILE)];
+        let signatures = s1_signatures();
+        let one_finding = (strings(&[LOOKUP_FINDING]), Vec::new(), Vec::new());
+        let two_findings = (strings(&[LOOKUP_FINDING, RESUME_FINDING]), Vec::new(), Vec::new());
+        assert_eq!(s1_applies_lines(&row, &match_then_miss, &signatures, root()), one_finding);
+        assert_eq!(s1_applies_lines(&row, &miss_match_miss, &signatures, root()), two_findings);
+        assert_eq!(s1_lines_for(&row, &match_then_miss, &signatures, root()), one_finding);
+        assert_eq!(s1_lines_for(&row, &miss_match_miss, &signatures, root()), two_findings);
+    }
+
+    #[test]
+    #[validates(spec::ASkippedClaimProducesNoS1Lines)]
+    fn a_skipped_claim_produces_no_s1_lines() {
+        // Wherever S1 applies, these edges give a finding, an unjoinable line
+        // and an unmatchable line.
+        let edges = [
+            edge(REJECTS, "app::auth::lookup", FILE),
+            edge(REJECTS, "app::auth::login", FILE),
+            edge(REJECTS, "app::auth::restore", FILE),
+        ];
+        let signatures = s1_signatures();
+        assert_eq!(
+            [
+                s1_lines_for(&ClaimRow { negated: true, ..s1_claim(REJECTS, SESSION, AUTH, RETURN) }, &edges, &signatures, root()),
+                s1_lines_for(&s1_claim(REJECTS, SESSION, AUTH, &[]), &edges, &signatures, root()),
+                s1_lines_for(&s1_claim(REJECTS, SESSION, AUTH, &["*"]), &edges, &signatures, root()),
+            ],
+            [
+                (Vec::new(), Vec::new(), Vec::new()),
+                (Vec::new(), Vec::new(), Vec::new()),
+                (Vec::new(), Vec::new(), Vec::new()),
+            ],
+        );
+    }
+
+    #[test]
+    #[validates(spec::ANothingToBindGateProducesExactlyOneUnmatchableLine)]
+    fn a_nothing_to_bind_gate_produces_exactly_one_unmatchable_line() {
+        // Wherever S1 applies, these edges give a finding, an unjoinable line
+        // and an unmatchable line: the claim answers one line, not one each.
+        let edges = [
+            edge(REJECTS, "app::auth::lookup", FILE),
+            edge(REJECTS, "app::auth::login", FILE),
+            edge(REJECTS, "app::auth::restore", FILE),
+        ];
+        let signatures = s1_signatures();
+        let line = strings(&["app::auth::spec::Rejects: S1: its verb's template has nothing to bind"]);
+        assert_eq!(
+            [
+                s1_lines_for(&s1_claim(REJECTS, "", AUTH, RETURN), &edges, &signatures, root()),
+                s1_lines_for(&s1_claim(REJECTS, BACKEND, "", REJECT), &edges, &signatures, root()),
+            ],
+            [(Vec::new(), Vec::new(), line.clone()), (Vec::new(), Vec::new(), line)],
+        );
+    }
+
+    #[test]
+    #[validates(spec::TheNothingToBindLineNamesTheClaimVerbatim)]
+    fn the_nothing_to_bind_line_names_the_claim_verbatim() {
+        assert_eq!(
+            [
+                s1_nothing_to_bind_text(&s1_claim(REJECTS, "", AUTH, RETURN)),
+                s1_nothing_to_bind_text(&s1_claim(KEEPS, BACKEND, "", REJECT)),
+            ],
+            [
+                "app::auth::spec::Rejects: S1: its verb's template has nothing to bind",
+                "app::store::spec::Keeps: S1: its verb's template has nothing to bind",
+            ],
+        );
+    }
+
+    // ---- S1 and S2, per claim -----------------------------------------------------
+
+    #[test]
+    #[validates(spec::CombiningKeepsEachDistinctUnjoinableLineOnce)]
+    fn combining_keeps_each_distinct_unjoinable_line_once() {
+        // The second pair holds its shared line in opposite orders; the third
+        // repeats a line within each list.
+        let logout = "app::auth::spec::Rejects: app::auth::logout matches no signature";
+        let [login, check] = [LOGIN_UNJOINABLE, CHECK_AMBIGUOUS];
+        assert_eq!(
+            [
+                combine_unjoinable(&strings(&[login, check]), &strings(&[login])),
+                combine_unjoinable(&strings(&[check, login, logout]), &strings(&[logout, login])),
+                combine_unjoinable(&strings(&[check, check, login]), &strings(&[login, login])),
+                combine_unjoinable(&[], &strings(&[login])),
+                combine_unjoinable(&strings(&[check]), &[]),
+            ],
+            [
+                strings(&[login, check]),
+                strings(&[logout, login, check]),
+                strings(&[login, login, check, check]),
+                strings(&[login]),
+                strings(&[check]),
+            ],
+        );
+    }
+
+    #[test]
+    #[validates(spec::PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines)]
+    fn per_claim_lines_composes_s1_and_s2_findings_with_their_deduped_unjoinable_lines() {
+        // The actor's own edge, `login`, joins no signature: S2-noun reads it
+        // alone and S1 reads it too, and its line appears once, first. S1 alone
+        // reads `check`, whose line follows though its edge comes first. `open`
+        // matches, `lookup` and `resume` do not, `restore`'s return does not
+        // parse, and the last edge cites another claim.
+        let row = ClaimRow { actor: LOGIN.to_string(), subject: CREDENTIALS.to_string(), ..s1_claim(REJECTS, SESSION, AUTH, RETURN) };
+        let edges = [
+            edge(REJECTS, "app::auth::check", FILE),
+            edge(REJECTS, "app::auth::open", FILE),
+            edge(REJECTS, "app::auth::lookup", FILE),
+            edge(REJECTS, "app::auth::login", FILE),
+            edge(REJECTS, "app::auth::resume", FILE),
+            edge(REJECTS, "app::auth::restore", FILE),
+            edge(KEEPS, "app::auth::lookup", FILE),
+        ];
+        assert_eq!(
+            claim_lines(&row, &edges, &s1_signatures(), PREFIX, root()),
+            PerClaimLines {
+                s1: strings(&[LOOKUP_FINDING, RESUME_FINDING]),
+                s2: Vec::new(),
+                unjoinable: strings(&[LOGIN_UNJOINABLE, CHECK_AMBIGUOUS]),
+                unmatchable: strings(&[RESTORE_UNMATCHABLE]),
+            },
+        );
+    }
+
+    #[test]
+    #[validates(spec::PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines)]
+    fn per_claim_lines_composes_s1_and_s2_findings_with_their_deduped_unjoinable_lines_with_no_actor() {
+        // With no actor, S2-noun's fallback reads every citing edge, as S1 does:
+        // the same two unjoinable lines, each once. No joined implementer takes
+        // `Credentials`, so S2-noun has a finding, and each list holds a line.
+        let row = ClaimRow { subject: CREDENTIALS.to_string(), ..s1_claim(REJECTS, SESSION, AUTH, RETURN) };
+        let edges = [
+            edge(REJECTS, "app::auth::login", FILE),
+            edge(REJECTS, "app::auth::lookup", FILE),
+            edge(REJECTS, "app::auth::check", FILE),
+            edge(REJECTS, "app::auth::restore", FILE),
+        ];
+        assert_eq!(
+            claim_lines(&row, &edges, &s1_signatures(), PREFIX, root()),
+            PerClaimLines {
+                s1: strings(&[LOOKUP_FINDING]),
+                s2: strings(&[
+                    "app::auth::spec::Rejects: S2-noun: the subject crate::auth::Credentials is in none of its implementers' parameter or receiver types",
+                ]),
+                unjoinable: strings(&[LOGIN_UNJOINABLE, CHECK_AMBIGUOUS]),
+                unmatchable: strings(&[RESTORE_UNMATCHABLE]),
+            },
+        );
+    }
+
     // ---- The exit status ----------------------------------------------------------
+
+    #[test]
+    #[validates(spec::TheDenyThresholdCountsS1AndS2FindingsTogether)]
+    fn the_deny_threshold_counts_s1_and_s2_findings_together() {
+        // S1's total alone, S2's alone, and both: neither addend is dropped.
+        assert_eq!([combined_total(3, 0), combined_total(0, 5), combined_total(2, 3)], [3, 5, 5]);
+    }
 
     #[test]
     #[validates(spec::FindingsAtWarnNeverFailTheRun)]
@@ -1737,11 +3184,15 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::FindingsAtDenyFailNamingTheTotal)]
-    fn findings_at_deny_fail_naming_the_total() {
-        for total in [3_usize, 12] {
-            let refused = conform_status(Level::Deny, total).expect_err("a nonzero total at deny is refused");
-            assert!(refused.contains(&total.to_string()), "{total}: {refused}");
-        }
+    #[validates(spec::FindingsAtDenyFailNamingTheCombinedTotal)]
+    fn findings_at_deny_fail_naming_the_combined_total() {
+        assert_eq!(
+            [conform_status(Level::Deny, 1), conform_status(Level::Deny, 3), conform_status(Level::Deny, 12)],
+            [
+                Err("1 S1+S2 findings at conformance level deny".to_string()),
+                Err("3 S1+S2 findings at conformance level deny".to_string()),
+                Err("12 S1+S2 findings at conformance level deny".to_string()),
+            ],
+        );
     }
 }

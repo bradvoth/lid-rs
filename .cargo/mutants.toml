@@ -39,6 +39,14 @@ exclude_re = [
     # See `cargo-lid-rs/src/conformance/lld.md` § Decisions & Alternatives,
     # "`empty_table`'s equivalent mutant".
     'conformance/mod\.rs.*\bempty_table\b',
+    # `conformance::empty_s1_lines`: of its mutants, exactly one,
+    # `(vec![], vec![], vec![])`, is equivalent to its body, so no test can
+    # ever distinguish them. Only that one mutant is excluded, so the rest
+    # stay measured: they are killed by the skip, match and fold-seed
+    # validators. See `cargo-lid-rs/src/conformance/lld.md` § Decisions &
+    # Alternatives, "`empty_s1_lines`'s equivalent mutant, same precedent as
+    # `empty_table`".
+    'conformance/mod\.rs.*\bempty_s1_lines\b.* with \(vec!\[\], vec!\[\], vec!\[\]\)$',
     # `conformance::dump`: the one subprocess call (a `cargo test` run),
     # holding no branch of the slice's own; no in-process test reaches a
     # subprocess. `conformance::outcome_of` and `conformance::report` compose

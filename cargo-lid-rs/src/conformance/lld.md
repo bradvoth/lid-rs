@@ -1,4 +1,4 @@
-# conformance — `cargo lid-rs conform` runs check 20 (S2) over the workspace
+# conformance — `cargo lid-rs conform` runs checks 19 (S1) and 20 (S2) over the workspace
 
 ## Context
 
@@ -8,8 +8,13 @@ below). README §4.7 (`README.md:862-872`) states two Tier 1 checks that read
 a claim's own content against the shape pass's signatures:
 
 - **S1 — Return shape contradicts the verb** (check 19): "An implementer's
-  return type matches none of the verb's templates." **Not this slice** —
-  Decision "SPLIT," below.
+  return type matches none of the verb's templates." **Was not this slice**
+  — Decision "SPLIT," below. **Superseded 2026-09-24 (step 6b): this document
+  now builds S1 too** — see "Amendment 2026-09-24 (step 6b): S1 — return
+  shape contradicts the verb," below. The quote above is checks 19/20's own
+  original README reading (`:871`, pre-three-role); S1 now reads the claim's
+  `object`/`owner`/`negated`/`templates` fields the three-role decision and
+  step 6a's dump widening add, not a bare "trigger."
 - **S2 — Trigger absent from the entry** (check 20): "For a claim with a
   trigger or condition clause, no implementer has the linked noun in its
   parameter types." **This slice.** **Superseded 2026-09-24 (step 5, change
@@ -18,18 +23,41 @@ a claim's own content against the shape pass's signatures:
   reading, kept for the record, not the current target.
 
 Both need `lid_rs_shape::signatures()`, discharged by slice 18
-(`lid-rs/src/outcome/lld.md:558-564`). This slice builds `run`, the config
+(`lid-rs/src/outcome/lld.md:558-564`). Change B built `run`, the config
 reader, the dump/parse, the crate-scope filter, the join, S2, and
-`conform_status` — everything S1 will need except the recursive `syn`
-matcher itself, which is `lld/conformance--s1`'s own change (Deferred,
-below). `conform` reports **S2 findings and unjoinable edges only** until
-that change lands; it never claims to check S1.
+`conform_status` — everything S1 needed except the recursive `syn` matcher
+itself. **Superseded 2026-09-24 (step 6b):** that matcher is this document's
+own new Behaviour amendment, below; `conform` reports **S1 findings, S2
+findings, and unjoinable/unmatchable edges** once this change lands — it no
+longer stops at S2.
 
-**What Part A transports.** `claim_dump_line` (`lid-rs/src/graph/mod.rs
-:221-237`) formats `LID-DUMP\tCLAIM\t{name}\t{verb}\t{trigger}\t{template}...`
-from `verb`/`trigger`/`templates` alone — **`object`/`owner` are not on the
-line** (`lid-rs/src/claim/mod.rs:69-74` carries them; `lid-rs/src/graph/
-lld.md:649-660` scopes the cut to conformance's own inputs). This slice reads
+## Amendment 2026-09-24 (step 6b): S1 lands, the SPLIT is discharged
+
+`lld/conformance--s1-roles`, off `lld/conformance--s2-roles` at `13a424a`
+(README `:871`; step 6b of the owner's three-role decision). The Decision
+"SPLIT" (below) is now **discharged**, not reversed: it correctly kept S1 off
+change B's own critical path while the three-role decision (actor/subject/
+object/owner) was still being cut into the graph; step 6a
+(`lld/graph--claim-object`, landed at `643e92d`, before this document's own
+fifth predictive review) widened the `CLAIM` dump line to carry `object`,
+`owner`, `negated` and the verb's own `templates` after `subject`, which is
+exactly what S1 needs and what change B correctly declined to wait for. The
+**PARKED** `lld/conformance--s1` draft
+(`1ef0231`, "wip: conformance--s1 Phase 1 draft — PARKED pending the owner's
+two-form trigger/object model") is superseded outright by this document, for
+the same reason change B superseded Part A/B/C's own trigger-reading S2
+prose: it predates the three-role model this workspace has since adopted.
+Its own six review findings are carried forward and resolved or shown moot
+below (Decisions, "Parked draft's review findings, resolved").
+
+**What Part A transports (historical — the line as it stood before change A,
+change B and step 6a each widened it further, all landed by this document's
+own fifth predictive review).** `claim_dump_line` (`lid-rs/src/graph/mod.rs
+:221-237`) formatted `LID-DUMP\tCLAIM\t{name}\t{verb}\t{trigger}\t{template}...`
+from `verb`/`trigger`/`templates` alone — under Part A, **`object`/`owner`
+were not yet on the line** (`lid-rs/src/claim/mod.rs:69-74` carried them;
+`lid-rs/src/graph/lld.md:649-660` scopes the cut to conformance's own
+inputs; step 6a has since added both, above). This slice reads
 only `name` and `trigger` off that line — `verb` and the variable-width
 `template` fields are S1's own inputs, not read or stored here (Decision,
 "`ClaimRow` carries only `name`/`trigger`"). `{object}`/`{owner}`'s own wildcard
@@ -123,6 +151,64 @@ the whole tree is added as a Phase 3 and Phase 4 exit check** (Shape,
 already is for this document, run against the code once it exists, so a
 mistake in this document's own reasoning is caught before Phase 5 rather
 than at the gate.
+
+**Amendment 2026-09-24 (step 6b) — PO rulings for this change:**
+
+1. **`ClaimRow` gains `object`, `owner`, `negated` and `templates`.** The
+   `CLAIM`-line guard becomes eight fields after `CLAIM` (through `negated`;
+   `templates` trails, zero-or-more). `AClaimLineParsesItsNameActorAndSubject`
+   and `AClaimLineTooShortToCarryActorAndSubjectIsIgnored` are renamed to
+   claims stating the full shape, direct `#[deprecated]` aliases at Phase 8,
+   never chained: `AClaimLineParsesItsNameAndTrigger` (change A's own alias,
+   still pointing at the first of these two) is repointed straight at this
+   document's own final name, not at the intermediate one it names today.
+2. **Which signature S1 reads. Superseded (R-S1-1, fifth predictive
+   review):** this item's own actor-matched/fallback reading is exactly what
+   README `:876` ("every implementer of a claim is checked, not just the
+   entry point") rules out — kept below for the historical record only. The
+   current design: S1 joins and checks **every** edge that cites the claim,
+   independently of whatever S2-op did or did not match (Behaviour, "Every
+   citing edge, independently of S2-op," above). ~~Where S2-op matched an
+   edge: that edge's own joined signature — the identical join S2-noun
+   already reads, not a second one. Where the claim names no actor: the
+   fallback over the claim's own uniquely-joined citing implementers,
+   satisfied when *any* matches, mirroring S2-noun's own fallback. Where
+   S2-op matched no edge (`Unmatched` or `NoInCrateEdge`): S1 answers
+   nothing — silent, the same as S2-noun.~~
+3. **Applicability.** A negated claim gets no S1 line. A free verb (`*` or
+   empty templates) gets no S1 line. A template needing `{object}`/`{owner}`
+   while that field is empty gets one "nothing to bind" line — never a
+   finding, never read as a wildcard.
+4. **Binding.** `{object}`/`{owner}` bind the field's own last path segment,
+   any leading `kind@` mark stripped first.
+5. **Matching** is structural `syn::Type` comparison, never token equality
+   except as the residual fallback: `_` matches anything; a path matches on
+   its last segment's identifier plus its generic arguments, pairwise, equal
+   counts required; a tuple (unit included) and a reference compare
+   structurally; every dispatch this needs (`PathArguments`, generic-argument
+   extraction, the count rule) is its own item and its own claim.
+   `syn`'s `extra-traits` feature is **enabled** (Decisions, "`syn`'s
+   `extra-traits` feature is enabled," below, R-S1-10 — reversing this
+   item's own original reading) — the fallback comparison uses `syn::Type`'s
+   own derived `PartialEq` directly; `quote` is not added to
+   `cargo-lid-rs/Cargo.toml` at all.
+6. **Level and total.** S1 shares `conformance.level` with S2 (README `:862`
+   scopes the whole of §4.7, both checks, to that one knob) and the exit
+   status is refused on `combined_total(s1_total, s2_total)` — `s1_total +
+   s2_total` (R-S1-6), the sum this document's own change-B text already
+   previewed ("Output and exit status," above), confirmed and claimed here
+   rather than left as a stray sentence. S1's own lines carry an `S1:` label,
+   in the style of `S2-op:`/`S2-noun:`.
+7. **The parked draft's six review findings** are each resolved or shown
+   moot (Decisions, "Parked draft's review findings, resolved," below).
+8. **Process** mirrors change B: uniform `todo!()` from Phase 3 to Phase 7
+   (S1, supersedes R5/V3, above, applies again — `conform` is still on no
+   phase-check's own path, reconfirmed by the same `grep -rn conform
+   cargo-lid-rs/src/phase/`, empty); phases 1 → 2 → 3 → 5 → 7, no Phase 4;
+   every claim sentence compiled as `#[derive(Spec)]` in a scratch crate
+   before this document reached a human; every new Shape row measured
+   against the real `lid_rs_shape::classify`/`check` in a scratch fixture
+   that also passes `cargo check`, holding the slice's own zero baseline.
 
 ## The shape-cleanliness design, and its crux
 
@@ -258,12 +344,13 @@ a path, so the function is a leaf — with two arms, safely under
 ### `cargo lid-rs conform`
 
 Takes no flag (`no_arguments`, above). Loads the project, computes `Config`,
-walks every library member, prints every S2 finding and every unjoinable
-edge, answers `Ok(())` or a refusal naming the total denying findings. **S1
-is not run and no output claims to be S1** — this slice's own scope
-(Decision "SPLIT"); `lld/conformance--s1` adds it to the same walk without
-touching `run`'s own signature or behaviour otherwise. Wired up at Phase 3 —
-"What lands by hand," below.
+walks every library member, prints every S1 finding, every S2 finding, and
+every unjoinable or unmatchable edge, answers `Ok(())` or a refusal naming
+the combined total of denying findings (`combined_total`, below — S1 plus
+S2). **S1 now runs and its own lines are labelled `S1:`** — this document's
+own change (Decision "SPLIT," discharged, above; `run`'s own signature is
+unchanged, only its body's own walk gains S1's own calls). Wired up at
+Phase 3 — "What lands by hand," below.
 
 ### Configuration: `[workspace.metadata.lid_rs.conformance]`
 
@@ -573,10 +660,21 @@ that first needs to pull a `&Signature` out of a `JoinOutcome`.
 
 ### S1 is not this slice
 
-Check 19 (S1) — the `syn::Type` structural matcher — is `lld/conformance
+**Superseded 2026-09-24 (step 6b).** This section is Part A/B/C's own SPLIT
+ruling, kept below as the historical record — S1 *was* out of scope until
+step 6a widened the dump line to carry `object`/`owner`/`negated`/`templates`.
+This document's own new section, below ("Amendment 2026-09-24 (step 6b): S1
+— return shape contradicts the verb"), builds it. Deferred item 1's own
+compacted design (below) is superseded by that section too — its `{object}`/
+`{owner}` → `_` wildcard reading is exactly the design flaw the parked draft's
+own lld-review caught (S1 could never fire for the `return` verb under it);
+the new section binds `{object}`/`{owner}` to the claim's own data instead,
+per README `:871`'s own words, "never read as a wildcard."
+
+Check 19 (S1) — the `syn::Type` structural matcher — was `lld/conformance
 --s1`'s own change, split out by PO ruling (Decision "SPLIT"). Its compacted
-design is Deferred item 1, below, so the shape it will take is recorded
-without this document owning any of its claims, code, or Shape rows yet.
+design was Deferred item 1, below, recorded without this document owning any
+of its claims, code, or Shape rows.
 
 ### S2: at most one finding per claim — and what a trigger names, here
 
@@ -1300,6 +1398,710 @@ lines, where each has one, are included in the answer — a fact a unit can
 still observe (a dropped half's own line missing from it), even though their
 relative order is not.
 
+### Amendment 2026-09-24 (step 6b): S1 — return shape contradicts the verb
+
+Check 19 (README `:871`): "an implementer's return type matches none of the
+verb's templates, with `{object}` bound to the claim's object type and never
+read as a wildcard." README `:876`, "On S1's scope," is explicit and
+controls over this document's own earlier, wrong reading (R-S1-1, below,
+reverses the PO's own prior ruling 2 — tenet 1, the spec follows reality it
+failed to predict, applies to this document's own prior draft too):
+"Every implementer of a claim is checked, not just the entry point" — one
+finding *per implementer*, not a single fallback verdict, and a leaf
+returning `Option<_>` on a `reject` path must fire wherever it is cited, not
+only where an actor happens to resolve. S1's own per-claim answer is
+therefore a **set**: one finding per citing edge whose joined signature does
+not match, an unmatchable line per citing edge whose signature could not
+even be compared, and — before either, and only once per claim — a
+claim-level "nothing to bind" line where the verb's own template needs data
+the claim does not carry. The four templated verbs, from
+`lid-rs-macros/lexicon.toml`: `return` (`["-> Result<{object}, _>", "->
+{object}"]`), `reject` (`["-> Result<_, {owner}>"]`), `emit`/`log` (`["->
+Result<(), _>", "-> ()"]`, no placeholder at all); every other verb's own
+template is `"*"` — a free claim, never checked. Today's workspace carries
+**zero** claims on a templated verb, in any library crate (Facts, below,
+measured 2026-09-24) — not the four this document's own earlier draft
+carried as unverified background.
+
+**Every citing edge, independently of S2-op (R-S1-1, reversing PO ruling
+2).** S1 does not read S2-op's own actor resolution at all, and has no
+"actor matched / fallback" split: every edge citing the claim
+(`cites_claim`, gathered from the crate's own edges exactly as S2-noun's own
+fallback already gathers them — `s2_noun_fallback`'s own `edges.iter()
+.filter(|edge| cites_claim(edge, claim))`, the identical gather, called
+again rather than shared, Decision "S1 reuses `join_for`/`join_outcome`,"
+below) is joined with `join_for`/`join_outcome` and checked **on its own**:
+- An unjoinable edge answers only its own join line, never a finding — the
+  same rule S2-noun's own edges already follow.
+- A joined signature whose verdict is `TemplateVerdict::NoMatch` answers
+  **one finding for that implementer**, naming the claim and that edge's own
+  `item` — never a claim-wide fallback finding naming no implementer at all.
+- A joined signature whose verdict is `TemplateVerdict::Unmatchable` answers
+  an S1 line for that implementer, never a finding.
+- A claim with zero joinable implementers — no citing edge at all, or every
+  citing edge unjoinable — answers no finding: this follows from the same
+  per-edge match with no separate rule of its own (an edge that never joins
+  a signature never reaches `s1_verdict` at all, so it can never produce a
+  finding), not a specially-coded empty-input case.
+
+S1 is otherwise wholly independent of S2-op's own actor resolution: there is
+no "S1 is silent where S2-op matched no edge" rule any more —
+`S2NounSkipsWhereS2OpMatchedNoEdge` remains true of S2-noun alone, and does
+not generalise to S1, which never reads `ActorJoin` at all. The per-*template*
+order within one signature is unaffected and kept exactly as designed below
+(`Match` outranks `Unmatchable` outranks `NoMatch`, `s1_verdict`'s own
+`.max()`) — it is observable with synthetic templates independently of how
+many edges a claim has, confirmed by the predictive review.
+
+**Applicability, before any signature is read (PO ruling 3).** Three claim-
+level gates, in order, each answered without looking at a single edge:
+
+```rust,ignore
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
+enum S1Gate {
+    /// Negated, or the verb's own templates are `"*"`/empty: not this
+    /// check's concern at all.
+    Skip,
+    /// The verb needs `{object}` or `{owner}` and the claim's own field is
+    /// empty: there is nothing to bind, and this is reported once, not
+    /// once per implementer.
+    NothingToBind,
+    /// Every implementer this claim's own edges reach is checked.
+    Applies,
+}
+
+fn s1_applicability(claim: &ClaimRow) -> S1Gate {
+    if claim.negated {
+        return S1Gate::Skip;
+    }
+    if !s1_applies(&claim.templates) {
+        return S1Gate::Skip;
+    }
+    if s1_binding_gap(claim) {
+        return S1Gate::NothingToBind;
+    }
+    S1Gate::Applies
+}
+```
+
+Each `if` has no `else`, so F1 fails on the first one regardless of which
+fires — a leaf by the same `s2_op_join`/`s2_noun_lines`-shaped guard trap
+already established, safe at any arm count. All three of `s1_applicability`'s
+own outcomes are claimed on `s1_applicability` itself, not only `Skip`
+(R-S1-4): the two `Skip` reasons are each already their own claim
+(`ANegatedClaimHasNoS1Line`/`AFreeVerbHasNoS1Line`, Claims, below), and
+`NothingToBind`/`Applies` each gain one too
+(`ABindingGapAnswersNothingToBind`/`ANonNegatedTemplatedClaimWithNoBindingGapAnswersApplies`,
+below) — every branch of a leaf that dispatches, exactly the dispatch/work
+rule's own "every decision must exist as a claim," applied to a leaf whose
+`if`-chain shape (not a `match`) does not exempt it. `s1_applies(templates: &[String])
+-> bool` is `!(templates.is_empty() || templates == ["*"])`, Deferred item 1's
+own leaf, unchanged. `s1_binding_gap(claim: &ClaimRow) -> bool` is
+`claim.templates.iter().any(|template| template_needs_absent_field(template,
+claim))`; `template_needs_absent_field(template: &str, claim: &ClaimRow) ->
+bool` is `(template.contains("{object}") && claim.object.is_empty()) ||
+(template.contains("{owner}") && claim.owner.is_empty())` — a bare `||`/`&&`
+expression, no admitted F1 tail, leaf regardless (the same shape
+`subject_satisfied_by`/`owner_satisfies` already are). `s1_nothing_to_bind_text
+(claim: &ClaimRow) -> String` fixes the one claim-level line's own wording:
+`format!("{}: S1: its verb's template has nothing to bind", claim.name)` —
+`format!` forces a leaf, own claim.
+
+**Binding: the last segment, marks stripped (PO ruling 4).** `{object}` and
+`{owner}` never bind the field's own raw text — a `variant@` mark can survive
+in `owner` (this document's own brief, "INPUTS AFTER STEP 6a"), and a path's
+own qualifying segments are not the noun a template means:
+
+```rust,ignore
+fn unmarked(field: &str) -> &str {
+    match field.split_once('@') {
+        Some((_, rest)) => rest,
+        None => field,
+    }
+}
+
+fn bound_field(field: &str) -> &str {
+    last_segment(unmarked(field))
+}
+```
+
+`unmarked`'s two arms are each a bare bound `&str` — not a call — so F2 fails
+on the first arm (the same trap `Join::Zero`'s bare arm, `without_method_owner`
+`'`s fallback arm, and `subject_noun`'s bound-`owner` arm already are), leaf
+regardless of its two-arm arity. **`unmarked` gains its own second claim,
+the marked arm (round-3 PO correction):** `AMarkedFieldAnswersTheTextAfterTheMark`,
+direct on `unmarked` itself, fixtured `unmarked("variant@crate::a::B")` →
+`"crate::a::B"` — `unmarked` is new code this amendment introduces, not
+pre-existing landed behaviour, so its own "actually strips when marked"
+direction needs its own claim and fixture the same as every other new
+function's both directions do (R-S1-14/R-S1-5a's own convention), beside the
+existing no-mark claim (S5, `AFieldWithNoMarkIsUnchangedBeforeTakingItsLastSegment`).
+`bound_field`'s tail, `last_segment
+(unmarked(field))`, is a single call whose own argument is a nested call —
+`resolved_actor`'s own exact shape, and its own exact rule: leaf via F3, a
+reference — here a plain value, same inadmissibility — to a call is not an
+admitted argument. `last_segment` is reused unchanged (Behaviour, "The join,"
+above); it is never called on a raw, marked field anywhere in this document
+except through `unmarked` first. **`AMarkIsStrippedBeforeTakingTheLastSegment`'s
+own validator carries two fixtures (round-3 PO correction: both, not one —
+the second predictive review's own A-11 ruling named only the first and
+reasoned backwards about the second):**
+
+1. `bound_field("variant@crate::a::B")` → `"B"`, the mark before a genuinely
+   multi-segment path, the same shape `` [`Backend`](variant@crate::AuthError::Backend) ``
+   already establishes as this codebase's own real mark syntax
+   (`lid-rs-macros/src/claim/lld.md:116`) — `unmarked` first strips to
+   `"crate::a::B"`, and only then does `last_segment` take the part after
+   its own final `::`, `"B"`. **Catches a body that skips `last_segment`**
+   (stops at `unmarked` alone, answering `"crate::a::B"` instead).
+2. `bound_field("variant@B")` → `"B"`, the mark before a bare identifier
+   with no further `::`. **Catches a body that skips `unmarked`** (calls
+   `last_segment` on the raw marked field directly): `last_segment
+   ("variant@B")` is `"variant@B"` unchanged — `rsplit_once("::")` finds no
+   `"::"` at all in that string, so the whole thing is returned, not `"B"`.
+
+Verified by direct computation, not assumed (A-11's own first draft asserted
+the opposite of both facts — that fixture 1 alone caught "skip `unmarked`"
+and that no fixture caught it at all — the general lesson `measure-with-an-
+instrument-that-sees-the-question` (workspace memory) already names). Neither
+fixture alone catches both wrong bodies: fixture 1's own mark sits entirely
+before the first `::`, so stripping it or not changes nothing `last_segment`
+can see; fixture 2 has no `::` at all, so skipping `last_segment` changes
+nothing `unmarked` already computed. Together, the two wrong bodies are each
+caught by one fixture the other does not need.
+
+**Bound templates: substitute, then structurally compare (PO ruling 5).**
+
+```rust,ignore
+fn bound_template(template: &str, claim: &ClaimRow) -> String {
+    template.replace("{object}", bound_field(&claim.object)).replace("{owner}", bound_field(&claim.owner))
+}
+
+fn template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> TemplateVerdict {
+    let bound = bound_template(template, claim);
+    let normalized = bound.strip_prefix("-> ").unwrap_or(&bound);
+    let actual = returns.unwrap_or("()");
+    let parsed_template = syn::parse_str::<syn::Type>(normalized).ok();
+    let parsed_actual = syn::parse_str::<syn::Type>(actual).ok();
+    parsed_verdict(parsed_template, parsed_actual)
+}
+```
+
+By the time `template_matches` runs, `s1_applicability` has already answered
+`Applies` — every placeholder this template could carry has a non-empty field
+to bind, so `bound_field` is never asked to bind emptiness here (own claim,
+below, is stated on `s1_binding_gap` directly, not re-derived here).
+`bound_template`'s own two chained `.replace` calls, and `template_matches`'s
+own inline `returns.unwrap_or("()")` — a written return of `None` reads as
+`()`, own claim — each force a leaf by the same nested-call-argument shape
+`bound_field` already established; neither is flow, so their `&str`/`&ClaimRow`
+parameters cost nothing. `syn::parse_str::<syn::Type>(..).ok()`, called twice,
+converts a parse failure to `None` rather than propagating `syn::Error` — this
+document reads no error detail, only whether parsing succeeded, so `Result`
+would carry a variant nothing here inspects. **`bound_template` gets its own
+two claims (R-S1-3):** `{object}` becomes the bound object's own last
+segment, and `{owner}` becomes the bound owner's, each independently — a
+fixture with `object` and `owner` set to two *different* names, neither `_`,
+is the validator both claims share the shape of: it fails wherever a
+template's own `.replace("{object}", ...)` is dropped, wherever `"{owner}"`
+is substituted with `_` instead of the bound owner, and wherever the two
+substitutions are swapped — three distinct wrong implementations one
+fixture already tells apart, none of them passing it by accident.
+
+**`Self` in a written return type reads as the signature's own owner
+(R-S1-9).** README's own worked example (an inherent `impl Session { fn
+open(..) -> Self }`, a `return` claim reading `object = "Session"`) is only
+honoured if `-> Self` is read as `-> Session` before matching — `Self` is
+never itself a noun a template's own `{object}`/`{owner}` could name, and
+`syn::Type`'s own path comparison in `path_matches` (below) would otherwise
+compare the literal identifier `Self` against the bound object's own name and
+always fail. **A trait's own default-bodied method reads `Self` as the
+trait's own name, not an implementing type's, and this is accepted as
+harmless (A-4, second predictive review):** `Signature.owner` for such a
+method is the trait's own name (`lid-rs-shape/src/lib.rs:701`), not any
+type that later implements the trait, since `owner_matched_returns` never
+distinguishes the two — both are just a `String`. A `-> Self` on a trait's
+own default body therefore substitutes the trait's own name, which the
+downstream comparison then most often answers `NoMatch` for against a
+claim naming a concrete implementing type — the safe failure direction (a
+missed match, never a false one), and README's own worked example, an
+inherent `impl`, is unaffected either way (Decision, "A trait's own
+default-bodied method...," below):
+
+```rust,ignore
+fn owner_matched_returns(signature: &Signature) -> Option<String> {
+    match (&signature.returns, &signature.owner) {
+        (Some(returns), Some(owner)) => Some(self_substituted(returns, &normalized_owner(owner))),
+        (returns, _) => returns.clone(),
+    }
+}
+
+fn self_substituted(returns: &str, owner: &str) -> String {
+    let is_boundary = |c: char| !(c.is_alphanumeric() || c == '_');
+    returns
+        .split_inclusive(is_boundary)
+        .map(|piece| {
+            let word = piece.trim_end_matches(is_boundary);
+            let rest = &piece[word.len()..];
+            if word == "Self" { format!("{owner}{rest}") } else { piece.to_string() }
+        })
+        .collect()
+}
+```
+
+Two own claims on `owner_matched_returns`: a signature carrying an owner
+substitutes it for `Self` (using `normalized_owner`, the same whitespace-
+and-generics-stripped, last-segment form S2-noun's own `owner_satisfies`
+already reads, so `-> Self` on `impl module::Session<'_>` reads `Session`,
+not the full path); a signature carrying no owner (a free function) answers
+its own written return unchanged — `Self` cannot appear there at all by
+Rust's own grammar, so there is nothing to substitute, not a gap this design
+declines to close. One own claim on `self_substituted` itself: only the
+*whole identifier* `Self` is replaced, not a substring of a longer one — a
+written return of `SelfDestruct` (or a generic parameter named `TSelf`)
+stays untouched, `split_inclusive` on non-identifier boundaries the same
+whole-token discipline `contains_noun`'s own word-splitting already uses,
+never a bare `.replace("Self", ..)` across the whole string. `s1_verdict`
+(below) calls `template_matches(template, claim,
+owner_matched_returns(signature).as_deref())` in place of
+`signature.returns.as_deref()` directly — the one call site this
+substitution changes.
+
+```rust,ignore
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Traceable)]
+enum TemplateVerdict {
+    NoMatch,
+    Unmatchable,
+    Match,
+}
+
+fn parsed_verdict(parsed_template: Option<syn::Type>, parsed_actual: Option<syn::Type>) -> TemplateVerdict {
+    match (parsed_template, parsed_actual) {
+        (Some(t), Some(a)) if type_matches(&t, &a) => matching_verdict(),
+        (Some(_), Some(_)) => nomatch_verdict(),
+        _ => unmatchable_verdict(),
+    }
+}
+```
+
+`parsed_verdict` is the genuine three-way decision (matched, no match,
+unreadable), written as a **named flow dispatcher**, Deferred item 1's own
+design, unchanged: every arm one zero-argument call
+(`matching_verdict()`/`nomatch_verdict()`/`unmatchable_verdict()`, each a
+bare unit-variant tail — a leaf on its own, called from an admitted arm
+regardless). **The guard costs nothing, and is not classifier-steering
+(finding 7).** `syn::Arm::guard` is never inspected by F2 ("every arm is a
+single call") — the guard is not what makes this admitted; the *arm's own
+body*, `matching_verdict()`, is what F2 reads, guard or none. The guard is
+here because it is the plain, idiomatic way to write "these two arms differ
+only by a runtime predicate over already-bound values" — the alternative, an
+`if`/`else` *inside* the arm's own body, would fail F2 outright (a block is
+not a single call), forcing three explicit match arms in its place for no
+reason but to dodge a guard; nothing about *this* shape was picked because a
+guard happens to be invisible to the checker, the same standard "No
+classifier-steering" already holds `join_outcome`/`type_matches` to.
+`Option<syn::Type>`, unwrapped, is `syn::Type` — absent from `DENIED`; the
+bare `TemplateVerdict` return is unchecked (never `Result`). `TemplateVerdict`
+derives `Traceable` (R-S1-8): `s1_lines_for_signature`'s own `verdict:
+TemplateVerdict` parameter position (below) is a claim's subject wherever
+one is stated on a specific arm, the same reason `ActorJoin`/`Join` already
+derive it — a claim linking `TemplateVerdict::NoMatch` as its own subject
+needs the type to be a workspace noun, not merely `PartialEq`.
+
+**`parsed_verdict`'s own three claims are fixtured to call it directly
+(round-3 PO correction): `parsed_verdict` is new code this amendment
+introduces, not pre-existing behaviour, so its own dispatch cannot be left
+to whatever `template_matches`'s own single fixture happens to reach.**
+`AParseFailureOnEitherSideIsUnmatchable`'s own validator calls
+`parsed_verdict` twice, direct: once with an unparseable template
+(`syn::parse_str::<syn::Type>("not(valid").ok()`, `None`) paired with a
+parseable actual, and once with a parseable template paired with an
+unparseable actual — both giving `TemplateVerdict::Unmatchable`, covering
+"either side," not only one. `AParsedPairIsMatchedStructurally`'s own
+validator calls `parsed_verdict` direct with a parsed template and actual
+that `type_matches` accepts (e.g. both `String`), answering
+`TemplateVerdict::Match`. `AParsedPairThatDoesNotStructurallyMatchIsNoMatch`'s
+own validator calls `parsed_verdict` direct with a parsed template and
+actual that `type_matches` refuses (e.g. `String` against `usize`),
+answering `TemplateVerdict::NoMatch`. The three fixtures together reach
+every one of `parsed_verdict`'s own three arms directly, so a swapped arm
+(e.g. `Match`/`NoMatch` transposed) or a guard dropped entirely is caught at
+`parsed_verdict` itself, not merely wherever `template_matches`'s own
+fixture happened to land.
+
+**The structural matcher (PO ruling 5, "matching"; finding 2, in full).**
+
+```rust,ignore
+fn type_matches(template: &syn::Type, actual: &syn::Type) -> bool {
+    match (template, actual) {
+        (syn::Type::Infer(_), _) => always_matches(),
+        (syn::Type::Path(templated), syn::Type::Path(written)) => path_matches(templated, written),
+        (syn::Type::Tuple(templated), syn::Type::Tuple(written)) => tuple_matches(templated, written),
+        (syn::Type::Reference(templated), syn::Type::Reference(written)) => reference_matches(templated, written),
+        _ => token_equal(template, actual),
+    }
+}
+```
+
+Five arms — `_` matching anything (own claim), a path, a tuple, a reference,
+and the fallback — each a single call on values the match already bound:
+**flow**, rule-A-exempt regardless of its own five-arm arity (verified,
+Shape, below). `always_matches() -> bool { true }` is the domain-typed-
+wrapper fix (`many_join`'s own trap) applied to a function that would
+otherwise need no parameter at all — it takes none, so nothing is at risk;
+it exists so the `Infer` arm's own body is a call, not a bare `true` literal,
+which `is_call` does not admit as an arm (Decision, "No classifier-steering,"
+extended). `path_matches`, `tuple_matches`, `reference_matches`, `token_equal`
+are each described next.
+
+```rust,ignore
+fn last_path_segment(path: &syn::Path) -> &syn::PathSegment {
+    path.segments.last().unwrap()
+}
+
+fn path_matches(templated: &syn::TypePath, written: &syn::TypePath) -> bool {
+    let template_segment = last_path_segment(&templated.path);
+    let written_segment = last_path_segment(&written.path);
+    template_segment.ident == written_segment.ident && arguments_match(&template_segment.arguments, &written_segment.arguments)
+}
+```
+
+`path_matches`'s own `&&` is no F1 tail, leaf regardless (`subject_satisfied_by`
+'s own shape); a syntactic path comparison, never a resolved one — constraint
+2's own carve-out, "classifying a body's shape, reading a signature's type
+tokens... is not resolution," applies to comparing two written paths' last
+segments exactly as it already does to `subject_noun`/`normalized_owner`. A
+type alias (`io::Result<T>`, one argument) is therefore never confused with
+`Result<T, E>` (two) — README's own named false positive, "loud, not silent,"
+undiminished by this design; `[workspace.metadata.lid_rs.conformance]
+aliases` remains the documented escape (Decision, "`aliases` is deferred,"
+above; S1 does not read it either — Deferred, below).
+
+**The `PathArguments` dispatch and the generic-argument extraction (finding
+2's own two named gaps, given their own item and claim each):**
+
+```rust,ignore
+fn angle_bracketed_types(angle: &syn::AngleBracketedGenericArguments) -> Vec<&syn::Type> {
+    angle.args.iter().filter_map(|argument| {
+        if let syn::GenericArgument::Type(inner) = argument { Some(inner) } else { None }
+    }).collect()
+}
+
+fn generic_arguments(arguments: &syn::PathArguments) -> Vec<&syn::Type> {
+    match arguments {
+        syn::PathArguments::None => Vec::new(),
+        syn::PathArguments::AngleBracketed(angle) => angle_bracketed_types(angle),
+        syn::PathArguments::Parenthesized(_) => Vec::new(),
+    }
+}
+
+fn arguments_match(template: &syn::PathArguments, written: &syn::PathArguments) -> bool {
+    let template_types = generic_arguments(template);
+    let written_types = generic_arguments(written);
+    template_types.len() == written_types.len() && template_types.iter().zip(written_types.iter()).all(|(t, w)| type_matches(t, w))
+}
+```
+
+`generic_arguments` is the three-way dispatch over `PathArguments` finding 2
+named as missing an item: `None` and `Parenthesized` (the `Fn(..) -> ..`
+bound syntax, never valid in a return-type position outside a `dyn`/`impl`
+context this crate's own paths do not reach through a bare `Type::Path`) both
+answer no type arguments; `AngleBracketed` delegates. `Vec::new()`, called
+with no arguments at all, is admitted regardless (nothing to check); all
+three arms single calls, **flow**, rule-A-exempt at three arms (verified,
+Shape, below). `angle_bracketed_types` is the generic-argument extraction:
+its own `.filter_map`'s closure keeps only `GenericArgument::Type`, dropping
+every lifetime and const argument, invisible to F3 the same way
+`parse_dump_lines`'s own two filters already are (not the chain's final
+call); **flow** (verified) — `.collect()`'s own zero explicit arguments cost
+nothing. `arguments_match` is the count rule finding 2 named as unclaimed:
+equal counts first (`io::Result<()>`, one argument, against `Result<(), _>`,
+two, fails here, before any pairwise comparison is even attempted — README's
+own named case, `:865`), then pairwise `type_matches` — a bare `&&`, no F1
+tail, leaf regardless.
+
+```rust,ignore
+fn tuple_matches(template: &syn::TypeTuple, written: &syn::TypeTuple) -> bool {
+    template.elems.len() == written.elems.len() && template.elems.iter().zip(written.elems.iter()).all(|(t, w)| type_matches(t, w))
+}
+```
+
+The same equal-count-then-pairwise shape as `arguments_match`, over a tuple's
+own elements rather than a path's own generic arguments — `()`, the unit
+type, is a tuple with zero elements, so two unit types agree trivially (both
+counts zero, the `.all()` over an empty pair vacuously `true`) — own claim,
+stated to include `()` by name since it is this crate's own most common
+tuple shape (`Result<(), _>`, `-> ()`).
+
+**The reference fix (finding 7's own "`&mut` is ignored silently"):**
+
+```rust,ignore
+fn reference_matches(template: &syn::TypeReference, written: &syn::TypeReference) -> bool {
+    template.mutability.is_some() == written.mutability.is_some() && type_matches(&template.elem, &written.elem)
+}
+```
+
+Mutability is compared *before* peeling to the inner type, not after and not
+at all — the parked draft's own gap: a template `&T` would have silently
+matched a written `&mut T`, or the reverse, since peeling straight to
+`type_matches(&template.elem, &written.elem)` never asked. Two own claims,
+one per half of the `&&`: mismatched mutability never matches, whatever the
+inner types; matching mutability defers to `type_matches` on the inner types,
+peeled.
+
+```rust,ignore
+fn token_equal(template: &syn::Type, actual: &syn::Type) -> bool {
+    template == actual
+}
+```
+
+The residual fallback, for every `syn::Type` variant `type_matches` does not
+name (`Array`, `Slice`, `Ptr`, `BareFn`, `TraitObject`, `ImplTrait`, `Never`,
+`Paren`, `Group`, `Verbatim`, and a template/actual pair of *different*
+variants — a template written as a path can never equal an actual tuple
+under `syn::Type`'s own derived `PartialEq`, so this arm also silently
+covers the honest "different shapes never match" case without a sixth
+explicit arm). `token_equal`'s own `&&`-free body is a single `==`
+comparison, no admitted F1 tail, leaf; `syn`'s own derived `PartialEq` —
+not a `quote`-rendered token string — is the comparison route (R-S1-10;
+Decision below, "`syn`'s `extra-traits` feature is enabled"), now that
+extra-traits is taken for its Debug/PartialEq benefit workspace-wide
+(below) — there is no remaining reason to hand-roll a rendering-based
+comparison once the derive already gives the same fact for free. `quote`
+is not added to `cargo-lid-rs/Cargo.toml` at all: nothing in this document
+renders tokens any more.
+
+**Reducing several templates to one verdict for one signature (PO ruling 5;
+finding 4's own "`.max()` precedence," now claimed).** R-S1-1 removes the
+second, *implementer*-folding level this document's own prior draft had here
+(`s1_verdict_of_outcome`/`s1_fallback_verdict`) — every implementer now gets
+its own verdict and its own line (above), so nothing folds several
+implementers' verdicts into one any more:
+
+```rust,ignore
+fn s1_verdict(claim: &ClaimRow, signature: &Signature) -> TemplateVerdict {
+    claim.templates.iter().map(|template| template_matches(template, claim, owner_matched_returns(signature).as_deref())).max().unwrap_or(TemplateVerdict::NoMatch)
+}
+```
+
+`TemplateVerdict`'s own declared order, `NoMatch < Unmatchable < Match`, read
+through `.max()`: own claim, stated once here — any template that matches
+wins outright (a verb like `return` names two templates; satisfying either
+is enough), else any template that could not be compared outranks a template
+that was read and legitimately did not, else no match. This is the one place
+in this design several *things* still reduce to one verdict: several
+templates of the *same* signature, never several signatures of the same
+claim. **Flow** (a single `.max().unwrap_or(...)` tail call,
+`TemplateVerdict::NoMatch` a bare bound path, admitted); its own
+`&Signature`/`&ClaimRow` parameters are domain, costing nothing once flow.
+`owner_matched_returns(signature)` (R-S1-9, above) replaces
+`signature.returns.as_deref()` as the actual-return text every template is
+compared against — the one call site that substitution changes.
+
+**Turning a verdict into lines (own claims throughout, mirroring `join_outcome`
+'s own three-way treatment and `s2_noun_finding_line`'s two-way one):**
+
+```rust,ignore
+fn s1_finding_text(claim: &ClaimRow, edge: &ImplEdge) -> String {
+    format!("{}: S1: {}'s return type matches none of the verb's templates", claim.name, edge.item)
+}
+
+fn s1_unmatchable_text(claim: &ClaimRow, edge: &ImplEdge) -> String {
+    format!("{}: S1: {}'s return type could not be compared to the verb's templates", claim.name, edge.item)
+}
+
+fn empty_s1_lines() -> (Vec<String>, Vec<String>, Vec<String>) {
+    (Vec::new(), Vec::new(), Vec::new())
+}
+
+fn s1_finding_lines(claim: &ClaimRow, edge: &ImplEdge) -> (Vec<String>, Vec<String>, Vec<String>) {
+    (vec![s1_finding_text(claim, edge)], Vec::new(), Vec::new())
+}
+
+fn s1_unmatchable_lines(claim: &ClaimRow, edge: &ImplEdge) -> (Vec<String>, Vec<String>, Vec<String>) {
+    (Vec::new(), Vec::new(), vec![s1_unmatchable_text(claim, edge)])
+}
+
+fn s1_lines_for_verdict(verdict: TemplateVerdict, claim: &ClaimRow, edge: &ImplEdge) -> (Vec<String>, Vec<String>, Vec<String>) {
+    match verdict {
+        TemplateVerdict::Match => empty_s1_lines(),
+        TemplateVerdict::NoMatch => s1_finding_lines(claim, edge),
+        TemplateVerdict::Unmatchable => s1_unmatchable_lines(claim, edge),
+    }
+}
+
+fn s1_lines_for_signature(claim: &ClaimRow, edge: &ImplEdge, signature: &Signature) -> (Vec<String>, Vec<String>, Vec<String>) {
+    s1_lines_for_verdict(s1_verdict(claim, signature), claim, edge)
+}
+```
+
+The triple `(findings, unjoinable, unmatchable)` is this document's own
+per-claim S1 shape — `unjoinable` carried alongside so the per-edge walk
+(next) can return one tuple type throughout. Every tuple-tail helper above is
+a leaf via F1 (a tuple is not an admitted form, the same shape
+`s2_noun_via_actor`'s own `(Option<String>, Vec<String>)` already is);
+`s1_lines_for_verdict` is a three-arm dispatch, every arm a single call on a
+*bound parameter* — **flow**, rule-A-exempt at three arms, and the one
+function where `TemplateVerdict` is a parameter rather than a return type,
+its own `verdict: TemplateVerdict` position the claim-subject slot R-S1-8's
+`Traceable` derive is for (above). `s1_lines_for_signature` composes
+`s1_verdict`/`s1_lines_for_verdict`, a single call passed straight to
+another — leaf via F3 (the same nested-call-argument shape `bound_field`
+already is), carrying no claim of its own (one claim, one deciding leaf: the
+verdict-to-lines mapping is `s1_lines_for_verdict`'s own fact, not a second
+one restated by the function that merely computes the verdict first).
+
+**Every citing edge, checked on its own (R-S1-1, replacing the actor/fallback
+split this document's own prior draft wrongly proposed):**
+
+```rust,ignore
+fn unjoinable_s1_lines(line: String) -> (Vec<String>, Vec<String>, Vec<String>) {
+    (Vec::new(), vec![line], Vec::new())
+}
+
+fn s1_lines_for_edge(claim: &ClaimRow, edge: &ImplEdge, signatures: &[Signature], root: &Path) -> (Vec<String>, Vec<String>, Vec<String>) {
+    match join_outcome(join_for(edge, signatures, root), claim, edge) {
+        JoinOutcome::Unjoinable(line) => unjoinable_s1_lines(line),
+        JoinOutcome::Signature(signature) => s1_lines_for_signature(claim, edge, signature),
+    }
+}
+```
+
+An unjoinable edge answers only that edge's own join line, never a finding
+— own claim, the identical reading `AnUnjoinableActorEdgeReportsOnlyTheUnjoinableLine`
+already states for S2-noun, restated here because it is a different
+function's own observation (R11), now about *any* citing edge, not only the
+one S2-op happened to resolve. `s1_lines_for_edge` is a leaf: its own match
+*subject*, `join_outcome(join_for(edge, signatures, root), claim, edge)`,
+nests a call (`join_for(..)`) inside a call's own argument — verified, not
+argued (Decision, "Shape rows verified against the real classifier," below):
+the real classifier answers `first_failed: Some(3)` here, one rule later
+than `s2_noun_via_actor`'s own `Some(2)` — that function's *second arm* is
+already a block (failing F2 first); this one's two arms are each a single
+admitted call, so F2 passes and F3 is reached next, failing on the nested-
+call scrutinee — a fact this document would not have gotten right by hand
+(Decision, extended). This is the exact body the prior draft's own
+`s1_via_actor` already had; R-S1-1 renames it and calls it once per citing
+edge instead of once for the actor's own edge alone — no new shape risk, the
+same function under a name that no longer says "actor."
+
+**Folding every citing edge's own lines into the claim's one answer
+(R-S1-1):**
+
+```rust,ignore
+fn merge_s1_lines(mut into: (Vec<String>, Vec<String>, Vec<String>), one: (Vec<String>, Vec<String>, Vec<String>)) -> (Vec<String>, Vec<String>, Vec<String>) {
+    into.0.extend(one.0);
+    into.1.extend(one.1);
+    into.2.extend(one.2);
+    into
+}
+
+fn s1_applies_lines(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], root: &Path) -> (Vec<String>, Vec<String>, Vec<String>) {
+    edges
+        .iter()
+        .filter(|edge| cites_claim(edge, claim))
+        .map(|edge| s1_lines_for_edge(claim, edge, signatures, root))
+        .fold(empty_s1_lines(), merge_s1_lines)
+}
+
+fn s1_lines_for(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], root: &Path) -> (Vec<String>, Vec<String>, Vec<String>) {
+    match s1_applicability(claim) {
+        S1Gate::Skip => empty_s1_lines(),
+        S1Gate::NothingToBind => nothing_to_bind_lines(claim),
+        S1Gate::Applies => s1_applies_lines(claim, edges, signatures, root),
+    }
+}
+```
+
+(`nothing_to_bind_lines(claim: &ClaimRow) -> (Vec<String>, Vec<String>,
+Vec<String>)` is `(Vec::new(), Vec::new(), vec![s1_nothing_to_bind_text
+(claim)])`, a tuple-tail leaf, defined beside `s1_applicability` above.)
+`s1_lines_for` no longer takes an `Option<ActorJoin>` at all — S1 reads
+nothing S2-op computed (R-S1-1) — so its own signature drops that parameter
+outright rather than accepting and ignoring it; `claim_lines` (below) is
+updated the same way. `s1_applies_lines` gathers every one of the claim's
+own citing edges exactly as `s2_noun_fallback`'s own `edges.iter().filter
+(|edge| cites_claim(edge, claim))` already does — called again on the same
+edges rather than sharing one gathered `Vec` (Decision, "S1 reuses
+`join_for`/`join_outcome`," below, extended to this gather too, for the
+identical reason: a pure filter reproduces the identical output, not a
+second implementation), maps each to `s1_lines_for_edge`'s own three-tuple,
+and folds them into one with `merge_s1_lines` — a plain concatenation, not a
+dedupe (a claim's own two distinct citing edges that both fail keep two
+distinct findings; only the cross-check unjoinable line against S2-noun's
+own, below, is ever deduped). **Zero joinable implementers give no
+finding** by construction: a claim citing no edge folds an empty iterator
+into `empty_s1_lines()` unchanged, and a claim whose every citing edge is
+unjoinable only ever reaches `unjoinable_s1_lines`, never
+`s1_lines_for_signature` — there is no third, separately-coded "nothing
+joined" rule for `merge_s1_lines`/`s1_applies_lines` to get wrong. Neither
+function carries a claim of its own: `merge_s1_lines` states no fact beyond
+what `Vec::extend` already means, and `s1_applies_lines`'s only fact —
+"every citing edge is checked, not only one" — is README `:876`'s own
+sentence, already the claim on `cites_claim`/`s1_lines_for_edge`'s own
+citation, not a third restatement of it (one claim, one deciding leaf).
+`s1_lines_for` is a three-arm dispatch over `S1Gate`, every arm one call,
+**flow**, rule-A-exempt.
+
+**Combining S1's own unjoinable lines with S2-noun's (PO ruling 2's own
+closing sentence; finding 1, resolved; wording corrected, R-S1-2).** S1's
+per-edge walk calls `join_for`/`join_outcome` again over edges S2-noun's own
+`s2_noun_via_actor`/`s2_noun_fallback` already joined (Decision, "S1 reuses
+`join_for`/`join_outcome`, not a shared value," below) — both checks are pure
+functions of the same claim and the same edges, so where a join genuinely
+fails, S1 and S2-noun reach the *identical* `JoinOutcome::Unjoinable(text)`,
+and `unjoinable_zero`/`unjoinable_many`'s own text carries no per-check label
+(Behaviour, "The join," above) — byte-identical lines from both checks for
+the same claim and edge. The parked draft's own keep-first dedupe inside
+`outcome_of` was exactly this problem, solved as an unclaimed, unmeasured
+decision (finding 1) that also collapsed a same-pass duplicate a claim never
+licensed removing. Here it is a named leaf with its own claim instead — **new code, first
+written by this document (A-3, second predictive review corrects the prior
+text's "already landed" framing): nothing like `combine_unjoinable` exists on
+main today** (`conform`'s landed `s2_of`/`outcome_of`, above, simply
+`.chain()`s the two halves at line 663 with no dedupe step at all — S1 itself
+does not exist pre-this-document, so there was never anything for S2 alone to
+dedupe against). "Parked finding 1" names a defect the PARKED, never-merged
+draft's *own* review found in *its own*, different, inline keep-first dedupe
+inside its own `outcome_of` — a different function, on a branch that was
+itself abandoned, not a version of `combine_unjoinable` that reached main.
+This document's `combine_unjoinable` is this defect's first-ever fix, settled
+here, not a rework of prior landed behaviour:
+
+```rust,ignore
+fn combine_unjoinable(s1: &[String], s2_noun: &[String]) -> Vec<String> {
+    let extra: Vec<String> = s1.iter().filter(|line| !s2_noun.contains(line)).cloned().collect();
+    let mut combined = s2_noun.to_vec();
+    combined.extend(extra);
+    combined
+}
+```
+
+Own claim, stating exactly what this body does and no more (R-S1-2): the
+answer is `s2_noun`'s own lines, in `s2_noun`'s own order, followed by each
+of `s1`'s own lines that `s2_noun` does not already contain, in `s1`'s own
+order — a duplicate *within* either input list is kept as many times as it
+appears (this body never dedupes one list against itself, only `s1` against
+`s2_noun`), and no line `s2_noun` already carries is ever repeated from
+`s1`. The fixture: a claim whose actor resolves to one specific citing edge
+(so S2-noun's own via-actor path reads that edge alone) while the claim also
+has *other* citing edges beyond it — under R-S1-1's own per-edge design, S1
+checks all of them, so it can answer more lines than S2-noun ever does for
+the same claim. Two shapes of that fixture exercise `combine_unjoinable`
+directly, and a third exercises it through `claim_lines` (below), the
+composition the order is "now observable through" (R-S1-2): the actor's own
+edge unjoinable makes S2-noun and S1 report the identical line for it
+(deduped to one), while S1's *other* citing edges each contribute their own,
+genuinely new, line after it.
+`combine_unjoinable` takes slices (`&[String]`, the same shape `run`'s own
+`args` already is, invisible to `DENIED`), never owned `Vec<String>` — a
+`Vec<String>` parameter would unwrap to `String`, denied, the one real risk
+this design avoids by taking a reference instead of ownership; **verified,
+not argued** (Shape, below): the real classifier answers leaf,
+`first_failed: Some(1)` (a bare `combined` tail, not a call), so the point is
+moot in practice, but the parameter shape is chosen so it stays moot under a
+future edit too.
+
 ### Facts (step 5, change B measurement)
 
 **Method.** For each library crate (`lid-rs`, `cargo-lid-rs`, `lid-rs-shape`,
@@ -1404,6 +2206,128 @@ risks a second, divergent implementation of the exact join constraint 2
 already governs). S2-noun's own real numbers are measured at Phase 7, by
 `cargo lid-rs conform` itself once it exists — not guessed at here.
 
+### Facts (S1) — measured 2026-09-24, `lld/conformance--s1-roles` on `643e92d`
+
+**Measured, not estimated (PO instruction, 2026-09-24).** Step 6a
+(`lld/graph--claim-object`) has landed on `main` at `643e92d`: the `CLAIM`
+line now carries `object`, `owner` and `negated` after `subject`, so S1's own
+applicability and matching can both be run for real rather than described as
+a method only. Unlike S2-noun's own Facts (above), which stops at a Python
+script because computing S2-noun's real join honestly needs `syn` and this
+document declined to reimplement it twice, the PO's own instruction here is
+the opposite: build the scratch crate and run the real join and the real
+`syn` matcher, function by function, exactly as this document's own sketches
+write them (Behaviour, above) — the risk constraint 2 actually forbids is a
+*second, divergent* implementation of name resolution, not a faithful
+transcription of a design already reviewed here, run once as a rehearsal.
+
+**Method, as run.** Two steps, both from this worktree:
+
+1. **The dump.** For each library crate (`lid-rs`, `cargo-lid-rs`,
+   `lid-rs-shape`, `lid-rs-pipeline`): `LID_DUMP=1 cargo test -q -p <pkg>
+   --lib -- --exact intent_graph::registry_dump_for_tooling --nocapture
+   2>/dev/null | grep '^LID-DUMP'`, captured to a file per crate. Confirmed
+   on the real output, not assumed: a package's own dump carries every claim
+   and edge reachable from *its own test binary's* full dependency closure,
+   not only its own crate — `lid-rs-pipeline`'s own dump alone names 914
+   `CLAIM` lines under four different crate prefixes (`cargo_lid_rs`,
+   `lid_rs`, `lid_rs_pipeline`, `lid_rs_shape`), because it depends on all
+   three. `owned_by_crate` (already landed) is therefore load-bearing, not
+   optional, exactly as `outcome_of`'s own real body already scopes both
+   `claims` and `edges` by it (`conformance/mod.rs:673,676`) — this
+   measurement scopes both the same two ways, not claims alone.
+2. **The mirror.** A scratch binary crate, `scratchpad/s1facts/mirror`,
+   depending on `lid-rs-shape` by path and on `syn`/`quote` (workspace
+   versions), transcribing every S1 function this document sketches
+   (`s1_applicability`, `s1_applies`, `s1_binding_gap`,
+   `template_needs_absent_field`, `unmarked`/`bound_field`/`bound_template`,
+   `normalized_owner`/`self_substituted`/`owner_matched_returns` (R-S1-9),
+   `template_matches`, `parsed_verdict`, `type_matches`, `path_matches`,
+   `generic_arguments`/`angle_bracketed_types`/`arguments_match`,
+   `tuple_matches`, `reference_matches`, `token_equal`, `s1_verdict`,
+   `s1_lines_for_verdict`/`s1_lines_for_signature`/`s1_lines_for_edge`/
+   `merge_s1_lines`/`s1_applies_lines`/`s1_lines_for` (R-S1-1's own per-edge
+   walk, replacing the actor/fallback split this document's own earlier draft
+   wrongly had), and the text-forming leaves) verbatim from the `rust,ignore`
+   blocks above, beside the already-**landed** join functions copied
+   unchanged from `conformance/mod.rs` (`join_for`, `matching_signatures`,
+   `zero_join`/`one_join`/`many_join`, `join_outcome`,
+   `unjoinable_zero`/`unjoinable_many`, `joined_signature`,
+   `unjoinable_line_of`, `cites_claim`, `owned_by_crate`,
+   `crate_module_prefix`, `last_segment`, `rebased`) — the same join S1
+   reuses a second time (Decision, "S1 reuses `join_for`/`join_outcome`,"
+   below), read from source rather than re-derived. For each crate: parse
+   the captured dump, scope claims and edges by `owned_by_crate`, call
+   `lid_rs_shape::signatures(&crate_root)` for that crate's own root, then
+   run `s1_applicability` over every own claim and, for each `Applies`,
+   `s1_applies_lines` over every one of the claim's own citing edges (R-S1-1
+   — no `s2_op_join` at all, S1 reads nothing S2-op computed) — the identical
+   call sequence `s1_lines_for` documents above. Re-run after R-S1-1's
+   redesign, against the identical captured dumps: **unchanged**, still zero
+   `Applies` everywhere (the redesign only changes what happens once
+   `Applies` fires, which today never happens). Before trusting a real-data
+   result, an
+   11-case self-test (not workspace data, `mod matcher_self_test` in the
+   same scratch crate) exercises each templated verb's own two templates
+   (`return` via both `Result<{object}, _>` and bare `{object}`, `reject`
+   via `Result<_, {owner}>`, `emit`/`log` via `Result<(), _>` and bare `()`
+   including the "no written return reads as `()`" rule), the mutability
+   check (`&mut Foo` vs `&Foo`), the generic-argument count rule
+   (`io::Result<()>` vs `Result<(), _>`), an unparseable actual return
+   (`Unmatchable`), and mark-stripping (`Level::Deny@Level` binds `Level`)
+   — all eleven pass, `cargo test -q` in the scratch crate.
+
+**Result.** Zero templated-verb claims exist in this workspace today, in any
+of the four library crates — not four:
+
+| Crate | Own claims | Negated (Skip) | Free-or-`"*"` verb (Skip) | Nothing-to-bind | Applies |
+|---|---|---|---|---|---|
+| `lid-rs` | 200 | 36 | 164 | 0 | 0 |
+| `cargo-lid-rs` | 662 | 5 | 657 | 0 | 0 |
+| `lid-rs-shape` | 35 | 0 | 35 | 0 | 0 |
+| `lid-rs-pipeline` | 17 | 0 | 17 | 0 | 0 |
+| **Total** | **914** | **41** | **873** | **0** | **0** |
+
+With zero `Applies`, every downstream count is zero too: **S1 findings: 0.
+Unmatchable lines: 0. Nothing-to-bind lines: 0.** The 873 free-or-wildcard
+figure cross-validates against an independent `awk` classification of the
+same raw dumps (657 = 303 fully-`#[lid(free)]` plus 354 `templates == ["*"]`
+for `cargo-lid-rs` alone), two independent parses of the same text agreeing
+exactly, not one script trusted alone.
+
+**The surprise, and why (PO instruction: say why, don't fix the number).**
+This document's own WHAT-S1-CHECKS brief carried "four claims on a templated
+verb, all `return`, none negated" as background, explicitly not verified at
+the time it was written (above, superseded). The real number is zero, and
+the reason is neither a wrong claim, a wrong signature, nor a matcher gap —
+it is a fact about today's claim corpus the brief's author had no dump to
+check against. `cargo-lid-rs/src/headless_canopy_agent/spec.rs` does carry
+sentences reading "it shall return its text..." / "it shall return the paths
+under the root..." (`ReadReturnsNumberedLinesOrADirectorysEntries`,
+`GlobReturnsMatchingPathsSorted`, and 80 sibling claims in that one file, 82
+in total) — but **every claim in that file is marked `#[lid(free)]`**,
+confirmed on the real dump: its own `CLAIM` line carries an empty verb,
+trigger, actor, subject, object and owner, `false` as its negation, and *no
+trailing templates field at all*
+(a 10-field line — exactly meeting this document's own widened guard, which
+needs 10 or more, 8 after `CLAIM`, `rest.len() >= 8`, not "11 or more," a
+stale figure corrected here, A-9, second predictive review). `#[lid(free)]`
+is a full escape from role derivation, independent of what English the doc
+comment happens to use — a sentence that *reads* like "return" is never
+parsed as the verb `return` unless the derive actually ran the controlled-
+language grammar over it, which `#[lid(free)]` explicitly opts out of. This
+is not a design gap this measurement exposes: `S1Gate::Skip`'s own doc
+comment already names "the verb's own templates are `\"*\"`/empty" as one
+Skip condition beside negation, so `s1_applies`'s existing
+`!(templates.is_empty() || templates == ["*"])` body (Behaviour, above,
+unchanged by this measurement) already treats a `#[lid(free)]` claim's empty
+templates correctly — the self-test's own eleven cases exercise the matcher
+S1 would run, not this gate, precisely because the gate already had no real
+claim reaching it to test. S1 is real, and dormant: it is exercised the
+moment any claim in this workspace is written in the controlled language
+with a templated verb and a bound `{object}`/`{owner}`, which none currently
+is.
+
 ### Output and exit status
 
 `Outcome` carries exactly two lists in this slice — `s2`, `unjoinable` — not
@@ -1444,19 +2368,100 @@ threaded one parameter further into `s2_lines_for` for S2-op's own actor
 normalisation — no new binding, the same value reused. `outcome_of` keeps its
 own claim-less composition status (Decision "One claim, one deciding leaf").
 
-Every S2 finding, one line, plus every `unjoinable` line, in crate-walk then
-per-claim order — no further sort is claimed (Decision, "No stable sort
-order, yet"). `conform_status(level: Level, s2_total: usize) ->
-Result<(), String>` answers `Ok(())` unless `level == Level::Deny` and
-`s2_total > 0` — one `if`, but two claims, not one, share it: at `Warn`, any
-total answers `Ok(())`, whatever it is; at `Deny`, a zero total *also*
-answers `Ok(())` — the deny path's own zero-finding case is no different
-from warn's — and only a total above zero refuses, naming it verbatim. It
-takes no `unjoinable` count at all, so no unjoinable edge could make its own
-answer wrong — a fact about the signature, not a behaviour to claim
-(Decision, below); S1's own change widens this to `s1_total + s2_total`.
-**No committed document** — Decision, "The committed ratchet document is
-out of scope."
+**Amended 2026-09-24 (step 6b).** `Outcome` widens to four lists — `s1`,
+`s2`, `unjoinable`, `unmatchable` — their first real writer, replacing the
+paragraph above's own "nothing to write them yet." A small struct,
+`PerClaimLines { s1, s2, unjoinable, unmatchable }` (each `Vec<String>`),
+holds one claim's own contribution to all four before `outcome_of` flattens
+them — plain data, like `ClaimRow`/`ImplEdge`/`Config`, no claim of its own:
+
+```rust,ignore
+fn claim_lines(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], prefix: &str, root: &Path) -> PerClaimLines {
+    let (s2_findings, s2_unjoinable) = s2_lines_for(claim, edges, signatures, prefix, root);
+    let (s1_findings, s1_unjoinable, unmatchable) = s1_lines_for(claim, edges, signatures, root);
+    PerClaimLines { s1: s1_findings, s2: s2_findings, unjoinable: combine_unjoinable(&s1_unjoinable, &s2_unjoinable), unmatchable }
+}
+
+fn outcome_of(project: &Project, crate_: &shape_report::Crate) -> Result<Outcome, String> {
+    let root = project.root()?;
+    let prefix = crate_module_prefix(&crate_.name);
+    let (impls, claims) = parse_dump_lines(&dump(project, &crate_.name)?);
+    let signatures = lid_rs_shape::signatures(&crate_.root);
+    let edges: Vec<ImplEdge> = impls.into_iter().filter(|edge| owned_by_crate(&edge.spec, &prefix)).collect();
+    let per_claim: Vec<PerClaimLines> = claims
+        .iter()
+        .filter(|claim| owned_by_crate(&claim.name, &prefix))
+        .map(|claim| claim_lines(claim, &edges, &signatures, &prefix, &root))
+        .collect();
+    Ok(Outcome {
+        s1: per_claim.iter().flat_map(|lines| lines.s1.clone()).collect(),
+        s2: per_claim.iter().flat_map(|lines| lines.s2.clone()).collect(),
+        unjoinable: per_claim.iter().flat_map(|lines| lines.unjoinable.clone()).collect(),
+        unmatchable: per_claim.into_iter().flat_map(|lines| lines.unmatchable).collect(),
+    })
+}
+```
+
+`claim_lines` no longer calls `s2_op_join` at all (R-S1-1: S1 reads nothing
+S2-op computed) — it calls `s2_lines_for` (which still resolves its own
+`ActorJoin` internally, unchanged) and `s1_lines_for` (which now reads only
+`claim`/`edges`/`signatures`/`root`, above), and owns its own claim (R-S1-4):
+**own claim, `PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines`**
+— the `PerClaimLines` it answers carries `s2_lines_for`'s own finding as
+`s2`, `s1_lines_for`'s own findings as `s1`, `s1_lines_for`'s own unmatchable
+lines as `unmatchable` unchanged, and `combine_unjoinable`'s own answer over
+the two unjoinable lists as `unjoinable` — a genuinely new, observable fact
+(a caller could see the wrong field land in the wrong list, or the two
+unjoinable lists combined the wrong way round, or simply concatenated
+instead of deduped) that no single leaf it calls already states on its own;
+this is *not* "one claim, one deciding leaf"'s exempted case, unlike
+`outcome_of`'s own flattening (below), because `claim_lines` is where the
+two checks' own separate outputs first meet. `outcome_of` stays an uncited
+composition (Decision, "One claim, one deciding leaf") — it only flattens
+what `claim_lines` already assembled, stating no fact of its own.
+
+Every S1 finding, every S2 finding, one line each, plus the combined
+`unjoinable` list and every `unmatchable` line, in crate-walk then per-claim
+order — no further sort is claimed (Decision, "No stable sort order, yet",
+unchanged). **`conform_status`'s own signature is unchanged (R-S1-6,
+reversing this document's own prior draft, which wrongly widened it)** — it
+still reads `conform_status(level: Level, total: usize) -> Result<(),
+String>`, exactly the signature already on `main`, so `ShapeAgrees` (which
+matches a Shape row's fragment against *current* source, Behaviour "Facts,"
+above) holds through the gate without a second Phase-1 edit. The *caller*
+now passes the sum of S1's own total and S2's own, computed by a small,
+newly cited leaf:
+
+```rust,ignore
+fn combined_total(s1_total: usize, s2_total: usize) -> usize {
+    s1_total + s2_total
+}
+```
+
+**Own claim, `TheDenyThresholdCountsS1AndS2FindingsTogether`** (PO ruling 6,
+finding 4 resolved), cited on `combined_total` — the function that actually
+sums, not on `conform_status`, whose own body never sees the two totals
+separately. `conform_status` itself keeps its own three claims, but **only
+one of the three is renamed (R-S1-12, correcting this document's own second
+over-application of R-S1-6)**: at `Warn`, whatever `total` `combined_total`
+answers is `Ok(())` — `FindingsAtWarnNeverFailTheRun`, **unchanged, no
+rename**, since "whatever ... total it is given" was already true and stays
+true; at `Deny`, a `total` of zero *also* answers `Ok(())` —
+`FindingsAtDenyWithZeroTotalAnswerOk`, **unchanged, no rename**, for the
+identical reason ("an S2 total of zero" is one instance of "a total of
+zero," never contradicted by summing S1 in); only a `total` above zero
+refuses — `FindingsAtDenyFailNamingTheTotal` **is** renamed, to
+`FindingsAtDenyFailNamingTheCombinedTotal`, because *this* one's own
+observable output (the refusal's own wording) genuinely changes. **The
+refusal's exact new wording**: `Err(format!("{total} S1+S2 findings at
+conformance level deny"))` — `total` already named, its own two addends
+folded before `conform_status` ever sees them, so the message names one
+number the same way it always has, with a label that now says what the
+number is a sum of. `conform_status` takes no `unjoinable`/`unmatchable`
+count at all, so neither could make its own answer wrong — a fact about the
+signature, not a behaviour to claim (Decision, below, extends the existing
+row). **No committed document** — Decision, "The committed ratchet document
+is out of scope," unchanged.
 
 ## Per-claim disposition
 
@@ -1485,6 +2490,82 @@ row in the renamed table below; only its sentence is reworded in place
 (R-p5-3), stating both of `s2_noun_finding_text`'s own exact wordings rather
 than one weaker paraphrase of both — not a fourth rename or successor.
 
+**Fourth predictive review, step 6b (S1 lands).** This document now also
+disposes of S1's own claims: **5** more claims are renamed, each a direct
+`#[deprecated]` alias (Claims: renamed (S1), below) — three because their own
+*wording* names "S2 total" specifically and now must name the combined
+total instead, even though `conform_status`'s own signature stays unchanged
+(R-S1-6) — two because `ClaimRow`'s own line shape widens past
+`actor`/`subject` to `object`/`owner`/`negated`/`templates`; and **38**
+new claims (Claims: new (S1), below, at the time). Combined with change B's
+own count: **26** unchanged, **16** renamed/aliased, **66** new — the
+fourth review's own totals, corrected by the fifth, next.
+
+**Fifth predictive review, S1's design corrected before Phase 2 (R-S1-1
+through R-S1-11).** A predictive review of the fourth review's own S1 design
+found it contradicted README `:876` outright (R-S1-1: every citing edge is
+checked, not an actor-matched-or-fallback split) and several claim-level
+gaps (R-S1-2 through R-S1-9). R-S1-1 alone deletes ten claims that existed
+only for the actor/fallback split (`S1FallsBackWhenNoActor`,
+`S1ReadsTheMatchedEdgesSignatureWhenTheActorMatched`,
+`S1IsSilentWhereS2OpMatchedNoEdge`, `AnySatisfyingFallbackSignatureIsNoS1Finding`,
+`NoSatisfyingFallbackSignatureIsOneS1FindingForTheClaim`,
+`AnUnmatchableFallbackVerdictIsReportedNeverAFinding`,
+`AnS1FallbackFindingNamesTheClaimVerbatim`,
+`AnS1FallbackUnmatchableLineNamesTheClaimVerbatim`,
+`TheFallbacksVerdictIsTheGreatestOfItsJoinedSignatures`,
+`TheFallbacksUnjoinableLinesComeFromItsOwnJoinedEdges`); the remaining
+twenty-eight of the fourth review's own thirty-eight are kept (one renamed
+in place, `AnUnjoinableActorEdgeGivesS1NothingToCheck` →
+`AnUnjoinableEdgeGivesS1NothingToCheck`, three re-cited on
+`s1_lines_for_verdict` in place of `s1_lines_for_signature`, and
+`CombiningKeepsEachDistinctUnjoinableLineOnce` reworded, R-S1-2); R-S1-3,
+R-S1-4, R-S1-5(a), R-S1-9 and R-S1-13 add eighteen more
+(`AnObjectPlaceholderBecomesTheBoundObjectsLastSegment`,
+`AnOwnerPlaceholderBecomesTheBoundOwnersLastSegment`,
+`ABindingGapAnswersNothingToBind`,
+`ANonNegatedTemplatedClaimWithNoBindingGapAnswersApplies`,
+`ASkippedClaimProducesNoS1Lines`, `TheNothingToBindLineNamesTheClaimVerbatim`,
+`ANothingToBindGateProducesExactlyOneUnmatchableLine`,
+`ASelfReturnSubstitutesTheSignaturesOwner`,
+`AnOwnerlessSignaturesReturnIsUnchanged`, `OnlyTheWholeIdentifierSelfIsReplaced`,
+`DifferingLastSegmentIdentifiersNeverMatch`, `MismatchedTupleArityNeverMatches`,
+`ATemplatedVerbsOwnTemplatesMakeS1Applicable`,
+`ATemplateWithBothFieldsPresentHasNoBindingGap`,
+`EachCitingEdgesNoMatchVerdictBecomesItsOwnS1Finding`,
+`ANonCitingEdgeContributesNoS1Line`, `EveryCitingEdgeIsCheckedNotOnlyTheFirst`, and
+`PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines`); **R-S1-14
+(second predictive review) adds four more**
+(`AFreeVerbsOwnTemplatesMakeS1Inapplicable`,
+`ATemplateWithItsNeededFieldPresentIsNotABindingGap`,
+`AWholeIdentifierSelfIsReplacedByTheOwner`, `DifferingTypeShapesNeverMatch`);
+**a round-3 PO correction adds one more**, `AMarkedFieldAnswersTheTextAfterTheMark`
+(closing `unmarked`'s own "never strip" direction, wrongly logged as a
+pre-existing, out-of-scope gap in the second predictive review's own mutant-
+kill table) —
+twenty-eight kept plus twenty-three new makes **fifty-one** new claims for S1
+(up from thirty-eight: three of the twenty-three close the "`s1_lines_for`'s
+every arm"/wording/output-list gaps R-S1-4 named directly, three more
+close README `:876`'s own previously-unclaimed guarantee, R-S1-13, four
+more close the actor-and-leaf dual-citation and missing-direction gaps
+R-S1-14 found, and one more closes `unmarked`'s own missing direction,
+round-3 — above the twelve the drafting pass had already added).
+**R-S1-12 (second
+predictive review) drops S1's own renamed count from 5 to 3**:
+`FindingsAtWarnNeverFailTheRun` and `FindingsAtDenyWithZeroTotalAnswerOk`
+are restored to unchanged, vacuously renamed no more — only
+`FindingsAtDenyFailNamingTheTotal` (→`FindingsAtDenyFailNamingTheCombinedTotal`)
+gains new wording, because only its own observable output changes (Claims:
+renamed (S1), above). Combined with change B's own count: **25**
+unchanged (A-5, second predictive review: not 26 — `FindingsAtDenyFailNamingTheTotal`
+was change B's own, now one of S1's three renames, so it moves out of the
+unchanged bucket rather than sitting in both), **14** renamed/aliased
+(eleven base plus three S1, not five), **79** new (sixty-six minus
+thirty-eight plus fifty-one). Every touched
+claim's own sentence — the 3 renamed's new or restored wording and every one
+of the 50 new — compiled as `#[derive(Spec)]` in a scratch crate before this
+document reached a human (Claims: new (S1), below, states where).
+
 **V1: every function and type named below is plain backticked text, never a
 live intra-doc link.** `lld.md` is included whole into `cargo-lid-rs`'s own
 rustdoc (`#![doc = include_str!("lld.md")]`), and every name in this
@@ -1497,11 +2578,24 @@ itself: `` Phase 2 writes each backticked function in a claim sentence as
 [`name`](fn@crate::conformance::name), and each linked type as
 [`T`](crate::conformance::T). `` — turning today's plain backticks into real,
 resolvable links only once Phase 3 has given each name something to resolve
-to.
+to. **Fixed (R-S1-8): "each linked type" means only this workspace's own
+nouns** — a type this slice itself declares and derives `Traceable` on
+(`Join`, `JoinOutcome`, `ActorJoin`, `TemplateVerdict`, `S1Gate`), never a
+type from an external crate. `syn::PathArguments`, `syn::GenericArgument` and
+`syn::Type`, named throughout the S1 sketches below, are plain code spans in
+every claim sentence and every prose reference alike, and stay that way after
+Phase 2 too — they are not this workspace's own nouns (the same reasoning
+`Signature`'s own "never linked" rule above already states, R11, extended
+here to `syn`'s own types by the identical R-b3 precedent: an external
+crate's type is measured and compared, never claimed as this slice's own
+dependency).
 
-### Claims: unchanged (26)
+### Claims: unchanged (25)
 
-`AnyArgumentIsRejectedByName`, `AnAbsentConformanceNodeIsAnEmptyTable`,
+**(A-5, second predictive review: `FindingsAtDenyFailNamingTheTotal` removed
+from this list — it renames, R-S1-6/R-S1-12, Claims: renamed (S1), below;
+listing it here as unchanged was stale, left over from before that rename
+was decided)** `AnyArgumentIsRejectedByName`, `AnAbsentConformanceNodeIsAnEmptyTable`,
 `APresentConformanceObjectIsCarriedUnchanged`,
 `AConformanceNodeThatIsNotATableIsRefusedNamingIt`, `AnAbsentLevelIsWarn`,
 `TheStringWarnIsReadAsWarn`, `TheStringDenyIsReadAsDeny`,
@@ -1516,8 +2610,8 @@ Phase 5 — the claim itself does not, Per-validator table below),
 `AMultipleMatchNamesTheClaimEdgeAndCountVerbatim`,
 `OnlyAnUnjoinableOutcomeBecomesAReportLine`,
 `AnEdgeJoinsForAClaimOnlyWhenItCitesThatClaim`, `AWholeTokenMatchIsRequiredNotASubstring`,
-`FindingsAtWarnNeverFailTheRun`, `FindingsAtDenyWithZeroTotalAnswerOk`,
-`FindingsAtDenyFailNamingTheTotal` — none of these 26 link `ClaimRow`, and the
+`FindingsAtWarnNeverFailTheRun`, `FindingsAtDenyWithZeroTotalAnswerOk`
+— none of these 25 link `ClaimRow`, and the
 three once flagged as needing a Traceable addition need none: `AnImplLineParsesItsThreeFields`'s
 `ImplEdge` link and `OnlyAnUnjoinableOutcomeBecomesAReportLine`'s two `JoinOutcome`
 links all sit in the response, after `shall`, never in the clause that check
@@ -1617,6 +2711,127 @@ implementer.
 plain backticks; it is `lid_rs_shape`'s own type, and only a `Noun`-deriving
 type of *this* slice's own may stand as a claim's subject.
 
+### Claims: renamed (S1, step 6b) — three, each a direct `#[deprecated]` alias, never chained
+
+`AClaimLineParsesItsNameAndTrigger` — change A's own alias, still pointing at
+`AClaimLineParsesItsNameActorAndSubject` today — is repointed straight at
+`AClaimLineParsesItsNameRolesObjectOwnerAndNegation`, never through the
+intermediate name it names today (no alias points at another alias).
+
+| Old name | New name | Cited on | New sentence |
+|---|---|---|---|
+| `AClaimLineParsesItsNameActorAndSubject` | `AClaimLineParsesItsNameRolesObjectOwnerAndNegation` | `parse_dump_lines` | "When `parse_dump_lines` reads a line `LID-DUMP\tCLAIM\t<name>\t<verb>\t<trigger>\t<actor>\t<subject>\t<object>\t<owner>\t<negated>` followed by any number of tab-separated template fields, the claims it answers shall carry one `ClaimRow` whose `name`, `actor`, `subject`, `object`, `owner` and `negated` are six of those eight fixed-position fields, each as written (`verb` and `trigger` are read but not stored), and whose `templates` is the trailing, variable-width remainder." |
+| `AClaimLineTooShortToCarryActorAndSubjectIsIgnored` | `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored` | `claim_row_in` | "When `claim_row_in` is given a line whose fields after `CLAIM` number fewer than eight, the answer it gives shall be `None`." |
+| `FindingsAtDenyFailNamingTheTotal` | `FindingsAtDenyFailNamingTheCombinedTotal` | `conform_status` | "When `conform_status` is given `Level::Deny` and a total above zero, it shall refuse with `<total> S1+S2 findings at conformance level deny`, naming that total." |
+
+**R-S1-12 (second predictive review), reversing this document's own second
+over-application of R-S1-6:** only the last of the three renames, because
+only its own sentence's *observable output* — the refusal's own wording —
+genuinely changes once the run's own total is S1's and S2's combined
+(R-S1-6: `conform_status`'s own signature is unchanged; its caller sums the
+two before calling it). `FindingsAtWarnNeverFailTheRun` and
+`FindingsAtDenyWithZeroTotalAnswerOk` are **not** renamed and carry **no
+alias** — they are restored to "Claims: unchanged" (above, where the
+"Claims: unchanged (25)" list already, correctly, still has them; only
+`FindingsAtDenyFailNamingTheTotal`, the one of the three that does rename,
+is removed from that list, A-5 second predictive review):
+`conform_status` is given only an opaque `total` and never observes whether
+it is "combined," so "whatever ... total it is given" and "an ... total of
+zero" stay word-for-word true of what each claim's own function can actually
+see, whatever `total` turns out to mean upstream. Renaming a claim whose own
+sentence never changes truth value is vacuous — the same bar every other
+rename in this document is held to (R11), not a cosmetic tidy. Their
+**bodies** still reset to `todo!()` at Phase 3 along with `conform_status`'s
+(Phases, below) — a claim's own wording being unchanged does not exempt its
+validator from the uniform `todo!()` convention (S1, supersedes R5/V3,
+above) — so both go collaterally red between Phase 3 and Phase 7 exactly as
+an unrelated unchanged claim elsewhere in this document already does
+(Behaviour, "Collateral reddening," below), never because their own claim
+changed. `conform_status`'s own Shape row is therefore **not** touched by
+this amendment's signature at all — R-S1-6 reverses the fourth review's own
+widening of it — but its **body** row is (Shape, above).
+
+### Claims: new (S1, step 6b) — fifty-one (R-S1-1 through R-S1-14, round-3 PO correction, correct the fourth review's own thirty-eight)
+
+| Name | Cited on | Sentence |
+|---|---|---|
+| `TheDenyThresholdCountsS1AndS2FindingsTogether` (R-S1-6, re-cited from `conform_status`) | `combined_total` | "When `combined_total` is given an S1 total and an S2 total, the count it answers shall be their sum." |
+| `ANegatedClaimHasNoS1Line` | `s1_applicability` | "When `s1_applicability` is given a claim marked negated, the gate it answers shall be `S1Gate::Skip`." |
+| `AFreeVerbHasNoS1Line` | `s1_applicability` | "When `s1_applicability` is given a claim whose templates `s1_applies` refuses, the gate it answers shall be `S1Gate::Skip`." |
+| `ABindingGapAnswersNothingToBind` (R-S1-4) | `s1_applicability` | "When `s1_applicability` is given a non-negated claim whose templates are not free and which has a binding gap, the gate it answers shall be `S1Gate::NothingToBind`." |
+| `ANonNegatedTemplatedClaimWithNoBindingGapAnswersApplies` (R-S1-4) | `s1_applicability` | "When `s1_applicability` is given a non-negated claim whose templates are not free and which has no binding gap, the gate it answers shall be `S1Gate::Applies`." |
+| `ASkippedClaimProducesNoS1Lines` (R-S1-4, closing "`s1_lines_for`'s every arm"; R-S1-15 rewords the subject to `ClaimRow`, `S1Gate::Skip` demoted to a plain code span) | `s1_lines_for` | "When `s1_lines_for` is given a claim that `s1_applicability` answers `S1Gate::Skip` for, the lines it answers shall carry no finding, no unjoinable line, and no unmatchable line." |
+| `TheNothingToBindLineNamesTheClaimVerbatim` (R-S1-4, closing "the exact wording of `s1_nothing_to_bind_text`") | `s1_nothing_to_bind_text` | "When `s1_nothing_to_bind_text` is given a claim, the line it answers shall be `<name>: S1: its verb's template has nothing to bind`, the named field the claim's own as written." |
+| `ANothingToBindGateProducesExactlyOneUnmatchableLine` (R-S1-4, closing "which output list the nothing-to-bind line lands in"; R-S1-15 rewords the subject to `ClaimRow`, `S1Gate::NothingToBind` demoted to a plain code span) | `s1_lines_for` | "When `s1_lines_for` is given a claim that `s1_applicability` answers `S1Gate::NothingToBind` for, the lines it answers shall carry no finding, no unjoinable line, and exactly one unmatchable-position line: `s1_nothing_to_bind_text`'s own line for that claim." |
+| `ATemplatedVerbsOwnTemplatesMakeS1Applicable` (R-S1-5a) | `s1_applies` | "When `s1_applies` is given templates that are neither empty nor exactly `[\"*\"]`, the answer it gives shall be `true`." |
+| `AFreeVerbsOwnTemplatesMakeS1Inapplicable` (R-S1-14, `s1_applies`'s own false direction, direct — distinct from `AFreeVerbHasNoS1Line`, `s1_applicability`'s own fact) | `s1_applies` | "When `s1_applies` is given templates that are empty or exactly `[\"*\"]`, the answer it gives shall be `false`." |
+| `ATemplateNeedingAnAbsentObjectOrOwnerHasNothingToBind` | `s1_binding_gap` | "When `s1_binding_gap` is given a claim with a template naming `{object}` while the claim's `object` is empty, or naming `{owner}` while the claim's `owner` is empty, the answer it gives shall be `true`." |
+| `ATemplateWithItsNeededFieldPresentIsNotABindingGap` (R-S1-14, `template_needs_absent_field`'s own false direction, direct — distinct from `ATemplateWithBothFieldsPresentHasNoBindingGap`, `s1_binding_gap`'s own fact over the whole `.any()`) | `template_needs_absent_field` | "When `template_needs_absent_field` is given a template naming `{object}` while the claim's `object` is present, or naming `{owner}` while the claim's `owner` is present, or naming neither, the answer it gives shall be `false`." |
+| `ATemplateWithBothFieldsPresentHasNoBindingGap` (R-S1-5a) | `s1_binding_gap` | "When `s1_binding_gap` is given a claim whose templates need `{object}`, `{owner}`, or neither, and whichever of those the claim's own templates need is present, the answer it gives shall be `false`." |
+| `AMarkIsStrippedBeforeTakingTheLastSegment` | `bound_field` | "When `bound_field` is given a field carrying a leading `kind@` mark, the segment it answers shall be `last_segment`'s own answer for the field with that mark removed." |
+| `AFieldWithNoMarkIsUnchangedBeforeTakingItsLastSegment` (S5) | `unmarked` | "When `unmarked` is given a field with no `@`, the field it answers shall equal that field, unchanged." |
+| `AMarkedFieldAnswersTheTextAfterTheMark` (round-3 PO correction: `unmarked` is new code this amendment introduces, not pre-existing, so its own "strip the mark" direction needs its own claim and validator, cited direct, closing what the second predictive review had wrongly logged as a pre-existing, out-of-scope gap) | `unmarked` | "When `unmarked` is given a field carrying a leading `kind@` mark, the field it answers shall be the text after that mark's `@`." |
+| `AnObjectPlaceholderBecomesTheBoundObjectsLastSegment` (R-S1-3) | `bound_template` | "When `bound_template` is given a template naming `{object}`, the text it answers shall carry `bound_field`'s own answer for the claim's `object` in that placeholder's place." |
+| `AnOwnerPlaceholderBecomesTheBoundOwnersLastSegment` (R-S1-3) | `bound_template` | "When `bound_template` is given a template naming `{owner}`, the text it answers shall carry `bound_field`'s own answer for the claim's `owner` in that placeholder's place." |
+| `ANoWrittenReturnIsReadAsUnit` | `template_matches` | "When `template_matches` is given no written return type, the actual type it compares against the template shall be `()`." |
+| `ASelfReturnSubstitutesTheSignaturesOwner` (R-S1-9) | `owner_matched_returns` | "When `owner_matched_returns` is given a signature that carries an owner, the return type it answers shall be that signature's own written return with `Self` replaced by `normalized_owner`'s own answer for that owner." |
+| `AnOwnerlessSignaturesReturnIsUnchanged` (R-S1-9) | `owner_matched_returns` | "When `owner_matched_returns` is given a signature that carries no owner, the return type it answers shall equal that signature's own written return, unchanged." |
+| `AWholeIdentifierSelfIsReplacedByTheOwner` (R-S1-14, the positive direction, direct on `self_substituted` — distinct from `ASelfReturnSubstitutesTheSignaturesOwner`, `owner_matched_returns`'s own composed fact; reworded to the lexicon's own `carry`, verified in the scratch crate — `have` is not a defined verb, `lid-rs-macros/lexicon.toml`) | `self_substituted` | "When `self_substituted` is given a written return type where `Self` appears as a whole identifier token and an owner, the text it answers shall carry that owner in place of every such occurrence." |
+| `OnlyTheWholeIdentifierSelfIsReplaced` (R-S1-9) | `self_substituted` | "When `self_substituted` is given a written return type where `Self` appears only as part of a longer identifier, the text it answers shall carry that identifier, unchanged." |
+| `AParseFailureOnEitherSideIsUnmatchable` | `parsed_verdict` | "When `parsed_verdict` is given a template or an actual type that failed to parse, the verdict it answers shall be `TemplateVerdict::Unmatchable`." |
+| `AParsedPairIsMatchedStructurally` | `parsed_verdict` | "When `parsed_verdict` is given a template and an actual type that both parsed and that `type_matches` accepts, the verdict it answers shall be `TemplateVerdict::Match`." |
+| `AParsedPairThatDoesNotStructurallyMatchIsNoMatch` (S5) | `parsed_verdict` | "When `parsed_verdict` is given a template and an actual type that both parsed but that `type_matches` refuses, the verdict it answers shall be `TemplateVerdict::NoMatch`." |
+| `AnInferredTemplateMatchesAnyActualType` | `type_matches` | "When `type_matches` is given a template written `_`, the answer it gives shall be `true`, whatever the actual type." |
+| `DifferingTypeShapesNeverMatch` (R-S1-14, a false-direction claim direct on `type_matches` — a template and actual of different `syn::Type` variants, neither `_`) | `type_matches` | "When `type_matches` is given a template and an actual type of different `syn::Type` variants, neither written `_`, the answer it gives shall be `false`." |
+| `MatchingPathsCompareTheirLastSegmentAndArguments` (R-S1-14a: actor is `type_matches`, its own first `fn@` link — also cited on `path_matches`, R-S1-14b, so a mutant inside either function has a killing validator) | `type_matches`, also `path_matches` | "When `type_matches` is given a template and an actual type both written as a path, the answer it gives shall be `true` only when their last segments' identifiers are equal and `arguments_match` accepts their generic arguments." |
+| `DifferingLastSegmentIdentifiersNeverMatch` (R-S1-5a) | `path_matches` | "When `path_matches` is given a template and an actual type whose last segments' identifiers differ, the answer it gives shall be `false`." |
+| `TheGenericArgumentPositionDispatchesOnPathArguments` (finding 2) | `generic_arguments` | "When `generic_arguments` is given a path segment's own arguments, the types it answers shall be empty for `PathArguments::None` and for `PathArguments::Parenthesized`, and `angle_bracketed_types`'s own answer for `PathArguments::AngleBracketed`." |
+| `AngleBracketedArgumentsExtractOnlyTypeArguments` (finding 2) | `angle_bracketed_types` | "When `angle_bracketed_types` is given angle-bracketed generic arguments, the types it answers shall be exactly its `GenericArgument::Type` entries, in order, with every lifetime and const argument dropped." |
+| `UnequalGenericArgumentCountsNeverMatch` (finding 2) | `arguments_match` | "When `arguments_match` is given a template and a written path segment's own arguments whose extracted types differ in count, the answer it gives shall be `false`." |
+| `EqualCountGenericArgumentsMatchPairwise` (S5) | `arguments_match` | "When `arguments_match` is given a template and a written path segment's own arguments whose extracted types are equal in count, the answer it gives shall be `true` only when `type_matches` accepts every pair in order." |
+| `MatchingTuplesCompareTheirElementsPairwiseIncludingUnit` | `tuple_matches` | "When `tuple_matches` is given a template and an actual type both written as a tuple, the answer it gives shall be `true` only when they hold the same number of elements and `type_matches` accepts every pair in order, `()` included." |
+| `MismatchedTupleArityNeverMatches` (R-S1-5a) | `tuple_matches` | "When `tuple_matches` is given a template and an actual type both written as a tuple with differing element counts, the answer it gives shall be `false`." |
+| `AReferenceMatchesOnlyWithTheSameMutability` (finding 7) | `reference_matches` | "When `reference_matches` is given a template and an actual type whose references differ in mutability, the answer it gives shall be `false`." |
+| `MatchingReferencesPeelToTheirInnerTypes` (S5) | `reference_matches` | "When `reference_matches` is given a template and an actual type whose references agree in mutability, the answer it gives shall be `type_matches`'s own answer for their inner types." |
+| `UnhandledTypeShapesCompareByDerivedEquality` (R-S1-10, reworded in place from "...comparing their rendered tokens"; R-S1-14a: actor is `type_matches`, its own first `fn@` link — also cited on `token_equal`, R-S1-14b) | `type_matches`, also `token_equal` | "When `type_matches` is given a template and an actual type neither `_`, a path, a tuple, nor a reference, the answer it gives shall be `template == actual`, `syn::Type`'s own derived structural equality (`extra-traits`, enabled)." |
+| `AMatchOutranksAnUnmatchableTemplateWhichOutranksNoMatch` (finding 4) | `s1_verdict` | "When `s1_verdict` is given a claim with more than one template whose individual verdicts differ, the verdict it answers shall be the greatest of them, `TemplateVerdict::Match` outranking `TemplateVerdict::Unmatchable` outranking `TemplateVerdict::NoMatch`." |
+| `AJoinedSignatureThatMatchesIsNoS1Finding` (re-cited, R-S1-1) | `s1_lines_for_verdict` | "When `s1_lines_for_verdict` is given `TemplateVerdict::Match`, the lines it answers shall carry neither a finding nor an unmatchable line." |
+| `AJoinedSignatureThatDoesNotMatchIsAnS1Finding` (re-cited, R-S1-1) | `s1_lines_for_verdict` | "When `s1_lines_for_verdict` is given `TemplateVerdict::NoMatch`, the lines it answers shall carry `s1_finding_text`'s own line for that claim and edge, and nothing else." |
+| `AnUnmatchableJoinedSignatureIsReportedNeverAFinding` (re-cited, R-S1-1) | `s1_lines_for_verdict` | "When `s1_lines_for_verdict` is given `TemplateVerdict::Unmatchable`, the lines it answers shall carry `s1_unmatchable_text`'s own line for that claim and edge, never a finding." |
+| `AnS1FindingNamesTheClaimAndImplementerVerbatim` | `s1_finding_text` | "When `s1_finding_text` is given a claim and the edge whose signature failed to match, the line it answers shall be `<name>: S1: <item>'s return type matches none of the verb's templates`, each named field as written." |
+| `AnS1UnmatchableLineNamesTheClaimAndImplementerVerbatim` | `s1_unmatchable_text` | "When `s1_unmatchable_text` is given a claim and the edge whose signature could not be compared, the line it answers shall be `<name>: S1: <item>'s return type could not be compared to the verb's templates`, each named field as written." |
+| `AnUnjoinableEdgeGivesS1NothingToCheck` (renamed in place from `AnUnjoinableActorEdgeGivesS1NothingToCheck`, R-S1-1 — ungated, no alias needed) | `s1_lines_for_edge` | "When `s1_lines_for_edge` is given an edge whose join outcome is unjoinable, the lines it answers shall carry that outcome's own line and no finding." |
+| `CombiningKeepsEachDistinctUnjoinableLineOnce` (finding 1; reworded, R-S1-2) | `combine_unjoinable` | "When `combine_unjoinable` is given S1's own unjoinable lines and S2-noun's own for one claim, the lines it answers shall be S2-noun's own lines, in S2-noun's own order, followed by each of S1's own lines that S2-noun's own do not already contain, in S1's own order, keeping any duplicate within either list as many times as it appears." |
+| `PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines` (R-S1-4) | `claim_lines` | "When `claim_lines` is given a claim, its own citing edges and the crate's signatures, the `PerClaimLines` it answers shall carry `s2_lines_for`'s own finding as `s2`, `s1_lines_for`'s own findings as `s1`, `s1_lines_for`'s own unmatchable lines as `unmatchable` unchanged, and `combine_unjoinable`'s own answer over the two unjoinable lists as `unjoinable`." |
+| `EachCitingEdgesNoMatchVerdictBecomesItsOwnS1Finding` (R-S1-13, closing README `:876` unclaimed) | `s1_applies_lines`, also `s1_lines_for` | "When `s1_applies_lines` is given several citing edges each of whose joined signature's verdict is `TemplateVerdict::NoMatch`, the findings it answers shall carry one finding per such edge." |
+| `ANonCitingEdgeContributesNoS1Line` (R-S1-13) | `s1_applies_lines`, also `s1_lines_for` | "When `s1_applies_lines` is given an edge that does not cite the claim, the lines it answers shall carry nothing for that edge." |
+| `EveryCitingEdgeIsCheckedNotOnlyTheFirst` (R-S1-13; reworded to the lexicon's own `carry`, verified in the scratch crate — `include` is not a defined verb, `lid-rs-macros/lexicon.toml`) | `s1_applies_lines`, also `s1_lines_for` | "When `s1_applies_lines` is given more than one citing edge, the findings it answers shall carry a finding for every one whose own joined signature's verdict is `TemplateVerdict::NoMatch`, not stopping at the first citing edge." |
+
+R-S1-1 deletes ten claims that existed only for the actor/fallback split
+this design no longer has (`S1FallsBackWhenNoActor`,
+`S1ReadsTheMatchedEdgesSignatureWhenTheActorMatched`,
+`S1IsSilentWhereS2OpMatchedNoEdge`, `AnySatisfyingFallbackSignatureIsNoS1Finding`,
+`NoSatisfyingFallbackSignatureIsOneS1FindingForTheClaim`,
+`AnUnmatchableFallbackVerdictIsReportedNeverAFinding`,
+`AnS1FallbackFindingNamesTheClaimVerbatim`,
+`AnS1FallbackUnmatchableLineNamesTheClaimVerbatim`,
+`TheFallbacksVerdictIsTheGreatestOfItsJoinedSignatures`,
+`TheFallbacksUnjoinableLinesComeFromItsOwnJoinedEdges`) — none of them ever
+reached Phase 2, so none needs a `#[deprecated]` alias; they are simply gone.
+Twenty-eight of the fourth review's own thirty-eight survive (three
+re-cited on `s1_lines_for_verdict` above with no wording change, one renamed
+in place, one reworded) — **twenty-six of the twenty-eight genuinely
+unchanged in wording** (A-5, second predictive review corrects this
+sentence's own prior self-contradiction: "unchanged in wording" cannot also
+describe the one renamed and the one reworded claim it lists in the same
+breath) — and twenty-three are new, for **fifty-one** total.
+
+Every claim sentence above, and the three renamed above it, compiled as
+`#[derive(Spec)]` in a scratch crate depending on `lid-rs` by path
+(`scratchpad/s1specs`) before this document reached a human — the same
+pre-flight the change-B amendment ran (Decisions, "Every claim sentence is
+compiled before this document is read," below).
+
 ### Per-validator table: every test in `mod.rs`'s `#[cfg(test)] mod tests`
 
 | Test | Disposition | Claim(s) after |
@@ -1630,8 +2845,8 @@ type of *this* slice's own may stand as a claim's subject.
 | `the_string_deny_is_read_as_deny` | keep | `TheStringDenyIsReadAsDeny` |
 | `any_other_level_is_refused_naming_it` | keep | `AnyOtherLevelIsRefusedNamingIt` |
 | `an_impl_line_parses_its_three_fields` | keep | `AnImplLineParsesItsThreeFields` |
-| `a_claim_line_parses_its_name_and_trigger` | **repoint + rename** → `a_claim_line_parses_its_name_actor_and_subject`, Phase 5 (deleted at Phase 3 with the old `ClaimRow` shape it asserts on, rewritten at Phase 5 against 5+-field lines) | `AClaimLineParsesItsNameActorAndSubject` |
-| `a_line_of_neither_kind_is_ignored` | **edit, Phase 5** — its own embedded `LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Credentials\n` line is 3 fields, parsed *and kept* under today's `>= 3` guard; under `>= 5` it is silently *not* a claim line's fixture any more (R2's own example) — the line must widen to 5+ fields to keep demonstrating "a good `CLAIM` line survives among ignored malformed ones," the test's own point | `ALineOfNeitherKindIsIgnored` (unchanged) |
+| `a_claim_line_parses_its_name_and_trigger` | **repoint + rename, step 6b** → `a_claim_line_parses_its_name_roles_object_owner_and_negation`, Phase 5 (deleted at Phase 3 with the old `ClaimRow` shape it asserts on, rewritten at Phase 5 against 8+-field lines; the change-B intermediate name `a_claim_line_parses_its_name_actor_and_subject` this row previously named is itself repointed the same way, never chained) | `AClaimLineParsesItsNameRolesObjectOwnerAndNegation` |
+| `a_claim_line_too_short_to_carry_actor_and_subject_is_ignored` | **repoint + rename, step 6b** → `a_claim_line_too_short_to_carry_its_roles_object_owner_and_negation_is_ignored`, Phase 5; fixture widens from a 3-or-4-field line to a 5-, 6- or 7-field one | `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored` |
 | `a_name_is_owned_by_a_crate_only_past_its_own_double_colon` | keep | `ANameIsOwnedByACrateOnlyPastItsOwnDoubleColon` |
 | `package_hyphens_become_underscores` | keep | `PackageHyphensBecomeUnderscores` |
 | `the_last_segment_of_a_path_is_after_its_final_double_colon` | keep | `TheLastSegmentOfAPathIsAfterItsFinalDoubleColon` |
@@ -1652,9 +2867,10 @@ type of *this* slice's own may stand as a claim's subject.
 | `no_satisfying_implementer_is_one_finding_for_the_claim` | **delete, Phase 3** — calls `s2_finding_for`; replacement over `s2_noun_fallback` | `NoSatisfyingFallbackImplementerIsOneFindingForTheClaim` (replacement: `no_satisfying_fallback_implementer_is_one_finding_for_the_claim`) |
 | `the_report_lines_are_exactly_the_unjoinable_lines_of_the_claims_own_citing_edges` | **delete, Phase 3** — calls `s2_finding_for`; replacement over `s2_noun_fallback` | `TheFallbacksReportLinesAreExactlyTheUnjoinableLinesOfTheClaimsOwnCitingEdges` (replacement: `the_fallbacks_report_lines_are_exactly_the_unjoinable_lines_of_the_claims_own_citing_edges`) |
 | `an_s2_finding_names_the_claim_and_its_trigger_verbatim` | **repoint + rename** → `an_s2_noun_finding_names_the_claim_and_subject_verbatim`, Phase 5 — calls `s2_finding_text` directly (deleted); Phase 3 removes the body, Phase 5 rewrites it over `s2_noun_finding_text` | `AnS2NounFindingNamesTheClaimAndSubjectVerbatim` |
-| `findings_at_warn_never_fail_the_run` | keep | `FindingsAtWarnNeverFailTheRun` |
-| `findings_at_deny_with_zero_total_answer_ok` | keep | `FindingsAtDenyWithZeroTotalAnswerOk` |
-| `findings_at_deny_fail_naming_the_total` | keep | `FindingsAtDenyFailNamingTheTotal` |
+| `findings_at_warn_never_fail_the_run` | **kept, name and body untouched, no rename (R-S1-12, correcting a step-6b over-application)** — its own fixture (`conform_status(Level::Warn, total)` for some `total`) and assertion are exactly what they already are; only `conform_status`'s own **body** goes to `todo!()` at Phase 3 (Shape, above) and this test collaterally reddens between Phase 3 and Phase 7 for that reason alone, the identical "Collateral reddening" pattern below, never because its own claim changed | `FindingsAtWarnNeverFailTheRun` (unchanged) |
+| `findings_at_deny_with_zero_total_answer_ok` | **kept, name and body untouched, no rename (R-S1-12)** — `conform_status(Level::Deny, 0)`, unchanged; collaterally reddens the same way, same reason | `FindingsAtDenyWithZeroTotalAnswerOk` (unchanged) |
+| `findings_at_deny_fail_naming_the_total` | **repoint + rename, step 6b (R-S1-6), the only one of the three (R-S1-12)** → `findings_at_deny_fail_naming_the_combined_total`, Phase 5; fixture unchanged, `conform_status(Level::Deny, total)` for some `total` above zero, answering `Err(format!("{total} S1+S2 findings at conformance level deny"))` — `conform_status` is never given `s1_total`/`s2_total` separately, so it cannot itself prove the sum is right; that proof is `combined_total`'s own new validator, below | `FindingsAtDenyFailNamingTheCombinedTotal` |
+| `a_line_of_neither_kind_is_ignored` | **edit, twice over this document's own history, one row (A-6, second predictive review merges what were two rows)** — its own embedded `LID-DUMP\tCLAIM\t...` fixture line widened once already, to 5+ fields, under change B's own `>= 5` guard (R2's own example: at 3 fields it was silently *not* a claim line's fixture any more); **this document's own step 6b (R-S1-7)** widens it again, to 8+ fields after `CLAIM`, so it still parses as a good line under `claim_row_in`'s new `rest.len() >= 8` guard — this second edit is **outside phase-check 5's own red set**: `ALineOfNeitherKindIsIgnored`'s own claim and behaviour are unchanged, so nothing about this test is red *at Phase 5* for this reason (it is nonetheless collaterally red between Phase 3 and Phase 7 for the unrelated reason the "Collateral reddening" paragraph, Phases below, already names) — but the test itself must be **green again by Phase 7**, once `claim_row_in`'s widened body is implemented, or its embedded fixture line silently stops demonstrating "a good `CLAIM` line survives among ignored malformed ones" the moment the guard is widened out from under it | `ALineOfNeitherKindIsIgnored` (unchanged) |
 | `the_resolved_actor_is_crate_rooted_then_method_owner_stripped` | **repoint + rename, p5b (p5 review, R-p5-2)** → `the_resolved_actor_is_method_owner_stripped_then_crate_rooted`; gains the distinguishing fixture, actor `crate::run` with prefix `App` answering `App::run` | `TheResolvedActorIsMethodOwnerStrippedThenCrateRooted` |
 | `s2_lines_for_orders_its_findings_op_then_noun` | **repoint + rename, p5b (p5 review, R-p5-1)** → `s2_lines_for_carries_each_halfs_finding`; same fixtures, no longer read as proving an order between the two halves | `S2LinesForCarriesEachHalfsFinding` |
 | `s2_lines_for_orders_its_unjoinable_lines_op_then_noun` | **repoint + rename, p5b (p5 review, R-p5-1)** → `s2_lines_for_carries_each_halfs_unjoinable_lines`; same fixtures, no longer read as proving an order between the two halves | `S2LinesForCarriesEachHalfsUnjoinableLines` |
@@ -1682,11 +2898,189 @@ p5 review (R-p5-1/R-p5-2):** `TheResolvedActorIsMethodOwnerStrippedThenCrateRoot
 — each now repoints an existing p5 validator instead, at p5b (Per-validator
 table, above), rather than getting a fresh no-predecessor test.
 
+**New validators (S1, step 6b), with no predecessor test**, written at Phase 5
+against the S1 claims tables above and none other — the full fifty-one
+(R-S1-1 through R-S1-14, round-3 PO correction, correct the fourth review's own thirty-eight, above),
+listed in the same order as the "Claims: new" table: `TheDenyThresholdCountsS1AndS2FindingsTogether`,
+`ANegatedClaimHasNoS1Line`, `AFreeVerbHasNoS1Line`, `ABindingGapAnswersNothingToBind`,
+`ANonNegatedTemplatedClaimWithNoBindingGapAnswersApplies`,
+`ASkippedClaimProducesNoS1Lines`, `TheNothingToBindLineNamesTheClaimVerbatim`,
+`ANothingToBindGateProducesExactlyOneUnmatchableLine`,
+`ATemplatedVerbsOwnTemplatesMakeS1Applicable`,
+`ATemplateNeedingAnAbsentObjectOrOwnerHasNothingToBind`, `ATemplateWithBothFieldsPresentHasNoBindingGap`,
+`AMarkIsStrippedBeforeTakingTheLastSegment`,
+`AFieldWithNoMarkIsUnchangedBeforeTakingItsLastSegment`,
+`AMarkedFieldAnswersTheTextAfterTheMark`,
+`AnObjectPlaceholderBecomesTheBoundObjectsLastSegment`,
+`AnOwnerPlaceholderBecomesTheBoundOwnersLastSegment`, `ANoWrittenReturnIsReadAsUnit`,
+`ASelfReturnSubstitutesTheSignaturesOwner`, `AnOwnerlessSignaturesReturnIsUnchanged`,
+`OnlyTheWholeIdentifierSelfIsReplaced`,
+`AParseFailureOnEitherSideIsUnmatchable`, `AParsedPairIsMatchedStructurally`,
+`AParsedPairThatDoesNotStructurallyMatchIsNoMatch`, `AnInferredTemplateMatchesAnyActualType`,
+`MatchingPathsCompareTheirLastSegmentAndArguments`, `DifferingLastSegmentIdentifiersNeverMatch`,
+`TheGenericArgumentPositionDispatchesOnPathArguments`,
+`AngleBracketedArgumentsExtractOnlyTypeArguments`, `UnequalGenericArgumentCountsNeverMatch`,
+`EqualCountGenericArgumentsMatchPairwise`, `MatchingTuplesCompareTheirElementsPairwiseIncludingUnit`,
+`MismatchedTupleArityNeverMatches`,
+`AReferenceMatchesOnlyWithTheSameMutability`, `MatchingReferencesPeelToTheirInnerTypes`,
+`UnhandledTypeShapesCompareByDerivedEquality`, `AMatchOutranksAnUnmatchableTemplateWhichOutranksNoMatch`,
+`AJoinedSignatureThatMatchesIsNoS1Finding`, `AJoinedSignatureThatDoesNotMatchIsAnS1Finding`,
+`AnUnmatchableJoinedSignatureIsReportedNeverAFinding`, `AnS1FindingNamesTheClaimAndImplementerVerbatim`,
+`AnS1UnmatchableLineNamesTheClaimAndImplementerVerbatim`, `AnUnjoinableEdgeGivesS1NothingToCheck`,
+`EachCitingEdgesNoMatchVerdictBecomesItsOwnS1Finding`, `ANonCitingEdgeContributesNoS1Line`,
+`EveryCitingEdgeIsCheckedNotOnlyTheFirst`,
+`CombiningKeepsEachDistinctUnjoinableLineOnce`,
+`PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines`,
+`AFreeVerbsOwnTemplatesMakeS1Inapplicable`,
+`ATemplateWithItsNeededFieldPresentIsNotABindingGap`,
+`AWholeIdentifierSelfIsReplacedByTheOwner`, `DifferingTypeShapesNeverMatch`.
+**R-S1-13 (second predictive review) closes README `:876`'s own previously
+unclaimed guarantee** — the three new validators above are fixtured exactly:
+two citing `NoMatch` edges give two findings (`EachCitingEdgesNoMatchVerdictBecomesItsOwnS1Finding`,
+also disproving a "first edge only" wrong body); a `NoMatch` edge that does
+not cite the claim gives none (`ANonCitingEdgeContributesNoS1Line`, also
+disproving a "no `cites_claim` filter" wrong body); a citing `Match` edge
+beside a citing `NoMatch` edge gives exactly one finding
+(`EveryCitingEdgeIsCheckedNotOnlyTheFirst`, also disproving a "dedupe
+findings" wrong body that would conflate or drop distinct findings). This
+fixture composition is what `claim_lines`'s own Per-validator entry (below)
+specifies as reaching `s1_lines_for_signature`, `merge_s1_lines` and
+`s1_applies_lines` together.
+**R-S1-14 (second predictive review) adds the four missing-direction
+validators, each direct on the function whose own mutant it must kill** —
+`a_free_verbs_own_templates_make_s1_inapplicable` (`s1_applies` given empty
+or `["*"]` templates, answering `false`, beside the existing `true`-direction
+fixture — together, `s1_applies`'s own `!(..)` boolean cannot be inverted
+or hard-coded either way without one of the two failing);
+`a_template_with_its_needed_field_present_is_not_a_binding_gap`
+(`template_needs_absent_field` given a template naming `{object}`/`{owner}`
+while that field is present, answering `false`, beside
+`ATemplateNeedingAnAbsentObjectOrOwnerHasNothingToBind`'s own `true`);
+`a_whole_identifier_self_is_replaced_by_the_owner` (`self_substituted` given
+a written return where `Self` appears as a whole token, answering the
+owner-substituted text, beside `OnlyTheWholeIdentifierSelfIsReplaced`'s own
+negative, `SelfDestruct`-shaped fixture); `differing_type_shapes_never_match`
+(`type_matches` given a template and an actual of two different `syn::Type`
+variants, neither `_`, answering `false`, beside
+`AnInferredTemplateMatchesAnyActualType`'s own `true`-direction `Infer`
+fixture). Each pairs with an existing validator already in this table to
+give the function it is cited on both a `true`-producing and a
+`false`-producing fixture, closing the "one direction only" gap check 12's
+own mutation testing would otherwise leave open on that function.
+**Mutant-kill table (R-S1-14's own final demand): every new or changed S1
+function, its cited claim(s), and which validator kills which mutant.** Built
+by walking the Shape table above function by function, against the mutants
+cargo-mutants 27.1.0 generates. "D" = the function's return replaced by a value
+of its type: `Default::default()` for a type it does not recognise (unviable
+for `S1Gate`, `TemplateVerdict` and `PerClaimLines`, none deriving `Default`),
+and otherwise per type — "T"/"F" = `true`/`false` for a `bool`, `0`/`1` for a
+`usize`, `String::new()`/`"xyzzy".into()` for a `String`, `""`/`"xyzzy"` for a
+`&str`, `None`/`Some(..)` for an `Option`, `vec![]`/`vec![..]` for a `Vec`, and
+for a tuple every combination of its elements' replacements (27 for three
+`Vec<String>`s); a replacement identical to the body is never generated. "OF" =
+an operator flip (`==`↔`!=`, `&&`↔`||`, `>=`→`<`, `+`→`-`/`*`) or a deleted
+`!`. "guard" = a match guard replaced by `true` and by `false`. "arm" = one arm
+deleted from a match that has a `_` arm; a guarded arm and the `_` arm are
+never deleted. No constant-variant, `.min()`, field-swap or dropped-statement
+mutant is generated; where a row names such a wrong body, it records a fixture
+that refuses it, not a mutant check 12 runs. A function with **no claim of its
+own** has no traced plan: check 12 runs its mutants against every validator of
+every claim implemented in `conformance/mod.rs` (the module fallback,
+`mapping.rs:44-53`), named here as "via module fallback."
+
+| Function | Cited claim(s) | Mutants covered |
+|---|---|---|
+| `combined_total` | `TheDenyThresholdCountsS1AndS2FindingsTogether` | D (`(3,0)` → `3`, not `0`); OF on `+` (`(2,3)` → `5`, not `-1`/wrap or `6`) |
+| `conform_status` | `FindingsAtWarnNeverFailTheRun`, `FindingsAtDenyWithZeroTotalAnswerOk`, `FindingsAtDenyFailNamingTheCombinedTotal` | always-`Err` (Warn/zero-Deny fixtures need `Ok`); always-`Ok` (nonzero-Deny fixture needs `Err`); wrong-wording (nonzero-Deny's own exact-string assertion) |
+| `s1_applicability` | `ANegatedClaimHasNoS1Line`, `AFreeVerbHasNoS1Line`, `ABindingGapAnswersNothingToBind`, `ANonNegatedTemplatedClaimWithNoBindingGapAnswersApplies` | D unviable (`S1Gate` has no `Default`); OF: the deleted `!` before `s1_applies`, killed by the `Applies` and `NothingToBind` fixtures. Beyond that `!`, check 12 gives no evidence: the four fixtures (`Skip`×2 reasons/`NothingToBind`/`Applies`) are the only guard on the gate's order |
+| `s1_applies` | `ATemplatedVerbsOwnTemplatesMakeS1Applicable` (T), `AFreeVerbsOwnTemplatesMakeS1Inapplicable` (F) | T, F |
+| `template_needs_absent_field` | `ATemplateNeedingAnAbsentObjectOrOwnerHasNothingToBind` (T), `ATemplateWithItsNeededFieldPresentIsNotABindingGap` (F) | T, F |
+| `s1_binding_gap` | `ATemplateNeedingAnAbsentObjectOrOwnerHasNothingToBind` (T, via `.any()`), `ATemplateWithBothFieldsPresentHasNoBindingGap` (F) | T, F |
+| `s1_nothing_to_bind_text` | `TheNothingToBindLineNamesTheClaimVerbatim` | wrong-wording (exact-string assertion) |
+| `unmarked` | `AFieldWithNoMarkIsUnchangedBeforeTakingItsLastSegment` (S5, no-mark), `AMarkedFieldAnswersTheTextAfterTheMark` (round-3 PO correction, direct, marked) | "always strip" caught by the no-mark fixture; "never strip" caught by the marked fixture (`"variant@crate::a::B"` → `"crate::a::B"`) — both directions now directly cited on `unmarked` itself |
+| `bound_field` | `AMarkIsStrippedBeforeTakingTheLastSegment`, two fixtures (round-3 PO correction) | "stop at `unmarked`, skip `last_segment`" caught by `"variant@crate::a::B"` → `"B"`; "skip `unmarked` entirely" caught by `"variant@B"` → `"B"` (`last_segment("variant@B")` is `"variant@B"` unchanged, no `::` to split on) — the two fixtures together close both directions, neither alone sufficient (Behaviour, above) |
+| `bound_template` | `AnObjectPlaceholderBecomesTheBoundObjectsLastSegment`, `AnOwnerPlaceholderBecomesTheBoundOwnersLastSegment` | swapped-placeholder and dropped-`.replace` mutants, both killed by the shared `object ≠ owner` fixture (R-S1-3) |
+| `normalized_owner` | `AnOwnersWhitespaceAndGenericsAreStrippedBeforeComparing` (R7, pre-existing, re-verified as a new caller's dependency) | already-landed coverage, unaffected by this document |
+| `self_substituted` | `AWholeIdentifierSelfIsReplacedByTheOwner` (T-shaped), `OnlyTheWholeIdentifierSelfIsReplaced` (F-shaped, `SelfDestruct`) | D (`String::new()`, `"xyzzy".into()`); OF in the boundary closure (deleted `!`, `\|\|`→`&&`, `==`→`!=`) and on `word == "Self"`; each killed by the whole-token fixtures (`Box<Self>` → `Box<Session>`) or the longer-identifier ones (`Self_`, `SelfRef`) |
+| `owner_matched_returns` | `ASelfReturnSubstitutesTheSignaturesOwner`, `AnOwnerlessSignaturesReturnIsUnchanged` | the `Some`/`Some` arm vs. the fallback arm, one fixture each |
+| `template_matches` | `ANoWrittenReturnIsReadAsUnit` | D only, unviable (`TemplateVerdict` has no `Default`); no other mutant is generated, so the four-fixture validator is the only guard on the `None` → `"()"` default |
+| `parsed_verdict` | `AParseFailureOnEitherSideIsUnmatchable`, `AParsedPairIsMatchedStructurally`, `AParsedPairThatDoesNotStructurallyMatchIsNoMatch` (round-3 PO correction: each validator calls `parsed_verdict` directly, not only through `template_matches`) | D unviable; guard → `true` (killed by the `NoMatch` fixture) and → `false` (killed by the `Match` fixture); arm: deleting `(Some(_), Some(_))` (killed by the `NoMatch` fixture), the guarded first arm never being deleted. One direct fixture per arm: an unparseable template and an unparseable actual (both giving `Unmatchable`); a parsed, `type_matches`-accepted pair (`Match`); a parsed, `type_matches`-refused pair (`NoMatch`) |
+| `matching_verdict`/`nomatch_verdict`/`unmatchable_verdict` | via module fallback (`parsed_verdict`) | D only, unviable (`TemplateVerdict` has no `Default`) |
+| `always_matches` | via module fallback (`type_matches`'s `Infer` arm) | T is never generated, being the body already; F killed by `AnInferredTemplateMatchesAnyActualType`'s validator under the module fallback |
+| `last_path_segment` | via module fallback (`path_matches`) | `.last().unwrap()`, no claim; relies on `path_matches`'s own fixture reaching a real multi-segment path |
+| `angle_bracketed_types` | `AngleBracketedArgumentsExtractOnlyTypeArguments` (finding 2) | a mutant returning empty/all-args instead of type-args-only |
+| `generic_arguments` | `TheGenericArgumentPositionDispatchesOnPathArguments` (finding 2) | dispatch-arm coverage (`AngleBracketed`/`Parenthesized`/`None`) |
+| `type_matches` | `AnInferredTemplateMatchesAnyActualType` (T, `Infer`), `DifferingTypeShapesNeverMatch` (F, mismatched variants); **also actor for** `MatchingPathsCompareTheirLastSegmentAndArguments`, `UnhandledTypeShapesCompareByDerivedEquality` (R-S1-14a) | T (`Infer`), F (mismatched variants); arm: deleting `Infer` (killed by the `Infer` validator), `Path` (killed by `MatchingPathsCompareTheirLastSegmentAndArguments`'s validator), `Tuple` and `Reference` (each killed by that same validator's fixtures whose generic arguments match only structurally: `Result<(Session, _), _>` against `Result<(Session, Error), Error>`, and `Option<&_>` against `Option<&Session>`); the `Path`/fallback arms' own T-direction is re-killed via `path_matches`/`token_equal` below (R-S1-14b) |
+| `path_matches` | `MatchingPathsCompareTheirLastSegmentAndArguments` (re-cited, R-S1-14b), `DifferingLastSegmentIdentifiersNeverMatch` (R-S1-5a) | T, F |
+| `arguments_match` | `UnequalGenericArgumentCountsNeverMatch`, `EqualCountGenericArgumentsMatchPairwise` | F (count mismatch), T (pairwise match); OF on the count `==` and on the `&&` before the pairwise fold, each killed because every fixture pair agrees wherever both hold an argument |
+| `tuple_matches` | `MatchingTuplesCompareTheirElementsPairwiseIncludingUnit` (T), `MismatchedTupleArityNeverMatches` (F, R-S1-5a) | T, F |
+| `reference_matches` | `AReferenceMatchesOnlyWithTheSameMutability` (F), `MatchingReferencesPeelToTheirInnerTypes` (T) | T, F; OF on the mutability comparison (finding 7's own guard) |
+| `token_equal` | `UnhandledTypeShapesCompareByDerivedEquality` (re-cited, R-S1-14b) | OF on `==`→`!=` (the one fixture asserts genuine equality on a non-trivial `syn::Type` pair) |
+| `s1_verdict` | `AMatchOutranksAnUnmatchableTemplateWhichOutranksNoMatch` (finding 4) | D only, unviable (`TemplateVerdict` has no `Default`): check 12 gives no evidence here. The `.max()` order is guarded by the validator alone, which tries each template pair in both orders, so a `.min()`, first-template or last-template body fails one fixture each |
+| `s1_finding_text`/`s1_unmatchable_text` | `AnS1FindingNamesTheClaimAndImplementerVerbatim`, `AnS1UnmatchableLineNamesTheClaimAndImplementerVerbatim` | wrong-wording, each its own exact-string assertion |
+| `empty_s1_lines` | none (equivalent-mutant exemption, R-S1-5c, `exclude_re`) | 26 tuple replacements run under the module fallback, and `ASkippedClaimProducesNoS1Lines`'s validator alone kills each (0 survivors at the gate); the 27th, `(vec![], vec![], vec![])`, is textually the body, so cargo-mutants 27.1.0 never generates it (measured at Phase 7: 26 listed with or without `.cargo/mutants.toml`), and the exclusion stays only for a body ever respelled `(Vec::new(), Vec::new(), Vec::new())` (R-S1-18) |
+| `nothing_to_bind_lines`/`s1_finding_lines`/`s1_unmatchable_lines`/`unjoinable_s1_lines` | via module fallback (`s1_lines_for_verdict`/`s1_lines_for_edge`'s own claims) | 27 tuple replacements each, killed by the exact-tuple assertions of the validators of `s1_lines_for_verdict`, `s1_lines_for` and `s1_lines_for_edge`; no claim of their own by design (one claim, one deciding leaf) |
+| `s1_lines_for_verdict` | `AJoinedSignatureThatMatchesIsNoS1Finding`, `AJoinedSignatureThatDoesNotMatchIsAnS1Finding`, `AnUnmatchableJoinedSignatureIsReportedNeverAFinding` (all re-cited, R-S1-1) | 27 tuple replacements, each killed because the three fixtures need three different tuples; the match is exhaustive (no `_` arm), so no arm is deleted |
+| `s1_lines_for_signature` | via module fallback (composes `s1_verdict`/`s1_lines_for_verdict`, no claim of its own) | 27 tuple replacements, killed under the module fallback by the per-edge fixtures of `s1_applies_lines` and `claim_lines`, which reach it |
+| `s1_lines_for_edge` | `AnUnjoinableEdgeGivesS1NothingToCheck` | the unjoinable branch only; the joinable branch relies on `s1_lines_for_signature`'s own (indirect) coverage |
+| `merge_s1_lines` | none ("states no fact beyond what `Vec::extend` already means") | 27 tuple replacements, killed under the module fallback by the multi-edge fixtures (R-S1-13); a dropped `.extend()` is not a generated mutant, only a wrong body those fixtures refuse |
+| `s1_applies_lines` | `EachCitingEdgesNoMatchVerdictBecomesItsOwnS1Finding`, `ANonCitingEdgeContributesNoS1Line`, `EveryCitingEdgeIsCheckedNotOnlyTheFirst` (R-S1-13) | "first edge only" (multi-edge fixture); "no `cites_claim` filter" (non-citing-edge fixture); "dedupe findings" (mixed `Match`+`NoMatch` fixture) |
+| `s1_lines_for` | `ASkippedClaimProducesNoS1Lines`, `ANothingToBindGateProducesExactlyOneUnmatchableLine`, plus `s1_applies_lines`'s own three (re-cited, R-S1-14b) | 27 tuple replacements, killed because the `Skip`, `NothingToBind` and `Applies` fixtures need different tuples; the match over `S1Gate` is exhaustive, so no arm is deleted |
+| `claim_lines` | `PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines` (R-S1-4) | D only, unviable (`PerClaimLines` has no `Default`): check 12 gives no evidence here; the two composition fixtures are the only guard against a list landing in the wrong field or the unjoinable lists combined the wrong way round |
+
+**Both gaps this table's own first draft surfaced are now closed (round-3 PO
+correction).** `unmarked` and `parsed_verdict` are not pre-existing,
+already-landed functions this review declined to re-audit — both are new
+code this same amendment (step 6b) introduces; neither exists in `mod.rs` on
+main today, and neither is on any phase-check's own path today, so check
+12's mutant plan runs against them for the first time only once Phase 7
+lands this slice's own leaves. `unmarked` now carries its own direct,
+marked-input claim (`AMarkedFieldAnswersTheTextAfterTheMark`) beside its
+existing no-mark one, closing its own "never strip" direction on the
+function itself, not through a caller. `bound_field`'s own validator now
+carries both fixtures (`"variant@crate::a::B"` and `"variant@B"`), each
+catching the wrong body the other cannot. `parsed_verdict`'s own three
+already-existing claims are now fixtured to call it directly, one arm each,
+rather than relying on whatever `template_matches`'s own single fixture
+happened to reach. None of the three functions has an open mutant-kill gap
+left in this table.
+
+**R-S1-1 deletes ten of the fourth review's own claims outright** (Claims:
+new, above, lists them by name) — no validator is ever written for
+`S1FallsBackWhenNoActor` or its nine siblings; they never reached this
+table. Every fixture for the applicability gates (`ANegatedClaimHasNoS1Line`,
+`AFreeVerbHasNoS1Line`, `ABindingGapAnswersNothingToBind`) and for every
+`false`/no-line direction added at R-S1-5(a) (`ATemplateWithBothFieldsPresentHasNoBindingGap`,
+`DifferingLastSegmentIdentifiersNeverMatch`, `MismatchedTupleArityNeverMatches`) is a
+negative fixture by construction — each proves a "no"/"false" rule, the same
+discipline "negative fixtures are planned for every 'no line' rule" already
+governs `AnEmptyActorHasNoS2OpLine`/`AnEmptySubjectHasNoS2NounLine`.
+**A new validator for `combined_total`'s own claim** (R-S1-6) —
+`the_deny_threshold_counts_s1_and_s2_findings_together`, named for
+`TheDenyThresholdCountsS1AndS2FindingsTogether` as check 14 requires — calls
+`combined_total` directly with
+three fixtures: `(3, 0) == 3` (S1 alone drives it, proving the sum is not
+secretly `s2_total` alone), `(0, 5) == 5`, and `(2, 3) == 5`; `conform_status`'s
+own three validators (above) never vary `s1_total`/`s2_total` separately,
+since `conform_status` is never given them separately.
+**A new validator for `PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines`'s
+own claim** (R-S1-4) — `per_claim_lines_composes_s1_and_s2_findings_with_their_deduped_unjoinable_lines`
+— is the same fixture R-S1-13 specifies: a claim with three citing edges,
+two joining a `NoMatch` signature and one joining a `Match` signature,
+reaches `claim_lines` → `s1_lines_for` → `s1_applies_lines` →
+(`s1_lines_for_edge` → `s1_lines_for_signature` → `s1_verdict`) once per
+edge → `merge_s1_lines` folding the three results together, asserting
+`PerClaimLines.s1` carries exactly the two `NoMatch` findings (by
+implementer name, in edge order) and no third or duplicate — the one
+fixture in this document that exercises `s1_lines_for_signature`,
+`merge_s1_lines` and `s1_applies_lines` together, end to end, rather than
+each in isolation.
+
 ## Decisions & Alternatives
 
 | Decision | Chosen | Alternatives Considered | Rationale |
 |---|---|---|---|
-| SPLIT: S1 is a second change | This slice ships `run`, config, dump/parse, the crate-scope filter, the join, S2, `conform_status` — no `syn` dependency; S1 (the `syn::Type` matcher) is `lld/conformance--s1`, its design kept compacted in Deferred item 1 | One slice for both checks, as originally drafted | A third review counted ~42 claims across the original draft — roughly twice a typical slice's size — and found the risk concentrated in one place: Phase 5's red run and check 12's mutant plan both scale with the claim count, and the recursive `syn` structural matcher is the riskiest part of the whole document to get right the first time. Splitting it out leaves this slice at ~30 claims, close to a typical slice's size, with S1's own change free to be reviewed and gated on its own. |
+| SPLIT: S1 is a second change | This slice ships `run`, config, dump/parse, the crate-scope filter, the join, S2, `conform_status` — no `syn` dependency **at the time this row was written**; S1 (the `syn::Type` matcher) is `lld/conformance--s1`, its design kept compacted in Deferred item 1 | One slice for both checks, as originally drafted | A third review counted ~42 claims across the original draft — roughly twice a typical slice's size — and found the risk concentrated in one place: Phase 5's red run and check 12's mutant plan both scale with the claim count, and the recursive `syn` structural matcher is the riskiest part of the whole document to get right the first time. Splitting it out leaves this slice at ~30 claims, close to a typical slice's size, with S1's own change free to be reviewed and gated on its own. **Discharged, step 6b, above:** this same document later absorbs S1 as an amendment rather than a separate slice (the SPLIT was about sequencing risk during the three-role migration, not a permanent crate boundary), and `syn` gains its `extra-traits` feature in `cargo-lid-rs/Cargo.toml` there (Decision, "`syn`'s `extra-traits` feature," below) — `quote` is **not** added (R-S1-10; stale "`syn`/`quote` are added" corrected here, A-9, second predictive review) — so "no `syn` dependency" is a fact about this row's own moment, not about the conformance slice as this document leaves it. |
 | Every 3+-way decision is a flow dispatcher, not a copied `shape_report` leaf | Each such function's arms pass only bound values (paths/references), making it flow and rule-A-exempt | Mirror `shape_report::level_of`/`table_of` verbatim | `cargo-lid-rs/docs/intent/shape.md:98-104` already lists both as Rule A findings today — copying their shape imports a pre-existing defect into a slice whose baseline is 0. |
 | `run`'s body binds the intermediate `project` first | `no_arguments(args)?; let project = Project::load()?; report(&project)` | `shape_report::run`'s own `no_arguments(args)?; report(&Project::load()?)` | The latter's argument is a reference to a call, not a path — `is_admitted_argument` rejects it, F3 fails, and it is *already* an unmarked Rule B finding in HEAD's `shape.md:304`. This is the crux this document resolves with evidence, not assumption. |
 | Config readers take domain types (`&Value`), not `&str` | `level_spelled(spelled: &Value)`, `table_of(node: Option<Value>)` | Extract `&str`/pattern-matched primitives before calling | Making these flow (to escape rule A's arity check) makes rule V apply to them; `&str` is denied, `&Value` is not — the fix is the parameter type, not the control flow. |
@@ -1708,6 +3102,7 @@ table, above), rather than getting a fresh no-predecessor test.
 | One claim, one deciding leaf; a pure composition cites none | `config_of`, `dump`, `outcome_of`, `report` carry no claim of their own — the leaf→claims list simply has no entry for them | Let a composing function restate or summarize the claims of the leaves it calls | A restated claim is a second place the same fact can go stale, and `UnvalidatedSpecsFailTheGraphCheck` (Phase 7) refuses a claim with no possible validator outright — a subprocess call or a pure composition over already-claimed leaves has neither a unit to validate it nor a fact of its own to state. |
 | Measuring the subprocess composition | `dump`, `outcome_of` and `report` are exempted from check 12 in `.cargo/mutants.toml`'s `exclude_re` | Cite them anyway, accepting they have no possible validator; mock the subprocess to unit-test `dump`; rely on check 12's module/full-suite fallback for a mutant inside them, same as any untraced code (`mapping.rs::plan_for_mutant`'s own fallback) | A claim `UnvalidatedSpecsFailTheGraphCheck` (Phase 7) refuses outright is worse than no claim, and a real `cargo test` subprocess in a unit test is slow and fragile — the same tradeoff `mutants::dump_registry` already makes uncontested in this codebase. The fallback was expected to cover a mutant inside them the way it covers other untraced code, but the gate disproved it: job `6029f0a` left four survivors across the three functions — `dump` runs a real subprocess no in-process test reaches, and `outcome_of`/`report` compose only over `dump` and over leaves already claimed and validated elsewhere, so neither holds a branch a module or full-suite run exercises differently. The exemption is written as an `exclude_re`, not `#[mutants::skip]`, for the same reason `coach::read_line`'s is (`cargo-lid-rs/src/coach/lld.md` § Decisions & Alternatives, "Measuring the terminal read"): the attribute needs the `mutants` crate in `[dependencies]`, which tenet 3 refuses while a constrained option works. |
 | `empty_table`'s equivalent mutant | Exempted from check 12 in `.cargo/mutants.toml`'s `exclude_re` | Inline `Ok(Map::new())` into `table_of`'s `None` arm, deleting `empty_table` | Its only mutant, `Ok(Default::default())`, is equivalent — `Map::default()` is `Map::new()` — so no test can ever distinguish the two; the survivor names nothing a claim could state. Inlining removes the function but not the problem: `Ok(Map::new())`'s own argument to `Ok` is the call `Map::new()`, not a bound value, and a call is not an admitted argument (`is_admitted_argument`, `lid-rs-shape/src/rule.rs:201-212`) — `table_of`'s `None` arm would stop being admitted, `table_of` would lose flow status, and its existing three arms would trip rule A as a leaf. |
+| **(R-S1-5c) `empty_s1_lines`'s equivalent mutant, same precedent as `empty_table`** | Kept as its own leaf; exempted from check 12 in `.cargo/mutants.toml`'s `exclude_re` — the exact pattern `'conformance/mod\.rs.*\bempty_s1_lines\b.* with \(vec!\[\], vec!\[\], vec!\[\]\)$'` — narrower than `empty_table`'s own `'conformance/mod\.rs.*\bempty_table\b'`, since only one of this function's mutants is equivalent — a **PO hand commit before Phase 7** (`.cargo/mutants.toml` is outside this document's own edit path) | Inline `(Vec::new(), Vec::new(), Vec::new())` into `s1_lines_for_verdict`'s `Match` arm and `s1_lines_for`'s `Skip` arm (and the `.fold` seed in `s1_applies_lines`), deleting `empty_s1_lines` | **Measured, not assumed:** a scratch copy of the verified S1 fixture (`s1verify`) with `empty_s1_lines()` inlined at all three call sites was run through the real `lid_rs_shape::classify`/`check` — `s1_lines_for_verdict` and `s1_lines_for` both flip from `flow: true` to `flow: false` (a tuple literal of three calls is not itself "a single call," failing F2's own admission test, the identical shape `empty_table`'s own inlining would have broken), and both then trip `RuleA { .. "routing among 3 kinds as a leaf under F2" }` — a leaf whose `dispatch_arity` (3) meets `dispatch_arms` (3). `empty_s1_lines`'s mutants are the 27 combinations of `vec![]`/`vec![String::new()]`/`vec!["xyzzy".into()]` across its three `Vec`s; exactly one, `(vec![], vec![], vec![])`, equals its body — genuinely equivalent, unkillable by any fixture — and the other 26 run under the module fallback, where `ASkippedClaimProducesNoS1Lines`'s validator kills each; measured at Phase 7 (R-S1-18), cargo-mutants skips that one as body-identical, so the exclusion is a guard for a respelled body, not a live filter; the survivor names nothing a claim could state, the same finding `empty_table`'s own row already established for the identical shape. The fixture was restored to its own verified zero-finding baseline (`classify()`: 0, `check()`: 0) immediately after this test. |
 | Edges are filtered to a claim's own citing edges before joining or matching | `cites_claim(edge: &ImplEdge, claim: &ClaimRow) -> bool` (`edge.spec == claim.name`); `s2_noun_fallback` (**amended 2026-09-24, step 5, change B** — was `s2_finding_for`) filters `edges` through it before calling `join_for`/`join_outcome` for that claim; **`s2_op_join` (amended again, PO-1 fix)** filters `edges` through it into `citing` before searching for a match or deciding `in_crate`, in place of an earlier draft that searched `edges` unfiltered | Filter or group edges by claim inside `outcome_of` | `outcome_of` carries no claim of its own (Decision, "One claim, one deciding leaf") — deciding which edges belong to which claim there would be a decision with nowhere to record it. `s2_noun_fallback` and `s2_op_join` are each already the per-claim decision's own home, so `cites_claim` is that decision's own leaf, citable and validatable, exactly where the join or match it gates lives — a Phase 2 review found `s2_finding_for`'s join running unfiltered, joining any implementer to any claim, and a later review of this document found `s2_op_join`'s own match running unfiltered the same way (Behaviour, "Fatal defect found and fixed," above) before either reached a human's own read. |
 | `signature_of` has no caller in this slice | Deleted; `lld/conformance--s1`'s own change (Deferred item 1) adds it back beside `s1_findings`, its first real consumer | Route `outcome_satisfies` through it instead of matching `JoinOutcome` directly | Nothing here calls it — an unread signature extractor is exactly the dead-code shape `-D warnings` refuses. Rerouting `outcome_satisfies` through it would reshape a leaf that is already correct and settled, purely to manufacture the extractor a caller — solving the wrong problem. |
 | **(step 5, change B)** S2-op and S2-noun scope and meaning | Two independent checks sharing one total: S2-op matches the actor, by exact path, against the claim's own citing edges (whichever crate each lies in); S2-noun reads the subject against the actor's own joined signature, falling back to every citing edge's joined signature only where the claim names no actor | Keep one combined check reading `trigger`; score S2-noun against every citing edge even when an actor is named; match against every edge in the crate rather than the claim's own citing edges (the fatal defect found and fixed, above) | README `:872` states the split by name (S2-op/S2-noun) and states S2-noun's own scope as "the actor's parameter or receiver types... not reached through `self`" — reading every implementer once an actor exists would silently widen the check past what the claim's own actor commits to. A claim's own citing edges, not the crate's whole population, is what "the actor... cite the claim" (S2-op's own finding text) can honestly mean. |
@@ -1731,16 +3126,47 @@ table, above), rather than getting a fresh no-predecessor test.
 | **(p5 review, R-p5-4)** `receiver_is_self`'s validator gains a whole-token-vs-substring fixture | `SelfAtALaterPositionDoesNotSatisfy`'s validator gains, at p5b, a fixture whose first parameter is `&SelfRef` and whose second is `Self`, answering `false` — no claim change | Leaving the validator to exercise only a plain non-`Self` first parameter, never one that merely contains `Self` as a substring of a different type name | `receiver_is_self` reads `contains_noun(first, "Self")` — a whole-token match — but no existing fixture told a whole-token `Self` apart from a type name like `SelfRef` that merely contains the substring; the claim's own wording ("is not written `Self`") is already exact, so only the fixture is added. |
 | **(p5 review, R-p5-5)** The "Collateral reddening" paragraph names both validators `claim_row_in`'s `todo!()` reddens through `parse_dump_lines` | The paragraph now names `a_line_of_neither_kind_is_ignored` and `an_impl_line_parses_its_three_fields` | Leaving the paragraph naming only `a_line_of_neither_kind_is_ignored` | `parse_dump_lines` runs `claim_row_in` over every line via its own unconditional `filter_map`, so once `claim_row_in` is `todo!()` any call to it panics on the first line regardless of that line's own kind — `an_impl_line_parses_its_three_fields`'s own fixture (two `IMPL` lines, no `CLAIM` line) triggers the same panic `a_line_of_neither_kind_is_ignored`'s mixed fixture does. Naming only one was an LLD accuracy defect, found by review. |
 | **(p5 review, R-p5-6)** The three branch-only aliases are deleted by hand before Phase 7 | `S2LinesForOrdersItsFindingsOpThenNoun`, `S2LinesForOrdersItsUnjoinableLinesOpThenNoun` and `TheResolvedActorIsCrateRootedThenMethodOwnerStripped` — this document's own withdrawn names, aliased to their successors at p2b — are deleted as `#[deprecated]` type aliases by a hand commit after p5b, once `cargo check` shows nothing cites them, before Phase 7; the eight earlier aliases (Claims: renamed, above) name claims that reached main and stay | Keeping all eleven aliases indefinitely, the same as the eight that reached main | The three new names exist only on this branch — they never reached main, so no consumer outside this branch's own history can cite them, and nothing in this document's own final commit needs them to keep compiling once each citation is repointed. Keeping them would be dead aliasing with no citation left to protect. |
+| **(step 6b, REVERSED by R-S1-10/A2, predictive review) `syn`'s `extra-traits` feature is enabled** | `cargo-lid-rs/Cargo.toml` gains `syn = { workspace = true, features = ["extra-traits"] }` alone — a PO hand commit before Phase 2 (Phases, below); `token_equal` compares `template == actual` directly via `syn::Type`'s own derived `PartialEq` (Behaviour, above); every `syn` AST type this document touches (`Type`, `TypePath`, `TypeTuple`, `GenericArgument`, `PathArguments`) gains `Debug` and `PartialEq` workspace-wide, usable in every S1 skeleton's own `todo!("fn: {p:?}")` panic message (Layer-0 skeleton constraint — a named parameter needs `{:?}`) and in every fixture's `assert_eq!` against a `syn` value; `quote` is **not** added to `cargo-lid-rs/Cargo.toml` — nothing left renders tokens | This document's own prior decision (below this row's own history): `token_equal`'s fallback comparison renders both sides via `quote::ToTokens`/`to_token_stream().to_string()` and compares the two strings, `extra-traits` left off | **Measured, not assumed, in both directions (parked finding 6, then reopened at the fifth predictive review).** The tree measurement is unchanged: a scratch `cargo tree` with `syn = { version = "2", features = ["full"] }` and one with `features = ["full", "extra-traits"]` lock the identical four packages (`syn`, `proc-macro2`, `quote`, `unicode-ident`) — no new crate either way, since `quote` is already `syn`'s own unconditional dependency. A clean `cargo build --release` of each scratch crate measured `extra-traits`'s own cost: 3.02s wall / 14.08s user without it, 3.29s / 15.35s with — roughly 9% more compile time for `syn` itself, paid once but by every crate that depends on it (`lid-rs-shape`, `lid-rs-macros`, `cargo-lid-rs`, feature-unified workspace-wide). The PO's own ruling (R-S1-10/A2) reverses tenet 3's prior reading of that same number: tenet 3 ranks the constrained option first only *until evidence shows it insufficient*, and the quote-rendered workaround turned out to buy only `token_equal`'s own one residual fallback arm, at the cost of a second, hand-rolled notion of equality (a rendered token string) that answers a subtly different question from `syn`'s own field-by-field structural `PartialEq` — while leaving every other `syn`-typed skeleton and fixture in this document without `Debug`/`PartialEq` at all, a cost the original measurement never weighed because it looked only at `token_equal`'s own one call site. Weighed against the whole document's own use of `syn`, not one function's, 9% once is cheaper than a second equality notion plus every skeleton's own missing `{:?}`. |
+| **(step 6b) S1 reuses `join_for`/`join_outcome`, not a shared value — SETTLED, reading A accepted** | `s1_lines_for_edge` (R-S1-1 rename of `s1_via_actor`) calls `join_for(edge, signatures, root)`/`join_outcome(..)` again, over an edge S2-noun may already have joined (its actor's own, where one exists) — `claim_lines` no longer calls `s2_op_join` at all (R-S1-1: S1 reads nothing S2-op computed, so this half of the original finding no longer applies) | Widen `s2_noun_via_actor`/`s2_noun_fallback`/`s2_lines_for`'s own, already-gated signatures to accept a precomputed `JoinOutcome`/`ActorJoin`, so the join is computed exactly once per claim | The PO's own brief reads "the same join S2-noun reads (do not join twice)." Read as *the same landed function, not a second matching mechanism* (**reading A** — accepted by the PO, closing what this row previously flagged as open), this is satisfied by construction: `join_for`/`join_outcome` are pure, so calling each again on the identical input reproduces the identical output — no divergent second implementation, constraint 2's own concern. The rejected alternative (**reading B** — the same in-memory value, computed once) would mean rewording already-main-landed claims (`AnUnjoinableActorEdgeReportsOnlyTheUnjoinableLine`, the two `s2_noun_fallback` claims) whose own sentences describe what each function is *given* — a parameter-shape change substantial enough to need the rename-and-alias treatment this document holds every other landed-claim change to, for a benefit (skipping one cheap, pure re-scan of one edge's own join) with no correctness difference. The accepted cost — Behaviour, above, "Combining S1's own unjoinable lines" — is a byte-identical unjoinable line computed twice for a claim whose actor's own edge both S1 and S2-noun happen to join, which `combine_unjoinable` (finding 1, resolved) folds into one. |
+| **(step 6b) S1's "nothing to bind" is claim-level, computed once, never per implementer** | `s1_applicability` answers `S1Gate::NothingToBind` before any edge is read; the claim contributes exactly one such line, never one per citing implementer | Fold the binding gap into `s1_lines_for_signature`'s own per-implementer dispatch, alongside `Match`/`NoMatch`/`Unmatchable` | The gap is a fact about the claim's own `object`/`owner` fields and its verb's own templates — it does not vary across implementers, so checking it once, before the per-edge walk even starts, is both cheaper and honest about what varies and what does not; checking it per implementer would print the identical line once per citing edge for no claim that needs the repetition. |
+| **(step 6b) The test helper `claim(name, actor, subject)` is not widened** | A second helper is added for S1's own fixtures (name settled at Phase 3, A-9 second predictive review corrects this row's own stale "Phase 2" — a test helper lives in `mod.rs`, which Phase 2 never touches, only `spec.rs` does; Phases, below, is the authoritative statement), needing `object`/`owner`/`negated`/`templates`; every existing `claim(..)` call site is untouched | Widen `claim` itself to seven arguments, touching every one of its existing callers in the same Phase 3 commit, mirroring change B's own treatment of the identical helper (parked finding 3) | Change B's own widening (`name`/`trigger` → `name`/`actor`/`subject`) touched every caller because *every* existing test needed to supply the third field meaningfully or not at all — there was no reading under which most callers could ignore it. Here, S1's own four new fields are meaningless to every existing S2-only fixture; forcing eleven-plus call sites to spell four defaulted arguments they do not test buys nothing and risks a silent copy-paste of the wrong default into a test that does care. A second, S1-scoped helper keeps every existing caller's own diff to zero. |
+| **(step 6b) S1's own guard is not classifier-steering (finding 7)** | `parsed_verdict`'s guarded arm (`(Some(t), Some(a)) if type_matches(&t, &a) => matching_verdict()`) is the plain, idiomatic way to write "two arms differing only by a runtime predicate over already-bound values" | An `if`/`else` written inside the arm's own body instead, so no guard is used at all | A guard costs nothing under F2 (`syn::Arm::guard` is never inspected), but that is a fact about the checker, not the reason this document picks a guard here — the alternative (a block-bodied arm) would itself fail F2 outright for an unrelated reason (a block is not a single call), so avoiding a guard here would not even reach a different, "more honest" leaf classification, only a less idiomatic one. The "No classifier-steering" decision (above) is unaffected: nothing here was chosen *for* its effect on classification. |
+| **(step 6b) The parked draft's six review findings, resolved** | See the table in the final report accompanying this document's own Phase 1 commit, and inline above at each finding's own citation (1: `combine_unjoinable`; 2: `generic_arguments`/`angle_bracketed_types`/`arguments_match`; 3: uniform `todo!()` + a second test helper; 4: `.max()` claimed on `s1_verdict` alone (R-S1-1 removed the second, fallback-folding level this finding originally spoke of), the sum claimed on `combined_total` (R-S1-6, not `conform_status` itself); 6: this table's own `extra-traits` row (R-S1-10: since reversed to *enabled*); 7: `reference_matches`'s mutability check, this table's own guard row) | Re-deriving the parked draft's own shape and patching each finding onto it | The PARKED draft (`1ef0231`) predates the three-role model; its own `{object}`/`{owner}` → `_` reading is the design flaw its own review caught, not a bug to patch — every other finding is inherited by this document's *own*, independently-derived design only where the same shape recurs (found true of 1, 2, 4, 6, 7; findings 3 and 9 are process/consistency housekeeping, addressed by this document's own Phase plan and its own internal consistency rather than carried as design decisions). |
+| **(step 6b) A cross-version dump is out of scope, extended to S1's own fields** | `claim_row_in`'s widened guard (`rest.len() >= 8`) rejects any pre-step-6a line outright — a change-B-shaped 5-field line (`name`/`verb`/`trigger`/`actor`/`subject`) is now "too short," the same rejection the field-count guard already gives a pre-change-A line | Disambiguate a genuinely 8-field pre-6a line (impossible under change A's own line shape, which trails only templates after `subject` at width 5) from a post-6a one | The reasoning is identical to the existing row of the same name: this workspace's `conform` never runs against a dump older than its own `Cargo.lock`, and no pre-6a `CLAIM` line is ever eight-or-more fields wide in the first place (change A's own trailing templates start at index 5, not a fixed `object`/`owner`/`negated` triple) — the ambiguity the original row raises for S2 does not even arise here. |
+| **(step 6b, REVERSED by R-S1-6, predictive review) `conform_status`'s own signature is never widened; `combined_total` carries the sum instead** | `conform_status(level: Level, total: usize) -> Result<(), String>` — today's real, already-landed signature, completely untouched by this document; a new leaf, `combined_total(s1_total: usize, s2_total: usize) -> usize`, computes `s1_total + s2_total`, and `report`'s own call site passes `combined_total(..)`'s answer as `conform_status`'s single `total` argument. `TheDenyThresholdCountsS1AndS2FindingsTogether` is cited on `combined_total`, not `conform_status`; of `conform_status`'s own three claims, only `FindingsAtDenyFailNamingTheTotal` renames (R-S1-12, Decision above — the other two stay genuinely unchanged, since `conform_status` cannot observe "combined" and their own sentences never claimed it could) | Widen `conform_status` itself to `(level: Level, s1_total: usize, s2_total: usize)`, summing internally, as an earlier round of this document planned | The earlier plan's own Shape row could not state `conform_status`'s future 3-argument form without `ShapeAgrees` (`lld_review/mod.rs:994`, which matches a row's first cell against the function's *current* declared source) failing outright at Phase 1, since nothing has changed source yet — the row that patched around this (recorded, now superseded, in this row's own prior text) treated the symptom, not the design. Adding a new leaf instead removes the problem at its root: `conform_status` never changes arity at all, so no Shape row ever disagrees with today's real source, no existing `conform_status` call site or validator changes shape, and the sum itself becomes a small, independently-citable, independently-testable fact (`combined_total`'s own validator, R-S1-6, Per-validator table, above) rather than an untestable detail buried inside a function whose own claims are about the *threshold*, not the *arithmetic*. |
+| **(R-S1-1, C1, REVERSES this document's own prior S1-R2 reading) S1 checks every citing edge of a claim, independently of S2-op; no actor/fallback split, no any-satisfies** | `s1_applies_lines` folds `s1_lines_for_edge` over **every** edge `cites_claim` selects for the claim (the identical population `s2_noun_fallback` already gathers, joined again via `join_for`/`join_outcome` for each) — each joined signature gets its own verdict and, for `NoMatch`, its own finding naming that implementer; `Unmatchable` gives an S1 line, never a finding; an unjoinable edge gives its own join line, never a finding; zero joinable implementers give no finding, by construction (no edge ever reaches `s1_verdict`) | This document's own prior design (S1-R2): read the actor's own matched edge (S2-op's `ActorJoin::Matched`) where an actor is named, falling back to "any citing edge satisfies" only where the claim names no actor, silent wherever S2-op matched no edge | README `:876`, "On S1's scope," is explicit: "Every implementer of a claim is checked, not just the entry point" — one finding per implementer, and a leaf returning `Option<_>` on a reject path must fire regardless of which implementer among several is the claim's own resolved actor. The prior design silently narrowed S1 to the actor's own single implementer (or, with none, to "does any implementer satisfy," which is the wrong shape for a check whose README text is "each implementer... must fire," not "at least one must"), and made S1 depend on `ActorJoin` — an S2-op-owned fact S1's own scope, read literally, never needed. This reading contradicted the spec outright (tenet 1); the correction deletes ten claims that existed only for the split (`S1FallsBackWhenNoActor` and nine siblings, Claims: new, above) with none having reached Phase 2. |
+| **(R-S1-2, B2, wording corrected A-3) `combine_unjoinable`'s claim states its own body's exact composition** | "S2-noun's own lines, in S2-noun's own order, followed by each of S1's own lines that S2-noun's own do not already contain, in S1's own order, keeping any duplicate within either list as many times as it appears" (`CombiningKeepsEachDistinctUnjoinableLineOnce`, reworded) — **this document's own new behaviour** (A-3: `combine_unjoinable` is new code this document introduces; nothing on main does this dedupe today), kept unchanged from this document's own earliest draft of it; under R-S1-1 the order is now also observable through `claim_lines`, fixtured with an actor's own edge (from S2-noun) plus at least one other citing edge (from S1 alone) | Reword the claim more loosely (e.g. "the union of both lists, S2-noun's own lines first"), or change the dedup/order behaviour itself | Parked finding 1 forbade changing the *design* this document's own `combine_unjoinable` had already settled on — it does not forbid changing already-landed behaviour, since none exists to change (A-3): the finding it resolves was found in the PARKED, never-merged draft's own different, inline `outcome_of` dedupe, not in anything that reached main. Only this claim's own wording was ever in question, not its body. Stating the exact composition, rather than "the union," is what actually distinguishes a correct merge from one that drops a legitimate duplicate or reorders the two halves; R-S1-1's per-edge redesign gives this claim a fixture it did not have before (an actor's own edge cited by both S2-noun and S1, plus a second, S1-only citing edge), so the order is provable rather than merely asserted. |
+| **(R-S1-3) `bound_template`'s own two placeholders are separately claimed, fixtured with `object ≠ owner`** | `AnObjectPlaceholderBecomesTheBoundObjectsLastSegment`/`AnOwnerPlaceholderBecomesTheBoundOwnersLastSegment`, each on `bound_template`, each fixtured against a claim whose `object` and `owner` differ and neither is `_` | One claim on `bound_template` as a whole ("binds both placeholders"), or a fixture sharing one value for both fields | A shared-value fixture cannot tell a swapped `.replace("{object}", ..)`/`.replace("{owner}", ..)` pair apart from a correct one — both produce the identical output when `object == owner`. Splitting into two claims, one per placeholder, each with its own `.replace` call as its own deciding leaf (Shape, above), and fixturing with distinct, non-`_` values for both fields is what actually forces a swap or a dropped `.replace` to fail — the exact gap the parked draft's own `{object}`/`{owner}` → `_` reading hid (this document's own opening finding, Behaviour, above). |
+| **(R-S1-8) `TemplateVerdict`/`S1Gate` derive `Traceable`; external `syn` types are plain code spans, never links** | Both enums gain `#[derive(Traceable)]`, joining `ActorJoin`/`Join`, because a claim below links one of their own variants as its subject (`s1_lines_for_verdict`'s `verdict: TemplateVerdict` parameter, `s1_applicability`'s own `S1Gate` return); `syn::PathArguments`/`GenericArgument`/`Type` are named in claim sentences only as plain backticked code, never as a linked noun, matching `Signature`'s own R11 rule ("never linked... it is `lid_rs_shape`'s own type") | Leave `TemplateVerdict`/`S1Gate` un-derived, since neither carries any data a claim states directly; link `syn`'s own types as nouns since they are, structurally, plain enums/structs a `#[derive(Traceable)]` could mechanically accept | A claim whose subject is `TemplateVerdict::NoMatch` needs the *type* to be a workspace noun for the derive macro's own subject-resolution to have anything to point at — the same reason `ActorJoin`/`Join` already derive it (V1's own rule, restated and fixed at R-S1-8: "each linked type" means only this workspace's own `Traceable`-deriving nouns). `syn`'s own types are foreign — deriving a workspace-only trait on them is not even possible without a wrapper newtype this document has no other reason to introduce, and README's own controlled-claim language links only nouns this workspace declares; a `syn::Type` is vocabulary a claim's sentence uses, in backticks, the identical treatment `Signature` itself already gets (R11). |
+| **(R-S1-12, second predictive review) `conform_status` keeps two of its three claims genuinely unchanged; only the third renames; its body still resets to `todo!()`** | `FindingsAtWarnNeverFailTheRun`/`FindingsAtDenyWithZeroTotalAnswerOk` get no rename and no alias, restored to "Claims: unchanged"; only `FindingsAtDenyFailNamingTheTotal` renames, to `FindingsAtDenyFailNamingTheCombinedTotal`; `conform_status`'s own **body**, not just changed functions' bodies, resets to `todo!()` at Phase 3 (uniform, S1 supersedes R5/V3) and is restored at Phase 7 with the new refusal wording, so the one renamed claim's validator is red for the right reason | This document's own prior text (step 6b, before this review): rename all three, since the run's own total is now "combined" | `conform_status` is given only an opaque `total: usize` — it cannot observe, and its own claims never claimed, *how* that number was produced. "Whatever ... total it is given" (`Warn`) and "an ... total of zero" (`Deny`, zero case) are true of any `total`, combined or not — renaming either is renaming a claim whose own truth value never changed, exactly the vacuous-rename R11 already forbids elsewhere in this document. Only the refusal's own *wording* — what the message calls the number — genuinely changes, and only `FindingsAtDenyFailNamingTheTotal` says anything about wording. Resetting the body to `todo!()` regardless of the rename question is a separate, uniform-convention fact (S1, supersedes R5/V3): a kept body would leave the renamed claim's own validator (`findings_at_deny_fail_naming_the_combined_total`) unable to prove red for the *right* reason (the new message), even though the two unchanged claims' own validators have no need to redden except by the same uniform convention's own collateral effect. |
+| **(R-S1-9) A written `Self` return is substituted before matching, by whole-token string replacement, not a `syn::visit_mut` AST rewrite** | `owner_matched_returns`/`self_substituted` replace the identifier `Self` in the signature's own *written return string* with `normalized_owner`'s own answer, splitting on non-alphanumeric/`_` boundaries so only the whole token is replaced (`SelfDestruct` untouched) | Parse the written return into a `syn::Type`, walk it with `syn::visit_mut::VisitMut` replacing every `Type::Path` segment literally named `Self`, then re-render it | A `syn::visit_mut` rewrite needs the `visit-mut` `syn` feature (a second feature flag beyond `full`/`extra-traits`, not yet taken — a second escalation this finding does not need to make), a full parse-mutate-rerender round trip, and a `quote`-based re-rendering step this document's own R-S1-10 ruling just removed `token_equal`'s only other reason to need. `Signature.returns` is already a `String` (`lid-rs-shape/src/lib.rs`), not a `syn::Type` — `owner_matched_returns` operates on that string directly, string-in/string-out, exactly the shape `template_matches`/`s1_verdict` already expect downstream (they parse the *result* via `syn::parse_str`, not before). A whole-token boundary split is the same discipline `contains_noun`'s own word-splitting already uses elsewhere in this codebase for an identical "not a substring" requirement, so no new technique is introduced. |
+| **(R-S1-4, missing row added second predictive review) `s1_applicability`'s own dispatch, `s1_lines_for`'s `Skip`/`NothingToBind` arms, `s1_nothing_to_bind_text`'s wording, and `claim_lines`'s composition each get their own claim** | Four own claims on `s1_applicability` (`ANegatedClaimHasNoS1Line`, `AFreeVerbHasNoS1Line`, `ABindingGapAnswersNothingToBind`, `ANonNegatedTemplatedClaimWithNoBindingGapAnswersApplies` — every arm of its own 4-way dispatch); `ASkippedClaimProducesNoS1Lines`/`ANothingToBindGateProducesExactlyOneUnmatchableLine` on `s1_lines_for` (which output list each gate lands in); `TheNothingToBindLineNamesTheClaimVerbatim` on `s1_nothing_to_bind_text` (its exact wording); `PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines` on `claim_lines` (its own composition) | Leave `s1_lines_for`'s `Skip`/`NothingToBind` arms uncited, relying on the `Applies` arm's own claims (below `s1_applies_lines`) to imply the other two arms do nothing; leave `s1_applicability`'s own dispatch unclaimed as "obviously" following from its inputs | A 4-way `match`/`if`-chain is four flow decisions, and "every branch is a decision; every decision must exist as a claim" (the dispatch/work rule) — an implied arm is exactly "a leaf with a branch in it... a requirement nobody wrote down." Without these four claims, check 12 has no validator to run against a mutant that, say, swaps `S1Gate::Skip` and `S1Gate::NothingToBind`, or drops the binding-gap check entirely; `s1_nothing_to_bind_text`'s own `format!` wording and `claim_lines`'s own field-by-field composition are each their own leaf-level fact for the identical reason. |
+| **(R-S1-5a, missing row added second predictive review) The false direction is claimed directly, wherever only the true direction previously was** | `ATemplatedVerbsOwnTemplatesMakeS1Applicable` (`true`) gains `AFreeVerbsOwnTemplatesMakeS1Inapplicable`'s own sibling at the `s1_applies` level (R-S1-14, below, adds this one *directly* on the function; R-S1-5a's own four are the ones already present before this review); `ATemplateNeedingAnAbsentObjectOrOwnerHasNothingToBind` (`true`) gains `ATemplateWithBothFieldsPresentHasNoBindingGap` (`false`) on `s1_binding_gap`; `AMatchingLastSegmentAndArgumentsSatisfiesAPath`-shaped `true` claim gains `DifferingLastSegmentIdentifiersNeverMatch` (`false`) on `path_matches`; a tuple `true` claim gains `MismatchedTupleArityNeverMatches` (`false`) on `tuple_matches` | Claim only the `true` direction of each boolean-returning leaf, relying on check 12's module-level fallback to catch an inverted or always-`true` body | A boolean leaf with only its `true` direction claimed lets an always-`true` closure body survive undetected — the fallback only catches a mutant untraced code entirely (Decision, "Measuring the subprocess composition," above), not a cited leaf whose own validator simply never exercises the `false` branch. Each of these four leaves already had a `true`-direction claim from the fourth review; R-S1-5a is the systematic sweep adding each one's missing `false`-direction sibling, one claim, one fixture, per leaf. |
+| **(R-S1-7, missing row added second predictive review) `a_line_of_neither_kind_is_ignored`'s embedded fixture line widens with `claim_row_in`'s guard, outside phase-check 5's own red set** | The test's own embedded `CLAIM` fixture line widens from 5+ to 8+ fields after `CLAIM` so it still parses as a *good* line once `claim_row_in`'s guard widens to `rest.len() >= 8` (Per-validator table, above); `ALineOfNeitherKindIsIgnored`'s own claim and behaviour are unchanged by this edit, so **nothing about this test is red at Phase 5** — but it must be **green again by Phase 7**, once `claim_row_in`'s widened body is implemented, or the fixture line silently stops demonstrating "a good `CLAIM` line survives among ignored malformed ones" | Leave the fixture's embedded `CLAIM` line at its old, narrower width, letting it become a malformed (too-short) line once the guard widens — silently changing what the test demonstrates without any red/green signal marking the change | A field-count-only widening is not a behavioural change `ALineOfNeitherKindIsIgnored`'s own claim states anything about, so Phase 5 correctly does not redden it — but an untouched fixture literal would stop being the *good* line the test's own name promises, failing silently rather than loudly the moment `claim_row_in` reads real field positions again at Phase 7. Widening the fixture text alongside the guard is the only way the test keeps testing what its own name says it tests. |
+| **(R-S1-11, missing row added second predictive review) Stale cross-references, counts and wording fixed in place, no design change** | Corrected in this document: pre-6a text describing S1 as "not yet landed"/"not run"/"pending" once S1's own design section already exists; `object`/`owner` "not on the [dump] line" once change A's own dump already carries them; a stale "no `syn` dependency" note in the SPLIT-slice row, superseded once `syn`'s `extra-traits` feature is taken (R-S1-10); the unchanged/renamed/new claim counts, recomputed exactly at each review round rather than left at a prior round's figures; the dump guard's own field-count wording, "10 or more fields" (8 after `CLAIM`, with the two S1 templates optional) — never "11 or more"; a stale test name surviving a prior rename | Re-derive each of these facts from scratch at every later review, rather than fixing the specific stale sentences a review actually found | These are accuracy defects in already-written prose, not new design — the same class of fix `An asserted lemma is a deleted check`/`Never quote truncated source into a brief` (workspace memory) warn against compounding by leaving uncorrected. Bundled under one review item because none of them changes what any function does, only what the document says it does; the corrected field-count wording ("10 … 8 after `CLAIM`") is restated again as its own row's own subject at A-9 below, since a second stale copy of "11-or-more" surfaced after this row's own first pass. |
+| **(A-4, second predictive review) A trait's own default-bodied method reads `Self` as the trait's own name, not an implementing type's — accepted as harmless** | `owner_matched_returns` substitutes whatever `Signature.owner` holds for `Self`, unconditionally; for a trait's own default-bodied method (`lid-rs-shape/src/lib.rs:701`, "a trait's bodied method \[carries\] the trait's name"), that is the *trait's* own name, not any type that later implements it — `-> Self` on such a method reads as, e.g., `Session` where `Session` is the trait, not a concrete implementer | Exclude a trait-owned signature from S1 entirely with a new claim (`ATraitOwnedSelfReturnIsNeverSubstituted` or similar), treating the ambiguity as a defect to close | **Harmless, accepted as-is.** `owner_matched_returns` never distinguishes a trait's own name from an implementing type's — both are just `Signature.owner`, a `String` — so this is not a special case the code branches on; it is one more instance of the general rule already governing every other reading. The comparison this substitution feeds (`type_matches`/`path_matches`) can only ever answer `Match`/`NoMatch`/`Unmatchable` against whatever text was substituted — a trait name substituted in place of a type name simply compares against the wrong name and most often answers `NoMatch`, the safe failure direction (a missed match, never a false one); README's own worked example (`impl Session { fn open(..) -> Self }`) is an inherent `impl`, where `owner` genuinely is the type, so the worked example itself is unaffected. Excluding the trait case with a new claim would need `Signature` itself to record *which kind* of block it was read from beyond the owner string alone — a widening `lid-rs-shape` does not offer today (the same class of gap Decision "A `Self`-typed first parameter cannot be told apart from a genuine receiver," above, already declines to invent here) — for a benefit (suppressing a same-direction `NoMatch` that a real per-implementer trait default body would rarely even have a citing claim on) not worth that cost. |
+| **(R-S1-13, second predictive review) Three claims close README `:876`'s own previously-unclaimed "every citing edge" guarantee** | `EachCitingEdgesNoMatchVerdictBecomesItsOwnS1Finding`, `ANonCitingEdgeContributesNoS1Line`, `EveryCitingEdgeIsCheckedNotOnlyTheFirst`, all on `s1_applies_lines` (also re-cited on `s1_lines_for`, R-S1-14b) | Continue treating "every citing edge is checked" as fully covered by `AnUnjoinableEdgeGivesS1NothingToCheck` (the unjoinable-edge case alone) plus README's own prose, with no claim of its own on the general per-edge iteration | `AnUnjoinableEdgeGivesS1NothingToCheck` states only what happens to one *unjoinable* edge — it says nothing about a `NoMatch` edge producing its own finding, a non-citing edge producing none, or the fold not stopping at the first citing edge. Leaving these three facts unclaimed means check 12 has no validator to run against a "first edge only," "no `cites_claim` filter," or "dedupe findings" wrong body for `s1_applies_lines` — three genuinely different, separately-mutable defects with nothing to catch any of them. |
+| **(R-S1-14, second predictive review) A claim is cited on its actor AND on every leaf whose mutants it must kill; every function gets both directions cited somewhere** | `MatchingPathsCompareTheirLastSegmentAndArguments`/`UnhandledTypeShapesCompareByDerivedEquality` are cited on `type_matches` (their own grammatical actor, the first `fn@` link their sentence names) *and* re-cited on `path_matches`/`token_equal` respectively (the leaf whose own mutants the claim must kill); `AFreeVerbsOwnTemplatesMakeS1Inapplicable` (on `s1_applies`), `ATemplateWithItsNeededFieldPresentIsNotABindingGap` (on `template_needs_absent_field`), `AWholeIdentifierSelfIsReplacedByTheOwner` (on `self_substituted`), and `DifferingTypeShapesNeverMatch` (on `type_matches`) each add the previously-uncited direction, direct on the function itself | Cite each claim on whichever single function reads most natural in isolation, accepting that a dispatcher's own callee leaf (e.g. `path_matches`) then has no cited claim of its own reachable through the dispatcher alone; leave a function's second (false, or default-returning) direction uncited wherever the fourth review had already claimed its first | A claim cited only on its grammatical actor, when that actor is a flow dispatcher, leaves the actual comparison leaf (`path_matches`/`token_equal`) with nothing check 12 runs against its own mutants — S2-op's own consistency check also independently requires a claim's citation to include its actor, so a claim whose sentence is about `type_matches` but is cited only on `path_matches` would itself fail S2-op on this slice's own dump. Citing on both closes both requirements without inventing a second claim that restates the same fact under a different name. The four single-direction additions close the mirror gap R-S1-5a already closed for four *other* leaves: a function with only one direction claimed lets check 12's mutation testing pass a body that always returns that direction's own answer. |
+| **(R-S1-15, second predictive review) A claim's subject must name a type among its actor's own parameter types — never a return-only type** | `ASkippedClaimProducesNoS1Lines`/`ANothingToBindGateProducesExactlyOneUnmatchableLine` reword their own subject from `S1Gate::Skip`/`S1Gate::NothingToBind` (an enum `s1_applicability` only ever *returns*, never a bound parameter of `s1_lines_for`, the claims' own actor) to `ClaimRow` (a genuine parameter of `s1_lines_for`), phrased "a claim that `s1_applicability` answers `S1Gate::Skip`/`S1Gate::NothingToBind` for" — the `S1Gate` variant demoted to a plain code span in the response clause, where this rule does not apply | Leave `S1Gate::Skip`/`S1Gate::NothingToBind` linked in the When/subject clause, since `S1Gate` is a genuine workspace noun (`#[derive(Traceable)]`, R-S1-8) and the sentence reads naturally that way | A claim's subject is read against its actor's own bound parameter or receiver types (README `:872`'s own S2-noun scope, the identical rule this document already applies to every other claim); `S1Gate` is never a parameter of any function that could cite these two claims — only `s1_applicability`'s own *return* type — so linking it in subject position states a fact this slice's own S2-noun check could never itself verify, on any citing edge, ever. The rule does not bar `S1Gate` from appearing later in the same sentence as a plain code span (the response/object clause is unconstrained by this rule), which is exactly where both reworded sentences now put it. |
+| **(R-S1-16, second predictive review) Advisory documentation fixes, and the `wildcard_enum_match_arm` clippy fact** | A-2 (PO ruling 2 marked superseded, lld:165-170), A-3 (`combine_unjoinable` is new code, not landed, this table's own row above and Behaviour, above), A-5 through A-11 (aggregate counts, one row for `a_line_of_neither_kind_is_ignored`, `claim_lines`'s own uniform `todo!()`, the `exclude_re` landing sequence, the "10 … 8 after `CLAIM`" wording sweep, `lld-check` named among the Phase 3 exit checks, the `AMarkIsStripped…` fixture's own `@`-before-`::` shape) fixed at each one's own location below, not repeated here; root `Cargo.toml:39` sets `clippy::wildcard_enum_match_arm = "deny"` workspace-wide | Leave each advisory item as a marginal note without a governing rule, or re-litigate the wildcard-match rule at every `syn`-enum `match` in this document | `wildcard_enum_match_arm = "deny"` is why every `match` over a `syn` enum in this document (`TemplateVerdict`, `S1Gate`, `syn::Type`'s own variants) must spell every variant, never a trailing `_ =>` catch-all — a lint already firing workspace-wide, not a convention this document invents; naming it once, here, is the single governing fact every such `match` above relies on rather than re-arguing per call site. The advisory items are individually small enough that a dedicated row each would restate its own fix rather than add a rejected alternative or new evidence — they are documentation-accuracy corrections, the same class R-S1-11 already bundles under one row, above. |
 
 ## Open Questions & Future Decisions
 
 ### Deferred
 
 1. **`lld/conformance--s1`'s own plan** (check 19, the return-shape matcher —
-   SPLIT out of this slice, Decision above). It reuses this slice's `run`,
-   config, dump/parse, `owned_by_crate`, `cites_claim`, `join_for`/
-   `join_outcome` unchanged, and adds the following, compacted here so the
-   design is not lost, not so this document owns any of it yet.
+   SPLIT out of this slice, Decision above). **Discharged and superseded
+   2026-09-24 (step 6b):** this item's own compacted design — in particular
+   its `{object}`/`{owner}` → `_` wildcard substitution — is superseded
+   outright by the new Behaviour section, above ("Amendment 2026-09-24 (step
+   6b): S1 — return shape contradicts the verb"), which binds those
+   placeholders to the claim's own data instead (README `:871`, "never read
+   as a wildcard") — the wildcard reading is exactly what made S1
+   unfireable for the `return` verb, the parked draft's own lld-review
+   finding. Kept below for the historical record only; it reuses this
+   slice's `run`, config, dump/parse, `owned_by_crate`, `cites_claim`,
+   `join_for`/`join_outcome` unchanged, and adds the following, compacted
+   here so the design is not lost, not so this document owns any of it.
 
    **The hand step.** `syn.workspace = true` in `cargo-lid-rs/Cargo.toml`,
    landed by hand before *that change's own* Phase 2 (deriving its claims
@@ -1905,10 +3331,42 @@ table, above), rather than getting a fresh no-predecessor test.
     designed; `Join::Many`'s own unjoinable report already covers each one
     without guessing.
 14. **(step 5, change B) S1 remains parked** on `lld/conformance--s1`
-    (`1ef0231`); its own template field index shifts from `rest[3..]` to
-    `rest[5..]` under change A's widened line — recorded in `lid-rs/src/
-    graph/lld.md`'s own "What follows," not restated here since this slice's
-    own `ClaimRow` carries no `templates` field for that change to move.
+    (`1ef0231`). **Discharged 2026-09-24 (step 6b):** S1 lands in this
+    document; `ClaimRow.templates` reads `rest[8..]`, not `rest[3..]` or
+    `rest[5..]` — the field index this item predicted, both superseded by
+    step 6a's own wider line (`object`/`owner`/`negated` inserted between
+    `subject` and the templates).
+15. **(step 6b) The committed `<crate>/docs/intent/conformance.md` ratchet
+    document** (item 2, above) would need a fourth column once S1 lands —
+    not designed here, waiting on item 2 itself.
+16. **(step 6b) A `gates.md` row and a `catalog` route for check 19** —
+    folded into item 8, above, which already covers check 20; undecided on
+    the same terms.
+17. **(step 6b) `conformance.aliases` is still not read by S1** — a type
+    alias (`AuthResult = "Result<_, AuthError>"`) is exactly the false
+    positive S1's own structural, unresolving match cannot avoid (a template
+    naming `Result<{object}, _>` never matches an alias's own written name);
+    README's own "loud, not silent" stands, and applying the alias is the
+    same second matching pass Decision "`aliases` is deferred" (above)
+    already declined to design for S2.
+18. **(step 6b) The residual `Self`-as-first-parameter-with-no-receiver
+    ambiguity (Decisions, "A `Self`-typed first parameter cannot be told
+    apart from a receiver," above) is S1's own concern too, once a template
+    ever names `Self`** — no verb's own template does today (`lexicon.toml`
+    's four templated verbs name `{object}`/`{owner}`/`()` only), so the
+    case does not arise in practice; recorded for the day one does.
+19. **(step 6b, R-S1-19, PO ruling at Phase 7) `template_matches`' arrow strip
+    has an unclaimed fallback.** The body (the LLD's own sketch, Behaviour,
+    "Bound templates") reads `bound.strip_prefix("-> ").unwrap_or(&bound)`. A
+    template with a leading `-> ` is compared less it, and every
+    `template_matches` validator exercises that path: without the strip, every
+    template is Unmatchable. A template WITHOUT the arrow is compared as
+    written, and no claim states that. It is unreachable today, since all seven
+    templated signatures in `lid-rs-macros/lexicon.toml` begin `-> `. So it was
+    deferred, not claimed at Phase 7: reopening Phases 1–5 for an unreachable
+    path (claim, citation, `todo!()`, a red validator) was rejected. The Phase
+    8 edit claims it, either as "compared as written" or as Unmatchable,
+    whichever the owner wants for a consumer lexicon.
 
 ## Shape
 
@@ -1941,14 +3399,14 @@ count and return the row states are unaffected by the omission.
 | `level_of(value: Option<&Value>) -> Result<Level, String>` | **flow**, 2-arm | Audited: `Option<&Value>` unwraps to `&Value`, not denied; Ok-type `Level`, not denied. |
 | `level_spelled(spelled: &Value) -> Result<Level, String>` | **flow**, 3-arm dispatcher over string-literal *patterns* (invisible to F5) | Audited: `&Value` param, `Level` Ok-type, neither denied. |
 | `malformed_level(spelled: &Value) -> Result<Level, String>` | leaf | Needs `format!`; arity 0. |
-| `ClaimRow` | — | `name`, `actor`, `subject`: `String` (**amended 2026-09-24, step 5, change B** — was `name`, `trigger`; Decision "`ClaimRow` drops `trigger` for `actor`/`subject`") — only what S2-op/S2-noun read; `verb` and `templates` are S1's own fields, added back by its own change. |
+| `ClaimRow` | — | `name`, `actor`, `subject`, `object`, `owner`: `String`; `negated`: `bool`; `templates`: `Vec<String>` (**amended 2026-09-24, step 6b** — was `name`, `actor`, `subject` alone; PO ruling 1). `verb` is still not stored — nothing in either check reads it (S1 dispatches on the verb's own *templates*, already resolved by the derive, never re-reading the verb string itself). |
 | `ImplEdge` | — | `spec`, `item`, `file`: `String` — owned here, not `mapping::EdgeRecord`. |
 | `dump(project: &Project, package: &str) -> Result<String, String>` | leaf (literal argument array) | The one subprocess call; carries no claim, exempted from check 12 (Decision, "Measuring the subprocess composition"). |
 | `parse_dump_lines(output: &str) -> (Vec<ImplEdge>, Vec<ClaimRow>)` | leaf (tuple tail) | Two independent `filter_map`s, each closure invisible to F3 (not the chain's final call); arity 0. |
 | `impl_edge_in(line: &str) -> Option<ImplEdge>` | leaf | ≤2 arms. |
-| `claim_row_in(line: &str) -> Option<ClaimRow>` | leaf | ≤2 arms. **Amended 2026-09-24 (step 5, change B):** guard widens from `rest.len() >= 3` to `rest.len() >= 5`, rejecting a pre-change-A line too short to carry `actor`/`subject` (a free claim, or a controlled one with at most one template) — **not** a pre-change-A controlled claim with two or more templates, which is also five-or-more fields and is out of scope by architecture, not by this guard (Decision, "A cross-version dump is out of scope"). |
+| `claim_row_in(line: &str) -> Option<ClaimRow>` | leaf | ≤2 arms. **Amended 2026-09-24 (step 6b):** guard widens again, from `rest.len() >= 5` to `rest.len() >= 8`, rejecting a pre-step-6a line too short to carry `object`/`owner`/`negated` (Decision, "A cross-version dump is out of scope, extended to S1's own fields"). |
 | `impl_edge_of(fields: &[&str]) -> ImplEdge` | leaf (struct literal) | Arity 0. |
-| `claim_row_of(fields: &[&str]) -> ClaimRow` | leaf (struct literal) | **Amended 2026-09-24 (step 5, change B).** Reads `fields[0]`, `fields[3]`, `fields[4]` (`name`/`actor`/`subject`); `fields[1]`/`fields[2]` (`verb`/`trigger`) and any further template fields are read past, not stored. Arity 0. |
+| `claim_row_of(fields: &[&str]) -> ClaimRow` | leaf (struct literal) | **Amended 2026-09-24 (step 6b).** Reads `fields[0]`, `fields[3]`, `fields[4]`, `fields[5]`, `fields[6]`, `fields[7]` (`name`/`actor`/`subject`/`object`/`owner`/`negated`, the last compared `== "true"`) and `fields[8..]` (`templates`, collected owned); `fields[1]`/`fields[2]` (`verb`/`trigger`) are read past, not stored. Arity 0. |
 | `owned_by_crate(name: &str, prefix: &str) -> bool` | leaf (`format!`) | The claim-name/edge-spec crate-prefix filter, its own leaf (Decision). Arity 0. |
 | `crate_module_prefix(package_name: &str) -> String` | leaf (literal `.replace` args) | Cargo's default lib-name rule; arity 0. |
 | `last_segment(path: &str) -> &str` | leaf | Text after the final `::`; reused for a subject's own noun and an owner's (**amended 2026-09-24, step 5, change B** — was a trigger's). Arity 0. |
@@ -1993,12 +3451,69 @@ count and return the row states are unaffected by the omission.
 | `s2_noun_finding_text(claim: &ClaimRow, actor: Option<&str>) -> String` | leaf, F6 (verified: `dispatch_arity: 2`, `first_failed: Some(6)`) — `format!` in both arms | Own claim, fixing each of the two exact wordings (with an actor, and the fallback's own). Arity 0 (2 arms). |
 | `s2_noun_lines(claim: &ClaimRow, op: Option<ActorJoin>, edges: &[ImplEdge], signatures: &[Signature], root: &Path) -> (Option<String>, Vec<String>)` | leaf, F1 (verified: `dispatch_arity: 2`, `first_failed: Some(1)`) — two `if`s with no `else` | Empty-subject guard, then: no actor falls back, an actor matching no edge emits nothing (own claim), an actor matching one edge reads it. Arity ≤2. |
 | `s2_lines_for(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], prefix: &str, root: &Path) -> (Vec<String>, Vec<String>)` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) | **Own claims (R4, split — S2; renamed at the p5 review, R-p5-1 — Decisions below):** `S2LinesForCarriesEachHalfsFinding`/`S2LinesForCarriesEachHalfsUnjoinableLines` — composes `s2_op_join`/`s2_op_finding`/`s2_op_unjoinable`/`s2_noun_lines`, including each half's own line where present; no order between the two halves is claimed, since S2-noun never emits alongside S2-op (`S2NounSkipsWhereS2OpMatchedNoEdge`, above) and no claim can ever observe one. Arity 0. |
-| `Outcome` | — | `s2`, `unjoinable`: `Vec<String>` — **amended 2026-09-24 (step 5, change B):** `s2` now carries both S2-op and S2-noun finding lines, `unjoinable` both S2-op and S2-noun unjoinable lines, one claim's own citing edges' worth at most, no field split by half (PO ruling, "One check 20, two halves"). S1's own `s1`/`unmatchable` fields are added back by its own change, with a real writer (Behaviour, "Output and exit status"). **`s2`'s own doc comment ("One line per claim no joined implementer satisfies") is stale under this change** — a claim can now contribute up to two lines (S2-op's own finding, S2-noun's own finding) — and is reworded at **Phase 3**, the same commit that changes what fills the field. |
-| `outcome_of(project: &Project, crate_: &shape_report::Crate) -> Result<Outcome, String>` | leaf (composition) | `dump` + `parse_dump_lines`, `owned_by_crate`-scoped, folds `s2_lines_for` (**amended 2026-09-24, step 5, change B** — was `s2_finding_for`; `prefix` now threaded one call further). Carries no claim (Decision). Arity 0. |
-| `report(project: &Project) -> Result<(), String>` | leaf (composition) | `config_of`, `shape_report::crates_of` (reused — carries `ThePopulationIsEveryLibraryMemberAtItsManifestDirectory` already, cited there, not restated here), `outcome_of` per crate, prints, `conform_status`. Carries no claim of its own (Decision). Arity 0. |
-| `conform_status(level: Level, s2_total: usize) -> Result<(), String>` | leaf (`format!` in the refusal arm) | Takes no `unjoinable` count — a signature fact, not a claim (Decision). Arity 0 (a single `if`). |
+| `Outcome` | — | `s1`, `s2`, `unjoinable`, `unmatchable`: `Vec<String>` — **amended 2026-09-24 (step 6b):** `s1` and `unmatchable` are new, their first real writer (Behaviour, "Output and exit status"); `s2`/`unjoinable` unchanged in shape from change B. `s2`'s own doc comment (reworded at change B's own Phase 3, above) is unaffected — S1 contributes to `s1`/`unmatchable`, never to `s2`. |
+| `PerClaimLines` | — | `s1`, `s2`, `unjoinable`, `unmatchable`: `Vec<String>` — **new, step 6b.** One claim's own contribution to all four `Outcome` fields, plain data like `ClaimRow`/`ImplEdge`/`Config`; no claim of its own. |
+| `claim_lines(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], prefix: &str, root: &Path) -> PerClaimLines` | leaf (struct-literal tail) | **New, step 6b; simplified R-S1-1** (no longer calls `s2_op_join` — `s1_lines_for` reads only `claim`/`edges`/`signatures`/`root`). **Own claim (R-S1-4):** `PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines` — composes `s2_lines_for` and `s1_lines_for`, dedupes the two unjoinable lists via `combine_unjoinable`. Arity 0. |
+| `outcome_of(project: &Project, crate_: &shape_report::Crate) -> Result<Outcome, String>` | leaf (composition) | `dump` + `parse_dump_lines`, `owned_by_crate`-scoped, folds `claim_lines` (**amended 2026-09-24, step 6b** — was `s2_lines_for` directly), flattens all four fields. Carries no claim (Decision, "One claim, one deciding leaf" — it only flattens what `claim_lines` already assembled). Arity 0. |
+| `report(project: &Project) -> Result<(), String>` | leaf (composition) | `config_of`, `shape_report::crates_of` (reused — carries `ThePopulationIsEveryLibraryMemberAtItsManifestDirectory` already, cited there, not restated here), `outcome_of` per crate, prints all four `Outcome` fields, `combined_total(outcome.s1.len(), outcome.s2.len())` into `conform_status` (**amended 2026-09-24, step 6b** — was `conform_status(level, s2_total)` directly). Carries no claim of its own (Decision). Arity 0. |
+| `combined_total(s1_total: usize, s2_total: usize) -> usize` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — a bare `+` expression, not a call | **Own claim (R-S1-6), `TheDenyThresholdCountsS1AndS2FindingsTogether`** — re-cited here from `conform_status`, whose own signature this amendment does *not* touch (below). Arity 0. |
+| `conform_status(level: Level, total: usize) -> Result<(), String>` | leaf (`format!` in the refusal arm) | **Signature unchanged by this amendment (R-S1-6 reverses the fourth review's own widening; R-S1-12 corrects a second over-application).** Today's real, already-landed signature, untouched — but the **body is reset to `todo!()` at Phase 3 like every other new-or-changed body** (S1, supersedes R5/V3, above), not left kept, because `FindingsAtDenyFailNamingTheTotal`'s own observable output genuinely changes (below) and its validator must be provably red for that reason, the same discipline every other renamed claim in this document gets. Restored at Phase 7 with `Err(format!("{total} S1+S2 findings at conformance level deny"))` — the refusal's own new exact wording (R-S1-6/R-S1-12). `FindingsAtWarnNeverFailTheRun` and `FindingsAtDenyWithZeroTotalAnswerOk` are **not renamed** (R-S1-12): `conform_status` sees only an opaque `total` and never observes whether it is "combined," so both sentences stay word-for-word true once `total` is `combined_total`'s own answer — only `FindingsAtDenyFailNamingTheTotal` names what changes (the refusal's own wording). Takes no `unjoinable`/`unmatchable` count at all — a signature fact, not a claim (Decision). Arity 0 (a single `if`). |
 | `no_arguments(args: &[String]) -> Result<(), String>` | leaf (`Err(format!(...))`) | Two arms, safely under `dispatch_arms`. |
 | `run(args: &[String]) -> Result<(), String>` | **flow** (the crux) | `pub`. `no_arguments(args)?; let project = Project::load()?; report(&project)`. Audited: `&[String]`/`()` neither denied (Behaviour, "The crux"). |
+
+**Shape, step 6b (S1) — every row verified against the real classifier**, the
+same discipline the step 5 revision established (Decision, "Shape rows
+verified against the real classifier"): every function below was written in
+its natural form into a scratch crate depending on `lid-rs-shape` by path
+(`scratchpad/s1verify`), then run through the real `lid_rs_shape::classify`/
+`check`, `dispatch_arms = 3`. Result: **zero** `classify()` findings, **zero**
+`check()` findings — the slice's own zero baseline holds. (One table, continued
+from above — `lld-check`'s `table_at` drops only the first header and
+separator pair; a second one would itself read as two headerless rows.)
+
+| `S1Gate` | — | `Skip`, `NothingToBind`, `Applies` — the claim-level applicability gate (Behaviour, "Applicability"). Derives `Traceable` (R-S1-15), the same convention `TemplateVerdict`/`ActorJoin`/`Join` already follow for a dispatched-on enum. **Never a claim's own subject**, though: `S1Gate` is `s1_applicability`'s own *return* type, never a bound *parameter* of any function that cites it, so no claim may link `S1Gate::*` in its own When clause (R11's parameter-type rule) — the two `s1_lines_for` claims that named it there are reworded (Claims: new, above) to link `ClaimRow` (a genuine parameter) instead, `S1Gate::Skip`/`S1Gate::NothingToBind` demoted to a plain code span in the response clause, where the rule does not apply. |
+| `s1_applicability(claim: &ClaimRow) -> S1Gate` | leaf, F1 (verified: `dispatch_arity: 1`, `first_failed: Some(1)`) — an `if` with no `else` fails first | **Own claims, all four (R-S1-4):** `ANegatedClaimHasNoS1Line`/`AFreeVerbHasNoS1Line`/`ABindingGapAnswersNothingToBind`/`ANonNegatedTemplatedClaimWithNoBindingGapAnswersApplies`, the same shared-outcome-different-fixture pattern `s2_op_join`'s empty-actor guard already is. Arity ≤1 of its own. |
+| `s1_applies(templates: &[String]) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `!(...)` no F1 tail | Deferred item 1's own leaf, unchanged; `&[String]` the same shape `run`'s own `args` already is, invisible to `DENIED`. **Own claims, both directions (R-S1-14):** `ATemplatedVerbsOwnTemplatesMakeS1Applicable` (`true`) and `AFreeVerbsOwnTemplatesMakeS1Inapplicable` (`false`), both direct on this function — distinct from `AFreeVerbHasNoS1Line`, `s1_applicability`'s own downstream fact. Arity 0. |
+| `template_needs_absent_field(template: &str, claim: &ClaimRow) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `\|\|`/`&&` no F1 tail | **Own claims, both directions (R-S1-14):** `ATemplateNeedingAnAbsentObjectOrOwnerHasNothingToBind` (`true`) and `ATemplateWithItsNeededFieldPresentIsNotABindingGap` (`false`), both direct on this function — distinct from `s1_binding_gap`'s own `.any()`-level fact. Arity 0. |
+| `s1_binding_gap(claim: &ClaimRow) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `.any()`'s own closure argument | Folds `template_needs_absent_field` over the claim's own templates. **Own claim, `ATemplateWithBothFieldsPresentHasNoBindingGap` (R-S1-5a)** — the `false` direction, beside `ATemplateNeedingAnAbsentObjectOrOwnerHasNothingToBind`'s own `true` one. Arity 0. |
+| `s1_nothing_to_bind_text(claim: &ClaimRow) -> String` | leaf, F6 (verified: `dispatch_arity: 0`, `first_failed: Some(6)`) — `format!` | **Own claim (R-S1-4), `TheNothingToBindLineNamesTheClaimVerbatim`** — fixes the exact wording. Arity 0. |
+| `unmarked(field: &str) -> &str` | leaf, F2 (verified: `dispatch_arity: 2`, `first_failed: Some(2)`) — each arm a bare bound `&str`, not a call, the `Join::Zero`-shaped trap again | **Own claims, both directions (round-3 PO correction closes the "never strip" gap):** `AFieldWithNoMarkIsUnchangedBeforeTakingItsLastSegment` (S5, the no-mark arm) and `AMarkedFieldAnswersTheTextAfterTheMark` (the marked arm, direct, fixtured `"variant@crate::a::B"` → `"crate::a::B"`), cited beside `bound_field`'s own. Arity ≤2. |
+| `bound_field(field: &str) -> &str` | leaf, F3 (verified: `dispatch_arity: 0`, `first_failed: Some(3)`) — `last_segment(unmarked(field))`, a reference-free but still nested-call argument, the `resolved_actor` shape again | Own claim, `AMarkIsStrippedBeforeTakingTheLastSegment`, **two fixtures (round-3 PO correction)** — `"variant@crate::a::B"` → `"B"` (catches a skipped `last_segment`) and `"variant@B"` → `"B"` (catches a skipped `unmarked`), Behaviour above. Arity 0. |
+| `bound_template(template: &str, claim: &ClaimRow) -> String` | leaf, F3 (verified: `dispatch_arity: 0`, `first_failed: Some(3)`) — chained `.replace` calls, each a nested-call second argument | **Own claims (R-S1-3):** `AnObjectPlaceholderBecomesTheBoundObjectsLastSegment`/`AnOwnerPlaceholderBecomesTheBoundOwnersLastSegment` — each `.replace` call is its own claim's own fact, not a composition of `bound_field`'s alone (a swapped or dropped `.replace` is exactly what a shared fixture with `object ≠ owner`, both `≠ _`, tells apart). Arity 0. |
+| `TemplateVerdict` | — | `NoMatch`, `Unmatchable`, `Match`, in that declared `Ord`. Derives `Traceable` (R-S1-8): `s1_lines_for_verdict`'s own `verdict: TemplateVerdict` parameter (below) is the claim-subject position. |
+| `normalized_owner(owner: &str) -> String` | leaf, F3 (verified: `dispatch_arity: 0`, `first_failed: Some(3)`) — already landed, reused unchanged (`AnOwnersWhitespaceAndGenericsAreStrippedBeforeComparing`, Claims: new (R3/…), above); re-verified here only because `owner_matched_returns` (below) is a new caller. |
+| `self_substituted(returns: &str, owner: &str) -> String` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `.split_inclusive(..).map(..).collect()`, no admitted F1 tail | **Own claims, both directions (R-S1-9 the negative; R-S1-14 adds the positive, direct):** `AWholeIdentifierSelfIsReplacedByTheOwner` (a whole-token `Self` IS replaced) and `OnlyTheWholeIdentifierSelfIsReplaced` (a `Self`-containing-but-longer identifier is not) — whole-identifier boundary splitting, the same discipline `contains_noun`'s own word-splitting already is, never a bare `.replace("Self", ..)`. Arity 0. |
+| `owner_matched_returns(signature: &Signature) -> Option<String>` | leaf, F3 (verified: `dispatch_arity: 2`, `first_failed: Some(3)`) — both arms are single calls (`Some(self_substituted(..))`/`returns.clone()`), so F2 passes; F3 catches `Some(..)`'s own nested-call argument, the same shape `bound_field`/`s1_lines_for_edge` already are | **Own claims (R-S1-9):** `ASelfReturnSubstitutesTheSignaturesOwner` (the `Some`/`Some` arm)/`AnOwnerlessSignaturesReturnIsUnchanged` (the fallback arm). Arity ≤2. |
+| `template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> TemplateVerdict` | leaf, F3 (verified: `dispatch_arity: 0`, `first_failed: Some(3)`) — `syn::parse_str::<syn::Type>(..).ok()`'s own generic-call argument shape | Own claim, `ANoWrittenReturnIsReadAsUnit` (the inline `returns.unwrap_or("()")`). Its own `returns` argument is `owner_matched_returns(signature).as_deref()` at the one call site, `s1_verdict` (below) — unaffected in its own shape. Arity 0. |
+| `parsed_verdict(parsed_template: Option<syn::Type>, parsed_actual: Option<syn::Type>) -> TemplateVerdict` | **flow**, 3-arm dispatcher with a guard (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 3`) | Every arm one zero-argument call; the guard costs nothing (Behaviour, "Bound templates," above — not classifier-steering, Decisions). Audited: `Option<syn::Type>` unwraps to `syn::Type`, not denied; bare `TemplateVerdict` return unchecked. Own claims: `AParseFailureOnEitherSideIsUnmatchable`, `AParsedPairIsMatchedStructurally`, `AParsedPairThatDoesNotStructurallyMatchIsNoMatch`. |
+| `matching_verdict() -> TemplateVerdict` | leaf (unit-variant tail) | Arity 0. |
+| `nomatch_verdict() -> TemplateVerdict` | leaf (unit-variant tail) | Arity 0. |
+| `unmatchable_verdict() -> TemplateVerdict` | leaf (unit-variant tail) | Arity 0. |
+| `always_matches() -> bool` | leaf (bare `true`, no admitted F1 tail; verified: `flow: false`, `first_failed: Some(1)`) | The domain-typed-wrapper fix applied to a zero-parameter function — exists only so `type_matches`'s own `Infer` arm is a call. Arity 0. |
+| `last_path_segment(path: &syn::Path) -> &syn::PathSegment` | **flow** (verified: `flow: true`, `first_failed: None`) — `.last().unwrap()`, a zero-argument tail chain | `&syn::Path` param, `&syn::PathSegment` return, neither denied. Arity 0. |
+| `angle_bracketed_types(angle: &syn::AngleBracketedGenericArguments) -> Vec<&syn::Type>` | **flow** (verified: `flow: true`, `first_failed: None`) — `.iter().filter_map(..).collect()`, the closure invisible (not the chain's final call) | Own claim, `AngleBracketedArgumentsExtractOnlyTypeArguments` (finding 2). `&syn::AngleBracketedGenericArguments` param, `Vec<&syn::Type>` return, neither denied. Arity 0. |
+| `generic_arguments(arguments: &syn::PathArguments) -> Vec<&syn::Type>` | **flow**, 3-arm dispatcher (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 3`) | Own claim, `TheGenericArgumentPositionDispatchesOnPathArguments` (finding 2). Two arms are zero-argument `Vec::new()` calls, admitted regardless; the third delegates. `&syn::PathArguments` param, neither denied. |
+| `type_matches(template: &syn::Type, actual: &syn::Type) -> bool` | **flow**, 5-arm dispatcher (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 5`) | Own claims, `AnInferredTemplateMatchesAnyActualType` (the `Infer` arm, `true`) and `DifferingTypeShapesNeverMatch` (R-S1-14, a `false`-direction claim direct on this function, the fallback arm for a differing-variant pair). **Also actor for two more (R-S1-14a):** `MatchingPathsCompareTheirLastSegmentAndArguments` (the `Path` arm) and `UnhandledTypeShapesCompareByDerivedEquality` (the fallback arm) — each names `type_matches` as its own first `fn@` link, since that is the function whose match arm the sentence actually describes, and each is *also* cited on its own callee (`path_matches`/`token_equal`, R-S1-14b) so a mutant inside either callee's own body has a killing validator too. The tuple/reference arms' own claims (`MatchingTuplesCompareTheirElementsPairwiseIncludingUnit`, `AReferenceMatchesOnlyWithTheSameMutability`/`MatchingReferencesPeelToTheirInnerTypes`) sit on their own callees alone — their sentences are truthfully about `tuple_matches`/`reference_matches`'s own comparison, not about `type_matches`'s own dispatch. `&syn::Type` params ×2, neither denied. |
+| `path_matches(templated: &syn::TypePath, written: &syn::TypePath) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `&&` no F1 tail | **Re-cited (R-S1-14b) from `type_matches`, above: `MatchingPathsCompareTheirLastSegmentAndArguments`.** Own claim (R-S1-5a adds the false direction): `DifferingLastSegmentIdentifiersNeverMatch`. Arity 0. |
+| `arguments_match(template: &syn::PathArguments, written: &syn::PathArguments) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `&&` no F1 tail | Own claims (finding 2's count rule): `UnequalGenericArgumentCountsNeverMatch`, `EqualCountGenericArgumentsMatchPairwise`. Arity 0. |
+| `tuple_matches(template: &syn::TypeTuple, written: &syn::TypeTuple) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `&&` no F1 tail | **Own claims (R-S1-5a add the false direction):** `MatchingTuplesCompareTheirElementsPairwiseIncludingUnit`/`MismatchedTupleArityNeverMatches`. Arity 0. |
+| `reference_matches(template: &syn::TypeReference, written: &syn::TypeReference) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `&&` no F1 tail | Own claims (finding 7): `AReferenceMatchesOnlyWithTheSameMutability`, `MatchingReferencesPeelToTheirInnerTypes`. Arity 0. |
+| `token_equal(template: &syn::Type, actual: &syn::Type) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `==` no F1 tail | **Re-cited (R-S1-14b) from `type_matches`, above: `UnhandledTypeShapesCompareByDerivedEquality`;** route is `syn::Type`'s own derived `PartialEq` (Decision, "`syn`'s `extra-traits` feature is enabled," R-S1-10 — the same derive taken for Debug/`assert_eq!` benefit workspace-wide is reused here, so no `quote` dependency is added at all). Arity 0. |
+| `s1_verdict(claim: &ClaimRow, signature: &Signature) -> TemplateVerdict` | **flow** (verified: `flow: true`, `first_failed: None`) — `.max().unwrap_or(...)` tail | Own claim, `AMatchOutranksAnUnmatchableTemplateWhichOutranksNoMatch` (finding 4). `&ClaimRow`/`&Signature` domain, neither denied. Calls `owner_matched_returns(signature).as_deref()` in place of `signature.returns.as_deref()` (R-S1-9) — no shape change. Arity 0. |
+| `s1_finding_text(claim: &ClaimRow, edge: &ImplEdge) -> String` | leaf, F6 (verified: `dispatch_arity: 0`, `first_failed: Some(6)`) — `format!` | Own claim, `AnS1FindingNamesTheClaimAndImplementerVerbatim`. Arity 0. |
+| `s1_unmatchable_text(claim: &ClaimRow, edge: &ImplEdge) -> String` | leaf, F6 (verified: `dispatch_arity: 0`, `first_failed: Some(6)`) — `format!` | Own claim, `AnS1UnmatchableLineNamesTheClaimAndImplementerVerbatim`. Arity 0. |
+| `empty_s1_lines() -> (Vec<String>, Vec<String>, Vec<String>)` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — tuple tail | No claim (a shared "nothing to report" shape). Kept as its own leaf, never inlined — inlining trips rule A on both callers (R-S1-5c, Decision below, measured); its own equivalent mutant is exempted in `.cargo/mutants.toml` instead. Arity 0. |
+| `nothing_to_bind_lines(claim: &ClaimRow) -> (Vec<String>, Vec<String>, Vec<String>)` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — tuple tail | No claim of its own — `s1_nothing_to_bind_text`'s own claim already fixes the wording; this is the composition that places it. Arity 0. |
+| `s1_finding_lines(claim: &ClaimRow, edge: &ImplEdge) -> (Vec<String>, Vec<String>, Vec<String>)` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — tuple tail | No claim of its own; `AJoinedSignatureThatDoesNotMatchIsAnS1Finding` is stated on its caller, `s1_lines_for_verdict`. Arity 0. |
+| `s1_unmatchable_lines(claim: &ClaimRow, edge: &ImplEdge) -> (Vec<String>, Vec<String>, Vec<String>)` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — tuple tail | No claim of its own, same reason. Arity 0. |
+| `s1_lines_for_verdict(verdict: TemplateVerdict, claim: &ClaimRow, edge: &ImplEdge) -> (Vec<String>, Vec<String>, Vec<String>)` | **flow**, 3-arm dispatcher (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 3`) | **New (R-S1-8: split out of the old `s1_lines_for_signature` so `TemplateVerdict` is a bound parameter here, the claim-subject position).** Own claims, `AJoinedSignatureThatMatchesIsNoS1Finding`/`AJoinedSignatureThatDoesNotMatchIsAnS1Finding`/`AnUnmatchableJoinedSignatureIsReportedNeverAFinding`. `TemplateVerdict`/`&ClaimRow`/`&ImplEdge`, none denied. |
+| `s1_lines_for_signature(claim: &ClaimRow, edge: &ImplEdge, signature: &Signature) -> (Vec<String>, Vec<String>, Vec<String>)` | leaf, F3 (verified: `dispatch_arity: 0`, `first_failed: Some(3)`) — `s1_lines_for_verdict(s1_verdict(claim, signature), ..)`, a call whose own first argument is a nested call | No claim of its own (one claim, one deciding leaf: the verdict-to-lines mapping is `s1_lines_for_verdict`'s own fact). Arity 0. |
+| `unjoinable_s1_lines(line: String) -> (Vec<String>, Vec<String>, Vec<String>)` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — tuple tail | No claim of its own; `AnUnjoinableEdgeGivesS1NothingToCheck` is stated on its caller. `String` param costs nothing once leaf. Arity 0. |
+| `s1_lines_for_edge(claim: &ClaimRow, edge: &ImplEdge, signatures: &[Signature], root: &Path) -> (Vec<String>, Vec<String>, Vec<String>)` | leaf, F3 (verified: `dispatch_arity: 2`, `first_failed: Some(3)`) — the match *subject* itself, `join_outcome(join_for(edge, signatures, root), claim, edge)`, nests a call inside a call's own argument, the identical shape the prior draft's own `s1_via_actor` already was, unchanged body | Own claim, `AnUnjoinableEdgeGivesS1NothingToCheck` (renamed in place, R-S1-1 — no longer "actor", every citing edge). Arity ≤2. |
+| `merge_s1_lines(into: (Vec<String>, Vec<String>, Vec<String>), one: (Vec<String>, Vec<String>, Vec<String>)) -> (Vec<String>, Vec<String>, Vec<String>)` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — three sequential `.extend()` statements, no admitted F1 form | **New (R-S1-1).** No claim of its own — states no fact beyond what `Vec::extend` already means (Decision, "One claim, one deciding leaf"). Arity 0. |
+| `s1_applies_lines(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], root: &Path) -> (Vec<String>, Vec<String>, Vec<String>)` | leaf, F3 (verified: `dispatch_arity: 0`, `first_failed: Some(3)`) — `.filter(..).map(..).fold(empty_s1_lines(), merge_s1_lines)`, `.fold`'s own two arguments neither admitted (a nested call, and a bare function item) | **New (R-S1-1), replacing `s1_via_actor`/`s1_fallback`/`s1_fallback_verdict`/`s1_matched_lines` outright — none of the ten fallback-only claims survive (Per-claim disposition, above).** **Own claims, all three (R-S1-13, closing README `:876`'s own previously unclaimed guarantee — check 12's own mutant plan needs a validator to kill "first edge only," "no `cites_claim` filter" and "dedupe findings" wrong bodies, none of which any existing claim's own validator happened to disprove):** `EachCitingEdgesNoMatchVerdictBecomesItsOwnS1Finding`, `ANonCitingEdgeContributesNoS1Line`, `EveryCitingEdgeIsCheckedNotOnlyTheFirst` — each also re-cited on `s1_lines_for` (R-S1-14b) so check 12 finds a validator against a mutant in *either* function. Arity 0. |
+| `s1_lines_for(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], root: &Path) -> (Vec<String>, Vec<String>, Vec<String>)` | **flow**, 3-arm dispatcher (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 3`) | **No longer takes `Option<ActorJoin>` (R-S1-1)** — the top-level per-claim entry. **Own claims on all three of its arms:** `ASkippedClaimProducesNoS1Lines` (`Skip`) and `ANothingToBindGateProducesExactlyOneUnmatchableLine` (`NothingToBind`), the same pattern `s1_lines_for_verdict` already uses for its own three arms — its callees (`empty_s1_lines`, `nothing_to_bind_lines`) stay claimless; the third arm, `Applies`, is now also covered (R-S1-13/14b) by `s1_applies_lines`'s own three claims, re-cited here rather than restated a third time. |
+| `combine_unjoinable(s1: &[String], s2_noun: &[String]) -> Vec<String>` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — a bare `combined` tail, not a call | Own claim, `CombiningKeepsEachDistinctUnjoinableLineOnce` (finding 1). `&[String]` params, the `run`-precedented slice shape — never owned `Vec<String>`, which would unwrap to the denied `String`. Arity 0. |
 
 **Which claim each leaf carries** is stated once, in the Per-claim
 disposition tables above (Claims: unchanged/renamed/new) and their own
@@ -2010,18 +3525,28 @@ never in fact defined). `s2_noun_finding_text` carries one claim covering
 both its wordings, `AnS2NounFindingNamesTheClaimAndSubjectVerbatim` (Claims:
 renamed, above) — not two.
 
-**No leaf-level claim for `config_of`, `dump`, `outcome_of`, `report`**:
-each is a pure composition (or, for `dump`, a subprocess call) that cites no
-claim of its own — Decision "One claim, one deciding leaf" and "Measuring
-the subprocess composition." `resolved_actor`, `s2_op_matched` and
-`s2_lines_for` are compositions that do carry their own claims (Claims: new,
-above): a composition over already-claimed leaves can still state its own
-fact — a fixed order (`resolved_actor`'s own two steps), which single case
-among several an `Option` answers `Some` for (`s2_op_matched`), or that each
-half's own line is carried through when present (`s2_lines_for`, restated as
-inclusion rather than order at the p5 review, R-p5-1) — when that fact is
-itself something a caller could observe going wrong that no single leaf's
-own claim already pins down.
+**No leaf-level claim for `config_of`, `dump`, `outcome_of`, `report`,
+`empty_s1_lines`/`nothing_to_bind_lines`/`s1_finding_lines`/
+`s1_unmatchable_lines`/`unjoinable_s1_lines`, `merge_s1_lines`,
+`s1_applies_lines`, and the new, thin `s1_lines_for_signature`**: each is a
+pure composition (or, for `dump`, a subprocess call) that cites no claim of
+its own — Decision "One claim, one deciding leaf" and "Measuring the
+subprocess composition." `resolved_actor`, `s2_op_matched`, `s2_lines_for`,
+`bound_template` (R-S1-3), `claim_lines` (R-S1-4), and — new, step 6b —
+`s1_lines_for_verdict`, `s1_lines_for_edge`, `s1_lines_for`, and
+`combine_unjoinable`, are compositions that do carry their own claims (Claims:
+new, above): a composition over already-claimed leaves can still state its
+own fact — a fixed order (`resolved_actor`'s own two steps), which single
+case among several an `Option` answers `Some` for (`s2_op_matched`), that
+each half's own line is carried through when present (`s2_lines_for`), which
+placeholder gets which field (`bound_template`), which outcome each
+`TemplateVerdict`/gate value produces (S1's own dispatchers), that a merge
+keeps every distinct line once (`combine_unjoinable`), or that the two
+checks' own separate outputs land in the right fields of one struct
+(`claim_lines`) — when that fact is itself something a caller could observe
+going wrong that no single leaf's own claim already pins down. R-S1-1
+deletes `s1_via_actor`/`s1_fallback_verdict`/`s1_fallback`/`s1_matched_lines`
+outright (Per-claim disposition, above) — none survive under any name.
 
 **What lands by hand, and in what order.**
 
@@ -2032,9 +3557,10 @@ own claim already pins down.
    3 and 4 (`phase/policy.rs:580` onward); `shape_report`'s own Decisions
    row confirms this is what actually happened for its arm. The arm
    type-checks against a `todo!()`-bodied `conformance::run`, so there is no
-   ordering problem: both land together, not as a later cascade. No `syn`
-   dependency is needed at this slice's own Phase 3 — that lands with
-   `lld/conformance--s1` instead (Deferred item 1).
+   ordering problem: both land together, not as a later cascade. **Superseded
+   2026-09-24 (step 6b):** `syn` (Deferred item 1's own hand step, discharged)
+   is needed now, with `extra-traits` on — see item 4, below (R-S1-10:
+   `quote` is not added at all).
 2. **The `("conform", Unbuilt::Slice("slice 19"))` row in `UNBUILT`**
    (`cargo-lid-rs/src/catalog/mod.rs:219`) **is not touched by this slice's
    landing** — PO ruling: see Deferred item 11, which drops it together
@@ -2061,6 +3587,47 @@ own claim already pins down.
    own crate and the macro's real body lives in its companion crate; this is
    the honest limit of what this change delivers for a hand-registered
    proc-macro claim, not a defect this slice's own gate need clear.
+4. **(step 6b, REVISED R-S1-10) `syn = { workspace = true, features =
+   ["extra-traits"] }` in `cargo-lid-rs/Cargo.toml`, landed by hand before
+   this document's own Phase 2** (deriving S1's own claims needs
+   `syn::Type` nameable in the skeleton Phase 1 predicts, and `Debug`/
+   `PartialEq` on it and its siblings for every skeleton's own `todo!()`
+   message and every fixture's `assert_eq!`) — `syn` is already a workspace
+   dependency (`Cargo.toml:22`), a zero-new-download addition under tenet 3
+   even with `extra-traits` turned on (Decision, "`syn`'s `extra-traits`
+   feature is enabled," R-S1-10). `quote` is **not** added — `token_equal`
+   compares via `syn::Type`'s own derived `PartialEq` directly, so nothing
+   in this document renders tokens.
+5. **(step 6b) A second main-session docs commit, after this change's own
+   gate: README `:1989-2010`'s own limits paragraph (§12), and the HLD's row
+   19.** README's own text today lists "S1 (19)" in the paragraph's own
+   "Not built" sentence; this edit moves it into the "Exists but does not yet
+   gate" sentence beside S2-op/S2-noun — `cargo lid-rs conform` at
+   `conformance.level` now reads each claim's own object, owner, negation and
+   templates too, matched structurally against `lid_rs_shape::signatures()`'
+   own return types — **line-neutral per hunk**, keeping to the paragraph's
+   own existing maximum width (94 characters), the same convention item 3
+   already uses. The HLD's own row for check 19 moves from "not built" to
+   "exists, not yet gating" the same way, in the same commit. Neither edit is
+   made by this document itself — Phase 1 drafts the LLD only; a main-session
+   docs commit after the gate is where both land, exactly as item 3 already
+   is for S2-op/S2-noun.
+6. **(R-S1-5c) `empty_s1_lines`'s own `exclude_re` in `.cargo/mutants.toml`, a
+   PO hand commit ahead of Phase 7 (landed as `af4f752`), confirmed with `cargo
+   mutants --list` once Phase 7 implements the leaf and before the gate's own
+   check-12 run** — `'conformance/mod\.rs.*\bempty_s1_lines\b.* with \(vec!\[\],
+   vec!\[\], vec!\[\]\)$'`, excluding the one equivalent mutant and no other,
+   mirroring `empty_table`'s own entry already there (Decision,
+   "`empty_s1_lines`'s equivalent mutant," above) — the `--list` confirmation
+   waits for Phase 7, since `empty_s1_lines` does not exist as real code until
+   then. **Once
+   it does, `cargo mutants --list` (seconds, not a full mutants run) confirms
+   the one predicted mutant by name before the exemption is added** — the
+   same proactive check the equivalent-mutant Decision row's own "Measured,
+   not assumed" already models — rather than running the full gate first,
+   letting check 12 fail, and reading the survivor's name out of a failed
+   gate's own output (`hook-refusal-carries-whole-gate-output`, workspace
+   memory: a large refusal log is the wrong place to first learn this).
 
 **Phase plan.** `cargo lid-rs shape` over the whole tree was a **Phase 3 and
 Phase 4 exit check** for this slice's own original build, beside `cargo
@@ -2068,11 +3635,28 @@ check`: this document's own shape-cleanliness reasoning is exactly the kind
 of thing a hand trace can get wrong in a way only the real classifier
 catches, and the check already exists, is idempotent, and writes nothing
 this slice does not already write to by hand (`shape.md` is regenerated, not
-part of this slice's own commit). **For step 5, change B (S1): a Phase 3
-exit check alone** — this change's own sequence is 1 → 2 → 3 → 5 → 7, with
-no Phase 4 (Phases, below), so there is no second exit to run it at. A
-finding at that exit fails the phase exactly as a failing `cargo check`
-does, over this change's own new code.
+part of this slice's own commit). **`cargo lid-rs lld-check` runs at every
+Phase 3 exit too (A-10, second predictive review), not `shape` alone** —
+`ShapeAgrees` (one of `lld-check`'s ten document checks, `lld_review/
+mod.rs:994`) matches a Shape row's own first cell against the function's
+*current* declared source, so a signature landed at this same Phase 3 must
+be re-verified against `lld-check`'s own reading of it, the identical reason
+`shape-rows-need-a-second-edit-after-phase-3` (workspace memory) already
+gives: a signature change breaks its own row's agreement twice, once when
+the row is first written against a not-yet-real signature and again once
+the real one lands. **For step 5, change B: a Phase 3 exit check alone** —
+this change's own sequence is 1 → 2 → 3 → 5 → 7, with no Phase 4 (Phases,
+below), so there is no second exit to run either check at. A finding at
+that exit fails the phase exactly as a failing `cargo check` does, over
+this change's own new code. **For step 6b (S1): the identical
+treatment** — its own sequence, below, is also 1 → 2 → 3 → 5 → 7 with no
+Phase 4, so `cargo lid-rs shape` and `cargo lid-rs lld-check` both run once
+more, at that Phase 3's own exit, over the whole tree now widened by S1's
+own ~40 new functions; this document's own scratch-crate measurement
+(`scratchpad/s1verify`, Shape, above) is `shape`'s own check run early, by
+hand, before Phase 1 is read — `lld-check` itself needs a resolvable slice
+branch and so is run for real only once this branch exists, at each actual
+Phase 3 exit.
 
 ### Phases (step 5, change B)
 
@@ -2194,10 +3778,13 @@ this document's own prior V3 acceptance of three kept bodies).
   own fixture carries no `CLAIM` line at all: `claim_row_in` still runs
   against each `IMPL` line through the same `filter_map` and still panics.
   `ALineOfNeitherKindIsIgnored` remains the one case already tracked by name
-  for the unrelated reason (R2, Per-validator table, above) that its own
-  fixture's `CLAIM` line must widen to five-plus fields regardless of
-  `todo!()`, to keep demonstrating that a good `CLAIM` line survives among
-  ignored malformed ones.
+  for the unrelated reason (R-S1-7, Per-validator table, above) that its own
+  fixture's `CLAIM` line must widen *again*, to eight-plus fields this time
+  (it already widened once, to five-plus, under change B's own `>= 5` guard),
+  regardless of `todo!()`, to keep demonstrating that a good `CLAIM` line
+  survives among ignored malformed ones — that widening is itself outside
+  phase-check 5's own red set (R-S1-7) and need only be green again by
+  Phase 7.
 - **Phase 5. Failing-first `#[validates]` tests, confirmed red.** Each
   validator calls its own cited function, whose body is `todo!()` at this
   point — that single sentence is the whole red path, with no per-claim
@@ -2255,12 +3842,190 @@ this document's own prior V3 acceptance of three kept bodies).
   `dispatch_arity: 2`).
 - **Phase 8.** Change = this LLD's own next edit.
 
+### Phases (step 6b)
+
+`conform` still carries no `#[implements]`/`#[validates]` on any
+phase-check's own path — reconfirmed by the identical `grep -rn conform
+cargo-lid-rs/src/phase/`, empty — so nothing here can redden a check the
+gate already runs.
+
+**1 (this amendment) → 2 (derive claims) → 3 (layer-0 skeleton, uniform
+`todo!()`) → 5 (failing-first tests) → 7 (gate, commit) → 8 (this LLD's own
+next edit). No Phase 4**, the identical reasoning change B's own sequence
+already gives: every one of S1's own ~40 functions is written for the first
+time, or (`ClaimRow`, `claim_row_of`, `claim_row_in`, `conform_status`,
+`Outcome`, `outcome_of`, `report`) changed outright, at Phase 3 — there is no
+existing layer to descend into a second time.
+
+- **Phase 0 (hand, before Phase 2).** `syn = { workspace = true, features =
+  ["extra-traits"] }` lands in `cargo-lid-rs/Cargo.toml` — **no `quote`**
+  (Shape, "What lands by hand," item 4, above; Decision, "`syn`'s
+  `extra-traits` feature is enabled," R-S1-10) — needed so Phase 2's own
+  claim sentences can name `syn::Type`/`PathArguments`/`GenericArgument` in
+  backticks against a dependency the crate actually has, so the Phase 3
+  skeleton this document predicts type-checks against real items, and so
+  every skeleton's own `Debug`-formatted `todo!()` message and every
+  fixture's `assert_eq!` against a `syn` value has the derive it needs from
+  the first commit.
+- **Phase 2. Derive claims** (`cargo-lid-rs/src/conformance/spec.rs`),
+  following **Claims: renamed (S1) and Claims: new (S1), above, exactly**
+  (the authoritative lists) — the 3 renamed claims, each a direct
+  `#[deprecated]` alias pointing at its own final name (and
+  `AClaimLineParsesItsNameAndTrigger`, change A's own still-live alias,
+  repointed the same way, never chained), and the **51** new claims (R-S1-1
+  through R-S1-14 and the round-3 PO correction take the fourth review's own 38
+  to 51, above).
+  `spec.rs`'s own module doc gains a paragraph describing S1's own scope and
+  its applicability gates, the same phase that edits every claim sentence
+  below it.
+- **Phase 3. Layer-0 skeleton, uniform `todo!()`, no kept bodies.** One
+  commit:
+  - `ClaimRow` gains `object: String`, `owner: String`, `negated: bool`,
+    `templates: Vec<String>`, directly. `claim_row_of` and `claim_row_in`
+    move to the widened shape and the `rest.len() >= 8` guard; both are
+    reset to `todo!()`, naming their own parameters.
+  - The `claim(name, actor, subject) -> ClaimRow` test helper is
+    **unwidened** (Decisions, "The test helper `claim(..)` is not
+    widened"); a second helper for S1's own fixtures is added, its own name
+    settled at this phase, defaulting `object`/`owner` empty, `negated`
+    false, `templates` empty unless a fixture overrides them.
+  - **`conform_status`'s own signature is unchanged (R-S1-6)** — it keeps
+    `(level: Level, total: usize) -> Result<(), String>`, today's real
+    signature, untouched by this phase. **Its own body is reset to
+    `todo!()` at this same phase, naming both parameters (R-S1-12)** —
+    uniform, like every other changed function, not an exception, even
+    though two of its own three claims (`FindingsAtWarnNeverFailTheRun`,
+    `FindingsAtDenyWithZeroTotalAnswerOk`) are genuinely unchanged; only
+    `FindingsAtDenyFailNamingTheTotal` renames (Claims: renamed, above), to
+    name the refusal's own new exact wording. A new leaf,
+    `combined_total(s1_total: usize, s2_total: usize) -> usize`,
+    is added instead, its own body reset to `todo!()` naming both
+    parameters (`TheDenyThresholdCountsS1AndS2FindingsTogether`, above);
+    `report`'s own call site changes from `conform_status(level, s2_total)`
+    to `conform_status(level, combined_total(s1_total, s2_total))` in this
+    same commit — `conform_status` itself never sees `s1_total`/`s2_total`
+    separately, so no existing `conform_status` validator's own call
+    changes shape at all.
+  - `Outcome` gains `s1: Vec<String>`, `unmatchable: Vec<String>`.
+    `PerClaimLines` is added. The widened `outcome_of`/`report` are ordinary
+    flow compositions over already-`todo!()`-bodied functions — not
+    `todo!()` themselves, the same convention change B's own `outcome_of`
+    rewiring already uses, because neither carries a claim of its own
+    ("One claim, one deciding leaf," Decisions, above). **`claim_lines` is
+    reset to `todo!()` at this same phase, uniformly, no exception (A-7,
+    second predictive review corrects the prior text's grouping of it with
+    `outcome_of`/`report`):** unlike those two, `claim_lines` carries its
+    own claim, `PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines`
+    (R-S1-4) — a genuine composition claim about which field gets which
+    composed value, exactly the kind of fact a correct-from-the-start body
+    would leave Phase 5 unable to prove red against (`a-cascade-into-
+    working-code-still-needs-todo`, workspace memory: a working body makes
+    phase-check 5 unsatisfiable). `claim_lines`'s skeleton names all five of
+    its own parameters in its `todo!()` panic message.
+  - **Every new S1 function's skeleton follows change B's own pattern
+    (R-S1-10/A3), not a bare `todo!()`:** `let _ = (param, other_param, …);
+    todo!("fn: {param:?} {other_param:?}")` (Layer-0 skeleton constraint —
+    every named parameter appears in the panic message). This is not a
+    stylistic choice: a bare `todo!()` alone classifies as **flow** (its
+    body is a single, ordinary-looking tail expression with no admitted F1
+    shape once a signature has more than a trivial parameter list), which
+    would make rule V's own `DENIED`-primitive audit apply to the skeleton's
+    parameter types exactly as if the function were a real flow dispatcher
+    — a false rule-V finding on a function this document's own Shape table
+    already measured as a *leaf* once implemented. The `let _ = (…); todo!()`
+    two-statement body fails F1's own admitted-tail-form test outright (a
+    `let` with a tuple initializer is not a call, a bare path, or any other
+    admitted shape), forcing **leaf** classification from the skeleton's
+    first commit onward — measured at change B's own Phase 3 exit as 0
+    shape findings, the same measurement this document reuses rather than
+    re-arguing. (An earlier draft of this section asserted the bare-`todo!()`
+    form was safe here because "none of S1's own new signatures is wide
+    enough for this to matter in practice" — false economy, corrected at
+    the fifth predictive review: the two-statement form costs nothing extra
+    and removes the question entirely, rather than resting on a per-function
+    audit that the very next Phase 1 edit could silently invalidate.) Each
+    skeleton also gets its `#[implements]`.
+  - Every citation is repointed to its own final name in this same commit —
+    the two `ClaimRow`-shape renames and the three `conform_status` renames
+    alike.
+
+  `cargo check --all-targets` and `cargo lid-rs shape` (Phase plan, above)
+  both pass at this phase's own exit.
+
+  **Collateral reddening: accepted, not specially guarded against** — the
+  identical convention change B's own Phase 3 already states
+  (`gate-is-red-between-phases-3-and-5`). Every S2 validator that reaches
+  `claim_row_of`/`claim_row_in`/`conform_status` through `parse_dump_lines`/
+  `report` goes red between this phase and Phase 7 exactly as it already did
+  under change B's own reset of the same two parse functions; nothing new
+  widens the collaterally-reddened set beyond what change B's own Phase 3
+  already produced, since this phase resets the identical functions again,
+  `a_line_of_neither_kind_is_ignored`'s own second
+  fixture-line widening (R-S1-7, Per-validator table, above) is a separate,
+  Phase-5 text edit, not itself what makes this test go red at Phase 3 —
+  **it does go red at Phase 3 (A-6, second predictive review corrects the
+  prior text's "never red" claim), the same collateral reddening the
+  paragraph above already names it for**, since it calls `parse_dump_lines`
+  → `claim_row_in`, `todo!()` at this same phase, regardless of whether its
+  own fixture text has been widened yet. The widening's own claim and
+  behaviour never changed, so the widening itself contributes nothing to
+  that reddening — it is a same-phase-5 re-edit to keep the fixture
+  demonstrating what it always demonstrated, layered on top of a test
+  already red for the unrelated, collateral reason.
+- **Phase 5. Failing-first `#[validates]` tests, confirmed red.** Each
+  validator calls its own cited function, whose body is `todo!()` — the whole
+  red path, uniform, no per-claim table needed (the same sentence change B's
+  own Phase 5 states). Fixtures vary every dimension the PO rulings name: a
+  negated claim, a free-verb claim, a claim needing `{object}`/`{owner}`
+  while that field is empty (three "no line"/`NothingToBind` fixtures,
+  R-S1-4); the `Applies` direction of the same gate, and `s1_applies`'s own
+  `true` direction directly (R-S1-5a); `bound_template`'s own two
+  placeholders, fixtured with `object ≠ owner`, both `≠ _` (R-S1-3), so a
+  swapped or dropped `.replace` fails; a `Self`-typed return substituted
+  against a signature that carries an owner, and left unchanged against one
+  that does not, with a `SelfDestruct`-shaped identifier proving only the
+  whole token `Self` is replaced (R-S1-9); a matching return type for a
+  citing edge that joins a signature, and a non-matching one, for **every**
+  citing edge in turn, not only a resolved actor's (R-S1-1 — the applicable
+  claim per edge, no fallback); an unparseable template or actual type; a
+  tuple template including `()`, and its mismatched-arity `false` direction
+  (R-S1-5a); a reference template differing only in mutability (proving the
+  finding-7 fix, not just naming it); a path template with the wrong
+  generic-argument count (`io::Result<()>` against `Result<(), _>`, README's
+  own named case), and its differing-last-segment `false` direction
+  (R-S1-5a); a path whose generic arguments are a tuple and a reference that
+  match only structurally (`Result<(Session, _), _>` against
+  `Result<(Session, Error), Error>`, `Option<&_>` against `Option<&Session>`),
+  under `MatchingPathsCompareTheirLastSegmentAndArguments`, so deleting
+  `type_matches`'s `Tuple` or `Reference` arm fails a validator of a claim
+  cited on `type_matches` (landed in the Phase 5 redo `04b0b98`, after the
+  validator-vacuity review); an unjoinable edge among a claim's several
+  citing edges,
+  fixtured so it also exercises `combine_unjoinable` against an identical
+  line S2-noun's own fixture already produces (proving no duplicate
+  survives, not just that a merge function exists); and `combined_total`'s
+  own three-fixture validator (R-S1-6, Per-validator table, above) —
+  `conform_status`'s own three validators are unchanged in shape, since
+  `conform_status` is never given `s1_total`/`s2_total` separately.
+- **Phase 7. Implement the leaves, gate, commit.** Every `todo!()` from
+  Phase 3, not re-listed here a second time.
+- **Phase 8.** Change = this LLD's own next edit; the two docs commits (Shape,
+  "What lands by hand," items 3 and 5, above) follow the gate, by the main
+  session, not by a phase agent.
+
 ## References
 
 - `README.md:862-902`, `:904-907`, `:1244-1246`, `:1349-1354`, `:1536-1544`,
   `:1938-1939` — checks 19-22, the false-positive paragraph and the
   `[workspace.metadata.lid_rs.conformance]` example, the worked example, the
   honest-limits statement.
+- `README.md:871` — check 19 (S1)'s own text, step 6b's own primary target:
+  "an implementer's return type matches none of the verb's templates, with
+  `{object}` bound to the claim's object type, never read as a wildcard."
+- `README.md:862` — §4.7's own heading, scoping one `conformance.level` to
+  every check the section states (S1's own share of it, Decisions above).
+- `README.md:1989-2010` — §12's limits paragraph, the landing item (Shape,
+  "What lands by hand," item 5, above) moves S1 (19) within.
 - `README.md:386-440` — §3.5, the controlled claim language and its three
   roles (actor, subject, object); the S2-op/S2-noun split's own grounding
   (step 5, change B).
@@ -2276,9 +4041,17 @@ this document's own prior V3 acceptance of three kept bodies).
 - `lid-rs-macros/src/claim/mod.rs:607-611`, `:586-624`, `:718-758`;
   `src/expand.rs:205-368`, `:475-495` — `link`, `actor`/`subject`/`roles`,
   `Link`/`Link::read` (the mark-kind-erasing `operation: bool`), `citation`/
-  `cite_fn`/`item_path_expr`/`edge_registration`. (`lid-rs-macros/lexicon.toml`
-  and `src/claim/lexicon.rs:98-186`'s template grammar are `lld/conformance
-  --s1`'s own references, not read by this slice.)
+  `cite_fn`/`item_path_expr`/`edge_registration`.
+- `lid-rs-macros/lexicon.toml` — the four templated verbs S1 reads
+  (`return`/`reject`/`emit`/`log`) and every other verb's own `"*"`; step 6b's
+  own primary reference, superseding the prior text here that deferred it.
+- `lid-rs/src/claim/mod.rs:57-90` — `ClaimMeta`'s own `object`, `owner`,
+  `negated`, `templates` fields (step 6a's own widening; `owner`'s own doc
+  comment states the "last segment removed" rule S1's own `{owner}` binding
+  mirrors).
+- `1ef0231` (`git show 1ef0231:cargo-lid-rs/src/conformance/lld.md`) — the
+  PARKED `lld/conformance--s1` draft this document supersedes; its own commit
+  message lists the six review findings resolved above.
 - `lid-rs-shape/src/lib.rs:75-104`, `:268-306`; `src/source.rs:9-34`;
   `src/signature.rs:32-46` — `Signature` (`parameters`/`owner`, `:87-103`),
   `signatures`, `crate_roots`, `written_type` (a receiver's own type is
@@ -2302,8 +4075,16 @@ this document's own prior V3 acceptance of three kept bodies).
   `unwrapped_once`, `tested_name`, `DENIED`, `ok_type`: the mechanics every
   rule-V audit above is traced against.
 - `cargo-lid-rs/Cargo.toml:14-21`; root `Cargo.toml:22` — this slice's own
-  dependencies (no `syn`; that pin is `lld/conformance--s1`'s own addition,
-  reusing the workspace's existing one).
+  dependencies; step 6b adds `syn = { workspace = true, features =
+  ["extra-traits"] }` (R-S1-10), `syn` already pinned at the workspace root,
+  to the crate's own list. No `quote` is added.
+- `syn::Type`, `syn::TypePath`, `syn::TypeTuple`, `syn::TypeReference`,
+  `syn::PathArguments`, `syn::GenericArgument`, `syn::parse_str` (docs.rs,
+  `syn` 2.x) — the structural matcher's own vocabulary (Behaviour, "The
+  structural matcher," above); `extra-traits`'s own `Debug`/`PartialEq`
+  derives on each (docs.rs, `syn` 2.x, "Optional features") are `token_equal`'s
+  own comparison route (R-S1-10) and every skeleton's/fixture's own
+  formatting and equality need.
 - `cargo-lid-rs/src/mutants.rs:150-217`; `src/mapping.rs:9-84` —
   `dump_registry`/`parse_dump` (unchanged, uncalled); `EdgeRecord`,
   `plan_for_mutant`, `specs_for_fn` (the join's precedent; its module/
