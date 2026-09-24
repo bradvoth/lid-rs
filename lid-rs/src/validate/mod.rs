@@ -2,7 +2,7 @@
 
 use crate::claim::Pattern;
 use crate::registry::SpecMeta;
-use lid_rs::{implements, leaf};
+use lid_rs::{Traceable, implements, leaf};
 use std::collections::BTreeSet;
 use std::fmt::Debug;
 use std::sync::Mutex;
@@ -143,7 +143,7 @@ pub struct Span {
 /// nothing downstream of [`captured`] reaches for a subscriber, a thread-local
 /// or the clock, which is what lets Phase 5 hand every check a tree it built by
 /// hand.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Trace {
     /// The spans, in the order they were opened. A [`Span::parent`] is an index
     /// into this vector.
@@ -156,7 +156,7 @@ pub struct Trace {
 /// Its recording state sits behind a [`Mutex`] because `Subscriber`'s methods
 /// take `&self`, and because [`captured`] reads the tree back out after the
 /// dispatcher that owned it is dropped.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Traceable)]
 pub struct Capture {
     /// What the methods below have recorded so far.
     state: Mutex<Recording>,
@@ -676,7 +676,7 @@ fn mark(trace: &Trace, specs: &[&SpecMeta], claim: &str) -> &'static str {
 /// It records `()` and not the returned value: a rendering of the value needs a
 /// bound on every cited fn's return type, which this workspace's 549 citation
 /// sites do not carry. Deferred with the `Traceable` recording method.
-#[derive(Debug)]
+#[derive(Debug, Traceable)]
 pub struct Returned<'a> {
     /// The span whose outcome is recorded when this drops without a panic.
     span: &'a tracing::Span,

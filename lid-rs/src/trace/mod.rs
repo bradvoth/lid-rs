@@ -3,7 +3,7 @@ use crate::canary;
 use crate::claim::Language;
 use crate::graph::CanaryStripped;
 use crate::registry::{Edge, SpecMeta};
-use lid_rs::{implements, leaf};
+use lid_rs::{Traceable, implements, leaf};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -45,7 +45,7 @@ pub struct Ledger {
 /// The claims and not their rendered rows: [`sections`] is given no citation
 /// edges, so it cannot render a row at all. [`render`] passes each of these to
 /// [`row`] with the edges it holds.
-#[derive(Debug)]
+#[derive(Debug, Traceable)]
 pub struct Section<'a> {
     /// The section's name, as the claims' own names spell the slice — the
     /// crate's name where that spelling is empty.

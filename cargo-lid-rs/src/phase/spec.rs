@@ -2082,22 +2082,22 @@ pub struct ARuntimeNodeThatIsNotATableIsRefused;
 #[derive(Spec)]
 pub struct AWellFormedRuntimeTableIsCarriedAsWritten;
 
-/// When `policy::min_inputs_setting` is handed no
-/// [`Value`](serde_json::Value) because the `runtime` table holds no
+/// When [`policy::min_inputs_setting`](fn@crate::phase::policy::min_inputs_setting) is handed no
+/// `Value` because the `runtime` table holds no
 /// `min_inputs` key, its answer shall be `Ok(None)`, no configured value,
 /// leaving the default to `lid_rs::validate::min_inputs_from` so this crate
 /// carries no second copy of `MIN_INPUTS`.
 #[derive(Spec)]
 pub struct AnAbsentMinInputsKeyAnswersNoConfiguredValue;
 
-/// When `policy::min_inputs_setting` is handed a
-/// [`Value`](serde_json::Value) that is a positive integer, its answer shall be
+/// When [`policy::min_inputs_setting`](fn@crate::phase::policy::min_inputs_setting) is handed a
+/// `Value` that is a positive integer, its answer shall be
 /// `Ok(Some(...))` carrying that integer's decimal string.
 #[derive(Spec)]
 pub struct APositiveMinInputsSettingIsCarriedAsItsDecimalString;
 
-/// When `policy::min_inputs_setting` is handed a
-/// [`Value`](serde_json::Value) that is not a positive integer — zero, a
+/// When [`policy::min_inputs_setting`](fn@crate::phase::policy::min_inputs_setting) is handed a
+/// `Value` that is not a positive integer — zero, a
 /// negative number, a string, a float, a list — it shall refuse, naming
 /// `runtime.min_inputs` and the value as written, since a floor of zero would
 /// pass check 24's count rule on a claim no span ever reached.
@@ -2112,15 +2112,15 @@ pub struct AMinInputsSettingThatIsNotAPositiveIntegerIsRefusedNamingItsValue;
 #[derive(Spec)]
 pub struct AnAbsentMinInputsKeyPairsTheVariableNameWithNoValue;
 
-/// When `with_environment` is handed a
-/// [`Command`](std::process::Command) and an entry `(key, Some(value))`, the
+/// When [`with_environment`](fn@crate::phase::with_environment) is handed a
+/// `Command` and an entry `(key, Some(value))`, the
 /// `Command` it answers with shall carry that key set to that value, reported
 /// by `Command::get_envs` as `(key, Some(value))`.
 #[derive(Spec)]
 pub struct AnEnvironmentEntryWithAValueSetsTheVariable;
 
-/// When `with_environment` is handed a
-/// [`Command`](std::process::Command) and an entry `(key, None)`, the `Command`
+/// When [`with_environment`](fn@crate::phase::with_environment) is handed a
+/// `Command` and an entry `(key, None)`, the `Command`
 /// it answers with shall carry that key as removed, reported by
 /// `Command::get_envs` as `(key, None)`, so the child never inherits the parent
 /// process's own value for it.
@@ -2166,15 +2166,15 @@ pub struct TheMinInputsSettingIsPassedToStepRegenAndStepLibTests;
 // constructs. All fifteen are written in the controlled language and carry no
 // mark; a burn-down closing free marks elsewhere is no place to open new ones.
 
-/// When a trace document's text at a [`Path`](std::path::Path) is split into
-/// sections by `slice_sections` and read by `free_marks_by_slice`, the map it
+/// When a trace document's text at a `Path` is split into
+/// sections by [`slice_sections`](fn@crate::phase::slice_sections) and read by `free_marks_by_slice`, the map it
 /// answers with shall carry each `## ` section's free count under that
 /// section's own trimmed heading, and never a count read from the text before
 /// the first `## ` line, which belongs to no section.
 #[derive(Spec)]
 pub struct ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble;
 
-/// When `free_count_in_section` is handed a [`Path`](std::path::Path), a slice
+/// When [`free_count_in_section`](fn@crate::phase::free_count_in_section) is handed a `Path`, a slice
 /// and a section body whose first line beginning `Claims: ` has the shape
 /// `Claims: {controlled} controlled, {free} free, {total} total.`
 /// that `ledger_line` renders, its answer shall be `Ok` carrying that line's
@@ -2183,7 +2183,7 @@ pub struct ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble;
 #[derive(Spec)]
 pub struct AWellFormedClaimsLineAnswersItsSlicesFreeCount;
 
-/// When `free_count_in_section` is handed a [`Path`](std::path::Path), a slice
+/// When [`free_count_in_section`](fn@crate::phase::free_count_in_section) is handed a `Path`, a slice
 /// and a section body with no line beginning `Claims: `, or whose first such
 /// line does not split into three `", "`-separated fields, or whose middle
 /// field does not end in `" free"`, or whose count does not parse as `u32`, it
@@ -2192,7 +2192,7 @@ pub struct AWellFormedClaimsLineAnswersItsSlicesFreeCount;
 #[derive(Spec)]
 pub struct AMissingOrMalformedClaimsLineRefusesNamingTheFileAndSlice;
 
-/// When `free_marks_by_slice` is handed a [`Path`](std::path::Path) and a text
+/// When [`free_marks_by_slice`](fn@crate::phase::free_marks_by_slice) is handed a `Path` and a text
 /// with no line beginning `## `, its answer shall be `Ok` carrying the empty
 /// map — for the empty string an absent document folds to, as for a text
 /// holding only a crate-wide `Claims: ` line.
@@ -2207,39 +2207,39 @@ pub struct ADocumentWithNoSlicesAnswersTheEmptyFreeMarksMap;
 #[derive(Spec)]
 pub struct AnAbsentWorkingCopyAnswersNoDocumentTheSameAsAnAbsentCommittedOne;
 
-/// When `free_mark_rises` compares a working
-/// [`BTreeMap`](std::collections::BTreeMap) holding a slice whose count is
+/// When [`free_mark_rises`](fn@crate::phase::free_mark_rises) compares a working
+/// `BTreeMap` holding a slice whose count is
 /// strictly greater than the committed map's count for it, the list it answers
 /// with shall carry a `FreeMarkRise` naming that slice, its committed count and
 /// its working count.
 #[derive(Spec)]
 pub struct ASlicesFreeCountRisingFromTheCommittedMapIsARise;
 
-/// When `free_mark_rises` compares a working
-/// [`BTreeMap`](std::collections::BTreeMap) holding a slice the committed map
+/// When [`free_mark_rises`](fn@crate::phase::free_mark_rises) compares a working
+/// `BTreeMap` holding a slice the committed map
 /// does not hold at all, that slice shall be compared against a committed
 /// count of zero, so a positive working count is a `FreeMarkRise` whose
 /// `committed` is zero and a working count of zero is no rise.
 #[derive(Spec)]
 pub struct ASliceAbsentFromTheCommittedMapIsComparedAgainstZero;
 
-/// When `free_mark_rises` compares a working
-/// [`BTreeMap`](std::collections::BTreeMap) whose count for a slice is equal to
+/// When [`free_mark_rises`](fn@crate::phase::free_mark_rises) compares a working
+/// `BTreeMap` whose count for a slice is equal to
 /// or below the committed map's count for it, the list it answers with shall
 /// carry no `FreeMarkRise` for that slice, an unchanged count and a fallen one
 /// both passing.
 #[derive(Spec)]
 pub struct ACountEqualToOrBelowTheCommittedOneIsNoRise;
 
-/// When `free_marks_refusal` is handed crates whose every
-/// [`Vec`](std::vec::Vec) of `FreeMarkRise` is empty, its answer shall be
+/// When [`free_marks_refusal`](fn@crate::phase::free_marks_refusal) is handed crates whose every
+/// `Vec` of `FreeMarkRise` is empty, its answer shall be
 /// `Ok(())` — the empty list of crates included — so a gate at which nothing
 /// rose passes this step.
 #[derive(Spec)]
 pub struct NoRiseAnywherePassesTheFreeMarksStep;
 
-/// When `free_marks_refusal` is handed crates of which any
-/// [`Vec`](std::vec::Vec) of `FreeMarkRise` is non-empty, it shall refuse with
+/// When [`free_marks_refusal`](fn@crate::phase::free_marks_refusal) is handed crates of which any
+/// `Vec` of `FreeMarkRise` is non-empty, it shall refuse with
 /// one line per rise, crate by crate, each rendered by `free_mark_rise_line`
 /// naming the crate, the slice, the committed count and the new count in that
 /// order.
@@ -2315,7 +2315,7 @@ pub struct TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor;
 // language and carry no mark; a burn-down closing free marks elsewhere is no
 // place to open new ones.
 
-/// When `shape_slice_rows` is handed a shape document's [`str`] text holding
+/// When [`shape_slice_rows`](fn@crate::phase::shape_slice_rows) is handed a shape document's `str` text holding
 /// both the `| Rule | Findings |` table and the `| Slice | Level | Findings |`
 /// table, the rows it answers with shall be exactly the lines after the slice
 /// table's own `|---|---|---|` separator, up to the first line that does not
@@ -2325,7 +2325,7 @@ pub struct TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor;
 #[derive(Spec)]
 pub struct TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable;
 
-/// When `shape_counts_by_slice` is handed a [`Path`](std::path::Path) and a
+/// When [`shape_counts_by_slice`](fn@crate::phase::shape_counts_by_slice) is handed a `Path` and a
 /// text with no `| Slice | Level | Findings |` header line immediately followed
 /// by its `|---|---|---|` separator, its answer shall be `Ok` carrying the
 /// empty map — for the empty string an absent document folds to, as for a text
@@ -2333,7 +2333,7 @@ pub struct TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable;
 #[derive(Spec)]
 pub struct ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap;
 
-/// When `shape_finding_count` is handed a [`Path`](std::path::Path) and a row
+/// When [`shape_finding_count`](fn@crate::phase::shape_finding_count) is handed a `Path` and a row
 /// that, trimmed of its leading and trailing pipes and split on the pipes that
 /// remain, has exactly three cells whose third, trimmed, parses as `u32`, its
 /// answer shall be `Ok` carrying the first cell, trimmed, as the slice and the
@@ -2341,7 +2341,7 @@ pub struct ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap;
 #[derive(Spec)]
 pub struct AWellFormedShapeTableRowAnswersItsSlicesFindingsCount;
 
-/// When `shape_finding_count` is handed a [`Path`](std::path::Path) and a row
+/// When [`shape_finding_count`](fn@crate::phase::shape_finding_count) is handed a `Path` and a row
 /// that does not split into exactly three cells, or whose third cell does not
 /// parse as `u32`, it shall refuse naming that path and the row's own first
 /// cell, never reading the row's count as zero.

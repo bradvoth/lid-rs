@@ -11,7 +11,7 @@ use cargo_lid_rs::headless_canopy_agent::{PHASES, fork_point, own_commits, slice
 use cargo_lid_rs::layout;
 use cargo_lid_rs::phase::{Phase, Tag, tag_of};
 use cargo_lid_rs::project::Project;
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use serde::{Serialize, Serializer};
 
 /// The `git log` format one commit of the branch is read in: its object name,
@@ -90,7 +90,7 @@ pub struct Trailer {
 }
 
 /// One `phase N:` commit the branch made, as the reading found it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Traceable)]
 pub struct PhaseCommit {
     /// The commit's object name.
     pub commit: String,
@@ -184,7 +184,7 @@ pub struct Status {
 /// The state is not a defect and does not fit the finding schema; the findings
 /// are the three things a reading can raise about one commit or one name. The
 /// pair keeps both without making either the other.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Traceable)]
 #[implements(spec::TheReportCarriesTheStateAndTheFindingsTheReadingRaised)]
 pub struct Report {
     /// The branch's state.

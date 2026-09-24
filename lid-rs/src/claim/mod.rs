@@ -13,11 +13,11 @@
 //! hand-authored at the re-export in this crate's root.
 
 use crate::registry::SpecMeta;
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 
 /// The five patterns a claim's opener names, as an enum a registration can
 /// name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 pub enum Pattern {
     /// `When …,` — the claim is triggered by an event.
     EventDriven,
@@ -35,7 +35,7 @@ pub enum Pattern {
 
 /// Whether a claim's parts were read from the controlled language, or the claim
 /// was marked free of it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 pub enum Language {
     /// The claim parsed: every part of its [`ClaimMeta`] is the derive's
     /// reading of the sentence.

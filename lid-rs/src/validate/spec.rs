@@ -523,7 +523,7 @@ pub struct TheReportOfAClaimWithNoFindingIsEmpty;
 pub struct TheReportCarriesTheRenderedTree;
 
 /// When [`report`](fn@crate::validate::report) is given a claim
-/// that [`SPECS`](crate::SPECS) does not register, it shall be
+/// that `SPECS` does not register, it shall be
 /// empty.
 #[derive(Spec)]
 pub struct TheReportOfAnUnregisteredClaimIsEmpty;

@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 
 use crate::mapping::{EdgeRecord, TestPlan, plan_for_mutant};
 use crate::project::{Project, Scope, capture};
@@ -264,7 +264,7 @@ pub enum Fate {
 
 /// One group's tally, folded from the [`Fate`] of every mutant that group
 /// selected.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Traceable)]
 pub struct GroupOutcome {
     /// How many of the group's mutants the tests killed.
     pub caught: usize,

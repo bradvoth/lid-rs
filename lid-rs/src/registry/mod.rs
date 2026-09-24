@@ -2,7 +2,7 @@
 use linkme::distributed_slice;
 
 /// One registered claim.
-#[derive(Debug)]
+#[derive(Debug, crate::Traceable)]
 pub struct SpecMeta {
     /// The spec struct's [`Spec::NAME`](crate::Spec::NAME). The join key:
     /// every [`Edge`] produces its `spec` field from the same associated
@@ -23,7 +23,7 @@ pub struct SpecMeta {
 }
 
 /// One citation: an implementation or validation site naming a claim.
-#[derive(Debug)]
+#[derive(Debug, crate::Traceable)]
 pub struct Edge {
     /// The cited spec struct's [`Spec::NAME`](crate::Spec::NAME) (joins
     /// [`SpecMeta::name`]).

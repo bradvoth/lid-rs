@@ -4,7 +4,7 @@ pub mod spec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use lid_rs::{implements, leaf};
+use lid_rs::{Traceable, implements, leaf};
 use lid_rs_shape::{Finding, Shape};
 use serde_json::{Map, Value};
 
@@ -12,7 +12,7 @@ use crate::project::Project;
 
 /// The two recognised spellings of `shape.level` and of a `shape.slices`
 /// entry, and no third.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 pub enum Level {
     /// Findings are counted and written; the run never fails on them.
     Warn,
@@ -24,7 +24,7 @@ pub enum Level {
 
 /// The five `[workspace.metadata.lid_rs.shape]` settings, each already
 /// resolved to README's default where the manifest omits it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Config {
     /// What a finding costs the run, for a slice `slices` does not name.
     pub level: Level,
@@ -66,7 +66,7 @@ pub struct Crate {
 
 /// One crate's findings, every file workspace-relative: `classify`'s own gap
 /// findings and `check`'s rule findings, together.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Outcome {
     /// The crate's findings.
     pub findings: Vec<Finding>,
@@ -77,7 +77,7 @@ pub struct Outcome {
 }
 
 /// How many of an [`Outcome`]'s findings fall under each rule.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Traceable)]
 pub struct Counts {
     /// Rule A findings.
     pub a: usize,

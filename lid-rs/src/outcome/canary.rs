@@ -16,7 +16,7 @@
 //! run before the trait exists.
 
 use crate::outcome::Outcome;
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 
 /// The known outcome this crate ships, in two variants.
 ///
@@ -24,7 +24,7 @@ use lid_rs::implements;
 /// different from a registration per enum. No claim names either variant, so
 /// the enum owns no claimed variant and the scope rule of the check it guards
 /// — "enums that own at least one claimed variant" — excludes it.
-#[derive(Debug)]
+#[derive(Debug, Traceable)]
 pub enum CanaryOutcome {
     /// The first known variant.
     First,

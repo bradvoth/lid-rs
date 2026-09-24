@@ -89,7 +89,7 @@ use lid_rs::Spec;
 // ---- `noun_of`: the recorded name, and what a primitive records --------------
 
 /// When [`noun_of`](fn@crate::vocab::noun_of) is given a type
-/// carrying [`Traceable`](crate::vocab::Traceable), it shall carry
+/// carrying `Traceable`, it shall carry
 /// that type's [`NOUN`](crate::vocab::Traceable::NOUN).
 #[derive(Spec)]
 pub struct NounOfCarriesTheNameItsTypeRecords;

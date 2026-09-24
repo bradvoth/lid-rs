@@ -4,14 +4,14 @@ pub mod spec;
 
 use std::path::Path;
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use serde::{Deserialize, Serialize};
 
 use crate::project::Project;
 
 /// One finding, in pipeline §5.3's schema: what this project says about one
 /// diagnostic, rather than the diagnostic relabelled.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Traceable)]
 pub struct Finding {
     /// The LID-rs check the diagnostic belongs to, and 0 where no check names
     /// the lint that raised it — carried rather than dropped.
@@ -41,7 +41,7 @@ pub struct Finding {
 
 /// A command's run as it is written to `target/lid/<command>.json`: what the
 /// run found, and what those findings amount to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Traceable)]
 pub struct Report {
     /// The command that was run, which the report's file is named for.
     pub command: String,
@@ -171,7 +171,7 @@ pub struct ToolOutput {
 /// JSON stream would otherwise have to *build* JSON in order to be read, and
 /// every item below the boundary would depend on the shape of a foreign crate's
 /// parse rather than on what this slice means by a diagnostic.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Diagnostic {
     /// The lint that raised it, where a lint did, under the name the lint is
     /// declared by — `clippy::cognitive_complexity`, prefix and underscores —

@@ -11,7 +11,7 @@ mod violations;
 
 use std::path::{Path, PathBuf};
 
-use lid_rs::{implements, leaf};
+use lid_rs::{Traceable, implements, leaf};
 
 /// One function's verdict, as the source wrote it.
 ///
@@ -29,7 +29,7 @@ use lid_rs::{implements, leaf};
 /// Nothing here is resolved. The name is the one the source wrote, the file is
 /// the one the tokens came from, and a `#[cfg]` gate over the module is not
 /// evaluated.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 #[implements(spec::TheShapeOfAMarkedFunctionCarriesTheMarkSoItIsCounted)]
 pub struct Shape {
     /// The file the function's tokens were read from.
@@ -115,7 +115,7 @@ pub struct Signature {
 ///
 /// Nothing here says what a finding costs. Whether one is fatal is read from
 /// configuration by the caller that owns the exit status.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 #[implements(
     spec::AFileSynCannotParseIsAFindingAndNotAPanic,
     spec::APathAttributeThatIsNoLiteralIsReportedUnreachable,

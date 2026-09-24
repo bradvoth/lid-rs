@@ -106,33 +106,33 @@ use lid_rs::Spec;
 
 // ---- `derive(Outcome)`: the trait's key, and the registration ----------------
 
-/// When an enum derives [`Outcome`](crate::outcome::Outcome), the
+/// When an enum derives [`Outcome`](derive@crate::Outcome), the
 /// [`NAME`](crate::outcome::Outcome::NAME) its implementation carries shall be
 /// that enum's definition-site module path joined with the enum identifier.
 #[derive(Spec)]
 pub struct TheOutcomeNameIsTheEnumsDefinitionSitePath;
 
-/// When an enum derives [`Outcome`](crate::outcome::Outcome),
+/// When an enum derives [`Outcome`](derive@crate::Outcome),
 /// [`OUTCOMES`](crate::OUTCOMES) shall carry one
 /// [`OutcomeMeta`](crate::outcome::OutcomeMeta) for each variant that enum
 /// declares.
 #[derive(Spec)]
 pub struct EachVariantOfAnOutcomeEnumRegistersIntoOutcomes;
 
-/// When an enum derives [`Outcome`](crate::outcome::Outcome), the owning-enum
+/// When an enum derives [`Outcome`](derive@crate::Outcome), the owning-enum
 /// key of each [`OutcomeMeta`](crate::outcome::OutcomeMeta) registered for it
 /// shall be the [`NAME`](crate::outcome::Outcome::NAME) read through that
 /// enum's own implementation, rather than a path written a second time.
 #[derive(Spec)]
 pub struct AnOutcomeRegistrationIsKeyedByTheEnumsOutcomeName;
 
-/// When an enum derives [`Outcome`](crate::outcome::Outcome), each
+/// When an enum derives [`Outcome`](derive@crate::Outcome), each
 /// [`OutcomeMeta`](crate::outcome::OutcomeMeta) registered for it shall name
 /// the identifier of the variant it stands for.
 #[derive(Spec)]
 pub struct AnOutcomeRegistrationNamesTheVariantItStandsFor;
 
-/// When an enum derives [`Outcome`](crate::outcome::Outcome), each
+/// When an enum derives [`Outcome`](derive@crate::Outcome), each
 /// [`OutcomeMeta`](crate::outcome::OutcomeMeta) registered for it shall carry
 /// the file and the line its registration stands at.
 #[derive(Spec)]

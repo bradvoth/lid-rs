@@ -1,7 +1,7 @@
 #![doc = include_str!("lld.md")]
 use crate::claim::Pattern;
 use crate::registry::SpecMeta;
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use linkme::distributed_slice;
 
 /// An enum whose variants are outcomes a claim may name.
@@ -28,7 +28,7 @@ pub trait Outcome {
 }
 
 /// One registered variant of an enum implementing [`Outcome`].
-#[derive(Debug)]
+#[derive(Debug, Traceable)]
 pub struct OutcomeMeta {
     /// The owning enum's [`Outcome::NAME`], read through that enum's own
     /// implementation rather than written a second time.

@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 
 use crate::spec;
 
@@ -23,7 +23,7 @@ pub enum Scope {
 
 /// A project, as described by one `cargo metadata` document fetched once per
 /// run.
-#[derive(Debug)]
+#[derive(Debug, Traceable)]
 pub struct Project {
     /// The parsed `cargo metadata --format-version 1 --no-deps` document.
     doc: serde_json::Value,

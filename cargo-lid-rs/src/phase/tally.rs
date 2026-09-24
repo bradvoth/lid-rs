@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 
 use super::Phase;
 use super::Replaced;
@@ -28,7 +28,7 @@ pub enum Event {
 }
 
 /// The counts for one agent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Traceable)]
 pub struct Tally {
     /// Edits and writes.
     pub edits: u32,

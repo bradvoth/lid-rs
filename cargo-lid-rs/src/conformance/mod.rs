@@ -3,7 +3,7 @@ pub mod spec;
 
 use std::path::Path;
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use lid_rs_shape::Signature;
 use serde_json::{Map, Value};
 
@@ -11,7 +11,7 @@ use crate::project::{Project, capture};
 use crate::shape_report;
 
 /// The two recognised spellings of `conformance.level`, and no third.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 enum Level {
     /// Findings are printed; the run never fails on them.
     Warn,
@@ -48,7 +48,7 @@ struct ImplEdge {
 }
 
 /// How many signatures one edge matches on its file and function name.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 enum Join<'a> {
     /// No signature matches.
     Zero,

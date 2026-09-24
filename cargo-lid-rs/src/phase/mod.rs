@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 
 pub mod ending;
 pub mod gate_job;
@@ -83,7 +83,7 @@ impl TryFrom<u8> for Phase {
 
 /// One step of a phase's check — the closed set of things a check runs,
 /// which is README §4.5's list and the red run.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 #[implements(
     spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish,
     spec::PhaseTwoChecksTheClaimsBuild,

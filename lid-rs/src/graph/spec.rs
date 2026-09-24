@@ -89,7 +89,7 @@ pub struct CoveredGraphsPassTheGraphCheck;
 
 // ---- E2 (check 22), the fifth emitted test's guard ---------------------------
 
-/// When the outcome canary is absent from the [`OUTCOMES`](crate::OUTCOMES)
+/// When the outcome canary is absent from the `OUTCOMES`
 /// [`outcome_orphans`](fn@crate::graph::outcome_orphans) is given, it shall
 /// refuse with
 /// [`OutcomeCanaryStripped`](crate::graph::OutcomeCanaryStripped) before

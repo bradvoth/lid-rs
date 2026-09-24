@@ -2,11 +2,11 @@
 use crate::canary;
 use crate::outcome::{ClaimedOwner, OutcomeMeta};
 use crate::registry::{Edge, SpecMeta};
-use lid_rs::{implements, leaf};
+use lid_rs::{Traceable, implements, leaf};
 use std::collections::HashSet;
 
 /// Which edge set a graph check runs against.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Traceable)]
 pub enum EdgeKind {
     /// Check specs against implementation citations (check 10).
     Implementations,

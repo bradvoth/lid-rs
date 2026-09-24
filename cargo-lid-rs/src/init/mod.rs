@@ -4,7 +4,7 @@ pub mod spec;
 
 use std::path::{Path, PathBuf};
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 
 use crate::project::{Project, capture, cargo_command};
 use crate::sync;
@@ -55,7 +55,7 @@ pub struct Package {
 }
 
 /// One planned change, computed before anything is written.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Traceable)]
 pub enum Change {
     /// A new file; the path existing is a conflict, and for the crate-root
     /// claims file so is a `spec/` directory beside it, since that file would
