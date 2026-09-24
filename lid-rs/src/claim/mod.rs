@@ -64,11 +64,12 @@ pub struct ClaimMeta {
     /// stripped of its marks until step 5 splits it into `actor` and
     /// `subject`.
     pub trigger: &'static str,
-    /// The actor's target as written, or empty: the operation the claim is
-    /// about, always marked `fn@`, `derive@`, `macro@`, or `method@`.
+    /// The actor's target with its marks stripped, or empty: the operation
+    /// the claim is about, marked `fn@`, `derive@`, `macro@`, or `method@` in
+    /// the claim's sentence.
     pub actor: &'static str,
-    /// The subject's target as written, or empty: an unprefixed link to a
-    /// `Noun`.
+    /// The subject's target with its marks stripped, or empty: an
+    /// operation-unprefixed link to a `Noun`.
     pub subject: &'static str,
     /// The verb, lower-cased, or empty.
     pub verb: &'static str,

@@ -141,6 +141,14 @@ pub struct TheRegenerationNamesThePathItCouldNotWrite;
 /// When [`claim_dump_line`](fn@crate::graph::claim_dump_line) is given a
 /// [`SpecMeta`](crate::SpecMeta), the line it returns shall carry the
 /// `LID-DUMP\tCLAIM` prefix, then that registration's name and its claim's
-/// verb, trigger and templates, unchanged and in that order.
+/// verb, trigger, actor, subject and templates, unchanged and in that order.
 #[derive(Spec)]
-pub struct ClaimDumpLineCarriesTheClaimsParts;
+pub struct ClaimDumpLineCarriesTheClaimsPartsAndRoles;
+
+/// The name [`ClaimDumpLineCarriesTheClaimsPartsAndRoles`] carried while the
+/// line it states held no actor and no subject, running from the claim's verb
+/// and trigger straight to its templates. The alias registers no claim, so the
+/// graph sees only the claim it points at; every citation of this name warns
+/// with its replacement, and those citations are the later phases' work list.
+#[deprecated = "replaced by ClaimDumpLineCarriesTheClaimsPartsAndRoles"]
+pub type ClaimDumpLineCarriesTheClaimsParts = ClaimDumpLineCarriesTheClaimsPartsAndRoles;
