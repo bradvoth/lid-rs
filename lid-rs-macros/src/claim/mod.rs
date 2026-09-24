@@ -57,10 +57,6 @@ enum Pattern {
 struct Parts {
     /// The pattern the opener named.
     pattern: Pattern,
-    /// The target of the first link in the head, its marks stripped, whatever
-    /// role that link fills: transitional, read until conformance reads the
-    /// actor and the subject instead.
-    trigger: String,
     /// The target of the first link in the head that an operation mark marks,
     /// its marks stripped, or empty.
     actor: String,
@@ -246,7 +242,6 @@ fn free_claim() -> TokenStream {
     quote!(::lid_rs::claim::ClaimMeta {
         language: ::lid_rs::claim::Language::Free,
         pattern: ::lid_rs::claim::Pattern::Ubiquitous,
-        trigger: "",
         actor: "",
         subject: "",
         verb: "",
@@ -282,13 +277,12 @@ fn lexicon_include(file: Option<&std::path::Path>) -> TokenStream {
 /// made of: every field a literal, an enum path, or a slice of literals.
 fn claim_meta(parts: &Parts) -> TokenStream {
     let pattern = pattern_path(&parts.pattern);
-    let (trigger, actor, subject) = (&parts.trigger, &parts.actor, &parts.subject);
+    let (actor, subject) = (&parts.actor, &parts.subject);
     let (verb, negated, object, owner) = (&parts.verb, parts.negated, &parts.object, &parts.owner);
     let templates = &parts.templates;
     quote!(::lid_rs::claim::ClaimMeta {
         language: ::lid_rs::claim::Language::Controlled,
         pattern: #pattern,
-        trigger: #trigger,
         actor: #actor,
         subject: #subject,
         verb: #verb,
@@ -383,7 +377,7 @@ fn misnamed(ident: &Ident, paths: &[Path]) -> TokenStream {
 ///
 /// Pure over the joined sentence and the lexicon: the modal is counted, the
 /// opener gives the pattern and the clause, the verb is looked up, the head's
-/// links give the actor, the subject and the trigger, and the verb's form gives
+/// links give the actor, the subject, and the verb's form gives
 /// the response object — the rules in the order check 13 states, so a claim
 /// with two faults reports the first.
 ///
@@ -403,7 +397,6 @@ fn parse(claim: &str, lexicon: &Lexicon) -> Result<Parts, String> {
     let object = response_object(after, &word, admitted)?;
     Ok(Parts {
         pattern: opened,
-        trigger: read.trigger.map_or("", |link| link.path).to_string(),
         actor: read.actor.map_or("", |link| link.path).to_string(),
         subject: read.subject.map_or("", |link| link.path).to_string(),
         verb: word,
@@ -607,12 +600,9 @@ struct Roles<'a> {
     actor: Option<Link<'a>>,
     /// The first link in the clause that no operation mark marks, or `None`.
     subject: Option<Link<'a>>,
-    /// The first link in the head, whatever role it fills: transitional, read
-    /// until conformance reads the actor and the subject instead.
-    trigger: Option<Link<'a>>,
 }
 
-/// The actor, the subject and the transitional trigger of a claim, read from
+/// The actor and the subject of a claim, read from
 /// its head and its clause; or the failure for a claim that names neither an
 /// actor nor a subject, naming the head.
 ///
@@ -620,7 +610,7 @@ struct Roles<'a> {
 /// names nothing its links could hold it to. [`parse`] asks this after the
 /// prohibited terms and before the object's form, as check 13 orders its rules.
 fn roles<'a>(head: &'a str, clause: &'a str) -> Result<Roles<'a>, String> {
-    let read = Roles { actor: actor(head), subject: subject(clause), trigger: Link::first(head) };
+    let read = Roles { actor: actor(head), subject: subject(clause) };
     if read.actor.is_none() && read.subject.is_none() {
         Err(broken("a claim names its actor or its subject by a link", head))
     } else {

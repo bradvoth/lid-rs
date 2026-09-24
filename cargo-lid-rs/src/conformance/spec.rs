@@ -146,48 +146,71 @@ pub struct AnyOtherLevelIsRefusedNamingIt;
 pub struct AnImplLineParsesItsThreeFields;
 
 /// When [`parse_dump_lines`](fn@crate::conformance::parse_dump_lines) reads a
-/// line
-/// `LID-DUMP\tCLAIM\t<name>\t<verb>\t<trigger>\t<actor>\t<subject>\t<object>\t<owner>\t<negated>`
+/// line `LID-DUMP\tCLAIM\t<name>\t<verb>\t<actor>\t<subject>\t<object>\t<owner>\t<negated>`
 /// followed by any number of tab-separated template fields, the claims it
 /// answers shall carry one [`ClaimRow`](crate::conformance::ClaimRow) whose
-/// `name`, `actor`, `subject`, `object`, `owner` and `negated` are six of those
-/// eight fixed-position fields, each as written (`verb` and `trigger` are read
-/// but not stored), and whose `templates` is the trailing, variable-width
-/// remainder.
+/// `name`, `actor`, `subject`, `object` and `owner` are five of those seven
+/// fixed-position fields, each as written, whose `negated` is whether the
+/// negation field reads `true` (`verb` is read but not stored), and whose
+/// `templates` is the trailing, variable-width remainder.
 #[derive(Spec)]
-pub struct AClaimLineParsesItsNameRolesObjectOwnerAndNegation;
+pub struct AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb;
 
-/// The name [`AClaimLineParsesItsNameRolesObjectOwnerAndNegation`] carried
-/// while a claim line was read for its name and its trigger alone. The alias
-/// registers no claim, so the graph sees only the claim it points at; every
-/// citation of this name warns with its replacement, and those citations are
-/// the later phases' work list.
-#[deprecated = "replaced by AClaimLineParsesItsNameRolesObjectOwnerAndNegation"]
-pub type AClaimLineParsesItsNameAndTrigger = AClaimLineParsesItsNameRolesObjectOwnerAndNegation;
+/// The name [`AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb`]
+/// carried while a claim line still read a `trigger` field between its
+/// `verb` and its `actor`, eight fixed-position fields wide before its
+/// templates. The alias registers no claim, so the graph sees only the
+/// claim it points at; every citation of this name warns with its
+/// replacement, and those citations are the later phases' work list.
+#[deprecated = "replaced by AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb"]
+pub type AClaimLineParsesItsNameRolesObjectOwnerAndNegation =
+    AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb;
 
-/// The name [`AClaimLineParsesItsNameRolesObjectOwnerAndNegation`] carried
-/// while a claim line was read for its name, its actor and its subject alone.
+/// The name [`AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb`]
+/// carried while a claim line was read for its name and its trigger alone.
 /// The alias registers no claim, so the graph sees only the claim it points
 /// at; every citation of this name warns with its replacement, and those
 /// citations are the later phases' work list.
-#[deprecated = "replaced by AClaimLineParsesItsNameRolesObjectOwnerAndNegation"]
+#[deprecated = "replaced by AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb"]
+pub type AClaimLineParsesItsNameAndTrigger =
+    AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb;
+
+/// The name [`AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb`]
+/// carried while a claim line was read for its name, its actor and its
+/// subject alone. The alias registers no claim, so the graph sees only the
+/// claim it points at; every citation of this name warns with its
+/// replacement, and those citations are the later phases' work list.
+#[deprecated = "replaced by AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb"]
 pub type AClaimLineParsesItsNameActorAndSubject =
-    AClaimLineParsesItsNameRolesObjectOwnerAndNegation;
+    AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb;
 
-/// When [`claim_row_in`](fn@crate::conformance::claim_row_in) is given a line
-/// whose fields after `CLAIM` number fewer than eight, the answer it gives
-/// shall be `None`.
+/// When [`claim_row_in`](fn@crate::conformance::claim_row_in) is given a
+/// line whose fields after `CLAIM` number fewer than seven, the answer it
+/// gives shall be `None`.
 #[derive(Spec)]
-pub struct AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored;
+pub struct AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored;
 
-/// The name [`AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored`]
-/// carried while a claim line needed only five fields after `CLAIM`, through
-/// its subject. The alias registers no claim, so the graph sees only the claim
-/// it points at; every citation of this name warns with its replacement, and
-/// those citations are the later phases' work list.
-#[deprecated = "replaced by AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored"]
+/// The name
+/// [`AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored`]
+/// carried while a claim line needed eight fields after `CLAIM`, through its
+/// negation, with a `trigger` field still counted among them. The alias
+/// registers no claim, so the graph sees only the claim it points at; every
+/// citation of this name warns with its replacement, and those citations
+/// are the later phases' work list.
+#[deprecated = "replaced by AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored"]
+pub type AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored =
+    AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored;
+
+/// The name
+/// [`AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored`]
+/// carried while a claim line needed only five fields after `CLAIM`,
+/// through its subject, with a `trigger` field still counted among them.
+/// The alias registers no claim, so the graph sees only the claim it points
+/// at; every citation of this name warns with its replacement, and those
+/// citations are the later phases' work list.
+#[deprecated = "replaced by AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored"]
 pub type AClaimLineTooShortToCarryActorAndSubjectIsIgnored =
-    AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored;
+    AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored;
 
 /// When [`parse_dump_lines`](fn@crate::conformance::parse_dump_lines) reads a
 /// line that is neither an `IMPL` line nor a `CLAIM` line of the dump, the

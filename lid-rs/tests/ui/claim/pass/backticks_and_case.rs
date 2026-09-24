@@ -57,11 +57,11 @@ fn claim(name: &str) -> &'static ClaimMeta {
 fn main() {
     let terminators = claim(<TerminatorsInsideBackticks as Spec>::NAME);
     assert_eq!(terminators.language, Language::Controlled);
-    assert_eq!(terminators.trigger, "Turn");
+    assert_eq!(terminators.subject, "Turn");
     assert_eq!(terminators.verb, "print");
 
     let modal = claim(<AModalInsideBackticks as Spec>::NAME);
-    assert_eq!(modal.trigger, "Modal");
+    assert_eq!(modal.subject, "Modal");
     assert_eq!(modal.verb, "stop");
 
     let vague = claim(<AVagueTermInsideBackticks as Spec>::NAME);
@@ -69,11 +69,11 @@ fn main() {
 
     let opener = claim(<ALowerCaseOpener as Spec>::NAME);
     assert_eq!(opener.pattern, Pattern::EventDriven);
-    assert_eq!(opener.trigger, "Turn");
+    assert_eq!(opener.subject, "Turn");
 
     let unwanted = claim(<ALowerCaseIfOpener as Spec>::NAME);
     assert_eq!(unwanted.pattern, Pattern::Unwanted);
-    assert_eq!(unwanted.trigger, "Store");
+    assert_eq!(unwanted.subject, "Store");
 
     let capitalised = claim(<ACapitalisedVerb as Spec>::NAME);
     assert_eq!(capitalised.verb, "stop");

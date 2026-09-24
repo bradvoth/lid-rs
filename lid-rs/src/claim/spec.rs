@@ -18,11 +18,13 @@
 //! whose expansion compares the name and emits the assertion that check ends
 //! in, and README §3.5 marks every actor.
 //!
-//! Seven names this file once carried stand beside the claims that replaced
+//! Nine names this file once carried stand beside the claims that succeed
 //! them as `#[deprecated]` type aliases, each pointing at the live claim and
-//! never at another alias. An alias registers no claim, so the graph sees only
-//! the claim it points at; every citation of a retired name warns with its
-//! replacement, and those citations are the later phases' work list.
+//! never at another alias — the same claim's own new name for a rename, or
+//! the nearest surviving fact for a retirement with none. An alias registers
+//! no claim, so the graph sees only the claim it points at; every citation of
+//! a retired name warns with its replacement, and those citations are the
+//! later phases' work list.
 
 use lid_rs::Spec;
 
@@ -135,19 +137,22 @@ pub struct ADisambiguatorIsNotPartOfTheTarget;
 #[derive(Spec)]
 pub struct ACallOrMacroSuffixIsNotPartOfTheTarget;
 
-/// When the claim of a struct deriving [`Spec`](derive@crate::Spec) opens with
-/// one of the four openers, the `trigger` of its
-/// [`ClaimMeta`](crate::claim::ClaimMeta) shall be the target of the first
-/// link in its head, the words before `shall`.
-#[derive(Spec)]
-pub struct TheTriggerIsTheFirstLinkInTheClause;
+/// The name [`TheActorIsTheFirstOperationLinkInTheHead`] carried while the
+/// first link in the head, whatever role it filled, was recorded as the
+/// trigger. The alias registers no claim, so the graph sees only the claim it
+/// points at; every citation of this name warns with its replacement, and
+/// those citations are the later phases' work list.
+#[deprecated = "replaced by TheActorIsTheFirstOperationLinkInTheHead"]
+pub type TheTriggerIsTheFirstLinkInTheClause = TheActorIsTheFirstOperationLinkInTheHead;
 
-/// When the claim of a struct deriving [`Spec`](derive@crate::Spec) is
-/// ubiquitous, the `trigger` of its [`ClaimMeta`](crate::claim::ClaimMeta)
-/// shall be the target of the first link in its head, the words before
-/// `shall`.
-#[derive(Spec)]
-pub struct AUbiquitousTriggerIsTheFirstLinkInTheSubject;
+/// The name [`TheSubjectIsTheFirstLinkInTheClauseNotMarkedAsAnOperation`]
+/// carried while a ubiquitous claim's one link, whatever role it filled, was
+/// recorded as the trigger. The alias registers no claim, so the graph sees
+/// only the claim it points at; every citation of this name warns with its
+/// replacement, and those citations are the later phases' work list.
+#[deprecated = "replaced by TheSubjectIsTheFirstLinkInTheClauseNotMarkedAsAnOperation"]
+pub type AUbiquitousTriggerIsTheFirstLinkInTheSubject =
+    TheSubjectIsTheFirstLinkInTheClauseNotMarkedAsAnOperation;
 
 /// When the claim of a struct deriving [`Spec`](derive@crate::Spec) parses, the
 /// `actor` of its [`ClaimMeta`](crate::claim::ClaimMeta) shall be the target of

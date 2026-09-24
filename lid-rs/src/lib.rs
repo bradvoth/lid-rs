@@ -160,8 +160,6 @@ const _: () = {
     claim_edge!(crate::claim::spec::ABracketInsideBackticksOpensNoLink, "lid_rs_macros::claim::Link::first");
     claim_edge!(crate::claim::spec::ADisambiguatorIsNotPartOfTheTarget, "lid_rs_macros::claim::Link::read");
     claim_edge!(crate::claim::spec::ACallOrMacroSuffixIsNotPartOfTheTarget, "lid_rs_macros::claim::Link::read");
-    claim_edge!(crate::claim::spec::TheTriggerIsTheFirstLinkInTheClause, "lid_rs_macros::claim::roles");
-    claim_edge!(crate::claim::spec::AUbiquitousTriggerIsTheFirstLinkInTheSubject, "lid_rs_macros::claim::roles");
     claim_edge!(crate::claim::spec::TheActorIsTheFirstOperationLinkInTheHead, "lid_rs_macros::claim::actor");
     claim_edge!(crate::claim::spec::TheSubjectIsTheFirstLinkInTheClauseNotMarkedAsAnOperation, "lid_rs_macros::claim::subject");
     claim_edge!(crate::claim::spec::AClaimWithNeitherActorNorSubjectFailsToCompile, "lid_rs_macros::claim::roles");

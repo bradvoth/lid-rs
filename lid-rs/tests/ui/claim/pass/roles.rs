@@ -1,8 +1,7 @@
-//! The three roles a claim's links fill: the actor, sought anywhere in the
+//! The two roles a claim's links fill: the actor, sought anywhere in the
 //! head — the ‹system› slot included — by one of the four operation marks;
-//! the subject, sought in the clause alone among links no operation mark
-//! marks; and the transitional trigger, the first link in the head whatever
-//! role it fills.
+//! and the subject, sought in the clause alone among links no operation mark
+//! marks.
 //!
 //! Every mark a written target carries — an operation prefix, a trailing
 //! `()` or `!`, or a disambiguator this slice does not read as an operation —
@@ -94,12 +93,10 @@ fn main() {
     let fn_actor = claim(<AnFnActor as Spec>::NAME);
     assert_eq!(fn_actor.actor, "crate::f");
     assert_eq!(fn_actor.subject, "");
-    assert_eq!(fn_actor.trigger, "crate::f");
 
     let derive_actor = claim(<ADeriveActor as Spec>::NAME);
     assert_eq!(derive_actor.actor, "lid_rs::Spec");
     assert_eq!(derive_actor.subject, "");
-    assert_eq!(derive_actor.trigger, "lid_rs::Spec");
 
     let macro_actor = claim(<AMacroActor as Spec>::NAME);
     assert_eq!(macro_actor.actor, "lid_rs::validates");
@@ -112,17 +109,14 @@ fn main() {
     let slot_actor = claim(<AnActorInTheSlot as Spec>::NAME);
     assert_eq!(slot_actor.actor, "crate::f");
     assert_eq!(slot_actor.subject, "");
-    assert_eq!(slot_actor.trigger, "crate::f");
 
     let struct_subject = claim(<AStructSubjectLink as Spec>::NAME);
     assert_eq!(struct_subject.actor, "");
     assert_eq!(struct_subject.subject, "crate::Log");
-    assert_eq!(struct_subject.trigger, "crate::Log");
 
     let after_actor = claim(<AnUnmarkedLinkAfterAnActor as Spec>::NAME);
     assert_eq!(after_actor.actor, "crate::f");
     assert_eq!(after_actor.subject, "Log");
-    assert_eq!(after_actor.trigger, "crate::f");
 
     let empty_actor = claim(<AnEmptyActorFromCallSyntax as Spec>::NAME);
     assert_eq!(empty_actor.actor, "", "`()` is not an operation prefix");
@@ -131,7 +125,6 @@ fn main() {
     let paren_call = claim(<AParenCallSuffixStripped as Spec>::NAME);
     assert_eq!(paren_call.actor, "");
     assert_eq!(paren_call.subject, "crate::f");
-    assert_eq!(paren_call.trigger, "crate::f");
 
     let macro_suffix = claim(<AMacroSuffixStripped as Spec>::NAME);
     assert_eq!(macro_suffix.actor, "");
@@ -140,5 +133,4 @@ fn main() {
     let bracket_in_backticks = claim(<ABracketInsideBackticksBeforeALink as Spec>::NAME);
     assert_eq!(bracket_in_backticks.actor, "");
     assert_eq!(bracket_in_backticks.subject, "Session");
-    assert_eq!(bracket_in_backticks.trigger, "Session");
 }

@@ -37,7 +37,8 @@ fn main() {
     let free = claim(<AFreeClaim as Spec>::NAME);
     assert_eq!(free.language, Language::Free);
     assert_eq!(free.pattern, Pattern::Ubiquitous);
-    assert_eq!(free.trigger, "");
+    assert_eq!(free.actor, "");
+    assert_eq!(free.subject, "");
     assert_eq!(free.verb, "");
     assert!(!free.negated);
     assert_eq!(free.object, "");

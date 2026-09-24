@@ -40,9 +40,9 @@ fn claim(name: &str) -> &'static ClaimMeta {
 }
 
 fn main() {
-    assert_eq!(claim(<ACommaInsideBackticks as Spec>::NAME).trigger, "Turn");
-    assert_eq!(claim(<AnIfClauseBeyondAComma as Spec>::NAME).trigger, "Retry");
-    assert_eq!(claim(<ALinkWithAPath as Spec>::NAME).trigger, "crate::turn::Turn");
-    assert_eq!(claim(<ABareLink as Spec>::NAME).trigger, "Turn");
-    assert_eq!(claim(<ATextLink as Spec>::NAME).trigger, "crate::turn::end");
+    assert_eq!(claim(<ACommaInsideBackticks as Spec>::NAME).subject, "Turn");
+    assert_eq!(claim(<AnIfClauseBeyondAComma as Spec>::NAME).subject, "Retry");
+    assert_eq!(claim(<ALinkWithAPath as Spec>::NAME).subject, "crate::turn::Turn");
+    assert_eq!(claim(<ABareLink as Spec>::NAME).subject, "Turn");
+    assert_eq!(claim(<ATextLink as Spec>::NAME).subject, "crate::turn::end");
 }

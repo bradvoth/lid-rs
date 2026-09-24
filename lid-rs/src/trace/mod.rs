@@ -592,7 +592,6 @@ mod tests {
             claim: ClaimMeta {
                 language,
                 pattern,
-                trigger: "",
                 actor: "",
                 subject: "",
                 verb: "",

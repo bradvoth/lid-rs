@@ -1,4 +1,4 @@
-//! One claim of each pattern, with the trigger its clause yields.
+//! One claim of each pattern, with the subject its clause yields.
 //!
 //! trybuild runs a passing fixture, so `fn main` is where the recorded parts
 //! are asserted: the derive put them in `SPECS` at compile time and the
@@ -39,22 +39,22 @@ fn claim(name: &str) -> &'static ClaimMeta {
 fn main() {
     let event = claim(<AnEventDrivenClaim as Spec>::NAME);
     assert_eq!(event.pattern, Pattern::EventDriven);
-    assert_eq!(event.trigger, "Turn");
+    assert_eq!(event.subject, "Turn");
     assert_eq!(event.language, Language::Controlled);
 
     let unwanted = claim(<AnUnwantedClaim as Spec>::NAME);
     assert_eq!(unwanted.pattern, Pattern::Unwanted);
-    assert_eq!(unwanted.trigger, "Store");
+    assert_eq!(unwanted.subject, "Store");
 
     let state = claim(<AStateDrivenClaim as Spec>::NAME);
     assert_eq!(state.pattern, Pattern::StateDriven);
-    assert_eq!(state.trigger, "Turn");
+    assert_eq!(state.subject, "Turn");
 
     let optional = claim(<AnOptionalClaim as Spec>::NAME);
     assert_eq!(optional.pattern, Pattern::Optional);
-    assert_eq!(optional.trigger, "Feature");
+    assert_eq!(optional.subject, "Feature");
 
     let ubiquitous = claim(<AUbiquitousClaim as Spec>::NAME);
     assert_eq!(ubiquitous.pattern, Pattern::Ubiquitous);
-    assert_eq!(ubiquitous.trigger, "Canary");
+    assert_eq!(ubiquitous.subject, "Canary");
 }

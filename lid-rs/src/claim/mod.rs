@@ -60,10 +60,6 @@ pub struct ClaimMeta {
     pub language: Language,
     /// The pattern the opener named; [`Pattern::Ubiquitous`] for a free claim.
     pub pattern: Pattern,
-    /// The trigger link's target as written, or empty. Transitional: kept
-    /// stripped of its marks until step 5 splits it into `actor` and
-    /// `subject`.
-    pub trigger: &'static str,
     /// The actor's target with its marks stripped, or empty: the operation
     /// the claim is about, marked `fn@`, `derive@`, `macro@`, or `method@` in
     /// the claim's sentence.
@@ -183,9 +179,9 @@ mod tests {
     /// for a term as a substring rejects it and fails here.
     ///
     /// The roles are read in `pass/roles.rs`: an actor under each of the four
-    /// operation marks, an actor in the ‹system› slot that is also the claim's
-    /// trigger, a `struct@` subject, an unmarked subject after an actor, and a
-    /// `()` in the head that marks no actor. The same fixture strips every mark
+    /// operation marks, an actor in the ‹system› slot, a `struct@` subject, an
+    /// unmarked subject after an actor, and a `()` in the head that marks no
+    /// actor. The same fixture strips every mark
     /// from what it records — a disambiguator, a parenthesised `()`, a
     /// backticked `()` and `!` — and holds a `[` inside backticks before the
     /// claim's link, which must open none. The object's three forms are read
@@ -233,8 +229,6 @@ mod tests {
         spec::ABracketInsideBackticksOpensNoLink,
         spec::ADisambiguatorIsNotPartOfTheTarget,
         spec::ACallOrMacroSuffixIsNotPartOfTheTarget,
-        spec::TheTriggerIsTheFirstLinkInTheClause,
-        spec::AUbiquitousTriggerIsTheFirstLinkInTheSubject,
         spec::TheActorIsTheFirstOperationLinkInTheHead,
         spec::TheSubjectIsTheFirstLinkInTheClauseNotMarkedAsAnOperation,
         spec::AClaimWithNeitherActorNorSubjectFailsToCompile,
@@ -508,7 +502,6 @@ mod tests {
             claim: ClaimMeta {
                 language,
                 pattern: Pattern::Ubiquitous,
-                trigger: "",
                 actor: "",
                 subject: "",
                 verb: "",

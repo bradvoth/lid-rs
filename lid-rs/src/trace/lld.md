@@ -68,7 +68,7 @@ Every row was read from the tree on this branch (`lld/trace`, stacked on
 | Registered claims by crate: `lid-rs` 111, `cargo-lid-rs` 316, `lid-rs-shape` 25, `lid-rs-pipeline` 17, `xtask` 1 | `grep -rc "derive(Spec)"` over each `src` |
 | Marked `#[lid(free)]`: `lid-rs` 27, `cargo-lid-rs` 280, `lid-rs-shape` 1, `lid-rs-pipeline` 0, `xtask` 1 | the same, on `lid(free)` |
 | `SpecMeta` is `{ name, file, line, claim: ClaimMeta }` — no sentence, no crate field, no free field of its own | `lid-rs/src/registry/mod.rs:5-22` |
-| `ClaimMeta` carries `language, pattern, trigger, verb, negated, object, owner, templates` — parts, never the sentence | `lid-rs/src/claim/mod.rs:53-81` |
+| `ClaimMeta` carries `language, pattern, actor, subject, verb, negated, object, owner, templates` — parts, never the sentence | `lid-rs/src/claim/mod.rs:53-81` |
 | A free claim carries `Language::Free` **and empty parts** | `lid-rs/src/registry/mod.rs:16-20`, `lid-rs/src/claim/mod.rs:40-47` |
 | The free mark **is** on the registered struct: `is_free(meta)` is `meta.claim.language == Language::Free`, and `claim::free()` already enumerates them | `lid-rs/src/claim/mod.rs:82-96` |
 | `SpecMeta.file` is **workspace-root-relative** — `lid-rs/src/graph/mod.rs`, not `src/graph/mod.rs` | live `LID_DUMP=1 cargo test -p lid-rs --lib registry_dump_for_tooling -- --nocapture` |
@@ -198,17 +198,17 @@ one question.
 ### What a row can say, and the one thing it cannot
 
 A row's material is what the registry holds, and the registry holds a claim's
-*parts*, not its sentence. `ClaimMeta` records language, pattern, trigger,
-verb, negation, object, owner and templates (`claim/mod.rs:53-80`) — and for a
-claim marked `#[lid(free)]`, every one of those parts is empty
+*parts*, not its sentence. `ClaimMeta` records language, pattern, actor,
+subject, verb, negation, object, owner and templates (`claim/mod.rs:53-80`) —
+and for a claim marked `#[lid(free)]`, every one of those parts is empty
 (`registry/mod.rs:16-20`).
 
 That bears directly on two README sentences. §11.2 wants the document "small
 enough to belong in PR diffs, where a claim's wording change appears in the
 same row as its validators" (`:1847-1852`), and §4.4 leans on the same property
 for the residual it declines to gate (`:755-758`). **For a claim held to the
-controlled language the property holds**: changing the trigger, the verb, the
-object, the owner or the negation changes the row. **For a claim marked free it
+controlled language the property holds**: changing the verb, the object, the
+owner or the negation changes the row. **For a claim marked free it
 does not**, because nothing of its text reaches the registry — and 309 of the
 470 claims registered in this workspace are marked free. The document says so
 in its own header rather than letting a reader infer a guarantee it does not

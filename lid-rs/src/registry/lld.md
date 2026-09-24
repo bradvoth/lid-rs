@@ -68,7 +68,6 @@ const _: () = {
         claim: ::lid_rs::claim::ClaimMeta {
             language: ::lid_rs::claim::Language::Free,
             pattern: ::lid_rs::claim::Pattern::Ubiquitous,
-            trigger: "",
             actor: "",
             subject: "",
             verb: "",

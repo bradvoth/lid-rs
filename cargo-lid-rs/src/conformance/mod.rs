@@ -246,7 +246,7 @@ fn dump(project: &Project, package: &str) -> Result<String, String> {
 /// Every `IMPL` edge and every `CLAIM` row in a dump's output.
 #[implements(
     spec::AnImplLineParsesItsThreeFields,
-    spec::AClaimLineParsesItsNameRolesObjectOwnerAndNegation,
+    spec::AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb,
     spec::ALineOfNeitherKindIsIgnored
 )]
 fn parse_dump_lines(output: &str) -> (Vec<ImplEdge>, Vec<ClaimRow>) {
@@ -265,17 +265,17 @@ fn impl_edge_in(line: &str) -> Option<ImplEdge> {
     }
 }
 
-/// The claim row one line carries, where it is a `CLAIM` line of eight or more
+/// The claim row one line carries, where it is a `CLAIM` line of seven or more
 /// fields after `CLAIM`.
 #[implements(
-    spec::AClaimLineParsesItsNameRolesObjectOwnerAndNegation,
-    spec::AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored,
+    spec::AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb,
+    spec::AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored,
     spec::ALineOfNeitherKindIsIgnored
 )]
 fn claim_row_in(line: &str) -> Option<ClaimRow> {
     let fields: Vec<&str> = line.split('\t').collect();
     match fields.as_slice() {
-        ["LID-DUMP", "CLAIM", rest @ ..] if rest.len() >= 8 => Some(claim_row_of(rest)),
+        ["LID-DUMP", "CLAIM", rest @ ..] if rest.len() >= 7 => Some(claim_row_of(rest)),
         _ => None,
     }
 }
@@ -288,17 +288,17 @@ fn impl_edge_of(fields: &[&str]) -> ImplEdge {
 
 /// The claim row a `CLAIM` line's fields spell: `name`, `actor`, `subject`,
 /// `object`, `owner` and `negated` at their fixed positions and the trailing
-/// `templates`, with the `verb` and the `trigger` read past.
-#[implements(spec::AClaimLineParsesItsNameRolesObjectOwnerAndNegation)]
+/// `templates`, with the `verb` read past.
+#[implements(spec::AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb)]
 fn claim_row_of(fields: &[&str]) -> ClaimRow {
     ClaimRow {
         name: fields[0].to_string(),
-        actor: fields[3].to_string(),
-        subject: fields[4].to_string(),
-        object: fields[5].to_string(),
-        owner: fields[6].to_string(),
-        negated: fields[7] == "true",
-        templates: fields[8..].iter().map(ToString::to_string).collect(),
+        actor: fields[2].to_string(),
+        subject: fields[3].to_string(),
+        object: fields[4].to_string(),
+        owner: fields[5].to_string(),
+        negated: fields[6] == "true",
+        templates: fields[7..].iter().map(ToString::to_string).collect(),
     }
 }
 
@@ -1504,16 +1504,16 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::AClaimLineParsesItsNameRolesObjectOwnerAndNegation)]
-    fn a_claim_line_parses_its_name_roles_object_owner_and_negation() {
-        // Every stored field differs from every other and from the verb and the
-        // trigger, so a field read from the wrong position is a different row.
-        // The first line carries two templates, the second is negated and
-        // carries `*` alone, and the third is a free claim's: eight fields
-        // after `CLAIM`, its name, six empty and `false`, and no template.
-        let output = "LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Password\tcrate::auth::login\tcrate::auth::Credentials\tcrate::auth::Session\tcrate::auth\tfalse\t-> Result<{object}, _>\t-> {object}\n\
-                      LID-DUMP\tCLAIM\tapp::store::spec::Keeps\tfail\tcrate::store::Full\tcrate::store::save\tcrate::store::Store\tvariant@crate::store::Refusal::Full\tcrate::store::Refusal\ttrue\t*\n\
-                      LID-DUMP\tCLAIM\tapp::auth::spec::Free\t\t\t\t\t\t\tfalse\n";
+    #[validates(spec::AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb)]
+    fn a_claim_line_parses_its_name_roles_object_owner_and_negation_past_the_verb() {
+        // Every stored field differs from every other and from the verb, so a
+        // field read from the wrong position is a different row. The first
+        // line carries two templates, the second is negated and carries `*`
+        // alone, and the third is a free claim's: seven fields after `CLAIM`,
+        // its name, five empty and `false`, and no template.
+        let output = "LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::login\tcrate::auth::Credentials\tcrate::auth::Session\tcrate::auth\tfalse\t-> Result<{object}, _>\t-> {object}\n\
+                      LID-DUMP\tCLAIM\tapp::store::spec::Keeps\tfail\tcrate::store::save\tcrate::store::Store\tvariant@crate::store::Refusal::Full\tcrate::store::Refusal\ttrue\t*\n\
+                      LID-DUMP\tCLAIM\tapp::auth::spec::Free\t\t\t\t\t\tfalse\n";
         let keeps = s1_claim(KEEPS, "variant@crate::store::Refusal::Full", "crate::store::Refusal", &["*"]);
         assert_eq!(
             parse_dump_lines(output),
@@ -1534,11 +1534,11 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored)]
-    fn a_claim_line_too_short_to_carry_its_roles_object_owner_and_negation_is_ignored() {
-        // Five, six and seven fields after `CLAIM` are too short; the eighth,
+    #[validates(spec::AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored)]
+    fn a_claim_line_too_short_to_carry_its_roles_object_owner_and_negation_past_the_verb_is_ignored() {
+        // Four, five and six fields after `CLAIM` are too short; the seventh,
         // the negation, completes the line.
-        let through_subject = "LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Password\tcrate::auth::login\tcrate::auth::Credentials";
+        let through_subject = "LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::login\tcrate::auth::Credentials";
         assert_eq!(
             [
                 claim_row_in(through_subject),
@@ -1562,7 +1562,7 @@ mod tests {
                       LID-DUMP\tSPEC\tapp::auth::spec::Rejects\tapp/src/auth/spec.rs\t12\n\
                       LID-DUMP\tIMPL\tapp::auth::spec::Rejects\tapp::auth::login\tapp/src/auth/mod.rs\n\
                       LID-DUMP\tVALID\tapp::store::spec::Keeps\tapp::store::tests::keeps\tapp/src/store/mod.rs\n\
-                      LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Credentials\tcrate::auth::login\tcrate::auth::Credentials\t\t\tfalse\n\
+                      LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::login\tcrate::auth::Credentials\t\t\tfalse\n\
                       LID-DUMP\tIMPL\tapp::auth::spec::Rejects\tapp::auth::login\n\
                       LID-DUMP\tIMPL\tapp::auth::spec::Rejects\tapp::auth::login\tapp/src/auth/mod.rs\textra\n\
                       LID-DUMP\tCLAIM\tapp::store::spec::Keeps\tfail\n\

@@ -107,7 +107,7 @@ were read from `lld/validate--min-inputs-from-env` at main `28b387c`.
 | No `tracing` dependency exists anywhere: zero hits across all 27 `Cargo.toml` files | `grep -rn tracing --include=Cargo.toml .` |
 | Nothing of the runtime story exists in `lid-rs/src`: no `Subscriber`, no `Layer`, no capture, no `spawn` | `grep` over `lid-rs/src` |
 | Zero occurrences of `async fn`, `tokio` or `futures` anywhere in the tree | `grep -rn 'async fn\|tokio\|futures' --include='*.rs' --include='*.toml'` |
-| `ClaimMeta` carries `pattern`, and also `trigger`, `verb`, `negated`, `object`, `owner`, `templates` — and **no name** | `lid-rs/src/claim/mod.rs:57-78`, `:21-33` |
+| `ClaimMeta` carries `pattern`, and also `actor`, `subject`, `verb`, `negated`, `object`, `owner`, `templates` — and **no name** | `lid-rs/src/claim/mod.rs:57-78`, `:21-33` |
 | A claim's name lives on `SpecMeta`, which is `{ name, file, line, claim: ClaimMeta }` — so `SpecMeta` is the only registered type that carries both an identity and a pattern | `lid-rs/src/registry/mod.rs:6-22` |
 | A free claim's `ClaimMeta` is `Language::Free` with `Pattern::Ubiquitous` and every part empty, so **294 of the workspace's 471 claims share one `ClaimMeta` value** | `lid-rs/src/registry/mod.rs:15-22`; `lid-rs/src/claim/mod.rs:61-62` |
 | A free claim's `pattern` is `Pattern::Ubiquitous`, so 294 of the workspace's 471 claims are ubiquitous by default | `lid-rs/src/claim/mod.rs:61-62`; the census in `lid-rs/src/vocab/lld.md` |
@@ -176,7 +176,7 @@ A span opened by `#[implements]` carries these fields and no others:
 `lid.feature` and `lid.state` are named here because check 24's optional and
 state-driven rows require them and nothing else in the system produces them.
 Which item supplies them is Open question 1: they are properties of the *claim*,
-which `ClaimMeta` already carries as `object` and `trigger`, and of the *call*,
+which `ClaimMeta` already carries as `object` and `subject`, and of the *call*,
 which only the emission sees.
 
 `render` takes `&[&SpecMeta]` for the same reason the rules do: the `✓ promised`

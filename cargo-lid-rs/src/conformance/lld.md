@@ -162,6 +162,9 @@ than at the gate.
    never chained: `AClaimLineParsesItsNameAndTrigger` (change A's own alias,
    still pointing at the first of these two) is repointed straight at this
    document's own final name, not at the intermediate one it names today.
+   (The guard narrows again, to seven fields, once `trigger` itself retires
+   — "Change C of the three-role decision: the CLAIM line is read without a
+   trigger," below.)
 2. **Which signature S1 reads. Superseded (R-S1-1, fifth predictive
    review):** this item's own actor-matched/fallback reading is exactly what
    README `:876` ("every implementer of a claim is checked, not just the
@@ -2845,8 +2848,8 @@ compiled before this document is read," below).
 | `the_string_deny_is_read_as_deny` | keep | `TheStringDenyIsReadAsDeny` |
 | `any_other_level_is_refused_naming_it` | keep | `AnyOtherLevelIsRefusedNamingIt` |
 | `an_impl_line_parses_its_three_fields` | keep | `AnImplLineParsesItsThreeFields` |
-| `a_claim_line_parses_its_name_and_trigger` | **repoint + rename, step 6b** → `a_claim_line_parses_its_name_roles_object_owner_and_negation`, Phase 5 (deleted at Phase 3 with the old `ClaimRow` shape it asserts on, rewritten at Phase 5 against 8+-field lines; the change-B intermediate name `a_claim_line_parses_its_name_actor_and_subject` this row previously named is itself repointed the same way, never chained) | `AClaimLineParsesItsNameRolesObjectOwnerAndNegation` |
-| `a_claim_line_too_short_to_carry_actor_and_subject_is_ignored` | **repoint + rename, step 6b** → `a_claim_line_too_short_to_carry_its_roles_object_owner_and_negation_is_ignored`, Phase 5; fixture widens from a 3-or-4-field line to a 5-, 6- or 7-field one | `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored` |
+| `a_claim_line_parses_its_name_and_trigger` | **repoint + rename, step 6b** → `a_claim_line_parses_its_name_roles_object_owner_and_negation`, Phase 5 (deleted at Phase 3 with the old `ClaimRow` shape it asserts on, rewritten at Phase 5 against 8+-field lines; the change-B intermediate name `a_claim_line_parses_its_name_actor_and_subject` this row previously named is itself repointed the same way, never chained) **(change C → `a_claim_line_parses_its_name_roles_object_owner_and_negation_past_the_verb`)** | `AClaimLineParsesItsNameRolesObjectOwnerAndNegation` |
+| `a_claim_line_too_short_to_carry_actor_and_subject_is_ignored` | **repoint + rename, step 6b** → `a_claim_line_too_short_to_carry_its_roles_object_owner_and_negation_is_ignored`, Phase 5; fixture widens from a 3-or-4-field line to a 5-, 6- or 7-field one **(change C → `a_claim_line_too_short_to_carry_its_roles_object_owner_and_negation_past_the_verb_is_ignored`)** | `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored` |
 | `a_name_is_owned_by_a_crate_only_past_its_own_double_colon` | keep | `ANameIsOwnedByACrateOnlyPastItsOwnDoubleColon` |
 | `package_hyphens_become_underscores` | keep | `PackageHyphensBecomeUnderscores` |
 | `the_last_segment_of_a_path_is_after_its_final_double_colon` | keep | `TheLastSegmentOfAPathIsAfterItsFinalDoubleColon` |
@@ -3106,8 +3109,8 @@ each in isolation.
 | Edges are filtered to a claim's own citing edges before joining or matching | `cites_claim(edge: &ImplEdge, claim: &ClaimRow) -> bool` (`edge.spec == claim.name`); `s2_noun_fallback` (**amended 2026-09-24, step 5, change B** — was `s2_finding_for`) filters `edges` through it before calling `join_for`/`join_outcome` for that claim; **`s2_op_join` (amended again, PO-1 fix)** filters `edges` through it into `citing` before searching for a match or deciding `in_crate`, in place of an earlier draft that searched `edges` unfiltered | Filter or group edges by claim inside `outcome_of` | `outcome_of` carries no claim of its own (Decision, "One claim, one deciding leaf") — deciding which edges belong to which claim there would be a decision with nowhere to record it. `s2_noun_fallback` and `s2_op_join` are each already the per-claim decision's own home, so `cites_claim` is that decision's own leaf, citable and validatable, exactly where the join or match it gates lives — a Phase 2 review found `s2_finding_for`'s join running unfiltered, joining any implementer to any claim, and a later review of this document found `s2_op_join`'s own match running unfiltered the same way (Behaviour, "Fatal defect found and fixed," above) before either reached a human's own read. |
 | `signature_of` has no caller in this slice | Deleted; `lld/conformance--s1`'s own change (Deferred item 1) adds it back beside `s1_findings`, its first real consumer | Route `outcome_satisfies` through it instead of matching `JoinOutcome` directly | Nothing here calls it — an unread signature extractor is exactly the dead-code shape `-D warnings` refuses. Rerouting `outcome_satisfies` through it would reshape a leaf that is already correct and settled, purely to manufacture the extractor a caller — solving the wrong problem. |
 | **(step 5, change B)** S2-op and S2-noun scope and meaning | Two independent checks sharing one total: S2-op matches the actor, by exact path, against the claim's own citing edges (whichever crate each lies in); S2-noun reads the subject against the actor's own joined signature, falling back to every citing edge's joined signature only where the claim names no actor | Keep one combined check reading `trigger`; score S2-noun against every citing edge even when an actor is named; match against every edge in the crate rather than the claim's own citing edges (the fatal defect found and fixed, above) | README `:872` states the split by name (S2-op/S2-noun) and states S2-noun's own scope as "the actor's parameter or receiver types... not reached through `self`" — reading every implementer once an actor exists would silently widen the check past what the claim's own actor commits to. A claim's own citing edges, not the crate's whole population, is what "the actor... cite the claim" (S2-op's own finding text) can honestly mean. |
-| `ClaimRow` drops `trigger` for `actor`/`subject` | `ClaimRow { name, actor, subject }`; `claim_row_in`'s guard widens to `rest.len() >= 5` | Keep `trigger` alongside the new fields; leave the guard at `rest.len() >= 3` | Nothing left in this slice reads `trigger` once S2-op/S2-noun replace the old search — an unread field fails `-D warnings`. The widened guard rejects a line shorter than five fields outright (a pre-change-A `CLAIM` line with **no** template at all is four fields, `name`/`verb`/`trigger` plus nothing, and is genuinely too short); **it does not, and cannot, distinguish a pre-change-A line carrying exactly two templates** — also five fields (`name`, `verb`, `trigger`, and two templates) — from a change-A-shaped line at the field-count level alone (Decision, "A cross-version dump is out of scope," below, is why this is not fixed here). |
-| A cross-version dump is out of scope | `claim_row_in` reads `rest[3]`/`rest[4]` as `actor`/`subject` on any line of five or more fields, trusting that a five-field line is change-A-shaped | Disambiguate a pre-change-A five-field line from a change-A one by some further rule (e.g. requiring a `fn@`/`derive@`/`macro@`/`method@` prefix on `rest[3]`, absent from a raw template) | `conform` ships inside `cargo-lid-rs`, built from the same workspace commit as every crate whose dump it reads (`lid-rs`, `cargo-lid-rs`, `lid-rs-shape`, `lid-rs-pipeline` are workspace members, not independently versioned or installed) — a dump line pre-dating change A can only be produced by a binary older than this workspace's own `Cargo.lock`, which `conform` never runs against. The two-template-and-five-field case is real and is not caught, but it is unreachable on any dump this tool will ever actually read; disambiguating it anyway would be solving a problem this workspace's own single-version architecture already forecloses, at the cost of a rule this document would then owe a claim and a fixture for. |
+| `ClaimRow` drops `trigger` for `actor`/`subject` | `ClaimRow { name, actor, subject }`; `claim_row_in`'s guard widens to `rest.len() >= 5` | Keep `trigger` alongside the new fields; leave the guard at `rest.len() >= 3` | Nothing left in this slice reads `trigger` once S2-op/S2-noun replace the old search — an unread field fails `-D warnings`. The widened guard rejects a line shorter than five fields outright (a pre-change-A `CLAIM` line with **no** template at all is four fields, `name`/`verb`/`trigger` plus nothing, and is genuinely too short); **it does not, and cannot, distinguish a pre-change-A line carrying exactly two templates** — also five fields (`name`, `verb`, `trigger`, and two templates) — from a change-A-shaped line at the field-count level alone (Decision, "A cross-version dump is out of scope," below, is why this is not fixed here). **Amended 2026-09-24 (change C, below):** `trigger` is gone from the line entirely and the guard reads `rest.len() >= 7` — the ruling stands: `ClaimRow` still stores no `trigger` field, only the guard and the field indices move. |
+| A cross-version dump is out of scope | `claim_row_in` reads `rest[3]`/`rest[4]` as `actor`/`subject` on any line of five or more fields, trusting that a five-field line is change-A-shaped | Disambiguate a pre-change-A five-field line from a change-A one by some further rule (e.g. requiring a `fn@`/`derive@`/`macro@`/`method@` prefix on `rest[3]`, absent from a raw template) | `conform` ships inside `cargo-lid-rs`, built from the same workspace commit as every crate whose dump it reads (`lid-rs`, `cargo-lid-rs`, `lid-rs-shape`, `lid-rs-pipeline` are workspace members, not independently versioned or installed) — a dump line pre-dating change A can only be produced by a binary older than this workspace's own `Cargo.lock`, which `conform` never runs against. The two-template-and-five-field case is real and is not caught, but it is unreachable on any dump this tool will ever actually read; disambiguating it anyway would be solving a problem this workspace's own single-version architecture already forecloses, at the cost of a rule this document would then owe a claim and a fixture for. **Amended 2026-09-24 (change C, below):** `rest[2]`/`rest[3]` read `actor`/`subject` now, not `rest[3]`/`rest[4]`, once the guard narrows to seven — the ruling stands: a line of seven or more fields is still trusted to be change-C-shaped without further disambiguation. A pre-change-C line (eight or more fields, still carrying a `trigger`) now passes `rest.len() >= 7` too and is misread one position late — out of scope for the identical reason: `conform` never runs against a dump older than its own `Cargo.lock`. That reason holds only for `cargo run -q -p cargo-lid-rs -- conform`, built fresh from the same tree it reads; the installed `cargo lid-rs conform` can lag behind a workspace that has already landed this change (root `CLAUDE.md`'s own gate section: "The hooks run the installed `cargo-lid-rs`, not the working tree"), so `cargo install --path cargo-lid-rs --locked` must precede any post-landing use of the installed form — the "same workspace commit" premise above is a fact about the source tree the fresh `cargo run` form reads, not about whichever binary a prior `cargo install` last produced. |
 | S2-op matched by exact path, actor rooted at the claim's own crate, a `method@` owner segment dropped by casing | `crate_rooted_actor`/`without_method_owner`, composed as `resolved_actor` | Match by the actor's last segment alone; leave `crate::` unrooted and compare `Edge.item`'s own suffix | Last-segment matching is the landed trigger rule this change retires precisely because it is ambiguous across modules — the PO ruling this document was drafted against. `Edge.item` is always crate-rooted (`module_path!()`); an unrooted actor could never equal it for any real claim. |
 | A claim names what its own function observes (R11) | A claim's own sentence, and its own name, are checked against what its cited function's body can actually see and compare — never against what an earlier draft *intended* the surrounding call graph to have already established | Name a claim for the overall behaviour a group of functions jointly produces, even where one member of the group never itself touches the fact the name asserts | An earlier draft of this document named `actor_join`'s `Matched` claim `AnInCrateEdgeMatchingTheActorSatisfiesS2Op` — but `actor_join` never compares anything against the actor; that comparison (`edge.item == target`) already happened inside its caller, `s2_op_join`, before `actor_join` is ever called with the answer. A reader citing the claim on `actor_join` alone, without also reading `s2_op_join`, would be told a fact `actor_join`'s own body cannot support. Renamed to `AFoundEdgeIsMatched` — what `actor_join` can actually observe, a found edge or its absence — and `S2OpComparesTheActorInItsResolvedForm` (Claims: new, above) states the actor comparison itself, on `s2_op_join`, where it is actually made. |
 | A `derive@`/`macro@` actor is reported UNJOINABLE by whether *any of the claim's own citing edges* lies in its own crate, not by reading a mark kind | `ActorJoin::NoInCrateEdge`, tested inline in `s2_op_join` over `citing` — the claim's own edges — not `edges` — the crate's whole population (`owned_by_crate` reused on `.item`) | Widen the dump again to carry the actor's own mark kind; match `derive@`/`macro@`-shaped actor text (e.g. a bare crate-root path); test the whole crate's edge population rather than the claim's own citing edges (the fatal defect found and fixed, above) | The dump does not carry the mark kind today (`Link.operation` is a bare `bool`, `lid-rs-macros/src/claim/mod.rs:718-724`) — widening it is change A's own follow-up to propose, not this document's to invent. The structural signal already available (the claim's own citing edges, none in-crate) exactly identifies every one of the 15 `NoInCrateEdge` claims actually read by hand as a hand-registered proc-macro claim, out of the full set of 84 the Facts measurement counted (Facts, above — 15 read, not all 84), with no case among those 15 misclassified in either direction — and, scoped to the whole crate rather than the claim's own edges, could in practice never fire at all (the fatal defect). |
@@ -3132,7 +3135,7 @@ each in isolation.
 | **(step 6b) The test helper `claim(name, actor, subject)` is not widened** | A second helper is added for S1's own fixtures (name settled at Phase 3, A-9 second predictive review corrects this row's own stale "Phase 2" — a test helper lives in `mod.rs`, which Phase 2 never touches, only `spec.rs` does; Phases, below, is the authoritative statement), needing `object`/`owner`/`negated`/`templates`; every existing `claim(..)` call site is untouched | Widen `claim` itself to seven arguments, touching every one of its existing callers in the same Phase 3 commit, mirroring change B's own treatment of the identical helper (parked finding 3) | Change B's own widening (`name`/`trigger` → `name`/`actor`/`subject`) touched every caller because *every* existing test needed to supply the third field meaningfully or not at all — there was no reading under which most callers could ignore it. Here, S1's own four new fields are meaningless to every existing S2-only fixture; forcing eleven-plus call sites to spell four defaulted arguments they do not test buys nothing and risks a silent copy-paste of the wrong default into a test that does care. A second, S1-scoped helper keeps every existing caller's own diff to zero. |
 | **(step 6b) S1's own guard is not classifier-steering (finding 7)** | `parsed_verdict`'s guarded arm (`(Some(t), Some(a)) if type_matches(&t, &a) => matching_verdict()`) is the plain, idiomatic way to write "two arms differing only by a runtime predicate over already-bound values" | An `if`/`else` written inside the arm's own body instead, so no guard is used at all | A guard costs nothing under F2 (`syn::Arm::guard` is never inspected), but that is a fact about the checker, not the reason this document picks a guard here — the alternative (a block-bodied arm) would itself fail F2 outright for an unrelated reason (a block is not a single call), so avoiding a guard here would not even reach a different, "more honest" leaf classification, only a less idiomatic one. The "No classifier-steering" decision (above) is unaffected: nothing here was chosen *for* its effect on classification. |
 | **(step 6b) The parked draft's six review findings, resolved** | See the table in the final report accompanying this document's own Phase 1 commit, and inline above at each finding's own citation (1: `combine_unjoinable`; 2: `generic_arguments`/`angle_bracketed_types`/`arguments_match`; 3: uniform `todo!()` + a second test helper; 4: `.max()` claimed on `s1_verdict` alone (R-S1-1 removed the second, fallback-folding level this finding originally spoke of), the sum claimed on `combined_total` (R-S1-6, not `conform_status` itself); 6: this table's own `extra-traits` row (R-S1-10: since reversed to *enabled*); 7: `reference_matches`'s mutability check, this table's own guard row) | Re-deriving the parked draft's own shape and patching each finding onto it | The PARKED draft (`1ef0231`) predates the three-role model; its own `{object}`/`{owner}` → `_` reading is the design flaw its own review caught, not a bug to patch — every other finding is inherited by this document's *own*, independently-derived design only where the same shape recurs (found true of 1, 2, 4, 6, 7; findings 3 and 9 are process/consistency housekeeping, addressed by this document's own Phase plan and its own internal consistency rather than carried as design decisions). |
-| **(step 6b) A cross-version dump is out of scope, extended to S1's own fields** | `claim_row_in`'s widened guard (`rest.len() >= 8`) rejects any pre-step-6a line outright — a change-B-shaped 5-field line (`name`/`verb`/`trigger`/`actor`/`subject`) is now "too short," the same rejection the field-count guard already gives a pre-change-A line | Disambiguate a genuinely 8-field pre-6a line (impossible under change A's own line shape, which trails only templates after `subject` at width 5) from a post-6a one | The reasoning is identical to the existing row of the same name: this workspace's `conform` never runs against a dump older than its own `Cargo.lock`, and no pre-6a `CLAIM` line is ever eight-or-more fields wide in the first place (change A's own trailing templates start at index 5, not a fixed `object`/`owner`/`negated` triple) — the ambiguity the original row raises for S2 does not even arise here. |
+| **(step 6b) A cross-version dump is out of scope, extended to S1's own fields** | `claim_row_in`'s widened guard (`rest.len() >= 8`) rejects any pre-step-6a line outright — a change-B-shaped 5-field line (`name`/`verb`/`trigger`/`actor`/`subject`) is now "too short," the same rejection the field-count guard already gives a pre-change-A line | Disambiguate a genuinely 8-field pre-6a line (impossible under change A's own line shape, which trails only templates after `subject` at width 5) from a post-6a one | The reasoning is identical to the existing row of the same name: this workspace's `conform` never runs against a dump older than its own `Cargo.lock`, and no pre-6a `CLAIM` line is ever eight-or-more fields wide in the first place (change A's own trailing templates start at index 5, not a fixed `object`/`owner`/`negated` triple) — the ambiguity the original row raises for S2 does not even arise here. **Amended 2026-09-24 (change C, below):** the guard this row describes (`rest.len() >= 8`) narrows to `rest.len() >= 7`, `trigger` no longer occupying a field at all — the ruling stands: no post-change-C line is ever eight-or-more fields wide for a claim carrying zero templates. A pre-change-C line with zero templates is exactly eight fields wide (`name`/`verb`/`trigger`/`actor`/`subject`/`object`/`owner`/`negated`) and now passes `rest.len() >= 7` too, misread one position late for the same reason "A cross-version dump is out of scope," above, already accepts for the five-or-more-field case — including its own installed-binary caveat. |
 | **(step 6b, REVERSED by R-S1-6, predictive review) `conform_status`'s own signature is never widened; `combined_total` carries the sum instead** | `conform_status(level: Level, total: usize) -> Result<(), String>` — today's real, already-landed signature, completely untouched by this document; a new leaf, `combined_total(s1_total: usize, s2_total: usize) -> usize`, computes `s1_total + s2_total`, and `report`'s own call site passes `combined_total(..)`'s answer as `conform_status`'s single `total` argument. `TheDenyThresholdCountsS1AndS2FindingsTogether` is cited on `combined_total`, not `conform_status`; of `conform_status`'s own three claims, only `FindingsAtDenyFailNamingTheTotal` renames (R-S1-12, Decision above — the other two stay genuinely unchanged, since `conform_status` cannot observe "combined" and their own sentences never claimed it could) | Widen `conform_status` itself to `(level: Level, s1_total: usize, s2_total: usize)`, summing internally, as an earlier round of this document planned | The earlier plan's own Shape row could not state `conform_status`'s future 3-argument form without `ShapeAgrees` (`lld_review/mod.rs:994`, which matches a row's first cell against the function's *current* declared source) failing outright at Phase 1, since nothing has changed source yet — the row that patched around this (recorded, now superseded, in this row's own prior text) treated the symptom, not the design. Adding a new leaf instead removes the problem at its root: `conform_status` never changes arity at all, so no Shape row ever disagrees with today's real source, no existing `conform_status` call site or validator changes shape, and the sum itself becomes a small, independently-citable, independently-testable fact (`combined_total`'s own validator, R-S1-6, Per-validator table, above) rather than an untestable detail buried inside a function whose own claims are about the *threshold*, not the *arithmetic*. |
 | **(R-S1-1, C1, REVERSES this document's own prior S1-R2 reading) S1 checks every citing edge of a claim, independently of S2-op; no actor/fallback split, no any-satisfies** | `s1_applies_lines` folds `s1_lines_for_edge` over **every** edge `cites_claim` selects for the claim (the identical population `s2_noun_fallback` already gathers, joined again via `join_for`/`join_outcome` for each) — each joined signature gets its own verdict and, for `NoMatch`, its own finding naming that implementer; `Unmatchable` gives an S1 line, never a finding; an unjoinable edge gives its own join line, never a finding; zero joinable implementers give no finding, by construction (no edge ever reaches `s1_verdict`) | This document's own prior design (S1-R2): read the actor's own matched edge (S2-op's `ActorJoin::Matched`) where an actor is named, falling back to "any citing edge satisfies" only where the claim names no actor, silent wherever S2-op matched no edge | README `:876`, "On S1's scope," is explicit: "Every implementer of a claim is checked, not just the entry point" — one finding per implementer, and a leaf returning `Option<_>` on a reject path must fire regardless of which implementer among several is the claim's own resolved actor. The prior design silently narrowed S1 to the actor's own single implementer (or, with none, to "does any implementer satisfy," which is the wrong shape for a check whose README text is "each implementer... must fire," not "at least one must"), and made S1 depend on `ActorJoin` — an S2-op-owned fact S1's own scope, read literally, never needed. This reading contradicted the spec outright (tenet 1); the correction deletes ten claims that existed only for the split (`S1FallsBackWhenNoActor` and nine siblings, Claims: new, above) with none having reached Phase 2. |
 | **(R-S1-2, B2, wording corrected A-3) `combine_unjoinable`'s claim states its own body's exact composition** | "S2-noun's own lines, in S2-noun's own order, followed by each of S1's own lines that S2-noun's own do not already contain, in S1's own order, keeping any duplicate within either list as many times as it appears" (`CombiningKeepsEachDistinctUnjoinableLineOnce`, reworded) — **this document's own new behaviour** (A-3: `combine_unjoinable` is new code this document introduces; nothing on main does this dedupe today), kept unchanged from this document's own earliest draft of it; under R-S1-1 the order is now also observable through `claim_lines`, fixtured with an actor's own edge (from S2-noun) plus at least one other citing edge (from S1 alone) | Reword the claim more loosely (e.g. "the union of both lists, S2-noun's own lines first"), or change the dedup/order behaviour itself | Parked finding 1 forbade changing the *design* this document's own `combine_unjoinable` had already settled on — it does not forbid changing already-landed behaviour, since none exists to change (A-3): the finding it resolves was found in the PARKED, never-merged draft's own different, inline `outcome_of` dedupe, not in anything that reached main. Only this claim's own wording was ever in question, not its body. Stating the exact composition, rather than "the union," is what actually distinguishes a correct merge from one that drops a legitimate duplicate or reorders the two halves; R-S1-1's per-edge redesign gives this claim a fixture it did not have before (an actor's own edge cited by both S2-noun and S1, plus a second, S1-only citing edge), so the order is provable rather than merely asserted. |
@@ -3149,6 +3152,10 @@ each in isolation.
 | **(R-S1-14, second predictive review) A claim is cited on its actor AND on every leaf whose mutants it must kill; every function gets both directions cited somewhere** | `MatchingPathsCompareTheirLastSegmentAndArguments`/`UnhandledTypeShapesCompareByDerivedEquality` are cited on `type_matches` (their own grammatical actor, the first `fn@` link their sentence names) *and* re-cited on `path_matches`/`token_equal` respectively (the leaf whose own mutants the claim must kill); `AFreeVerbsOwnTemplatesMakeS1Inapplicable` (on `s1_applies`), `ATemplateWithItsNeededFieldPresentIsNotABindingGap` (on `template_needs_absent_field`), `AWholeIdentifierSelfIsReplacedByTheOwner` (on `self_substituted`), and `DifferingTypeShapesNeverMatch` (on `type_matches`) each add the previously-uncited direction, direct on the function itself | Cite each claim on whichever single function reads most natural in isolation, accepting that a dispatcher's own callee leaf (e.g. `path_matches`) then has no cited claim of its own reachable through the dispatcher alone; leave a function's second (false, or default-returning) direction uncited wherever the fourth review had already claimed its first | A claim cited only on its grammatical actor, when that actor is a flow dispatcher, leaves the actual comparison leaf (`path_matches`/`token_equal`) with nothing check 12 runs against its own mutants — S2-op's own consistency check also independently requires a claim's citation to include its actor, so a claim whose sentence is about `type_matches` but is cited only on `path_matches` would itself fail S2-op on this slice's own dump. Citing on both closes both requirements without inventing a second claim that restates the same fact under a different name. The four single-direction additions close the mirror gap R-S1-5a already closed for four *other* leaves: a function with only one direction claimed lets check 12's mutation testing pass a body that always returns that direction's own answer. |
 | **(R-S1-15, second predictive review) A claim's subject must name a type among its actor's own parameter types — never a return-only type** | `ASkippedClaimProducesNoS1Lines`/`ANothingToBindGateProducesExactlyOneUnmatchableLine` reword their own subject from `S1Gate::Skip`/`S1Gate::NothingToBind` (an enum `s1_applicability` only ever *returns*, never a bound parameter of `s1_lines_for`, the claims' own actor) to `ClaimRow` (a genuine parameter of `s1_lines_for`), phrased "a claim that `s1_applicability` answers `S1Gate::Skip`/`S1Gate::NothingToBind` for" — the `S1Gate` variant demoted to a plain code span in the response clause, where this rule does not apply | Leave `S1Gate::Skip`/`S1Gate::NothingToBind` linked in the When/subject clause, since `S1Gate` is a genuine workspace noun (`#[derive(Traceable)]`, R-S1-8) and the sentence reads naturally that way | A claim's subject is read against its actor's own bound parameter or receiver types (README `:872`'s own S2-noun scope, the identical rule this document already applies to every other claim); `S1Gate` is never a parameter of any function that could cite these two claims — only `s1_applicability`'s own *return* type — so linking it in subject position states a fact this slice's own S2-noun check could never itself verify, on any citing edge, ever. The rule does not bar `S1Gate` from appearing later in the same sentence as a plain code span (the response/object clause is unconstrained by this rule), which is exactly where both reworded sentences now put it. |
 | **(R-S1-16, second predictive review) Advisory documentation fixes, and the `wildcard_enum_match_arm` clippy fact** | A-2 (PO ruling 2 marked superseded, lld:165-170), A-3 (`combine_unjoinable` is new code, not landed, this table's own row above and Behaviour, above), A-5 through A-11 (aggregate counts, one row for `a_line_of_neither_kind_is_ignored`, `claim_lines`'s own uniform `todo!()`, the `exclude_re` landing sequence, the "10 … 8 after `CLAIM`" wording sweep, `lld-check` named among the Phase 3 exit checks, the `AMarkIsStripped…` fixture's own `@`-before-`::` shape) fixed at each one's own location below, not repeated here; root `Cargo.toml:39` sets `clippy::wildcard_enum_match_arm = "deny"` workspace-wide | Leave each advisory item as a marginal note without a governing rule, or re-litigate the wildcard-match rule at every `syn`-enum `match` in this document | `wildcard_enum_match_arm = "deny"` is why every `match` over a `syn` enum in this document (`TemplateVerdict`, `S1Gate`, `syn::Type`'s own variants) must spell every variant, never a trailing `_ =>` catch-all — a lint already firing workspace-wide, not a convention this document invents; naming it once, here, is the single governing fact every such `match` above relies on rather than re-arguing per call site. The advisory items are individually small enough that a dedicated row each would restate its own fix rather than add a rejected alternative or new evidence — they are documentation-accuracy corrections, the same class R-S1-11 already bundles under one row, above. |
+| **(change C) Both claims are renamed a further time, not reworded in place** | `AClaimLineParsesItsNameRolesObjectOwnerAndNegation` becomes `AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb`; `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored` becomes `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored` | Reword each claim's own sentence in place, dropping `trigger` and changing "eight" to "seven" without a new identifier | Both are gated at `0773d5a`; each validator's own `assert_eq!` compares parsed `ClaimRow`s field-for-field, or (the too-short validator) counts fields directly, never a byte-exact line, and the guard's own boundary case (a seven-field line) flips from `None` to `Some` — the identical "old sentence false of the new behaviour" test steps 5, 6a and the graph document's own change C already apply to `ClaimDumpLineCarriesTheClaims...`. A reword here would leave a gated claim's own validator green while its sentence went false, the same risk steps 5 and 6a already avoided by renaming these same two claims rather than rewording them in place. |
+| **(change C) All five retiring names repoint directly at the new struct, never chained** | `AClaimLineParsesItsNameRolesObjectOwnerAndNegation`, `AClaimLineParsesItsNameAndTrigger` and `AClaimLineParsesItsNameActorAndSubject` each become a `#[deprecated]` `pub type` naming `AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb` directly; `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored` and `AClaimLineTooShortToCarryActorAndSubjectIsIgnored` each become a `#[deprecated]` `pub type` naming `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored` directly | Leave the two already-live aliases (`AClaimLineParsesItsNameAndTrigger`/`AClaimLineParsesItsNameActorAndSubject`, `AClaimLineTooShortToCarryActorAndSubjectIsIgnored`) pointing at the names this branch itself deprecates | A chain of two `#[deprecated]` type aliases fails `-D warnings` with no later phase able to clear it (this document's own "Claims: renamed" precedent, and `lid-rs/src/graph/lld.md`'s change C, both already establish this for the identical shape). Repointing every retiring name straight at the one live struct is the same direct-alias recipe this document has used for every rename so far, extended by one more name each. |
+| **(change C) `claim_row_in` and `claim_row_of` reset to `todo!()` at Phase 3, uniformly, no kept body** | Both leaves are reset, each naming its own parameter, following "(S1, supersedes R5/V3)," above | Keep `claim_row_of`'s body through Phase 3, mirroring the graph branch's own kept `claim_dump_line`, since both read/write the same line | `claim_dump_line`'s body stays kept only because `phase-check 5`'s red run calls it indirectly through `registry_dump_for_tooling` (`lid-rs/src/graph/lld.md`, "Phase 3 keeps the held-empty `.chain()` link"). `grep -rn conform cargo-lid-rs/src/phase` is empty, so no phase check reaches `claim_row_in`/`claim_row_of` either kept or reset; the graph branch's own exception does not apply, and the uniform convention this document already adopted for `conform_status`/`claim_lines` (Decisions, above) applies with nothing to weigh against it. |
+| **(change C) The landing check is a sorted-line diff of `cargo run -q -p cargo-lid-rs -- conform`, before against after** | `diff <(sort before) <(sort after)`; `before` is captured by running `cargo run -q -p cargo-lid-rs -- conform` in a worktree checked out at `0773d5a`, the stack's own base (214 lines); `after` is the same command at the stack's own tip. The whole three-branch stack's sorted diff is exactly two removed lines and zero added (214 → 212): `lid_rs::claim::spec::TheTriggerIsTheFirstLinkInTheClause: S2-op: the actor crate::Spec cannot be joined against any in-crate implementer` and `lid_rs::claim::spec::AUbiquitousTriggerIsTheFirstLinkInTheSubject: S2-op: the actor crate::Spec cannot be joined against any in-crate implementer` (both quoted in `lid-rs-macros/src/claim/lld.md`, "Landing: three branches, one commit on `main`"); their successors, `TheActorIsTheFirstOperationLinkInTheHead` and `TheSubjectIsTheFirstLinkInTheClauseNotMarkedAsAnOperation`, already print in the baseline under their own names; an alias registers no claim, so neither retired name in this stack adds a line of its own; no `ClaimDumpLine...`/`AClaimLine...` line is in the baseline at all, before or after. Any other difference fails the landing | A byte-identical diff; a per-branch squash checked independently | `cargo lid-rs conform`'s own line order is build-dependent (the same 214 lines came back in a different order across two worktrees over an unchanged tree), so only a sorted-set comparison is meaningful. This branch's own two renames (`AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb`, `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored`) keep the same intra-doc links, the same actor (`parse_dump_lines`/`claim_row_in`), the same verb, and the same set of citing `#[implements]`s as the names they replace — only the identifier and the field count in the sentence change — so their own S1/S2 verdicts are unchanged, and neither appears in the `0.3.54` baseline at all (`grep` over it for both names returns nothing) either before or after: unlike the claim branch's own two retiring claims, which each print a live S2-op line the baseline already carries, this branch's own rename is inert for the sorted diff, and the landing check's real work is confirming that fact stays true at the stack's own tip. |
 
 ## Open Questions & Future Decisions
 
@@ -3368,6 +3375,337 @@ each in isolation.
     8 edit claims it, either as "compared as written" or as Unmatchable,
     whichever the owner wants for a consumer lexicon.
 
+## Change C of the three-role decision: the CLAIM line is read without a trigger
+
+**Amendment 2026-09-24.** `lld/conformance--retire-trigger`, the third and
+last branch of the three-branch stack `lid-rs-macros/src/claim/lld.md`'s
+"Retiring the trigger (change C)" names, stacked on
+`lld/graph--retire-trigger`. That document lands the field, the derive's
+parse and emit of it, and the two claims whose sentence still named
+`trigger`; `lid-rs/src/graph/lld.md`'s own "Change C of the three-role
+decision: the CLAIM line loses its trigger column" then drops the held-empty
+column `claim_dump_line` writes in the interim, so the line this crate reads
+narrows from eight fixed fields before its templates to seven: `name`,
+`verb`, `actor`, `subject`, `object`, `owner`, `negated`. This document is
+that narrowing's read side, the last of the three (PO ruling R-C1,
+`lid-rs-macros/src/claim/lld.md`: the stack lands as one squash to `main`
+after this branch's own Phase 7, never a squash per branch). Its own Phase 2
+is where `AClaimLineParsesItsNameRolesObjectOwnerAndNegation` and
+`AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored`'s meaning
+changes, not a neighbouring slice's cascade — the same ownership rule PO
+ruling R-C3 (`lid-rs-macros/src/claim/lld.md`) already gives the graph slice
+for its own claim.
+
+### The field mapping
+
+`claim_row_in`'s guard drops from `rest.len() >= 8` to `rest.len() >= 7`.
+`claim_row_of` reads `actor` at `fields[2]`, `subject` at `fields[3]`,
+`object` at `fields[4]`, `owner` at `fields[5]`, `negated` at `fields[6]`,
+and `templates` from `fields[7..]` — every fixed field one position earlier
+than today, `name` at `fields[0]` unmoved. `claim_row_in`'s own doc comment
+("The claim row one line carries, where it is a `CLAIM` line of eight or
+more fields after `CLAIM`," `cargo-lid-rs/src/conformance/mod.rs:268-269`)
+drops "eight" for "seven"; `claim_row_of`'s own doc comment ("the `verb` and
+the `trigger` read past," `mod.rs:289-291`) drops "and the `trigger`," since
+only `verb` is read and discarded now.
+
+### The two claims are renamed, not reworded, again
+
+Both claims are gated at `0773d5a`
+("phase 7: 0.3.54: conformance — S1 (check 19)..."), the commit that
+repointed `claim_row_in`'s and `claim_row_of`'s `#[implements]` and the two
+validators' `#[validates]` to them (`mod.rs:270-274`, `:292`, `:1507`,
+`:1537`). `AClaimLineParsesItsNameRolesObjectOwnerAndNegation`'s sentence
+(`spec.rs:148-158`) spells the pattern
+`LID-DUMP\tCLAIM\t<name>\t<verb>\t<trigger>\t<actor>\t<subject>\t<object>\t<owner>\t<negated>`
+verbatim and states "six of those eight fixed-position fields... (`verb` and
+`trigger` are read but not stored)."
+`AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored`'s
+sentence (`spec.rs:177-181`) reads "fields after `CLAIM` number fewer than
+eight." Once `claim_row_in`'s guard reads seven, both sentences are false of
+the new line — and for the second claim the falsity is not only textual: a
+line of exactly seven fields, `None` under the old claim, is `Some` under
+the guard this branch installs, the same "old sentence false of the new
+behaviour" test steps 5, 6a and change C's own graph document already
+applied to `ClaimDumpLineCarriesTheClaims...`. Both are therefore renamed,
+never reworded in place, following that same precedent.
+
+Neither identifier ever spelled `Trigger` (unlike the oldest, already-retired
+alias `AClaimLineParsesItsNameAndTrigger`), so there is no word to drop the
+way the graph document dropped "Parts." What changes is the count the
+sentence states and what is read past: previously two fields (`verb`,
+`trigger`); now one (`verb` alone). The new names say exactly that — "past
+the verb," naming what a reader must still mentally skip after `CLAIM` and
+the claim's own name, now that skipping the trigger is no longer part of the
+story:
+
+- `AClaimLineParsesItsNameRolesObjectOwnerAndNegation` becomes
+  `AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb`.
+- `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored` becomes
+  `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored`.
+
+A tree-wide search of each retiring name finds, for the first claim: its own
+`struct` (`spec.rs:158`), two already-live aliases pointing at it
+(`AClaimLineParsesItsNameAndTrigger`, `spec.rs:166`;
+`AClaimLineParsesItsNameActorAndSubject`, `spec.rs:174`), three
+`#[implements]` citations (`mod.rs:249`, `:271`, `:292`) and one
+`#[validates]` (`mod.rs:1507`); for the second: its own `struct`
+(`spec.rs:181`), one already-live alias
+(`AClaimLineTooShortToCarryActorAndSubjectIsIgnored`, `spec.rs:189`), one
+`#[implements]` citation (`mod.rs:272`) and one `#[validates]`
+(`mod.rs:1537`). Both retiring names are already targets of three older
+aliases (`spec.rs:166`, `:174`, `:189`), so all five — two former live
+structs, three former aliases — are repointed as a direct `#[deprecated]`
+`pub type` naming the new struct — never chained through each other, the
+same recipe this document's own
+"Claims: renamed" table already uses for every earlier rename in this file
+and R6a's/change C's own graph document uses for
+`ClaimDumpLineCarriesTheClaims...`.
+
+### Phase 2: exact text
+
+Every item below is `pub`, so `missing_docs` (denied, `Cargo.toml:30`) needs
+a doc comment on each.
+
+```rust,ignore
+// cargo-lid-rs/src/conformance/spec.rs:148-190, replaced by Phase 2 (exact
+// wrapping is rustfmt's call, not stated here):
+
+/// When [`parse_dump_lines`](fn@crate::conformance::parse_dump_lines) reads a
+/// line `LID-DUMP\tCLAIM\t<name>\t<verb>\t<actor>\t<subject>\t<object>\t<owner>\t<negated>`
+/// followed by any number of tab-separated template fields, the claims it
+/// answers shall carry one [`ClaimRow`](crate::conformance::ClaimRow) whose
+/// `name`, `actor`, `subject`, `object` and `owner` are five of those seven
+/// fixed-position fields, each as written, whose `negated` is whether the
+/// negation field reads `true` (`verb` is read but not stored), and whose
+/// `templates` is the trailing, variable-width remainder.
+#[derive(Spec)]
+pub struct AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb;
+
+/// The name [`AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb`]
+/// carried while a claim line still read a `trigger` field between its
+/// `verb` and its `actor`, eight fixed-position fields wide before its
+/// templates. The alias registers no claim, so the graph sees only the
+/// claim it points at; every citation of this name warns with its
+/// replacement, and those citations are the later phases' work list.
+#[deprecated = "replaced by AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb"]
+pub type AClaimLineParsesItsNameRolesObjectOwnerAndNegation =
+    AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb;
+
+/// The name [`AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb`]
+/// carried while a claim line was read for its name and its trigger alone.
+/// The alias registers no claim, so the graph sees only the claim it points
+/// at; every citation of this name warns with its replacement, and those
+/// citations are the later phases' work list.
+#[deprecated = "replaced by AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb"]
+pub type AClaimLineParsesItsNameAndTrigger =
+    AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb;
+
+/// The name [`AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb`]
+/// carried while a claim line was read for its name, its actor and its
+/// subject alone. The alias registers no claim, so the graph sees only the
+/// claim it points at; every citation of this name warns with its
+/// replacement, and those citations are the later phases' work list.
+#[deprecated = "replaced by AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb"]
+pub type AClaimLineParsesItsNameActorAndSubject =
+    AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb;
+
+/// When [`claim_row_in`](fn@crate::conformance::claim_row_in) is given a
+/// line whose fields after `CLAIM` number fewer than seven, the answer it
+/// gives shall be `None`.
+#[derive(Spec)]
+pub struct AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored;
+
+/// The name
+/// [`AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored`]
+/// carried while a claim line needed eight fields after `CLAIM`, through its
+/// negation, with a `trigger` field still counted among them. The alias
+/// registers no claim, so the graph sees only the claim it points at; every
+/// citation of this name warns with its replacement, and those citations
+/// are the later phases' work list.
+#[deprecated = "replaced by AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored"]
+pub type AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored =
+    AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored;
+
+/// The name
+/// [`AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored`]
+/// carried while a claim line needed only five fields after `CLAIM`,
+/// through its subject, with a `trigger` field still counted among them.
+/// The alias registers no claim, so the graph sees only the claim it points
+/// at; every citation of this name warns with its replacement, and those
+/// citations are the later phases' work list.
+#[deprecated = "replaced by AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored"]
+pub type AClaimLineTooShortToCarryActorAndSubjectIsIgnored =
+    AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored;
+```
+
+### Phases (change C)
+
+`conform` still carries no `#[implements]`/`#[validates]` on any
+phase-check's own path — `grep -rn conform cargo-lid-rs/src/phase` is
+empty. `registry_dump_for_tooling` is `intent_graph!()`'s own emitted test,
+expanded inside every crate that invokes the macro — including
+`cargo-lid-rs`'s own (`cargo-lid-rs/src/lib.rs:66`), reading `cargo-lid-rs`'s
+own registry, not only `lid-rs/src/graph/mod.rs`'s — and in every crate it
+only prints that crate's own dump lines; it never calls into
+`cargo-lid-rs::conformance`'s parsing functions, which run only inside
+`conform`'s own subprocess-capture step. So nothing on any phase-check's own
+path can redden a check the gate already runs, and the uniform-`todo!()`
+convention (S1, supersedes R5/V3, Decisions, above) applies with no
+exception to weigh: unlike `claim_dump_line` on the graph branch, which
+stayed a kept body because `phase-check 5`'s red run calls it indirectly,
+`claim_row_in` and `claim_row_of` are reachable only through `conform`,
+which no check calls.
+
+**1 (this amendment) → 2 (the fence above) → 3 → 5 → 7. No Phase 4**: each
+of `claim_row_in` and `claim_row_of` is one leaf, nothing to descend into,
+the same as every earlier amendment to this pair.
+
+- **Phase 3.** Repoint every `#[implements]` naming either old struct to its
+  new one: `parse_dump_lines`'s list (`mod.rs:247-251`), `claim_row_in`'s
+  list (`mod.rs:270-274`, both claims), and `claim_row_of`'s
+  (`mod.rs:292`). No `claim_edge!` hand registration names either claim (a
+  tree-wide search finds none) — only `#[implements]`/`#[validates]`
+  citations move. `claim_row_in` and `claim_row_of` are reset to `todo!()`,
+  each naming its own parameter (`line`, `fields`) in the panic message
+  (Layer-0 skeleton constraint); their signatures are unchanged
+  (`claim_row_in(line: &str) -> Option<ClaimRow>`,
+  `claim_row_of(fields: &[&str]) -> ClaimRow`) — `ClaimRow` itself gains no
+  field and loses none, since what is stored (`name`, `actor`, `subject`,
+  `object`, `owner`, `negated`, `templates`) does not change, only where
+  each is read from. `cargo check --all-targets` passes.
+- **Phase 5.** Rename the two validators to the new claims' snake_case —
+  `a_claim_line_parses_its_name_roles_object_owner_and_negation_past_the_verb`
+  (`mod.rs:1507-1508`) and
+  `a_claim_line_too_short_to_carry_its_roles_object_owner_and_negation_past_the_verb_is_ignored`
+  (`mod.rs:1537-1538`) — and retarget their `#[validates]`. Both are
+  genuinely red at Phase 5, not only collaterally: the first, because the
+  implementer it exercises (`claim_row_in`, via `parse_dump_lines`) is
+  reset to `todo!()` and because its fixture must shrink from eight fixed
+  fields to seven before it can pass; the second, because a seven-field
+  line is a new `Some` where the old claim's own validator proved `None`.
+  Both tests' own comments are rewritten to match, exactly:
+
+  ```text
+  mod.rs:1509-1513, current:
+      // Every stored field differs from every other and from the verb and the
+      // trigger, so a field read from the wrong position is a different row.
+      // The first line carries two templates, the second is negated and
+      // carries `*` alone, and the third is a free claim's: eight fields
+      // after `CLAIM`, its name, six empty and `false`, and no template.
+  new:
+      // Every stored field differs from every other and from the verb, so a
+      // field read from the wrong position is a different row. The first
+      // line carries two templates, the second is negated and carries `*`
+      // alone, and the third is a free claim's: seven fields after `CLAIM`,
+      // its name, five empty and `false`, and no template.
+
+  mod.rs:1539-1540, current:
+      // Five, six and seven fields after `CLAIM` are too short; the eighth,
+      // the negation, completes the line.
+  new:
+      // Four, five and six fields after `CLAIM` are too short; the seventh,
+      // the negation, completes the line.
+  ```
+
+  Every hand-built `CLAIM` fixture in the test module is
+  updated to the seven-field layout:
+  - `mod.rs:1514` — drop the trigger field (`crate::auth::Password`)
+    between `return` and `crate::auth::login`.
+  - `mod.rs:1515` — drop the trigger field (`crate::store::Full`) between
+    `fail` and `crate::store::save`.
+  - `mod.rs:1516` — the free claim's line narrows from eight fields
+    (name, six empty, `false`) to seven (name, five empty, `false`): one
+    fewer empty field before `false`.
+  - `mod.rs:1541` — `through_subject` drops its trigger field
+    (`crate::auth::Password`) between `return` and `crate::auth::login`,
+    so it now reads name/verb/actor/subject at four fields, and the three
+    appended cases become `+object` (five fields), `+owner` (six fields —
+    the exactly-six-fields-after-`CLAIM` case this claim's own sentence
+    now names), and `+negated` (seven fields, `Some`). All four cases are
+    red against `todo!()`, which panics on any input, including these.
+  - `mod.rs:1565` (inside `a_line_of_neither_kind_is_ignored`) — drop the
+    trigger field (`crate::auth::Credentials`) between `return` and
+    `crate::auth::login`; the expected `claim(REJECTS, LOGIN, CREDENTIALS)`
+    is unchanged.
+  - `mod.rs:1568` — unchanged: two fields after `CLAIM` (`Keeps`, `fail`)
+    are too short under either guard.
+
+  `an_impl_line_parses_its_three_fields` and `a_line_of_neither_kind_is_ignored`
+  go collaterally red between Phase 3 and Phase 7 — both call
+  `parse_dump_lines`, which calls the now-`todo!()` `claim_row_in`
+  unconditionally over every line — but neither is part of phase-check 5's
+  own red set: `ALineOfNeitherKindIsIgnored`'s and
+  `AnImplLineParsesItsThreeFields`'s own claims and behaviour are unchanged
+  by a field-count edit, the same distinction "(p5 review, R-p5-5)" and
+  "(R-S1-7...)" (Decisions, above) already draw for this identical
+  situation, so the collateral failure is expected, not a defect, and
+  `mod.rs:1565`'s fixture edit is needed only so the line stays a *good*
+  one under the narrower guard, not because Phase 5 requires it red.
+- **Phase 7.** Implement: `claim_row_in` returns `Some(claim_row_of(rest))`
+  behind `rest.len() >= 7`; `claim_row_of` reads `fields[2..7]` for
+  `actor`/`subject`/`object`/`owner`/`negated` and `fields[7..]` for
+  `templates`, one position earlier across the board. This same phase edits
+  both functions' own doc comments per "The field mapping," above, exactly:
+
+  ```text
+  mod.rs:268-269, current:
+      /// The claim row one line carries, where it is a `CLAIM` line of eight or more
+      /// fields after `CLAIM`.
+  new:
+      /// The claim row one line carries, where it is a `CLAIM` line of seven or more
+      /// fields after `CLAIM`.
+
+  mod.rs:289-291, current:
+      /// The claim row a `CLAIM` line's fields spell: `name`, `actor`, `subject`,
+      /// `object`, `owner` and `negated` at their fixed positions and the trailing
+      /// `templates`, with the `verb` and the `trigger` read past.
+  new:
+      /// The claim row a `CLAIM` line's fields spell: `name`, `actor`, `subject`,
+      /// `object`, `owner` and `negated` at their fixed positions and the trailing
+      /// `templates`, with the `verb` read past.
+  ```
+
+  The seat ends this turn with a `READY:` line, not the commit line:
+  `trace.md`'s own rows for both claims
+  (`cargo-lid-rs/docs/intent/trace.md:183-184`) cite lines this phase moves,
+  and a regen taken before Phase 7 runs would freeze against the
+  pre-Phase-7 tree and immediately go stale again once Phase 7 edits land —
+  the same reasoning `lid-rs/src/graph/lld.md`'s "The regen runs after
+  Phase 7's own edits, not before" already gives for `claim_dump_line`. The
+  PO runs `cargo test --lib --locked -- --ignored regen` over the worktree
+  once Phase 7's own edits stand uncommitted, then resumes the seat to end
+  a second turn with the commit line, gating and committing.
+
+### The three trigger-spelling passages are already historical
+
+`cargo-lid-rs/src/conformance/lld.md:56` and `:69` (this document's own
+"What Part A transports" and its "Superseded 2026-09-24 (step 5, change B)"
+paragraph) each quote the line's format as it stood at an earlier,
+already-superseded moment, and each is already headed "historical" or
+"Superseded" — neither states a fact about the line as this branch leaves
+it, so neither needs an edit; change C is one more entry in a chain of
+supersession both passages already belong to. `:2644`'s row, in "Claims:
+renamed, `#[deprecated]` alias (never chained)..." (above), records
+`AClaimLineParsesItsNameActorAndSubject`'s own sentence exactly as step 5's
+own Phase 2 wrote it, before step 6b's later rename to
+`AClaimLineParsesItsNameRolesObjectOwnerAndNegation` — a history table row
+about a prior rename, correct about what it once described. All three keep
+their own `{trigger}`/`<trigger>` text unedited.
+
+### Decisions and Shape
+
+Four new rows are added to "Decisions & Alternatives," above: the rename
+(not reword) of both claims a third and second time respectively; the
+direct, never-chained repoint of all five retiring names; the uniform
+`todo!()` reset of both leaves; and the sorted-line-diff landing check
+against the `0.3.54` baseline. Three existing rows there
+("`ClaimRow` drops `trigger` for `actor`/`subject`," "A cross-version dump
+is out of scope," and its step-6b extension) describe the guard and field
+positions this branch changes and are annotated in place, dated, rather
+than rewritten. The Shape table's own `claim_row_in`/`claim_row_of` rows,
+below, are updated to the seven-field guard and the new indices.
+
 ## Shape
 
 **Visibility and classification.** Every item is private except `run`
@@ -3404,9 +3742,9 @@ count and return the row states are unaffected by the omission.
 | `dump(project: &Project, package: &str) -> Result<String, String>` | leaf (literal argument array) | The one subprocess call; carries no claim, exempted from check 12 (Decision, "Measuring the subprocess composition"). |
 | `parse_dump_lines(output: &str) -> (Vec<ImplEdge>, Vec<ClaimRow>)` | leaf (tuple tail) | Two independent `filter_map`s, each closure invisible to F3 (not the chain's final call); arity 0. |
 | `impl_edge_in(line: &str) -> Option<ImplEdge>` | leaf | ≤2 arms. |
-| `claim_row_in(line: &str) -> Option<ClaimRow>` | leaf | ≤2 arms. **Amended 2026-09-24 (step 6b):** guard widens again, from `rest.len() >= 5` to `rest.len() >= 8`, rejecting a pre-step-6a line too short to carry `object`/`owner`/`negated` (Decision, "A cross-version dump is out of scope, extended to S1's own fields"). |
+| `claim_row_in(line: &str) -> Option<ClaimRow>` | leaf | ≤2 arms. **Amended 2026-09-24 (step 6b):** guard widens from `rest.len() >= 5` to `rest.len() >= 8` (Decision, "A cross-version dump is out of scope, extended to S1's own fields"). **Amended again 2026-09-24 (change C):** guard narrows from `rest.len() >= 8` to `rest.len() >= 7`, `trigger` no longer a field to carry past ("Change C of the three-role decision: the CLAIM line is read without a trigger," "The field mapping," above). |
 | `impl_edge_of(fields: &[&str]) -> ImplEdge` | leaf (struct literal) | Arity 0. |
-| `claim_row_of(fields: &[&str]) -> ClaimRow` | leaf (struct literal) | **Amended 2026-09-24 (step 6b).** Reads `fields[0]`, `fields[3]`, `fields[4]`, `fields[5]`, `fields[6]`, `fields[7]` (`name`/`actor`/`subject`/`object`/`owner`/`negated`, the last compared `== "true"`) and `fields[8..]` (`templates`, collected owned); `fields[1]`/`fields[2]` (`verb`/`trigger`) are read past, not stored. Arity 0. |
+| `claim_row_of(fields: &[&str]) -> ClaimRow` | leaf (struct literal) | **Amended 2026-09-24 (step 6b).** Reads `fields[0]`, `fields[3]`, `fields[4]`, `fields[5]`, `fields[6]`, `fields[7]` (`name`/`actor`/`subject`/`object`/`owner`/`negated`, the last compared `== "true"`) and `fields[8..]` (`templates`, collected owned); `fields[1]`/`fields[2]` (`verb`/`trigger`) are read past, not stored. **Amended again 2026-09-24 (change C):** reads `fields[0]`, `fields[2]`, `fields[3]`, `fields[4]`, `fields[5]`, `fields[6]` (`name`/`actor`/`subject`/`object`/`owner`/`negated`) and `fields[7..]` (`templates`); `fields[1]` (`verb` alone) is read past, not stored. Arity 0. |
 | `owned_by_crate(name: &str, prefix: &str) -> bool` | leaf (`format!`) | The claim-name/edge-spec crate-prefix filter, its own leaf (Decision). Arity 0. |
 | `crate_module_prefix(package_name: &str) -> String` | leaf (literal `.replace` args) | Cargo's default lib-name rule; arity 0. |
 | `last_segment(path: &str) -> &str` | leaf | Text after the final `::`; reused for a subject's own noun and an owner's (**amended 2026-09-24, step 5, change B** — was a trigger's). Arity 0. |

@@ -354,7 +354,6 @@ mod tests {
             claim: ClaimMeta {
                 language: Language::Controlled,
                 pattern,
-                trigger: "",
                 actor: "",
                 subject: "",
                 verb: "report",

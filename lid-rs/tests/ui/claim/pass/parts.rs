@@ -55,7 +55,7 @@ fn claim(name: &str) -> &'static ClaimMeta {
 
 fn main() {
     let joined = claim(<JoinedDocLines as Spec>::NAME);
-    assert_eq!(joined.trigger, "Turn");
+    assert_eq!(joined.subject, "Turn");
     assert_eq!(joined.verb, "stop");
 
     let negated = claim(<ANegatedVerb as Spec>::NAME);
