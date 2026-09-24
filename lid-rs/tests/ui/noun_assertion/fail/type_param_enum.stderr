@@ -1,0 +1,5 @@
+error: lid-rs: derive(Traceable) applies to structs and enums with no type or const parameters; `Either` is neither
+  --> tests/ui/noun_assertion/fail/type_param_enum.rs:15:10
+   |
+15 | pub enum Either<T> {
+   |          ^^^^^^

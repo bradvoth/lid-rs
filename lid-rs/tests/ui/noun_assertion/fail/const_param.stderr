@@ -1,0 +1,5 @@
+error: lid-rs: derive(Traceable) applies to structs and enums with no type or const parameters; `Buffer` is neither
+  --> tests/ui/noun_assertion/fail/const_param.rs:17:12
+   |
+17 | pub struct Buffer<const N: usize>;
+   |            ^^^^^^

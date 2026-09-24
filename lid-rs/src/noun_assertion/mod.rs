@@ -1,0 +1,69 @@
+//! Atomic claims for `derive(Traceable)` — the `noun_assertion` slice's
+//! companion. The derive itself lives in `lid-rs-macros/src/noun_assertion/`;
+//! nothing here has runtime behaviour.
+//!
+//! The claims' validations are two trybuild harnesses in this module's test
+//! module, over the fixtures under `tests/ui/noun_assertion/`.
+
+pub mod spec;
+
+#[cfg(test)]
+mod tests {
+    //! Two trybuild harnesses, one per kind of evidence the derive leaves.
+    //!
+    //! `lid-rs-macros` links into no binary and has no test of its own, and a
+    //! derive applied to a type in this module would expand inside this crate's
+    //! own build — so an expansion that panicked or emitted the wrong impls
+    //! would break `lid-rs` itself rather than fail one test. Every validation
+    //! is therefore a fixture under `tests/ui/noun_assertion/`, which trybuild
+    //! compiles as a package of its own.
+    //!
+    //! Two harnesses and not one: the refusal and the emission are independent
+    //! outcomes of the derive, and one harness over both directories would
+    //! report a regression in either as the same failure. Check 14 is a naming
+    //! rule, so the emission's harness cites both claims its one fixture
+    //! demonstrates and is named for the first.
+
+    use super::spec;
+    use lid_rs::validates;
+
+    /// The refusal, over the four fixtures under `tests/ui/noun_assertion/fail/`
+    /// — a struct and an enum each carrying a type parameter, a struct carrying
+    /// a const parameter and nothing else, and a union — each pinned to the
+    /// derive's one error, spanned on the type's identifier and naming it and
+    /// the rule.
+    ///
+    /// Between them they hold the refusal to every dimension of its rule: a
+    /// check keyed to structs alone admits the generic enum, one that looked
+    /// only for type parameters admits the const-parameter struct, and one that
+    /// checked parameters but not the target's kind admits the union. The pin
+    /// is what makes each failure the rule's own, rather than rustc's `E0107`
+    /// from an expansion whose generics disagreed with its target.
+    #[test]
+    #[validates(spec::AUnionOrATypeOrConstParameterFailsToCompile)]
+    fn a_union_or_a_type_or_const_parameter_fails_to_compile() {
+        let t = trybuild::TestCases::new();
+        t.compile_fail("tests/ui/noun_assertion/fail/*.rs");
+    }
+
+    /// What the derive emits for each kind of target it admits:
+    /// `tests/ui/noun_assertion/pass/parts.rs`, a struct, an enum, and a struct
+    /// whose only generic parameter is a lifetime, all declared one module
+    /// below the fixture's crate root.
+    ///
+    /// The fixture's `fn main` bounds each type on `Noun`, whose supertraits
+    /// are `Traceable` and the seal, so one bound holds the emission to all
+    /// three impls for every admitted kind; and it asserts each type's `NOUN`
+    /// equal to its bare identifier, which trybuild runs, so a derive that
+    /// recorded the inner module's path or the lifetime list fails an
+    /// assertion rather than agreeing by accident.
+    #[test]
+    #[validates(
+        spec::TheDeriveImplementsTraceableTheSealAndNoun,
+        spec::TheNounOfADerivedTypeIsItsBareIdentifier
+    )]
+    fn the_derive_implements_traceable_the_seal_and_noun() {
+        let t = trybuild::TestCases::new();
+        t.pass("tests/ui/noun_assertion/pass/parts.rs");
+    }
+}

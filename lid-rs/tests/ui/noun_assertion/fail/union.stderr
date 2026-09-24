@@ -1,0 +1,5 @@
+error: lid-rs: derive(Traceable) applies to structs and enums with no type or const parameters; `Bits` is neither
+  --> tests/ui/noun_assertion/fail/union.rs:13:11
+   |
+13 | pub union Bits {
+   |           ^^^^

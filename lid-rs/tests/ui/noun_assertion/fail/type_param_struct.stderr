@@ -1,0 +1,5 @@
+error: lid-rs: derive(Traceable) applies to structs and enums with no type or const parameters; `Wrapper` is neither
+  --> tests/ui/noun_assertion/fail/type_param_struct.rs:14:12
+   |
+14 | pub struct Wrapper<T>(pub T);
+   |            ^^^^^^^

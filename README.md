@@ -1982,32 +1982,32 @@ having independently of this system.
   not need. Sandboxing each check from the hook is a control the tool may
   own later; until it does, this document does not imply it.
 
-**What is built, and what is not.** This document is a living design (the
-workspace HLD's first tenet), and it describes the target. Built and gating
-today: checks 1–14, checks 15–18 (rules A/B/P/V: `cargo lid-rs
-shape` runs in the Phase 7 floor as `Step::Shape`, immediately before
-`Step::Regen`, writing and staging each crate's `docs/intent/shape.md` at every
-Phase 7; `Step::ShapeCounts` refuses any Findings-count rise. A workspace
-`level` and per-slice `slices` sub-table govern it — four slices, `graph`,
-`noun_assertion`, `registry`, `vocab` — flip to `deny`), the
-phase agents, the skill, the workflow, the book, the
-controlled language with its lexicon
-([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) — with every
-claim either written in the language or carrying a counted `#[lid(free)]`
-mark that the ramp burns down slice by slice — the colocated layout
-([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)), the three roles' extraction
-(actor, subject, object), `#[derive(Outcome)]` with E1 as a compile-time bound keyed to the verb
-that binds `{owner}` (check 21) and E2 emitted at link time (check 22), `Traceable` as a trait
-with primitive impls (no derive yet), the shape pass as a library (`lid-rs-shape`: F1–F6, rules
-A/B/V, `signatures()`), the `tracing` span opened by `#[implements]` and the capturing subscriber
-in `#[validates]`, and the `trace.md` generator, emitted and freshness-gated (check 26). Exists
-but does not yet gate, each waiting on the step named: checks 23–24 (printed at warn; parameter
-recording not built), and S2 (20) as `cargo lid-rs conform` at `conformance.level`, reading each
-claim's one trigger link (no gate step yet). Not built: S1 (19), S2-op and
-S2-noun, `fail` and `refuse` as failure verbs, the noun assertion, check 25,
-`derive(Traceable)`, `conformance.aliases` and `runtime.level` in
-[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and
-the pipeline beyond `status`.
+**What is built, and what is not.** This document is a living design (the workspace HLD's
+first tenet), and it describes the target. Built and gating today: checks 1–14, checks
+15–18 (rules A/B/P/V: `cargo lid-rs shape` runs in the Phase 7 floor as `Step::Shape`,
+immediately before `Step::Regen`, writing and staging each crate's `docs/intent/shape.md`
+at every Phase 7; `Step::ShapeCounts` refuses any Findings-count rise. A workspace
+`level` and per-slice `slices` sub-table govern it — four slices, `graph`, `noun_assertion`,
+`registry`, `vocab` — flip to `deny`), the phase agents, the skill, the workflow, the book,
+the controlled language with its lexicon
+([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) — with every claim either
+written in the language or carrying a counted `#[lid(free)]` mark that the ramp burns
+down slice by slice — the colocated layout
+([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)), the three roles'
+extraction (actor, subject, object), `#[derive(Outcome)]` with E1 as a compile-time bound
+keyed to the verb that binds `{owner}` (check 21) and E2 emitted at link time (check 22),
+`Traceable` as a trait with primitive impls, and `derive(Traceable)` for a struct or an
+enum with no type or const parameter, the shape pass as a library (`lid-rs-shape`: F1–F6,
+rules A/B/V, `signatures()`), the `tracing` span opened by `#[implements]` and the
+capturing subscriber in `#[validates]`, and the `trace.md` generator, emitted and
+freshness-gated (check 26). Exists but does not yet gate, each waiting on the step named:
+checks 23–24 (printed at warn; parameter recording not built), and S2 (20) as `cargo
+lid-rs conform` at `conformance.level`, reading each claim's one trigger link (no gate
+step yet). Not built: S1 (19), S2-op and S2-noun, `fail` and `refuse` as failure verbs,
+the subject assertion `derive(Spec)` will add once the workspace-wide burn-down is done
+(`lld/noun_assertion--subjects`), check 25, `conformance.aliases` and `runtime.level` in
+[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the
+pipeline beyond `status`.
 <!-- ANCHOR_END: limits -->
 
 ---

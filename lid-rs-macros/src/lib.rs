@@ -4,6 +4,7 @@ use proc_macro::TokenStream;
 
 mod claim;
 mod expand;
+mod noun_assertion;
 
 /// Derives `lid_rs::Spec` for a unit struct: `NAME` from the definition-site
 /// module path plus the identifier, and a `SPECS` registration.
@@ -28,6 +29,20 @@ pub fn derive_spec(input: TokenStream) -> TokenStream {
 #[proc_macro_derive(Outcome)]
 pub fn derive_outcome(input: TokenStream) -> TokenStream {
     expand::derive_outcome(input.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// Derives `lid_rs::Traceable` for a struct or an enum: `NOUN` the type's bare
+/// identifier, the seal `Declared`, and `lid_rs::Noun` — the three impls that
+/// make the type a noun.
+///
+/// It applies to structs and enums with no type or const parameter — a
+/// lifetime parameter is admitted and carried through the impls — and any
+/// other target is a compile error at the type's identifier.
+#[proc_macro_derive(Traceable)]
+pub fn derive_traceable(input: TokenStream) -> TokenStream {
+    noun_assertion::derive_traceable(input.into())
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }

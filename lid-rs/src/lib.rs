@@ -7,6 +7,7 @@ extern crate self as lid_rs;
 
 pub mod claim;
 pub mod graph;
+pub mod noun_assertion;
 pub mod outcome;
 pub mod registry;
 pub mod trace;
@@ -46,10 +47,12 @@ pub use outcome::Outcome;
 // crate, and `lid-rs` is itself the first of those consumers — without the
 // re-export the derive would be unusable in the crate that defines it. The seal
 // between them is not here: it is `#[doc(hidden)]` and stands in `__private`
-// below, which is the only path an expansion names it by.
+// below, which is the only path an expansion names it by. The derive of the
+// same name is re-exported below beside `Spec` and `Outcome`, in the macro
+// namespace this trait does not occupy.
 pub use vocab::{Noun, Traceable};
 
-pub use ::lid_rs_macros::{Outcome, Spec, implements, implements_module, spec, validates};
+pub use ::lid_rs_macros::{Outcome, Spec, Traceable, implements, implements_module, spec, validates};
 
 // The shape pins beside the citation macros, so consumer code writes
 // `use lid_rs::{flow, leaf};` and never names `lid-rs-macros`. Their meaning
@@ -265,6 +268,34 @@ const _: () = {
     outcome_edge!(crate::outcome::spec::AnUnwantedClaimNamingAVariantBoundsItsOwnerOnOutcome, "lid_rs_macros::expand::outcome_bound");
     outcome_edge!(crate::outcome::spec::TheOutcomeBoundNamesTheObjectsLastSegmentAsAVariant, "lid_rs_macros::expand::outcome_bound");
     outcome_edge!(crate::outcome::spec::AnUnwantedClaimWithAnEmptyOwnerCarriesNoOutcomeBound, "lid_rs_macros::claim::unwanted");
+};
+
+// The same exception once more, for `derive(Traceable)`: its expansion is
+// written by `lid_rs_macros::noun_assertion`, which links into no binary, so one
+// hand edge per (claim, item) pair stands here beside the derive's re-export.
+// The refusal is kept by the check on the target, `noun_target`; the three
+// impls and the `NOUN` they record are kept by the emission, `noun_impls`.
+const _: () = {
+    /// One hand edge per (claim, item) pair, as above.
+    macro_rules! noun_edge {
+        ($spec:path, $item:literal) => {
+            const _: () = {
+                /// The claim, and the item in `lid-rs-macros` that keeps it.
+                #[::lid_rs::__private::linkme::distributed_slice(::lid_rs::IMPLEMENTATIONS)]
+                #[linkme(crate = ::lid_rs::__private::linkme)]
+                static EDGE: ::lid_rs::Edge = ::lid_rs::Edge {
+                    spec: <$spec as ::lid_rs::Spec>::NAME,
+                    item: $item,
+                    file: file!(),
+                    line: line!(),
+                };
+            };
+        };
+    }
+
+    noun_edge!(crate::noun_assertion::spec::TheDeriveImplementsTraceableTheSealAndNoun, "lid_rs_macros::noun_assertion::noun_impls");
+    noun_edge!(crate::noun_assertion::spec::TheNounOfADerivedTypeIsItsBareIdentifier, "lid_rs_macros::noun_assertion::noun_impls");
+    noun_edge!(crate::noun_assertion::spec::AUnionOrATypeOrConstParameterFailsToCompile, "lid_rs_macros::noun_assertion::noun_target");
 };
 
 /// Trait implemented by every claim item, via `derive(Spec)`.
