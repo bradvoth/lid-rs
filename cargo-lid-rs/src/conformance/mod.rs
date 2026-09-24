@@ -27,13 +27,16 @@ struct Config {
     level: Level,
 }
 
-/// One `CLAIM` line of the registry dump: only the fields S2 reads.
+/// One `CLAIM` line of the registry dump: only the fields S2-op and S2-noun
+/// read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ClaimRow {
     /// The claim's `Spec::NAME`, rooted at its crate's module path.
     name: String,
-    /// The claim's trigger or condition link target, empty where it has none.
-    trigger: String,
+    /// The claim's actor link target, empty where it names none.
+    actor: String,
+    /// The claim's subject link target, empty where it names none.
+    subject: String,
 }
 
 /// One `IMPL` line of the registry dump.
@@ -68,12 +71,30 @@ enum JoinOutcome<'a> {
     Signature(&'a Signature),
 }
 
-/// One crate's S2 findings and unjoinable lines.
+/// How the actor of one claim resolves against the claim's own citing edges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
+enum ActorJoin<'a> {
+    /// None of the claim's own citing edges lies in its own crate: the actor
+    /// cannot be judged (the derive/macro-companion case).
+    NoInCrateEdge,
+    /// At least one citing edge lies in the claim's own crate, but no citing
+    /// edge's own item — in whichever crate it lies — equals the resolved
+    /// actor.
+    Unmatched,
+    /// One citing edge's own item — in whichever crate it lies — equals the
+    /// resolved actor.
+    Matched(&'a ImplEdge),
+}
+
+/// One crate's S2-op and S2-noun findings and unjoinable lines.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Outcome {
-    /// One line per claim no joined implementer satisfies.
+    /// Every S2-op and every S2-noun finding line: at most one of each per
+    /// claim.
     s2: Vec<String>,
-    /// One line per citing edge that joins no single signature.
+    /// Every S2-op unjoinable line, at most one per claim, and every S2-noun
+    /// unjoinable line, one per citing edge read that joins no single
+    /// signature.
     unjoinable: Vec<String>,
 }
 
@@ -164,7 +185,7 @@ fn dump(project: &Project, package: &str) -> Result<String, String> {
 /// Every `IMPL` edge and every `CLAIM` row in a dump's output.
 #[implements(
     spec::AnImplLineParsesItsThreeFields,
-    spec::AClaimLineParsesItsNameAndTrigger,
+    spec::AClaimLineParsesItsNameActorAndSubject,
     spec::ALineOfNeitherKindIsIgnored
 )]
 fn parse_dump_lines(output: &str) -> (Vec<ImplEdge>, Vec<ClaimRow>) {
@@ -183,12 +204,17 @@ fn impl_edge_in(line: &str) -> Option<ImplEdge> {
     }
 }
 
-/// The claim row one line carries, where it is a `CLAIM` line.
-#[implements(spec::AClaimLineParsesItsNameAndTrigger, spec::ALineOfNeitherKindIsIgnored)]
+/// The claim row one line carries, where it is a `CLAIM` line of five or more
+/// fields.
+#[implements(
+    spec::AClaimLineParsesItsNameActorAndSubject,
+    spec::AClaimLineTooShortToCarryActorAndSubjectIsIgnored,
+    spec::ALineOfNeitherKindIsIgnored
+)]
 fn claim_row_in(line: &str) -> Option<ClaimRow> {
     let fields: Vec<&str> = line.split('\t').collect();
     match fields.as_slice() {
-        ["LID-DUMP", "CLAIM", rest @ ..] if rest.len() >= 3 => Some(claim_row_of(rest)),
+        ["LID-DUMP", "CLAIM", rest @ ..] if rest.len() >= 5 => Some(claim_row_of(rest)),
         _ => None,
     }
 }
@@ -199,10 +225,11 @@ fn impl_edge_of(fields: &[&str]) -> ImplEdge {
     ImplEdge { spec: fields[0].to_string(), item: fields[1].to_string(), file: fields[2].to_string() }
 }
 
-/// The claim row a `CLAIM` line's fields spell: `name` and `trigger` only.
-#[implements(spec::AClaimLineParsesItsNameAndTrigger)]
+/// The claim row a `CLAIM` line's fields spell: `name`, `actor` and `subject`,
+/// with the `verb`, the `trigger` and any template read past.
+#[implements(spec::AClaimLineParsesItsNameActorAndSubject)]
 fn claim_row_of(fields: &[&str]) -> ClaimRow {
-    ClaimRow { name: fields[0].to_string(), trigger: fields[2].to_string() }
+    ClaimRow { name: fields[0].to_string(), actor: fields[3].to_string(), subject: fields[4].to_string() }
 }
 
 /// Whether `name` lies in the crate whose module prefix is `prefix`.
@@ -324,7 +351,11 @@ fn cites_claim(edge: &ImplEdge, claim: &ClaimRow) -> bool {
 
 /// Whether any of a signature's parameter types holds `noun` as a whole
 /// identifier token.
-#[implements(spec::AWholeTokenMatchIsRequiredNotASubstring, spec::NounInAParameterSatisfies)]
+#[implements(
+    spec::AWholeTokenMatchIsRequiredNotASubstring,
+    spec::ASubjectInAParameterSatisfies,
+    spec::ASubjectAbsentFromEveryParameterAnswersFalse
+)]
 fn parameters_carry_noun(signature: &Signature, noun: &str) -> bool {
     signature.parameters.iter().any(|parameter| contains_noun(parameter, noun))
 }
@@ -337,80 +368,316 @@ fn contains_noun(type_tokens: &str, noun: &str) -> bool {
         .any(|token| token == noun)
 }
 
-/// Whether a signature satisfies a trigger naming `noun`: by its own name, or
-/// by a parameter type.
-#[implements(spec::OwnFunctionNameEqualToNounSatisfies, spec::NounInAParameterSatisfies)]
-fn trigger_satisfied_by(signature: &Signature, noun: &str) -> bool {
-    signature.function == noun || parameters_carry_noun(signature, noun)
+/// The actor rooted at the claim's own crate: a leading `crate::` replaced by
+/// `prefix`, exactly as `module_path!()` roots an `IMPL` edge's `item`; any
+/// other actor unchanged.
+#[implements(spec::ALeadingCrateBecomesTheClaimsOwnCrate, spec::ANonCrateRootedActorIsUnchanged)]
+fn crate_rooted_actor(actor: &str, prefix: &str) -> String {
+    match actor.strip_prefix("crate::") {
+        Some(rest) => format!("{prefix}::{rest}"),
+        None => actor.to_string(),
+    }
 }
 
-/// Whether one join outcome satisfies a trigger naming `noun`; an unjoinable
+/// The path with a `method@` actor's owner segment dropped: the segment before
+/// its last, where that segment begins with an upper-case letter; any other
+/// path unchanged.
+#[implements(
+    spec::AMethodActorsCapitalisedOwnerSegmentIsDropped,
+    spec::ALowerCaseSecondToLastSegmentIsUnchanged
+)]
+fn without_method_owner(actor: &str) -> String {
+    let segments: Vec<&str> = actor.split("::").collect();
+    match segments.as_slice() {
+        [head @ .., owner, function] if owner.starts_with(char::is_uppercase) => {
+            format!("{}::{function}", head.join("::"))
+        }
+        _ => actor.to_string(),
+    }
+}
+
+/// The actor as an `IMPL` edge's own `item` would spell it: stripped by
+/// [`without_method_owner`], then rooted by [`crate_rooted_actor`].
+#[implements(spec::TheResolvedActorIsMethodOwnerStrippedThenCrateRooted)]
+fn resolved_actor(actor: &str, prefix: &str) -> String {
+    crate_rooted_actor(&without_method_owner(actor), prefix)
+}
+
+/// One claim's actor outcome, from the citing edge found for its actor, if
+/// any, and those of its citing edges its own crate owns.
+#[implements(
+    spec::AFoundEdgeIsMatched,
+    spec::NoInCrateEdgeIsUnjoinableForS2Op,
+    spec::AnUnmatchedInCrateEdgeFailsS2Op
+)]
+fn actor_join<'a>(in_crate: &[&'a ImplEdge], found: Option<&'a ImplEdge>) -> ActorJoin<'a> {
+    match found {
+        Some(edge) => matched_join(edge),
+        None => unmatched_join(in_crate),
+    }
+}
+
+/// The actor outcome of the citing edge found for the actor.
+#[implements(spec::AFoundEdgeIsMatched)]
+fn matched_join(edge: &ImplEdge) -> ActorJoin<'_> {
+    ActorJoin::Matched(edge)
+}
+
+/// The actor outcome where no citing edge was found for the actor: unjoinable
+/// where its own crate owns none of the claim's citing edges, unmatched where
+/// it owns any.
+#[implements(spec::NoInCrateEdgeIsUnjoinableForS2Op, spec::AnUnmatchedInCrateEdgeFailsS2Op)]
+fn unmatched_join<'a>(in_crate: &[&'a ImplEdge]) -> ActorJoin<'a> {
+    if in_crate.is_empty() { ActorJoin::NoInCrateEdge } else { ActorJoin::Unmatched }
+}
+
+/// One claim's actor outcome: none where it names no actor, and otherwise how
+/// its resolved actor compares with the items of its own citing edges.
+#[implements(
+    spec::AnEmptyActorHasNoS2OpLine,
+    spec::AnEdgeCitingAnotherClaimNeverMatchesForThisClaim,
+    spec::S2OpComparesTheActorInItsResolvedForm,
+    spec::AMatchInAnotherCrateStillMatches,
+    spec::TheInCrateTestOnlySplitsUnjoinableFromFinding
+)]
+fn s2_op_join<'a>(claim: &ClaimRow, edges: &'a [ImplEdge], prefix: &str) -> Option<ActorJoin<'a>> {
+    if claim.actor.is_empty() {
+        return None;
+    }
+    let citing: Vec<&ImplEdge> = edges.iter().filter(|edge| cites_claim(edge, claim)).collect();
+    let target = resolved_actor(&claim.actor, prefix);
+    let found = citing.iter().copied().find(|edge| edge.item == target);
+    let in_crate: Vec<&ImplEdge> = citing.iter().copied().filter(|edge| owned_by_crate(&edge.item, prefix)).collect();
+    Some(actor_join(&in_crate, found))
+}
+
+/// A claim's S2-op finding: its line for an unmatched actor, and none for any
+/// other outcome.
+#[implements(spec::OnlyAnUnmatchedActorBecomesAnS2OpFinding)]
+fn s2_op_finding(outcome: Option<ActorJoin>, claim: &ClaimRow) -> Option<String> {
+    match outcome {
+        Some(ActorJoin::Unmatched) => Some(s2_op_finding_text(claim)),
+        _ => None,
+    }
+}
+
+/// A claim's S2-op unjoinable line: its line where its own crate owns none of
+/// its citing edges, and none for any other outcome.
+#[implements(spec::NoInCrateEdgeBecomesAnS2OpUnjoinableLine)]
+fn s2_op_unjoinable(outcome: Option<ActorJoin>, claim: &ClaimRow) -> Option<String> {
+    match outcome {
+        Some(ActorJoin::NoInCrateEdge) => Some(s2_op_unjoinable_text(claim)),
+        _ => None,
+    }
+}
+
+/// The edge a matched actor outcome carries, and none for any other outcome
+/// or for no outcome at all.
+#[implements(spec::OnlyAMatchedActorJoinAnswersItsEdge)]
+fn s2_op_matched(outcome: Option<ActorJoin<'_>>) -> Option<&ImplEdge> {
+    match outcome {
+        Some(ActorJoin::Matched(edge)) => Some(edge),
+        _ => None,
+    }
+}
+
+/// The line of a claim's S2-op finding, naming the claim and its actor.
+#[implements(spec::AnS2OpFindingNamesTheClaimAndActorVerbatim)]
+fn s2_op_finding_text(claim: &ClaimRow) -> String {
+    format!("{}: S2-op: the actor {} does not cite the claim", claim.name, claim.actor)
+}
+
+/// The line of a claim whose actor cannot be joined against any in-crate
+/// implementer, naming the claim and its actor.
+#[implements(spec::AnS2OpUnjoinableLineNamesTheClaimAndActorVerbatim)]
+fn s2_op_unjoinable_text(claim: &ClaimRow) -> String {
+    format!("{}: S2-op: the actor {} cannot be joined against any in-crate implementer", claim.name, claim.actor)
+}
+
+/// Whether a signature's own first parameter — the only position a receiver
+/// is ever written at — is written `Self`.
+#[implements(spec::SelfReceiverWithMatchingOwnerSatisfies, spec::SelfAtALaterPositionDoesNotSatisfy)]
+fn receiver_is_self(signature: &Signature) -> bool {
+    signature.parameters.first().is_some_and(|first| contains_noun(first, "Self"))
+}
+
+/// An owner's own name, comparable to a noun as a parameter's type tokens
+/// are: whitespace removed, cut before its first `<`, and reduced to its last
+/// segment.
+#[implements(spec::AnOwnersWhitespaceAndGenericsAreStrippedBeforeComparing)]
+fn normalized_owner(owner: &str) -> String {
+    let compact: String = owner.chars().filter(|character| !character.is_whitespace()).collect();
+    let (named, _) = compact.split_once('<').unwrap_or((&compact, ""));
+    last_segment(named).to_string()
+}
+
+/// Whether a signature's receiver is `self` and its own owner, normalised,
+/// names `noun`.
+#[implements(spec::SelfReceiverWithMatchingOwnerSatisfies)]
+fn owner_satisfies(signature: &Signature, noun: &str) -> bool {
+    receiver_is_self(signature) && signature.owner.as_deref().is_some_and(|owner| normalized_owner(owner) == noun)
+}
+
+/// Whether a signature satisfies a subject naming `noun`: by a parameter
+/// type, or by a `self` receiver whose owner names it.
+#[implements(spec::ASubjectInAParameterSatisfies)]
+fn subject_satisfied_by(signature: &Signature, noun: &str) -> bool {
+    parameters_carry_noun(signature, noun) || owner_satisfies(signature, noun)
+}
+
+/// Whether one join outcome satisfies a subject naming `noun`; an unjoinable
 /// one has no signature to ask.
-#[implements(spec::AnySatisfyingImplementerIsNoFinding, spec::NoSatisfyingImplementerIsOneFindingForTheClaim)]
+#[implements(
+    spec::AnySatisfyingFallbackImplementerIsNoFinding,
+    spec::NoSatisfyingFallbackImplementerIsOneFindingForTheClaim
+)]
 fn outcome_satisfies(outcome: &JoinOutcome, noun: &str) -> bool {
     match outcome {
         JoinOutcome::Unjoinable(_) => false,
-        JoinOutcome::Signature(signature) => trigger_satisfied_by(signature, noun),
+        JoinOutcome::Signature(signature) => subject_satisfied_by(signature, noun),
     }
 }
 
-/// A claim's S2 finding: none where it is satisfied, its line where not.
-#[implements(spec::AnySatisfyingImplementerIsNoFinding, spec::NoSatisfyingImplementerIsOneFindingForTheClaim)]
-fn s2_finding_line(satisfied: bool, claim: &ClaimRow) -> Option<String> {
-    match satisfied {
-        true => None,
-        false => Some(s2_finding_text(claim)),
+/// The noun a subject names: the enum a variant belongs to, where the last
+/// two segments are both capitalised, and the subject's own last segment
+/// otherwise.
+#[implements(spec::AVariantShapedSubjectNamesItsOwningEnum, spec::ANonVariantSubjectNamesItsOwnLastSegment)]
+fn subject_noun(subject: &str) -> &str {
+    let segments: Vec<&str> = subject.split("::").collect();
+    match segments.as_slice() {
+        [.., owner, variant] if owner.starts_with(char::is_uppercase) && variant.starts_with(char::is_uppercase) => owner,
+        _ => last_segment(subject),
     }
 }
 
-/// The line of a claim's S2 finding.
-#[implements(spec::AnS2FindingNamesTheClaimAndItsTriggerVerbatim)]
-fn s2_finding_text(claim: &ClaimRow) -> String {
-    format!("{}: no implementer carries the trigger {}", claim.name, claim.trigger)
+/// S2-noun for the one edge S2-op matched: an unjoinable join answers only
+/// its own line and no finding, a joined signature whether it satisfies the
+/// subject.
+#[implements(spec::AnUnjoinableActorEdgeReportsOnlyTheUnjoinableLine)]
+fn s2_noun_via_actor(
+    claim: &ClaimRow,
+    edge: &ImplEdge,
+    signatures: &[Signature],
+    root: &Path,
+) -> (Option<String>, Vec<String>) {
+    match join_outcome(join_for(edge, signatures, root), claim, edge) {
+        JoinOutcome::Unjoinable(line) => (None, vec![line]),
+        JoinOutcome::Signature(signature) => {
+            let noun = subject_noun(&claim.subject);
+            (s2_noun_finding_line(subject_satisfied_by(signature, noun), claim, Some(claim.actor.as_str())), Vec::new())
+        }
+    }
 }
 
-/// One claim's S2 finding, if any, and the unjoinable lines of its own citing
-/// edges.
+/// S2-noun for a claim that names no actor: any joined implementer among its
+/// own citing edges may satisfy the subject, and the unjoinable lines are
+/// those of its own citing edges.
 #[implements(
-    spec::EmptyTriggerHasNoS2Finding,
-    spec::AnySatisfyingImplementerIsNoFinding,
-    spec::NoSatisfyingImplementerIsOneFindingForTheClaim,
-    spec::TheReportLinesAreExactlyTheUnjoinableLinesOfTheClaimsOwnCitingEdges
+    spec::AnySatisfyingFallbackImplementerIsNoFinding,
+    spec::NoSatisfyingFallbackImplementerIsOneFindingForTheClaim,
+    spec::TheFallbacksReportLinesAreExactlyTheUnjoinableLinesOfTheClaimsOwnCitingEdges
 )]
-fn s2_finding_for(
+fn s2_noun_fallback(
     claim: &ClaimRow,
     edges: &[ImplEdge],
     signatures: &[Signature],
     root: &Path,
 ) -> (Option<String>, Vec<String>) {
-    if claim.trigger.is_empty() {
-        return (None, Vec::new());
-    }
-    let noun = last_segment(&claim.trigger);
+    let noun = subject_noun(&claim.subject);
     let outcomes: Vec<JoinOutcome> = edges
         .iter()
         .filter(|edge| cites_claim(edge, claim))
         .map(|edge| join_outcome(join_for(edge, signatures, root), claim, edge))
         .collect();
     let satisfied = outcomes.iter().any(|outcome| outcome_satisfies(outcome, noun));
-    (s2_finding_line(satisfied, claim), outcomes.iter().filter_map(unjoinable_line_of).collect())
+    (s2_noun_finding_line(satisfied, claim, None), outcomes.iter().filter_map(unjoinable_line_of).collect())
 }
 
-/// One crate's S2 findings and unjoinable lines, over its own claims and
-/// edges.
+/// A claim's S2-noun finding: none where its subject is satisfied, its line
+/// where not.
+#[implements(spec::OnlyAnUnsatisfiedSubjectBecomesAnS2NounFinding)]
+fn s2_noun_finding_line(satisfied: bool, claim: &ClaimRow, actor: Option<&str>) -> Option<String> {
+    match satisfied {
+        true => None,
+        false => Some(s2_noun_finding_text(claim, actor)),
+    }
+}
+
+/// The line of a claim's S2-noun finding, naming the claim, its subject, and
+/// the actor where one was read.
+#[implements(spec::AnS2NounFindingNamesTheClaimAndSubjectVerbatim)]
+fn s2_noun_finding_text(claim: &ClaimRow, actor: Option<&str>) -> String {
+    match actor {
+        Some(actor) => format!(
+            "{}: S2-noun: the subject {} is in none of {actor}'s parameter or receiver types",
+            claim.name, claim.subject
+        ),
+        None => format!(
+            "{}: S2-noun: the subject {} is in none of its implementers' parameter or receiver types",
+            claim.name, claim.subject
+        ),
+    }
+}
+
+/// One claim's S2-noun finding and unjoinable lines: nothing for an empty
+/// subject, the fallback where it names no actor, the matched edge's own
+/// signature where S2-op matched one, and nothing where S2-op matched none.
+#[implements(
+    spec::AnEmptySubjectHasNoS2NounLine,
+    spec::S2NounFallsBackWhenNoActor,
+    spec::S2NounReadsTheMatchedEdgesSignatureWhenTheActorMatched,
+    spec::S2NounSkipsWhereS2OpMatchedNoEdge
+)]
+fn s2_noun_lines(
+    claim: &ClaimRow,
+    op: Option<ActorJoin>,
+    edges: &[ImplEdge],
+    signatures: &[Signature],
+    root: &Path,
+) -> (Option<String>, Vec<String>) {
+    if claim.subject.is_empty() {
+        return (None, Vec::new());
+    }
+    if op.is_none() {
+        return s2_noun_fallback(claim, edges, signatures, root);
+    }
+    match s2_op_matched(op) {
+        Some(edge) => s2_noun_via_actor(claim, edge, signatures, root),
+        None => (None, Vec::new()),
+    }
+}
+
+/// One claim's S2 findings and unjoinable lines: each half's finding, if any,
+/// and each half's unjoinable lines, carried together.
+#[implements(spec::S2LinesForCarriesEachHalfsFinding, spec::S2LinesForCarriesEachHalfsUnjoinableLines)]
+fn s2_lines_for(
+    claim: &ClaimRow,
+    edges: &[ImplEdge],
+    signatures: &[Signature],
+    prefix: &str,
+    root: &Path,
+) -> (Vec<String>, Vec<String>) {
+    let op = s2_op_join(claim, edges, prefix);
+    let (op_finding, op_unjoinable) = (s2_op_finding(op, claim), s2_op_unjoinable(op, claim));
+    let (noun_finding, noun_unjoinable) = s2_noun_lines(claim, op, edges, signatures, root);
+    (op_finding.into_iter().chain(noun_finding).collect(), op_unjoinable.into_iter().chain(noun_unjoinable).collect())
+}
+
+/// One crate's S2-op and S2-noun findings and unjoinable lines, over its own
+/// claims and edges.
 fn outcome_of(project: &Project, crate_: &shape_report::Crate) -> Result<Outcome, String> {
     let root = project.root()?;
     let prefix = crate_module_prefix(&crate_.name);
     let (impls, claims) = parse_dump_lines(&dump(project, &crate_.name)?);
     let signatures = lid_rs_shape::signatures(&crate_.root);
     let edges: Vec<ImplEdge> = impls.into_iter().filter(|edge| owned_by_crate(&edge.spec, &prefix)).collect();
-    let per_claim: Vec<(Option<String>, Vec<String>)> = claims
+    let per_claim: Vec<(Vec<String>, Vec<String>)> = claims
         .iter()
         .filter(|claim| owned_by_crate(&claim.name, &prefix))
-        .map(|claim| s2_finding_for(claim, &edges, &signatures, &root))
+        .map(|claim| s2_lines_for(claim, &edges, &signatures, &prefix, &root))
         .collect();
     Ok(Outcome {
-        s2: per_claim.iter().filter_map(|(finding, _)| finding.clone()).collect(),
+        s2: per_claim.iter().flat_map(|(findings, _)| findings).cloned().collect(),
         unjoinable: per_claim.into_iter().flat_map(|(_, lines)| lines).collect(),
     })
 }
@@ -478,6 +745,18 @@ mod tests {
     //! claim, a signature matching on the file but not the name and on the name
     //! but not the file, a type token that holds the noun only as a substring,
     //! and both levels at a zero and a nonzero total.
+    //!
+    //! For S2-op: an actor rooted at `crate::` and one that is not, a method's
+    //! capitalised owner segment and a lower-case module before the function,
+    //! an actor its own edge matches and one no edge matches, an edge citing
+    //! another claim whose item equals the actor, a match in another crate, a
+    //! derive-shaped actor whose citing edges all lie in another crate, and an
+    //! empty actor. For S2-noun: the subject in a parameter and only as a
+    //! substring of one, the subject through a `self` receiver's owner, `Self`
+    //! at a later position, a subject absent from every parameter, a
+    //! variant-shaped subject and one that is not, an empty subject, the
+    //! fallback with and without a satisfying implementer, an actor edge that
+    //! joins no single signature, and an actor that matched no edge.
 
     use std::path::PathBuf;
 
@@ -490,15 +769,23 @@ mod tests {
 
     /// The synthetic workspace root every signature below is read under.
     const ROOT: &str = "/ws";
+    /// The module prefix of the synthetic crate `app`, every claim below being
+    /// rooted at it.
+    const PREFIX: &str = "app";
     /// The workspace-relative file the `login` implementer is cited from.
     const FILE: &str = "app/src/auth/mod.rs";
     /// A second workspace-relative file.
     const OTHER_FILE: &str = "app/src/store/mod.rs";
+    /// A file of the companion crate `app-macros`, whose items are rooted at
+    /// `app_macros`, not at [`PREFIX`].
+    const MACRO_FILE: &str = "app-macros/src/lib.rs";
     /// The claim most fixtures are about.
     const REJECTS: &str = "app::auth::spec::Rejects";
     /// A second claim of the same crate, cited by edges that must not count.
     const KEEPS: &str = "app::store::spec::Keeps";
-    /// A trigger naming a noun type, by its full link path.
+    /// An actor naming the `login` implementer, by its full link path.
+    const LOGIN: &str = "crate::auth::login";
+    /// A subject naming a noun type, by its full link path.
     const CREDENTIALS: &str = "crate::auth::Credentials";
 
     /// The synthetic workspace root, as a path.
@@ -506,9 +793,9 @@ mod tests {
         Path::new(ROOT)
     }
 
-    /// A claim row with that name and trigger.
-    fn claim(name: &str, trigger: &str) -> ClaimRow {
-        ClaimRow { name: name.to_string(), trigger: trigger.to_string() }
+    /// A claim row with that name, actor and subject.
+    fn claim(name: &str, actor: &str, subject: &str) -> ClaimRow {
+        ClaimRow { name: name.to_string(), actor: actor.to_string(), subject: subject.to_string() }
     }
 
     /// An edge citing `spec` from `item`, declared in the workspace-relative
@@ -527,6 +814,13 @@ mod tests {
             returns: None,
             owner: None,
         }
+    }
+
+    /// The signature of `function`, a method of `owner` — written as `syn`'s
+    /// printer spaces it — read from the workspace-relative `file` under
+    /// [`ROOT`], with those parameter types, a receiver's among them.
+    fn method(file: &str, owner: &str, function: &str, parameters: &[&str]) -> Signature {
+        Signature { owner: Some(owner.to_string()), ..signature(file, function, parameters) }
     }
 
     /// Owned copies of `values`.
@@ -621,21 +915,34 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::AClaimLineParsesItsNameAndTrigger)]
-    fn a_claim_line_parses_its_name_and_trigger() {
-        let output = "LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Credentials\t-> Result<(), String>\t-> Option<{object}>\n\
-                      LID-DUMP\tCLAIM\tapp::store::spec::Free\t\t\n\
-                      LID-DUMP\tCLAIM\tapp::store::spec::Keeps\tfail\tcrate::shape::classify\n";
+    #[validates(spec::AClaimLineParsesItsNameActorAndSubject)]
+    fn a_claim_line_parses_its_name_actor_and_subject() {
+        let output = "LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Password\tcrate::auth::login\tcrate::auth::Credentials\n\
+                      LID-DUMP\tCLAIM\tapp::store::spec::Keeps\tsave\tcrate::store::Record\tcrate::store::Store::save\tcrate::store::Store\t-> Result<(), String>\n\
+                      LID-DUMP\tCLAIM\tapp::store::spec::Answers\tanswer\t\t\t\t-> Option<{object}>\t-> Result<{object}, _>\n";
         assert_eq!(
             parse_dump_lines(output),
             (
                 Vec::new(),
                 vec![
-                    claim(REJECTS, CREDENTIALS),
-                    claim("app::store::spec::Free", ""),
-                    claim(KEEPS, "crate::shape::classify"),
+                    claim(REJECTS, LOGIN, CREDENTIALS),
+                    claim(KEEPS, "crate::store::Store::save", "crate::store::Store"),
+                    claim("app::store::spec::Answers", "", ""),
                 ],
             ),
+        );
+    }
+
+    #[test]
+    #[validates(spec::AClaimLineTooShortToCarryActorAndSubjectIsIgnored)]
+    fn a_claim_line_too_short_to_carry_actor_and_subject_is_ignored() {
+        assert_eq!(
+            [
+                claim_row_in("LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Password"),
+                claim_row_in("LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Password\t-> Result<(), String>"),
+                claim_row_in("LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Password\tcrate::auth::login\tcrate::auth::Credentials"),
+            ],
+            [None, None, Some(claim(REJECTS, LOGIN, CREDENTIALS))],
         );
     }
 
@@ -646,7 +953,7 @@ mod tests {
                       LID-DUMP\tSPEC\tapp::auth::spec::Rejects\tapp/src/auth/spec.rs\t12\n\
                       LID-DUMP\tIMPL\tapp::auth::spec::Rejects\tapp::auth::login\tapp/src/auth/mod.rs\n\
                       LID-DUMP\tVALID\tapp::store::spec::Keeps\tapp::store::tests::keeps\tapp/src/store/mod.rs\n\
-                      LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Credentials\n\
+                      LID-DUMP\tCLAIM\tapp::auth::spec::Rejects\treturn\tcrate::auth::Credentials\tcrate::auth::login\tcrate::auth::Credentials\n\
                       LID-DUMP\tIMPL\tapp::auth::spec::Rejects\tapp::auth::login\n\
                       LID-DUMP\tIMPL\tapp::auth::spec::Rejects\tapp::auth::login\tapp/src/auth/mod.rs\textra\n\
                       LID-DUMP\tCLAIM\tapp::store::spec::Keeps\tfail\n\
@@ -654,7 +961,7 @@ mod tests {
                       test intent_graph::registry_dump_for_tooling ... ok\n";
         assert_eq!(
             parse_dump_lines(output),
-            (vec![edge(REJECTS, "app::auth::login", FILE)], vec![claim(REJECTS, CREDENTIALS)]),
+            (vec![edge(REJECTS, "app::auth::login", FILE)], vec![claim(REJECTS, LOGIN, CREDENTIALS)]),
         );
     }
 
@@ -739,7 +1046,7 @@ mod tests {
     #[test]
     #[validates(spec::AZeroOrMultipleJoinIsReportedNotChecked)]
     fn a_zero_or_multiple_join_is_reported_not_checked() {
-        let row = claim(REJECTS, CREDENTIALS);
+        let row = claim(REJECTS, LOGIN, CREDENTIALS);
         let cited = edge(REJECTS, "app::auth::login", FILE);
         let joined = signature(FILE, "login", &["&Credentials"]);
         assert_eq!(
@@ -757,11 +1064,11 @@ mod tests {
     #[validates(spec::AZeroMatchNamesTheClaimAndEdgeVerbatim)]
     fn a_zero_match_names_the_claim_and_edge_verbatim() {
         assert_eq!(
-            unjoinable_zero(&claim(REJECTS, CREDENTIALS), &edge(REJECTS, "app::auth::login", FILE)),
+            unjoinable_zero(&claim(REJECTS, LOGIN, CREDENTIALS), &edge(REJECTS, "app::auth::login", FILE)),
             JoinOutcome::Unjoinable("app::auth::spec::Rejects: app::auth::login matches no signature".to_string()),
         );
         assert_eq!(
-            unjoinable_zero(&claim(KEEPS, ""), &edge(KEEPS, "app::store::save", OTHER_FILE)),
+            unjoinable_zero(&claim(KEEPS, "", ""), &edge(KEEPS, "app::store::save", OTHER_FILE)),
             JoinOutcome::Unjoinable("app::store::spec::Keeps: app::store::save matches no signature".to_string()),
         );
     }
@@ -770,11 +1077,11 @@ mod tests {
     #[validates(spec::AMultipleMatchNamesTheClaimEdgeAndCountVerbatim)]
     fn a_multiple_match_names_the_claim_edge_and_count_verbatim() {
         assert_eq!(
-            unjoinable_many(&claim(REJECTS, CREDENTIALS), &edge(REJECTS, "app::auth::login", FILE), 2),
+            unjoinable_many(&claim(REJECTS, LOGIN, CREDENTIALS), &edge(REJECTS, "app::auth::login", FILE), 2),
             JoinOutcome::Unjoinable("app::auth::spec::Rejects: app::auth::login matches 2 signatures, ambiguous".to_string()),
         );
         assert_eq!(
-            unjoinable_many(&claim(KEEPS, ""), &edge(KEEPS, "app::store::save", OTHER_FILE), 7),
+            unjoinable_many(&claim(KEEPS, "", ""), &edge(KEEPS, "app::store::save", OTHER_FILE), 7),
             JoinOutcome::Unjoinable("app::store::spec::Keeps: app::store::save matches 7 signatures, ambiguous".to_string()),
         );
     }
@@ -793,7 +1100,7 @@ mod tests {
     #[test]
     #[validates(spec::AnEdgeJoinsForAClaimOnlyWhenItCitesThatClaim)]
     fn an_edge_joins_for_a_claim_only_when_it_cites_that_claim() {
-        let row = claim(REJECTS, CREDENTIALS);
+        let row = claim(REJECTS, LOGIN, CREDENTIALS);
         assert_eq!(
             [
                 cites_claim(&edge(REJECTS, "app::auth::login", FILE), &row),
@@ -804,7 +1111,7 @@ mod tests {
         );
     }
 
-    // ---- What a trigger names -----------------------------------------------------
+    // ---- What a subject names -----------------------------------------------------
 
     #[test]
     #[validates(spec::AWholeTokenMatchIsRequiredNotASubstring)]
@@ -823,77 +1130,465 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::OwnFunctionNameEqualToNounSatisfies)]
-    fn own_function_name_equal_to_noun_satisfies() {
-        let parameters = &["&CredentialsStore", "u32"];
+    #[validates(spec::ASubjectInAParameterSatisfies)]
+    fn a_subject_in_a_parameter_satisfies() {
         assert_eq!(
             [
-                trigger_satisfied_by(&signature(FILE, "classify", parameters), "classify"),
-                trigger_satisfied_by(&signature(FILE, "classify_all", parameters), "classify"),
-                trigger_satisfied_by(&signature(FILE, "reclassify", &[]), "classify"),
+                subject_satisfied_by(&signature(FILE, "login", &["&Credentials"]), "Credentials"),
+                subject_satisfied_by(&signature(FILE, "login", &["u32", "Option<Credentials>"]), "Credentials"),
+                subject_satisfied_by(&signature(FILE, "login", &["&CredentialsStore", "u32"]), "Credentials"),
             ],
-            [true, false, false],
+            [true, true, false],
         );
     }
 
     #[test]
-    #[validates(spec::NounInAParameterSatisfies)]
-    fn noun_in_a_parameter_satisfies() {
+    #[validates(spec::ASubjectAbsentFromEveryParameterAnswersFalse)]
+    fn a_subject_absent_from_every_parameter_answers_false() {
         assert_eq!(
             [
-                trigger_satisfied_by(&signature(FILE, "login", &["&Credentials"]), "Credentials"),
-                trigger_satisfied_by(&signature(FILE, "login", &["u32", "Option<Credentials>"]), "Credentials"),
-                trigger_satisfied_by(&signature(FILE, "login", &["&CredentialsStore", "u32"]), "Credentials"),
-                trigger_satisfied_by(&signature(FILE, "login", &[]), "Credentials"),
+                parameters_carry_noun(&signature(FILE, "login", &[]), "Credentials"),
+                parameters_carry_noun(&signature(FILE, "login", &["u32", "&str"]), "Credentials"),
+                parameters_carry_noun(&method(FILE, "Credentials", "check", &["& Self", "u32"]), "Credentials"),
+                parameters_carry_noun(&signature(FILE, "login", &["u32", "&Credentials"]), "Credentials"),
             ],
-            [true, true, false, false],
+            [false, false, false, true],
         );
     }
 
-    // ---- S2: at most one finding per claim ----------------------------------------
-
     #[test]
-    #[validates(spec::EmptyTriggerHasNoS2Finding)]
-    fn empty_trigger_has_no_s2_finding() {
-        let edges = [edge(REJECTS, "app::auth::login", FILE), edge(REJECTS, "app::auth::logout", FILE)];
-        let signatures = [signature(FILE, "logout", &[]), signature(FILE, "logout", &["u32"])];
-        assert_eq!(s2_finding_for(&claim(REJECTS, ""), &edges, &signatures, root()), (None, Vec::new()));
+    #[validates(spec::SelfReceiverWithMatchingOwnerSatisfies)]
+    fn self_receiver_with_matching_owner_satisfies() {
+        // A receiver taken by value and a first parameter typed `Self` on a
+        // function with no receiver both read `Self` at position one: the
+        // second fixture is either, and satisfies as either.
+        assert_eq!(
+            [
+                owner_satisfies(&method(FILE, "Credentials", "check", &["& Self", "u32"]), "Credentials"),
+                owner_satisfies(&method(FILE, "crate :: auth :: Credentials", "into_token", &["Self"]), "Credentials"),
+                owner_satisfies(&method(FILE, "Credentials < 'a >", "rotate", &["& mut Self"]), "Credentials"),
+                owner_satisfies(&method(FILE, "Credentials", "merge", &["u32", "Self"]), "Credentials"),
+                owner_satisfies(&method(FILE, "Store", "check", &["& Self", "u32"]), "Credentials"),
+            ],
+            [true, true, true, false, false],
+        );
     }
 
     #[test]
-    #[validates(spec::AnySatisfyingImplementerIsNoFinding)]
-    fn any_satisfying_implementer_is_no_finding() {
+    #[validates(spec::SelfAtALaterPositionDoesNotSatisfy)]
+    fn self_at_a_later_position_does_not_satisfy() {
+        assert_eq!(
+            [
+                receiver_is_self(&method(FILE, "Credentials", "merge", &["u32", "Self"])),
+                receiver_is_self(&method(FILE, "Credentials", "merge", &["&Credentials", "& Self"])),
+                receiver_is_self(&method(FILE, "Credentials", "merge", &["&SelfRef", "Self"])),
+                receiver_is_self(&method(FILE, "Credentials", "merge", &["& Self", "Self"])),
+            ],
+            [false, false, false, true],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnOwnersWhitespaceAndGenericsAreStrippedBeforeComparing)]
+    fn an_owners_whitespace_and_generics_are_stripped_before_comparing() {
+        assert_eq!(
+            [
+                normalized_owner("Report"),
+                normalized_owner("Returned < 'a >"),
+                normalized_owner("crate :: m :: Foo"),
+                normalized_owner("crate :: m :: Wrapper < crate :: n :: Inner >"),
+            ],
+            ["Report", "Returned", "Foo", "Wrapper"],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AVariantShapedSubjectNamesItsOwningEnum)]
+    fn a_variant_shaped_subject_names_its_owning_enum() {
+        assert_eq!(
+            [subject_noun("crate::conformance::Level::Warn"), subject_noun("crate::auth::Outcome::Rejected")],
+            ["Level", "Outcome"],
+        );
+    }
+
+    #[test]
+    #[validates(spec::ANonVariantSubjectNamesItsOwnLastSegment)]
+    fn a_non_variant_subject_names_its_own_last_segment() {
+        assert_eq!(
+            [subject_noun(CREDENTIALS), subject_noun("Credentials"), subject_noun("crate::store::Store::save")],
+            ["Credentials", "Credentials", "save"],
+        );
+    }
+
+    // ---- The actor, in the form an edge's item takes ------------------------------
+
+    #[test]
+    #[validates(spec::ALeadingCrateBecomesTheClaimsOwnCrate)]
+    fn a_leading_crate_becomes_the_claims_own_crate() {
+        assert_eq!(
+            [crate_rooted_actor(LOGIN, PREFIX), crate_rooted_actor("crate::project::Project::setting_node", "cargo_lid_rs")],
+            ["app::auth::login", "cargo_lid_rs::project::Project::setting_node"],
+        );
+    }
+
+    #[test]
+    #[validates(spec::ANonCrateRootedActorIsUnchanged)]
+    fn a_non_crate_rooted_actor_is_unchanged() {
+        assert_eq!(
+            [
+                crate_rooted_actor("app_macros::expand::rejects", PREFIX),
+                crate_rooted_actor("crates::auth::login", PREFIX),
+                crate_rooted_actor("app::crate::login", PREFIX),
+            ],
+            ["app_macros::expand::rejects", "crates::auth::login", "app::crate::login"],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AMethodActorsCapitalisedOwnerSegmentIsDropped)]
+    fn a_method_actors_capitalised_owner_segment_is_dropped() {
+        assert_eq!(
+            [
+                without_method_owner("cargo_lid_rs::project::Project::setting_node"),
+                without_method_owner("app::mutants::GroupOutcome::is_vacuous"),
+            ],
+            ["cargo_lid_rs::project::setting_node", "app::mutants::is_vacuous"],
+        );
+    }
+
+    #[test]
+    #[validates(spec::ALowerCaseSecondToLastSegmentIsUnchanged)]
+    fn a_lower_case_second_to_last_segment_is_unchanged() {
+        assert_eq!(
+            [
+                without_method_owner("app::mutants::is_vacuous"),
+                without_method_owner("app::auth::Credentials"),
+                without_method_owner("app::Outer::inner::run"),
+            ],
+            ["app::mutants::is_vacuous", "app::auth::Credentials", "app::Outer::inner::run"],
+        );
+    }
+
+    #[test]
+    #[validates(spec::TheResolvedActorIsMethodOwnerStrippedThenCrateRooted)]
+    fn the_resolved_actor_is_method_owner_stripped_then_crate_rooted() {
+        // The last fixture is the one input the two compositions answer
+        // differently: `crate::run` under the capitalised prefix `App`.
+        // Stripped first, `crate` is lower-case and stays, then becomes `App`;
+        // rooted first, `App` would then be dropped as a method's owner.
+        assert_eq!(
+            [
+                resolved_actor("crate::project::Project::setting_node", "cargo_lid_rs"),
+                resolved_actor(LOGIN, PREFIX),
+                resolved_actor("app_macros::expand::Rejects::derive", PREFIX),
+                resolved_actor("crate::run", "App"),
+            ],
+            ["cargo_lid_rs::project::setting_node", "app::auth::login", "app_macros::expand::derive", "App::run"],
+        );
+    }
+
+    // ---- S2-op: the actor among the claim's own citing edges ----------------------
+
+    #[test]
+    #[validates(spec::AFoundEdgeIsMatched)]
+    fn a_found_edge_is_matched() {
+        let login = edge(REJECTS, "app::auth::login", FILE);
+        let check = edge(REJECTS, "app::auth::check", FILE);
+        let derive = edge(REJECTS, "app_macros::outcome::derive", MACRO_FILE);
+        assert_eq!(actor_join(&[&check, &login], Some(&login)), ActorJoin::Matched(&login));
+        assert_eq!(actor_join(&[], Some(&derive)), ActorJoin::Matched(&derive));
+    }
+
+    #[test]
+    #[validates(spec::NoInCrateEdgeIsUnjoinableForS2Op)]
+    fn no_in_crate_edge_is_unjoinable_for_s2_op() {
+        assert_eq!(actor_join(&[], None), ActorJoin::NoInCrateEdge);
+    }
+
+    #[test]
+    #[validates(spec::AnUnmatchedInCrateEdgeFailsS2Op)]
+    fn an_unmatched_in_crate_edge_fails_s2_op() {
+        let login = edge(REJECTS, "app::auth::login", FILE);
+        let check = edge(REJECTS, "app::auth::check", FILE);
+        assert_eq!(actor_join(&[&check], None), ActorJoin::Unmatched);
+        assert_eq!(actor_join(&[&check, &login], None), ActorJoin::Unmatched);
+    }
+
+    #[test]
+    #[validates(spec::AnEmptyActorHasNoS2OpLine)]
+    fn an_empty_actor_has_no_s2_op_line() {
+        let edges = [edge(REJECTS, "app::auth::login", FILE), edge(REJECTS, "app::auth::check", FILE)];
+        assert_eq!(s2_op_join(&claim(REJECTS, "", CREDENTIALS), &edges, PREFIX), None);
+        assert_eq!(s2_op_join(&claim(REJECTS, LOGIN, CREDENTIALS), &edges, PREFIX), Some(ActorJoin::Matched(&edges[0])));
+    }
+
+    #[test]
+    #[validates(spec::AnEdgeCitingAnotherClaimNeverMatchesForThisClaim)]
+    fn an_edge_citing_another_claim_never_matches_for_this_claim() {
+        let edges = [edge(KEEPS, "app::auth::login", FILE), edge(REJECTS, "app::auth::check", FILE)];
+        assert_eq!(s2_op_join(&claim(REJECTS, LOGIN, CREDENTIALS), &edges, PREFIX), Some(ActorJoin::Unmatched));
+        assert_eq!(s2_op_join(&claim(KEEPS, LOGIN, ""), &edges, PREFIX), Some(ActorJoin::Matched(&edges[0])));
+    }
+
+    #[test]
+    #[validates(spec::S2OpComparesTheActorInItsResolvedForm)]
+    fn s2_op_compares_the_actor_in_its_resolved_form() {
         let edges = [
-            edge(REJECTS, "app::auth::lookup", FILE),
+            edge(REJECTS, "app::auth::check", FILE),
             edge(REJECTS, "app::auth::login", FILE),
-            edge("app::shape::spec::Reads", "app::shape::classify", OTHER_FILE),
+            edge(KEEPS, "app::store::save", OTHER_FILE),
         ];
-        let signatures = [
-            signature(FILE, "lookup", &["&CredentialsStore"]),
-            signature(FILE, "login", &["&Credentials"]),
-            signature(OTHER_FILE, "classify", &["&str"]),
-        ];
-        assert_eq!(s2_finding_for(&claim(REJECTS, CREDENTIALS), &edges, &signatures, root()), (None, Vec::new()));
+        let as_written = [edge(REJECTS, LOGIN, FILE), edge(REJECTS, "app::auth::check", FILE)];
+        assert_eq!(s2_op_join(&claim(REJECTS, LOGIN, CREDENTIALS), &edges, PREFIX), Some(ActorJoin::Matched(&edges[1])));
         assert_eq!(
-            s2_finding_for(&claim("app::shape::spec::Reads", "crate::shape::classify"), &edges, &signatures, root()),
+            s2_op_join(&claim(KEEPS, "crate::store::Store::save", "crate::store::Store"), &edges, PREFIX),
+            Some(ActorJoin::Matched(&edges[2])),
+        );
+        assert_eq!(s2_op_join(&claim(REJECTS, LOGIN, CREDENTIALS), &as_written, PREFIX), Some(ActorJoin::Unmatched));
+    }
+
+    #[test]
+    #[validates(spec::AMatchInAnotherCrateStillMatches)]
+    fn a_match_in_another_crate_still_matches() {
+        let actor = "app_macros::expand::rejects";
+        let alone = [edge(REJECTS, actor, MACRO_FILE)];
+        let beside_an_in_crate_edge = [edge(REJECTS, "app::auth::check", FILE), edge(REJECTS, actor, MACRO_FILE)];
+        assert_eq!(s2_op_join(&claim(REJECTS, actor, CREDENTIALS), &alone, PREFIX), Some(ActorJoin::Matched(&alone[0])));
+        assert_eq!(
+            s2_op_join(&claim(REJECTS, actor, CREDENTIALS), &beside_an_in_crate_edge, PREFIX),
+            Some(ActorJoin::Matched(&beside_an_in_crate_edge[1])),
+        );
+    }
+
+    #[test]
+    #[validates(spec::TheInCrateTestOnlySplitsUnjoinableFromFinding)]
+    fn the_in_crate_test_only_splits_unjoinable_from_finding() {
+        let row = claim(REJECTS, "crate::Outcome", CREDENTIALS);
+        let only_elsewhere = [edge(REJECTS, "app_macros::outcome::derive", MACRO_FILE), edge(KEEPS, "app::store::save", OTHER_FILE)];
+        let one_in_crate = [edge(REJECTS, "app_macros::outcome::derive", MACRO_FILE), edge(REJECTS, "app::auth::check", FILE)];
+        assert_eq!(s2_op_join(&row, &only_elsewhere, PREFIX), Some(ActorJoin::NoInCrateEdge));
+        assert_eq!(s2_op_join(&row, &one_in_crate, PREFIX), Some(ActorJoin::Unmatched));
+    }
+
+    #[test]
+    #[validates(spec::OnlyAMatchedActorJoinAnswersItsEdge)]
+    fn only_a_matched_actor_join_answers_its_edge() {
+        let cited = edge(REJECTS, "app::auth::login", FILE);
+        assert_eq!(
+            [
+                s2_op_matched(Some(ActorJoin::Matched(&cited))),
+                s2_op_matched(Some(ActorJoin::Unmatched)),
+                s2_op_matched(Some(ActorJoin::NoInCrateEdge)),
+                s2_op_matched(None),
+            ],
+            [Some(&cited), None, None, None],
+        );
+    }
+
+    #[test]
+    #[validates(spec::OnlyAnUnmatchedActorBecomesAnS2OpFinding)]
+    fn only_an_unmatched_actor_becomes_an_s2_op_finding() {
+        let row = claim(REJECTS, LOGIN, CREDENTIALS);
+        let cited = edge(REJECTS, "app::auth::login", FILE);
+        assert_eq!(
+            [
+                s2_op_finding(Some(ActorJoin::Unmatched), &row),
+                s2_op_finding(Some(ActorJoin::NoInCrateEdge), &row),
+                s2_op_finding(Some(ActorJoin::Matched(&cited)), &row),
+                s2_op_finding(None, &row),
+            ],
+            [Some("app::auth::spec::Rejects: S2-op: the actor crate::auth::login does not cite the claim".to_string()), None, None, None],
+        );
+    }
+
+    #[test]
+    #[validates(spec::NoInCrateEdgeBecomesAnS2OpUnjoinableLine)]
+    fn no_in_crate_edge_becomes_an_s2_op_unjoinable_line() {
+        let row = claim(REJECTS, "crate::Outcome", CREDENTIALS);
+        let cited = edge(REJECTS, "app_macros::outcome::derive", MACRO_FILE);
+        assert_eq!(
+            [
+                s2_op_unjoinable(Some(ActorJoin::Unmatched), &row),
+                s2_op_unjoinable(Some(ActorJoin::NoInCrateEdge), &row),
+                s2_op_unjoinable(Some(ActorJoin::Matched(&cited)), &row),
+                s2_op_unjoinable(None, &row),
+            ],
+            [
+                None,
+                Some("app::auth::spec::Rejects: S2-op: the actor crate::Outcome cannot be joined against any in-crate implementer".to_string()),
+                None,
+                None,
+            ],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnS2OpFindingNamesTheClaimAndActorVerbatim)]
+    fn an_s2_op_finding_names_the_claim_and_actor_verbatim() {
+        assert_eq!(
+            [
+                s2_op_finding_text(&claim(REJECTS, LOGIN, CREDENTIALS)),
+                s2_op_finding_text(&claim(KEEPS, "crate::store::Store::save", "crate::store::Store")),
+            ],
+            [
+                "app::auth::spec::Rejects: S2-op: the actor crate::auth::login does not cite the claim",
+                "app::store::spec::Keeps: S2-op: the actor crate::store::Store::save does not cite the claim",
+            ],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnS2OpUnjoinableLineNamesTheClaimAndActorVerbatim)]
+    fn an_s2_op_unjoinable_line_names_the_claim_and_actor_verbatim() {
+        assert_eq!(
+            [
+                s2_op_unjoinable_text(&claim(REJECTS, "crate::Outcome", CREDENTIALS)),
+                s2_op_unjoinable_text(&claim(KEEPS, "crate::validates", "")),
+            ],
+            [
+                "app::auth::spec::Rejects: S2-op: the actor crate::Outcome cannot be joined against any in-crate implementer",
+                "app::store::spec::Keeps: S2-op: the actor crate::validates cannot be joined against any in-crate implementer",
+            ],
+        );
+    }
+
+    // ---- S2-noun: the subject against the actor's own signature -------------------
+
+    #[test]
+    #[validates(spec::AnEmptySubjectHasNoS2NounLine)]
+    fn an_empty_subject_has_no_s2_noun_line() {
+        let edges = [edge(REJECTS, "app::auth::login", FILE)];
+        let signatures = [signature(FILE, "logout", &["u32"])];
+        assert_eq!(s2_noun_lines(&claim(REJECTS, "", ""), None, &edges, &signatures, root()), (None, Vec::new()));
+        assert_eq!(
+            s2_noun_lines(&claim(REJECTS, LOGIN, ""), Some(ActorJoin::Matched(&edges[0])), &edges, &signatures, root()),
             (None, Vec::new()),
         );
     }
 
     #[test]
-    #[validates(spec::NoSatisfyingImplementerIsOneFindingForTheClaim)]
-    fn no_satisfying_implementer_is_one_finding_for_the_claim() {
-        let finding = "app::auth::spec::Rejects: no implementer carries the trigger crate::auth::Credentials";
-        let row = claim(REJECTS, CREDENTIALS);
+    #[validates(spec::S2NounFallsBackWhenNoActor)]
+    fn s2_noun_falls_back_when_no_actor() {
+        let row = claim(REJECTS, "", CREDENTIALS);
+        let unsatisfied = [edge(REJECTS, "app::auth::lookup", FILE), edge(REJECTS, "app::auth::logout", FILE)];
+        let satisfied = [
+            edge(REJECTS, "app::auth::lookup", FILE),
+            edge(REJECTS, "app::auth::logout", FILE),
+            edge(REJECTS, "app::auth::login", FILE),
+        ];
+        let signatures = [signature(FILE, "lookup", &["&CredentialsStore"]), signature(FILE, "login", &["&Credentials"])];
+        let unjoinable = strings(&["app::auth::spec::Rejects: app::auth::logout matches no signature"]);
+        assert_eq!(
+            s2_noun_lines(&row, None, &unsatisfied, &signatures, root()),
+            (
+                Some(
+                    "app::auth::spec::Rejects: S2-noun: the subject crate::auth::Credentials is in none of its implementers' parameter or receiver types"
+                        .to_string(),
+                ),
+                unjoinable.clone(),
+            ),
+        );
+        assert_eq!(s2_noun_lines(&row, None, &satisfied, &signatures, root()), (None, unjoinable));
+    }
+
+    #[test]
+    #[validates(spec::S2NounReadsTheMatchedEdgesSignatureWhenTheActorMatched)]
+    fn s2_noun_reads_the_matched_edges_signature_when_the_actor_matched() {
+        let edges = [
+            edge(REJECTS, "app::auth::login", FILE),
+            edge(REJECTS, "app::auth::lookup", FILE),
+            edge(REJECTS, "app::auth::logout", FILE),
+        ];
+        let signatures = [signature(FILE, "login", &["u32"]), signature(FILE, "lookup", &["&Credentials"])];
+        assert_eq!(
+            s2_noun_lines(&claim(REJECTS, LOGIN, CREDENTIALS), Some(ActorJoin::Matched(&edges[0])), &edges, &signatures, root()),
+            (
+                Some(
+                    "app::auth::spec::Rejects: S2-noun: the subject crate::auth::Credentials is in none of crate::auth::login's parameter or receiver types"
+                        .to_string(),
+                ),
+                Vec::new(),
+            ),
+        );
+        let saves = [edge(KEEPS, "app::store::save", OTHER_FILE)];
+        let receiver = [method(OTHER_FILE, "Store", "save", &["& Self", "Record"])];
+        assert_eq!(
+            s2_noun_lines(
+                &claim(KEEPS, "crate::store::Store::save", "crate::store::Store"),
+                Some(ActorJoin::Matched(&saves[0])),
+                &saves,
+                &receiver,
+                root(),
+            ),
+            (None, Vec::new()),
+        );
+    }
+
+    #[test]
+    #[validates(spec::S2NounSkipsWhereS2OpMatchedNoEdge)]
+    fn s2_noun_skips_where_s2_op_matched_no_edge() {
+        let row = claim(REJECTS, LOGIN, CREDENTIALS);
+        let edges = [edge(REJECTS, "app::auth::check", FILE), edge(REJECTS, "app::auth::logout", FILE)];
+        let signatures = [signature(FILE, "check", &["u32"])];
+        assert_eq!(s2_noun_lines(&row, Some(ActorJoin::Unmatched), &edges, &signatures, root()), (None, Vec::new()));
+        assert_eq!(s2_noun_lines(&row, Some(ActorJoin::NoInCrateEdge), &edges, &signatures, root()), (None, Vec::new()));
+    }
+
+    #[test]
+    #[validates(spec::AnUnjoinableActorEdgeReportsOnlyTheUnjoinableLine)]
+    fn an_unjoinable_actor_edge_reports_only_the_unjoinable_line() {
+        let row = claim(REJECTS, LOGIN, CREDENTIALS);
+        let cited = edge(REJECTS, "app::auth::login", FILE);
+        let ambiguous = [signature(FILE, "login", &["u32"]), signature(FILE, "login", &["&str"])];
+        assert_eq!(
+            s2_noun_via_actor(&row, &cited, &[signature(FILE, "logout", &["&Credentials"])], root()),
+            (None, strings(&["app::auth::spec::Rejects: app::auth::login matches no signature"])),
+        );
+        assert_eq!(
+            s2_noun_via_actor(&row, &cited, &ambiguous, root()),
+            (None, strings(&["app::auth::spec::Rejects: app::auth::login matches 2 signatures, ambiguous"])),
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnySatisfyingFallbackImplementerIsNoFinding)]
+    fn any_satisfying_fallback_implementer_is_no_finding() {
+        let denies = "app::conformance::spec::Denies";
+        let conformance = "app/src/conformance/mod.rs";
+        let edges = [
+            edge(REJECTS, "app::auth::lookup", FILE),
+            edge(REJECTS, "app::auth::login", FILE),
+            edge(KEEPS, "app::store::save", OTHER_FILE),
+            edge(denies, "app::conformance::conform_status", conformance),
+        ];
+        let signatures = [
+            signature(FILE, "lookup", &["&CredentialsStore"]),
+            signature(FILE, "login", &["&Credentials"]),
+            method(OTHER_FILE, "Store < 'a >", "save", &["& Self", "Record"]),
+            signature(conformance, "conform_status", &["Level", "usize"]),
+        ];
+        assert_eq!(s2_noun_fallback(&claim(REJECTS, "", CREDENTIALS), &edges, &signatures, root()), (None, Vec::new()));
+        assert_eq!(s2_noun_fallback(&claim(KEEPS, "", "crate::store::Store"), &edges, &signatures, root()), (None, Vec::new()));
+        assert_eq!(
+            s2_noun_fallback(&claim(denies, "", "crate::conformance::Level::Deny"), &edges, &signatures, root()),
+            (None, Vec::new()),
+        );
+    }
+
+    #[test]
+    #[validates(spec::NoSatisfyingFallbackImplementerIsOneFindingForTheClaim)]
+    fn no_satisfying_fallback_implementer_is_one_finding_for_the_claim() {
+        let finding = "app::auth::spec::Rejects: S2-noun: the subject crate::auth::Credentials is in none of its implementers' parameter or receiver types";
+        let row = claim(REJECTS, "", CREDENTIALS);
         let only_another_claims_edge_satisfies = [edge(REJECTS, "app::store::lookup", OTHER_FILE), edge(KEEPS, "app::auth::login", FILE)];
         let signatures = [signature(OTHER_FILE, "lookup", &["&CredentialsStore"]), signature(FILE, "login", &["&Credentials"])];
         assert_eq!(
-            s2_finding_for(&row, &only_another_claims_edge_satisfies, &signatures, root()),
+            s2_noun_fallback(&row, &only_another_claims_edge_satisfies, &signatures, root()),
             (Some(finding.to_string()), Vec::new()),
         );
         let ambiguous = [signature(FILE, "login", &["&Credentials"]), signature(FILE, "login", &["Credentials"])];
         assert_eq!(
-            s2_finding_for(&row, &[edge(REJECTS, "app::auth::login", FILE)], &ambiguous, root()),
+            s2_noun_fallback(&row, &[edge(REJECTS, "app::auth::login", FILE)], &ambiguous, root()),
             (
                 Some(finding.to_string()),
                 vec!["app::auth::spec::Rejects: app::auth::login matches 2 signatures, ambiguous".to_string()],
@@ -902,8 +1597,8 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::TheReportLinesAreExactlyTheUnjoinableLinesOfTheClaimsOwnCitingEdges)]
-    fn the_report_lines_are_exactly_the_unjoinable_lines_of_the_claims_own_citing_edges() {
+    #[validates(spec::TheFallbacksReportLinesAreExactlyTheUnjoinableLinesOfTheClaimsOwnCitingEdges)]
+    fn the_fallbacks_report_lines_are_exactly_the_unjoinable_lines_of_the_claims_own_citing_edges() {
         let edges = [
             edge(REJECTS, "app::auth::logout", FILE),
             edge(REJECTS, "app::auth::login", FILE),
@@ -916,7 +1611,7 @@ mod tests {
             signature(FILE, "check", &["u32"]),
         ];
         assert_eq!(
-            s2_finding_for(&claim(REJECTS, CREDENTIALS), &edges, &signatures, root()).1,
+            s2_noun_fallback(&claim(REJECTS, "", CREDENTIALS), &edges, &signatures, root()).1,
             strings(&[
                 "app::auth::spec::Rejects: app::auth::logout matches no signature",
                 "app::auth::spec::Rejects: app::auth::check matches 2 signatures, ambiguous",
@@ -925,15 +1620,102 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::AnS2FindingNamesTheClaimAndItsTriggerVerbatim)]
-    fn an_s2_finding_names_the_claim_and_its_trigger_verbatim() {
+    #[validates(spec::OnlyAnUnsatisfiedSubjectBecomesAnS2NounFinding)]
+    fn only_an_unsatisfied_subject_becomes_an_s2_noun_finding() {
+        let row = claim(REJECTS, LOGIN, CREDENTIALS);
         assert_eq!(
-            s2_finding_text(&claim(REJECTS, CREDENTIALS)),
-            "app::auth::spec::Rejects: no implementer carries the trigger crate::auth::Credentials",
+            [
+                s2_noun_finding_line(true, &row, Some(LOGIN)),
+                s2_noun_finding_line(false, &row, Some(LOGIN)),
+                s2_noun_finding_line(true, &row, None),
+                s2_noun_finding_line(false, &row, None),
+            ],
+            [
+                None,
+                Some("app::auth::spec::Rejects: S2-noun: the subject crate::auth::Credentials is in none of crate::auth::login's parameter or receiver types".to_string()),
+                None,
+                Some("app::auth::spec::Rejects: S2-noun: the subject crate::auth::Credentials is in none of its implementers' parameter or receiver types".to_string()),
+            ],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnS2NounFindingNamesTheClaimAndSubjectVerbatim)]
+    fn an_s2_noun_finding_names_the_claim_and_subject_verbatim() {
+        let method_actor = "crate::store::Store::save";
+        assert_eq!(
+            [
+                s2_noun_finding_text(&claim(REJECTS, LOGIN, CREDENTIALS), Some(LOGIN)),
+                s2_noun_finding_text(&claim(REJECTS, LOGIN, CREDENTIALS), None),
+                s2_noun_finding_text(&claim(KEEPS, method_actor, "crate::conformance::Level::Warn"), Some(method_actor)),
+            ],
+            [
+                "app::auth::spec::Rejects: S2-noun: the subject crate::auth::Credentials is in none of crate::auth::login's parameter or receiver types",
+                "app::auth::spec::Rejects: S2-noun: the subject crate::auth::Credentials is in none of its implementers' parameter or receiver types",
+                "app::store::spec::Keeps: S2-noun: the subject crate::conformance::Level::Warn is in none of crate::store::Store::save's parameter or receiver types",
+            ],
+        );
+    }
+
+    // ---- S2-op and S2-noun together, per claim ------------------------------------
+
+    #[test]
+    #[validates(spec::S2LinesForCarriesEachHalfsFinding)]
+    fn s2_lines_for_carries_each_halfs_finding() {
+        // Each fixture is a claim for which exactly one half has a finding, and
+        // the whole list is compared, so a composition that drops either half's
+        // finding, or adds one neither half made, fails: an unmatched actor
+        // (S2-op's finding alone), a matched actor whose signature lacks the
+        // subject (S2-noun's alone), and no actor (S2-noun's fallback alone).
+        let check = [edge(REJECTS, "app::auth::check", FILE)];
+        let login = [edge(REJECTS, "app::auth::login", FILE)];
+        let lookup = [edge(REJECTS, "app::auth::lookup", FILE)];
+        let signatures = [
+            signature(FILE, "check", &["u32"]),
+            signature(FILE, "login", &["u32"]),
+            signature(FILE, "lookup", &["&CredentialsStore"]),
+        ];
+        assert_eq!(
+            s2_lines_for(&claim(REJECTS, LOGIN, CREDENTIALS), &check, &signatures, PREFIX, root()).0,
+            strings(&["app::auth::spec::Rejects: S2-op: the actor crate::auth::login does not cite the claim"]),
         );
         assert_eq!(
-            s2_finding_text(&claim(KEEPS, "crate::shape::classify")),
-            "app::store::spec::Keeps: no implementer carries the trigger crate::shape::classify",
+            s2_lines_for(&claim(REJECTS, LOGIN, CREDENTIALS), &login, &signatures, PREFIX, root()).0,
+            strings(&["app::auth::spec::Rejects: S2-noun: the subject crate::auth::Credentials is in none of crate::auth::login's parameter or receiver types"]),
+        );
+        assert_eq!(
+            s2_lines_for(&claim(REJECTS, "", CREDENTIALS), &lookup, &signatures, PREFIX, root()).0,
+            strings(&["app::auth::spec::Rejects: S2-noun: the subject crate::auth::Credentials is in none of its implementers' parameter or receiver types"]),
+        );
+    }
+
+    #[test]
+    #[validates(spec::S2LinesForCarriesEachHalfsUnjoinableLines)]
+    fn s2_lines_for_carries_each_halfs_unjoinable_lines() {
+        // Each fixture is a claim for which exactly one half has unjoinable
+        // lines, and the whole list is compared, so a composition that drops
+        // either half's lines, or adds one neither half made, fails: a
+        // derive-shaped actor with no in-crate citing edge (S2-op's line
+        // alone), a matched actor whose edge joins no signature (S2-noun's
+        // alone), and no actor (S2-noun's fallback lines alone).
+        let derive = [edge(REJECTS, "app_macros::outcome::derive", MACRO_FILE)];
+        let login = [edge(REJECTS, "app::auth::login", FILE)];
+        let fallback = [edge(REJECTS, "app::auth::logout", FILE), edge(REJECTS, "app::auth::check", FILE)];
+        let signatures = [signature(FILE, "check", &[]), signature(FILE, "check", &["u32"])];
+        assert_eq!(
+            s2_lines_for(&claim(REJECTS, "crate::Outcome", CREDENTIALS), &derive, &signatures, PREFIX, root()).1,
+            strings(&["app::auth::spec::Rejects: S2-op: the actor crate::Outcome cannot be joined against any in-crate implementer"]),
+        );
+        assert_eq!(
+            s2_lines_for(&claim(REJECTS, LOGIN, CREDENTIALS), &login, &signatures, PREFIX, root()).1,
+            strings(&["app::auth::spec::Rejects: app::auth::login matches no signature"]),
+        );
+        assert_eq!(
+            s2_lines_for(&claim(REJECTS, "", CREDENTIALS), &fallback, &signatures, PREFIX, root()).1,
+            strings(&[
+                "app::auth::spec::Rejects: app::auth::logout matches no signature",
+                "app::auth::spec::Rejects: app::auth::check matches 2 signatures, ambiguous",
+            ]),
         );
     }
 
