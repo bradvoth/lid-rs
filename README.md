@@ -1984,7 +1984,7 @@ having independently of this system.
 
 **What is built, and what is not.** This document is a living design (the
 workspace HLD's first tenet), and it describes the target. Built and gating
-today: checks 1–14, checks 15, 16, and 18 (rules A/B/V: `cargo lid-rs
+today: checks 1–14, checks 15–18 (rules A/B/P/V: `cargo lid-rs
 shape` runs in the Phase 7 floor as `Step::Shape`, immediately before
 `Step::Regen`, writing and staging each crate's `docs/intent/shape.md` at every
 Phase 7; `Step::ShapeCounts` refuses any Findings-count rise. A workspace
@@ -2003,10 +2003,10 @@ A/B/V, `signatures()`), the `tracing` span opened by `#[implements]` and the cap
 in `#[validates]`, and the `trace.md` generator, emitted and freshness-gated (check 26). Exists
 but does not yet gate, each waiting on the step named: checks 23–24 (printed at warn; parameter
 recording not built), and S2 (20) as `cargo lid-rs conform` at `conformance.level`, reading each
-claim's one trigger link (no gate step yet). Not built: rule P (17) — `#[flow]`/`#[leaf]` exist
-but only `#[leaf]` gates rule B — S1 (19), S2-op and S2-noun, `fail` and `refuse` as failure
-verbs, the noun assertion, check 25, `derive(Traceable)`, `conformance.aliases` and
-`runtime.level` in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and
+claim's one trigger link (no gate step yet). Not built: S1 (19), S2-op and
+S2-noun, `fail` and `refuse` as failure verbs, the noun assertion, check 25,
+`derive(Traceable)`, `conformance.aliases` and `runtime.level` in
+[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and
 the pipeline beyond `status`.
 <!-- ANCHOR_END: limits -->
 

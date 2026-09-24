@@ -199,8 +199,9 @@ closes it, per README [§6.8](https://bradvoth.github.io/lid-rs/spec/traced.html
 `#[flow]` and `#[leaf]` are the marker attributes README
 [§3.7](https://bradvoth.github.io/lid-rs/spec/mapping.html) names. `#[flow]`
 declares that a function must stay routing — the check that fails when it
-acquires work, rule P, is a later change (Deferred 2), so today the mark is a
-declaration nothing compares; `#[leaf]` is rule B's escape, marking a public
+acquires work, rule P, now reads the mark against the classification the body
+derives, closed by `lid-rs-shape`'s own amendment rather than by a Phase 8 of
+this crate (Resolved 2, below); `#[leaf]` is rule B's escape, marking a public
 function whose work is intended, so that it is allowed and counted. Neither mark changes a
 classification: the classification is derived from the body, and a mark that
 could change it would be an opt-out of the derivation.
@@ -579,23 +580,18 @@ no leaves — nothing here changes a signature or a test).
    compile. Every generated registration carries
    `#[linkme(crate = ::lid_rs::__private::linkme)]`; the contract lives in
    `lid-rs/src/registry/lld.md`.
+2. ✅ **Rule P (check 17), the pin read against the classification** — closed
+   by `lid-rs-shape`'s own amendment (c7259e1) rather than by the two-slice
+   sequence this item used to predict (a `lid-rs-shape` Phase 8 for `flow`,
+   then a `lid-rs-macros` claim): `lid-rs-shape` added `Finding::RuleP` and
+   `Shape::marked_flow` directly, reading both pin spellings (`x` and
+   `lid_rs::x`) through one reader, with no Phase 8 of `lid-rs-shape` and no
+   claim added to this slice. `cargo lid-rs shape` counts, ranks and renders
+   rule P between B and V; see `lid-rs-shape/src/lld.md`, item 9.
 
 ### Deferred
 1. Observing emitted doc lines mechanically (rustdoc JSON is unstable today).
-2. **Rule P (check 17), the pin read against the classification.** The pins
-   land inert: nothing compares a `#[flow]` mark to the shape the body derives,
-   so a marked function that acquires work is caught by no check. Rule P is a
-   later change of *this* slice and not of `lid-rs-shape`, whose phases may
-   write no path under `lid-rs-macros` (`lid-rs-shape/src/lld.md`, "The pins
-   are a slice of another crate"). It needs two things this document does not
-   add, and they are two changes in two slices, in this order: first a
-   Phase 8 change of `lid-rs-shape` so its verdict carries `flow` as it
-   carries `leaf` (`lid-rs-shape/src/verdict.rs` is that slice's row and no
-   phase of this one may write it); then a change of this slice adding rule P's
-   claim with an emitted validator — a fixture function pinned `#[flow]` whose
-   body fails an F-rule, which the check must report, beside a pinned flow body
-   that it must not.
-3. `rustdoc::private_intra_doc_links` warnings for `cargo-lid-rs` were
+2. `rustdoc::private_intra_doc_links` warnings for `cargo-lid-rs` were
    measured to rise from 37 to 73 once the respan restored resolution on
    private items too. That lint is not denied by the gate — `RUSTDOCFLAGS`
    above names only `broken_intra_doc_links` — so this is counted, not

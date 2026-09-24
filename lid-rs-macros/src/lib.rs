@@ -63,14 +63,13 @@ pub fn implements_module(input: TokenStream) -> TokenStream {
 }
 
 /// Pins a fn as routing: declares that its body is meant to stay a flow
-/// decision. The declaration is the whole of what exists today — no check
-/// reads `flow` yet; `lid-rs-shape` reads only `leaf` — and the check that
-/// compares the mark to the shape the body derives is a later change of this
-/// crate (`lid-rs-macros/src/lld.md`, Deferred 2). Takes no arguments and
-/// emits the fn unchanged — the mark is read from source by `lid-rs-shape`,
-/// never from this expansion. Accepted on free fns, inherent methods, trait
-/// method declarations and trait-impl methods; not on closures, which are
-/// classified by the fn containing them.
+/// decision. `lid-rs-shape` reads the mark and compares it to the shape the
+/// body derives: a marked fn that acquires work is rule P (check 17),
+/// reported alongside rule B (`lid-rs-macros/src/lld.md`, Resolved 2). Takes
+/// no arguments and emits the fn unchanged — the mark is read from source by
+/// `lid-rs-shape`, never from this expansion. Accepted on free fns, inherent
+/// methods, trait method declarations and trait-impl methods; not on
+/// closures, which are classified by the fn containing them.
 #[proc_macro_attribute]
 pub fn flow(args: TokenStream, item: TokenStream) -> TokenStream {
     expand::passthrough_pin(args.into(), item.into())
