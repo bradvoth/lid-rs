@@ -1,0 +1,5 @@
+error: lid-rs: a claim names its actor or its subject by a link: When the run ends, the [`Store`]
+  --> tests/ui/claim/fail/roles.rs:13:8
+   |
+13 | struct AStoreInTheSlotWithNoClauseLink;
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

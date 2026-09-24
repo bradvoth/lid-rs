@@ -60,8 +60,16 @@ pub struct ClaimMeta {
     pub language: Language,
     /// The pattern the opener named; [`Pattern::Ubiquitous`] for a free claim.
     pub pattern: Pattern,
-    /// The trigger link's target as written, or empty.
+    /// The trigger link's target as written, or empty. Transitional: kept
+    /// stripped of its marks until step 5 splits it into `actor` and
+    /// `subject`.
     pub trigger: &'static str,
+    /// The actor's target as written, or empty: the operation the claim is
+    /// about, always marked `fn@`, `derive@`, `macro@`, or `method@`.
+    pub actor: &'static str,
+    /// The subject's target as written, or empty: an unprefixed link to a
+    /// `Noun`.
+    pub subject: &'static str,
     /// The verb, lower-cased, or empty.
     pub verb: &'static str,
     /// Whether `not` stood between the modal and the verb.
@@ -142,21 +150,28 @@ mod tests {
     /// The failing fixtures break one rule apiece — a missing terminator and a
     /// second one that is a period, a question mark, and an exclamation mark in
     /// turn, the modal count, an opener whose clause is unclosed or closes after
-    /// the modal, a trigger clause or ubiquitous subject with no link, a
-    /// ubiquitous subject whose only link stands after the modal, a shape verb
-    /// with no object, a verb the base does not define, a vague term of the
-    /// built-in list plain and capitalised and two words long, the first-failure
-    /// ordering, a `#[lid(…)]` that is not `free`, and five misnamed
-    /// validators, the last of them citing two claims so that the name the
-    /// message expects is the first cited claim's.
+    /// the modal, a claim naming neither an actor nor a subject (a clause or a
+    /// ubiquitous head with no link, a ubiquitous head whose only link stands
+    /// after the modal, and a noun in the ‹system› slot of a `When` claim whose
+    /// clause holds no link), a verb binding `{object}` with no object link, a
+    /// failure verb whose object is a type rather than a variant, a failure
+    /// verb's claim over an enum that derives no `Outcome` — once event-driven,
+    /// once with its object marked `variant@` — a verb the base does not define,
+    /// a vague term of the built-in list plain and capitalised and two words
+    /// long, the first-failure ordering, a `#[lid(…)]` that is not `free`, and
+    /// five misnamed validators, the last of them citing two claims so that the
+    /// name the message expects is the first cited claim's.
     ///
-    /// Two of those `.stderr` files hold more than the rule's name. A claim
+    /// Three of those `.stderr` files hold more than the rule's name. A claim
     /// spanning two doc lines is quoted in its message as the lines trimmed and
     /// joined by single spaces, which is where the joining rule is observed
-    /// rather than only relied on; and the ubiquitous subject whose link stands
-    /// after the modal is where the trigger's *in the subject* is separated from
-    /// *anywhere in the sentence*, since taking the first link of the whole
-    /// sentence would compile it.
+    /// rather than only relied on; the ubiquitous head whose only link stands
+    /// after the modal is where *before `shall`* is separated from *anywhere in
+    /// the sentence*, since taking the first link of the whole sentence would
+    /// compile it; and the noun in the slot of a `When` claim is where a subject
+    /// sought in the clause is separated from one sought in the whole head,
+    /// since seeking it in the head would compile that claim with `Store` as its
+    /// subject.
     ///
     /// The passing ones assert what the derive recorded in their own `fn main`,
     /// which trybuild runs: the `ClaimMeta` of each claim through `SPECS`, and —
@@ -165,6 +180,22 @@ mod tests {
     /// Among them is a claim whose words open with terms of the vague-term list
     /// without being them, which is the whole-word qualifier: a matcher looking
     /// for a term as a substring rejects it and fails here.
+    ///
+    /// The roles are read in `pass/roles.rs`: an actor under each of the four
+    /// operation marks, an actor in the ‹system› slot that is also the claim's
+    /// trigger, a `struct@` subject, an unmarked subject after an actor, and a
+    /// `()` in the head that marks no actor. The same fixture strips every mark
+    /// from what it records — a disambiguator, a parenthesised `()`, a
+    /// backticked `()` and `!` — and holds a `[` inside backticks before the
+    /// claim's link, which must open none. The object's three forms are read
+    /// in `pass/forms.rs` and `pass/parts.rs`: a verb binding no placeholder
+    /// records no object and no owner whatever follows it, a verb binding
+    /// `{object}` records its type and no owner even where that type's path
+    /// ends in two capitalised segments, and a failure verb records its
+    /// variant and the owner, from a `variant@`-marked link as from a bare one.
+    /// Both failure claims are event-driven, and the one in `pass/forms.rs`
+    /// must register a claimed owner, since the bound follows the verb whatever
+    /// the pattern.
     ///
     /// Three of the passing fixtures are about the const assertion check 14's
     /// exemption is made of. One reads `Spec::FREE` for a marked claim and an
@@ -196,18 +227,27 @@ mod tests {
         spec::TheClauseIsTheWordsUpToTheFirstCommaOutsideBackticks,
         spec::AnIfClauseIsTheWordsUpToCommaThen,
         spec::AnUnclosedClauseFailsToCompile,
-        spec::ALinkWithAPathTargetsThePath,
-        spec::ABareLinkTargetsItsBacktickedText,
+        spec::ALinkWithAPathTargetsThePathLessItsMarks,
+        spec::ABareLinkTargetsItsBacktickedTextLessItsMarks,
+        spec::ABracketInsideBackticksOpensNoLink,
+        spec::ADisambiguatorIsNotPartOfTheTarget,
+        spec::ACallOrMacroSuffixIsNotPartOfTheTarget,
         spec::TheTriggerIsTheFirstLinkInTheClause,
         spec::AUbiquitousTriggerIsTheFirstLinkInTheSubject,
-        spec::ATriggerClauseWithoutALinkFailsToCompile,
+        spec::TheActorIsTheFirstOperationLinkInTheHead,
+        spec::TheSubjectIsTheFirstLinkInTheClauseNotMarkedAsAnOperation,
+        spec::AClaimWithNeitherActorNorSubjectFailsToCompile,
         spec::TheVerbIsTheFirstWordAfterTheModal,
         spec::NotBeforeTheVerbIsRecordedAsNegation,
-        spec::TheObjectIsTheFirstLinkAfterTheVerb,
-        spec::NoLinkAfterABehaviourVerbLeavesTheObjectEmpty,
-        spec::TheOwnerIsTheObjectTargetWithItsLastSegmentRemoved,
+        spec::AnObjectIsTheFirstLinkAfterAVerbThatBindsOne,
+        spec::AVerbBindingNoPlaceholderRecordsTheEmptyObject,
+        spec::AFailureVerbsOwnerIsItsObjectLessTheLastSegment,
         spec::TheOwnerIsEmptyForAnObjectWithoutAVariant,
-        spec::AShapeVerbWithoutAnObjectLinkFailsToCompile,
+        spec::AVerbBindingNoOwnerRecordsTheEmptyOwner,
+        spec::AVerbBindingObjectWithoutAnObjectLinkFailsToCompile,
+        spec::AFailureVerbWithoutAVariantObjectFailsToCompile,
+        spec::AFailureVerbCarriesTheOutcomeBoundWhateverThePattern,
+        spec::AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound,
         spec::AnUndefinedVerbFailsToCompile,
         spec::AProhibitedTermFailsToCompile,
         spec::TheFirstFailingRuleIsReported,
@@ -261,7 +301,16 @@ mod tests {
     /// a definition passes every other crate here while admitting a verb the
     /// glossary never glossed. No expected word of theirs occurs in their own
     /// path, so each assertion is the message and not the path.
-    const LEXICON_FIXTURES: [(&str, &[&str]); 18] = [
+    ///
+    /// `both_placeholders` is the one crate whose lexicon is well formed and
+    /// whose claim is not. Its verb's one template binds both `{object}` and
+    /// `{owner}`, so `{owner}` outranks `{object}` and the verb is a failure
+    /// verb; its claim names a type after the verb, so it fails as a failure
+    /// verb without a variant object. The words are the verb, `variant`, and
+    /// the object rule's `response object`: a reading that let `{object}` win
+    /// would accept the type and compile the claim, and the message a verb
+    /// binding `{object}` alone fails with names no variant.
+    const LEXICON_FIXTURES: [(&str, &[&str]); 19] = [
         ("bad_line/src/lib.rs", &["bad_line/docs/intent/lexicon.toml", "this line belongs to no form"]),
         ("missing_key/src/lib.rs", &["missing_key/docs/intent/lexicon.toml", "partial", "signature"]),
         ("repeated_key/src/lib.rs", &["repeated_key/docs/intent/lexicon.toml", "doubled", "signature"]),
@@ -282,6 +331,7 @@ mod tests {
             "mistaken",
             "-> Result<{subject}, _>",
         ]),
+        ("both_placeholders/src/lib.rs", &["conclude", "variant", "response object"]),
         ("project_verb/src/lib.rs", &["stage", "response object"]),
         ("verb_replaced/src/lib.rs", &["report", "response object"]),
         ("project_extra/src/lib.rs", &["project_extra/docs/intent/lexicon.toml", "promptly"]),
@@ -294,8 +344,9 @@ mod tests {
     /// dep-info of the crate that read it.
     const INCLUDED_LEXICON: &str = "included/docs/intent/lexicon.toml";
 
-    /// Which lexicon governs a crate, and what a file outside the format's
-    /// subset does: `cargo check` over the fixture crates, whose lexicons differ
+    /// Which lexicon governs a crate, what a file outside the format's subset
+    /// does, and which placeholder decides the object of a verb whose template
+    /// binds both: `cargo check` over the fixture crates, whose lexicons differ
     /// only in where they stand and what they say.
     ///
     /// Every assertion here is a message that could come from no other crate's
@@ -303,6 +354,7 @@ mod tests {
     #[test]
     #[validates(
         spec::AMemberFindsItsWorkspacesLexicon,
+        spec::AFailureVerbWithoutAVariantObjectFailsToCompile,
         spec::TheWalkStopsAtAWorkspaceManifest,
         spec::TheWalkStopsBelowADirectoryWithoutAManifest,
         spec::AProjectVerbAddsToTheBase,
@@ -333,7 +385,7 @@ mod tests {
     /// Walking the rows and reading one row's diagnostics are two jobs, and the
     /// failure belongs to the second: it names the crate and the one word that
     /// was missing, so that a rule that stopped firing stays legible among
-    /// eighteen crates whose diagnostics arrive in one report.
+    /// nineteen crates whose diagnostics arrive in one report.
     fn names_every_word(report: &str, whose: &str, expected: &[&str]) {
         let said = diagnostics_for(report, whose);
         for word in expected {
@@ -456,6 +508,8 @@ mod tests {
                 language,
                 pattern: Pattern::Ubiquitous,
                 trigger: "",
+                actor: "",
+                subject: "",
                 verb: "",
                 negated: false,
                 object: "",

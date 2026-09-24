@@ -69,6 +69,8 @@ const _: () = {
             language: ::lid_rs::claim::Language::Free,
             pattern: ::lid_rs::claim::Pattern::Ubiquitous,
             trigger: "",
+            actor: "",
+            subject: "",
             verb: "",
             negated: false,
             object: "",

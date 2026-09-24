@@ -1,16 +1,16 @@
-//! The parts that must be links: every pattern names its trigger by a link in
-//! the opener's clause — or, for a ubiquitous claim, in its subject — and a
-//! verb whose signature is a shape names its response object by one.
+//! The parts that must be links: an actor or a subject named by a link — an
+//! actor anywhere in the head, a subject in the clause alone — and a verb
+//! whose template binds a placeholder names its response object by one.
 //!
-//! `return` is a shape verb, so the third claim's template promises a return
-//! type the sentence then never names.
+//! `return` binds `{object}`, so the third claim's template promises a
+//! response object the sentence then never names.
 //!
-//! The last claim is the one that says *in the subject* rather than *anywhere*:
-//! it holds a link, but the link stands after the modal, where it is the
-//! response object and not the trigger. Check 13 asks for the trigger before it
-//! asks for the object, so what the message names is the subject — an
-//! implementation taking the first link of the whole sentence would compile
-//! this claim and record `Report` as its trigger.
+//! The last claim is the one whose only link stands after the modal, where
+//! it is the response object and neither the actor nor the subject. Check 13
+//! asks for the actor or the subject before it asks for the object, so what
+//! the message names is the head — an implementation taking the first link
+//! of the whole sentence would compile this claim and record `Report` as
+//! its subject.
 
 fn main() {}
 

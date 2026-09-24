@@ -355,6 +355,8 @@ mod tests {
                 language: Language::Controlled,
                 pattern,
                 trigger: "",
+                actor: "",
+                subject: "",
                 verb: "report",
                 negated: false,
                 object,
@@ -388,8 +390,8 @@ mod tests {
         OutcomeMeta { owner, variant, file, line }
     }
 
-    /// The bound `derive(Spec)` emits beside an unwanted claim, and the two
-    /// shapes of claim that carry none: the fixtures under
+    /// The bound `derive(Spec)` emits beside a claim whose verb binds
+    /// `{owner}`, and the claims that carry none: the fixtures under
     /// `tests/ui/outcome/fail/` and `tests/ui/outcome/pass/no_bound.rs`, whose
     /// compilation is the assertion.
     ///
@@ -404,12 +406,11 @@ mod tests {
     /// variant, a state-driven claim naming a type, and an unwanted claim whose
     /// object names no variant, each owning a type that implements nothing. It
     /// compiles only because no bound was emitted, so a derive that bounded
-    /// every pattern or read an empty owner as a path fails it.
+    /// whatever the verb, or read an empty owner as a path, fails it.
     #[test]
     #[validates(
         spec::AnUnwantedClaimNamingAVariantBoundsItsOwnerOnOutcome,
         spec::TheOutcomeBoundNamesTheObjectsLastSegmentAsAVariant,
-        spec::AClaimOutsideTheUnwantedPatternCarriesNoOutcomeBound,
         spec::AnUnwantedClaimWithAnEmptyOwnerCarriesNoOutcomeBound
     )]
     fn an_unwanted_claim_naming_a_variant_bounds_its_owner_on_outcome() {

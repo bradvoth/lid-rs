@@ -74,8 +74,9 @@ pub fn derive_spec(input: TokenStream) -> syn::Result<TokenStream> {
     })
 }
 
-/// E1's emission for one claim: the const block an unwanted claim naming a
-/// variant carries, and no tokens at all for every other claim.
+/// E1's emission for one claim: the const block a claim whose verb binds
+/// `{owner}` (a failure verb) naming a variant carries, and no tokens at all
+/// for every other claim.
 ///
 /// The one decision is whether the claim named a variant of something that
 /// resolves as a path. An owner that is not a path names no type, so there is
@@ -101,9 +102,9 @@ fn named_variant(unwanted: &Unwanted) -> Option<(Path, Ident)> {
     Some((owner, object.segments.last()?.ident.clone()))
 }
 
-/// The const block an unwanted claim naming a variant carries: E1's bound in
-/// its two halves, and the `CLAIMED_OWNERS` entry that stands where the bound
-/// has already held.
+/// The const block a claim whose verb binds `{owner}` (a failure verb) naming
+/// a variant carries: E1's bound in its two halves, and the `CLAIMED_OWNERS`
+/// entry that stands where the bound has already held.
 ///
 /// Reading the owner's `NAME` through the trait is the first half — an enum
 /// that derives nothing is `E0277`, reported at the claim — and it is the same

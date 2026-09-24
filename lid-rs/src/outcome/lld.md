@@ -639,6 +639,12 @@ validator with the siblings that fail — the cost the LLD names, and what makes
 them red before the derive enforces anything" (`lid-rs/src/claim/mod.rs:116-119`).
 The five `derive(Outcome)` claims share a harness for the same reason.
 
+**A note on the first of those two, added by the claim slice's three-roles
+change.** `AClaimOutsideTheUnwantedPatternCarriesNoOutcomeBound` is retired,
+because E1 now keys on verbs that bind `{owner}`, not on the unwanted pattern
+(`lid-rs-macros/src/claim/lld.md`); it is now a `#[deprecated]` alias of
+`crate::claim::spec::AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound`.
+
 ## Notes for Phase 5's red set
 
 Three things a red test of this slice gets wrong by default.

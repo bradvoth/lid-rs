@@ -13,6 +13,7 @@ members = [
     "bad_template",
     "unbalanced_template",
     "bad_placeholder",
+    "both_placeholders",
     "project_verb",
     "verb_replaced",
     "project_extra",

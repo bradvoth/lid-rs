@@ -849,6 +849,8 @@ mod tests {
                 language: Language::Controlled,
                 pattern,
                 trigger: "",
+                actor: "",
+                subject: "",
                 verb: "carry",
                 negated: false,
                 object,

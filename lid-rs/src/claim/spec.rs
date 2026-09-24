@@ -8,13 +8,21 @@
 //! its output names live in the companion module `lid_rs::claim`.
 //!
 //! These claims are the first written in the language they describe: one
-//! sentence, one `shall`, the trigger and — for a shape verb — the response
-//! object as intra-doc links, and a verb the base lexicon defines. The
-//! trigger of a claim about the derive links the derive macro itself,
-//! disambiguated from the trait of the same name; the trigger of a claim
-//! about check 14 links the `validates` attribute, whose expansion compares
-//! the name and emits the assertion that check ends in; the next slice
-//! replaces those targets with vocabulary types.
+//! sentence, one `shall`, an actor or a subject named by an intra-doc link, a
+//! verb the base lexicon defines, and — for a verb whose template binds
+//! `{object}` or `{owner}` — the response object named by a link too. A claim
+//! about the derive names the derive macro as its actor, through the `derive@`
+//! disambiguator that both tells it from the trait of the same name and marks
+//! the link as an operation. A claim about check 14 names the `validates`
+//! attribute as its actor the same way, through `macro@`: it is the operation
+//! whose expansion compares the name and emits the assertion that check ends
+//! in, and README §3.5 marks every actor.
+//!
+//! Seven names this file once carried stand beside the claims that replaced
+//! them as `#[deprecated]` type aliases, each pointing at the live claim and
+//! never at another alias. An alias registers no claim, so the graph sees only
+//! the claim it points at; every citation of a retired name warns with its
+//! replacement, and those citations are the later phases' work list.
 
 use lid_rs::Spec;
 
@@ -82,34 +90,94 @@ pub struct AnUnclosedClauseFailsToCompile;
 
 /// When a link in the claim of a struct deriving [`Spec`](derive@crate::Spec)
 /// carries a parenthesised path, the target the derive records for it shall be
-/// that path rather than the bracketed text.
+/// that path, read to the `)` that closes it, less its disambiguator and its
+/// `()` or `!`.
 #[derive(Spec)]
-pub struct ALinkWithAPathTargetsThePath;
+pub struct ALinkWithAPathTargetsThePathLessItsMarks;
+
+/// The name [`ALinkWithAPathTargetsThePathLessItsMarks`] carried while a
+/// parenthesised target was recorded as written: cut at its first `)`, with its
+/// disambiguator and its `()` or `!` kept. The alias registers no claim, so the
+/// graph sees only the claim it points at; every citation of this name warns
+/// with its replacement, and those citations are the later phases' work list.
+#[deprecated = "replaced by ALinkWithAPathTargetsThePathLessItsMarks"]
+pub type ALinkWithAPathTargetsThePath = ALinkWithAPathTargetsThePathLessItsMarks;
 
 /// When a link in the claim of a struct deriving [`Spec`](derive@crate::Spec)
 /// is a backticked name in brackets with no parenthesised path, the target the
-/// derive records for it shall be the backticked name.
+/// derive records for it shall be the backticked name less its `()` or `!` and
+/// its disambiguator.
 #[derive(Spec)]
-pub struct ABareLinkTargetsItsBacktickedText;
+pub struct ABareLinkTargetsItsBacktickedTextLessItsMarks;
+
+/// The name [`ABareLinkTargetsItsBacktickedTextLessItsMarks`] carried while a
+/// backticked target was recorded as written, with its `()` or `!` and its
+/// disambiguator kept. The alias registers no claim, so the graph sees only the
+/// claim it points at; every citation of this name warns with its replacement,
+/// and those citations are the later phases' work list.
+#[deprecated = "replaced by ABareLinkTargetsItsBacktickedTextLessItsMarks"]
+pub type ABareLinkTargetsItsBacktickedText = ABareLinkTargetsItsBacktickedTextLessItsMarks;
+
+/// When the claim of a struct deriving [`Spec`](derive@crate::Spec) holds a `[`
+/// inside backticks, the derive shall not carry a link opened by it.
+#[derive(Spec)]
+pub struct ABracketInsideBackticksOpensNoLink;
+
+/// When a link's target in the claim of a struct deriving
+/// [`Spec`](derive@crate::Spec) opens with lower-case letters and `@`, the
+/// target the derive records for it shall not carry those letters or that `@`.
+#[derive(Spec)]
+pub struct ADisambiguatorIsNotPartOfTheTarget;
+
+/// When a link's target in the claim of a struct deriving
+/// [`Spec`](derive@crate::Spec) ends in `()` or `!`, the target the derive
+/// records for it shall not carry that `()` or `!`.
+#[derive(Spec)]
+pub struct ACallOrMacroSuffixIsNotPartOfTheTarget;
 
 /// When the claim of a struct deriving [`Spec`](derive@crate::Spec) opens with
 /// one of the four openers, the `trigger` of its
 /// [`ClaimMeta`](crate::claim::ClaimMeta) shall be the target of the first
-/// link in the opener's clause.
+/// link in its head, the words before `shall`.
 #[derive(Spec)]
 pub struct TheTriggerIsTheFirstLinkInTheClause;
 
 /// When the claim of a struct deriving [`Spec`](derive@crate::Spec) is
 /// ubiquitous, the `trigger` of its [`ClaimMeta`](crate::claim::ClaimMeta)
-/// shall be the target of the first link in the subject.
+/// shall be the target of the first link in its head, the words before
+/// `shall`.
 #[derive(Spec)]
 pub struct AUbiquitousTriggerIsTheFirstLinkInTheSubject;
 
-/// When the clause a pattern requires a link in — the trigger clause or a
-/// ubiquitous subject — holds no link in the claim of a struct deriving
-/// [`Spec`](derive@crate::Spec), compilation shall fail naming the clause.
+/// When the claim of a struct deriving [`Spec`](derive@crate::Spec) parses, the
+/// `actor` of its [`ClaimMeta`](crate::claim::ClaimMeta) shall be the target of
+/// the first link before `shall` whose written target opens with `fn@`,
+/// `derive@`, `macro@` or `method@`, and empty where there is none.
 #[derive(Spec)]
-pub struct ATriggerClauseWithoutALinkFailsToCompile;
+pub struct TheActorIsTheFirstOperationLinkInTheHead;
+
+/// When the claim of a struct deriving [`Spec`](derive@crate::Spec) parses, the
+/// `subject` of its [`ClaimMeta`](crate::claim::ClaimMeta) shall be the target
+/// of the first link in its clause whose written target opens with none of
+/// `fn@`, `derive@`, `macro@` and `method@`, a ubiquitous claim's clause being
+/// its words before `shall`, and empty where there is none.
+#[derive(Spec)]
+pub struct TheSubjectIsTheFirstLinkInTheClauseNotMarkedAsAnOperation;
+
+/// When the claim of a struct deriving [`Spec`](derive@crate::Spec) holds
+/// neither a link that would be its actor nor a link that would be its subject,
+/// compilation shall fail naming the words before `shall`.
+#[derive(Spec)]
+pub struct AClaimWithNeitherActorNorSubjectFailsToCompile;
+
+/// The name [`AClaimWithNeitherActorNorSubjectFailsToCompile`] carried while a
+/// claim's one required link was its trigger, sought in the clause alone, so an
+/// operation link outside the clause did not suffice. The alias registers no
+/// claim, so the graph sees only the claim it points at; every citation of this
+/// name warns with its replacement, and those citations are the later phases'
+/// work list.
+#[deprecated = "replaced by AClaimWithNeitherActorNorSubjectFailsToCompile"]
+pub type ATriggerClauseWithoutALinkFailsToCompile = AClaimWithNeitherActorNorSubjectFailsToCompile;
 
 /// When the claim of a struct deriving [`Spec`](derive@crate::Spec) parses,
 /// the `verb` of its [`ClaimMeta`](crate::claim::ClaimMeta) shall be the
@@ -123,25 +191,52 @@ pub struct TheVerbIsTheFirstWordAfterTheModal;
 #[derive(Spec)]
 pub struct NotBeforeTheVerbIsRecordedAsNegation;
 
-/// When a link follows the verb in the claim of a struct deriving
-/// [`Spec`](derive@crate::Spec), the `object` of its
-/// [`ClaimMeta`](crate::claim::ClaimMeta) shall be the target of the first
-/// such link.
+/// When the verb in the claim of a struct deriving
+/// [`Spec`](derive@crate::Spec) has a template that binds `{object}` or
+/// `{owner}`, the `object` of its [`ClaimMeta`](crate::claim::ClaimMeta) shall
+/// be the target of the first link after the verb.
 #[derive(Spec)]
-pub struct TheObjectIsTheFirstLinkAfterTheVerb;
+pub struct AnObjectIsTheFirstLinkAfterAVerbThatBindsOne;
 
-/// When no link follows a behaviour verb in the claim of a struct deriving
-/// [`Spec`](derive@crate::Spec), the `object` of its
-/// [`ClaimMeta`](crate::claim::ClaimMeta) shall be empty.
-#[derive(Spec)]
-pub struct NoLinkAfterABehaviourVerbLeavesTheObjectEmpty;
+/// The name [`AnObjectIsTheFirstLinkAfterAVerbThatBindsOne`] carried while
+/// every verb recorded the first link after it as its object, whatever its
+/// templates bound. The alias registers no claim, so the graph sees only the
+/// claim it points at; every citation of this name warns with its replacement,
+/// and those citations are the later phases' work list.
+#[deprecated = "replaced by AnObjectIsTheFirstLinkAfterAVerbThatBindsOne"]
+pub type TheObjectIsTheFirstLinkAfterTheVerb = AnObjectIsTheFirstLinkAfterAVerbThatBindsOne;
 
-/// When the `object` target in the claim of a struct deriving
-/// [`Spec`](derive@crate::Spec) ends in two capitalised segments, the `owner`
-/// of its [`ClaimMeta`](crate::claim::ClaimMeta) shall be that target with its
-/// last segment removed, as written.
+/// When the verb in the claim of a struct deriving
+/// [`Spec`](derive@crate::Spec) has no template that binds `{object}` or
+/// `{owner}`, the `object` of its [`ClaimMeta`](crate::claim::ClaimMeta) shall
+/// be empty whatever follows the verb.
 #[derive(Spec)]
-pub struct TheOwnerIsTheObjectTargetWithItsLastSegmentRemoved;
+pub struct AVerbBindingNoPlaceholderRecordsTheEmptyObject;
+
+/// The name [`AVerbBindingNoPlaceholderRecordsTheEmptyObject`] carried while a
+/// behaviour verb's object was empty only where no link followed the verb. The
+/// alias registers no claim, so the graph sees only the claim it points at;
+/// every citation of this name warns with its replacement, and those citations
+/// are the later phases' work list.
+#[deprecated = "replaced by AVerbBindingNoPlaceholderRecordsTheEmptyObject"]
+pub type NoLinkAfterABehaviourVerbLeavesTheObjectEmpty =
+    AVerbBindingNoPlaceholderRecordsTheEmptyObject;
+
+/// When the verb in the claim of a struct deriving
+/// [`Spec`](derive@crate::Spec) has a template that binds `{owner}`, the
+/// `owner` of its [`ClaimMeta`](crate::claim::ClaimMeta) shall be the `object`
+/// target with its last segment removed, as written.
+#[derive(Spec)]
+pub struct AFailureVerbsOwnerIsItsObjectLessTheLastSegment;
+
+/// The name [`AFailureVerbsOwnerIsItsObjectLessTheLastSegment`] carried while
+/// an owner was recorded for any object ending in two capitalised segments,
+/// whatever its verb. The alias registers no claim, so the graph sees only the
+/// claim it points at; every citation of this name warns with its replacement,
+/// and those citations are the later phases' work list.
+#[deprecated = "replaced by AFailureVerbsOwnerIsItsObjectLessTheLastSegment"]
+pub type TheOwnerIsTheObjectTargetWithItsLastSegmentRemoved =
+    AFailureVerbsOwnerIsItsObjectLessTheLastSegment;
 
 /// When the `object` target in the claim of a struct deriving
 /// [`Spec`](derive@crate::Spec) does not end in two capitalised segments, the
@@ -150,10 +245,33 @@ pub struct TheOwnerIsTheObjectTargetWithItsLastSegmentRemoved;
 pub struct TheOwnerIsEmptyForAnObjectWithoutAVariant;
 
 /// When the verb in the claim of a struct deriving
-/// [`Spec`](derive@crate::Spec) has a signature template and no link follows
-/// the verb, compilation shall fail naming the verb.
+/// [`Spec`](derive@crate::Spec) has no template that binds `{owner}`, the
+/// `owner` of its [`ClaimMeta`](crate::claim::ClaimMeta) shall be empty.
 #[derive(Spec)]
-pub struct AShapeVerbWithoutAnObjectLinkFailsToCompile;
+pub struct AVerbBindingNoOwnerRecordsTheEmptyOwner;
+
+/// When the verb in the claim of a struct deriving
+/// [`Spec`](derive@crate::Spec) has a template that binds `{object}` and none
+/// that binds `{owner}` and no link follows the verb, compilation shall fail
+/// naming the verb.
+#[derive(Spec)]
+pub struct AVerbBindingObjectWithoutAnObjectLinkFailsToCompile;
+
+/// The name [`AVerbBindingObjectWithoutAnObjectLinkFailsToCompile`] carried
+/// while every template other than `*` required an object link, `emit`'s and
+/// `log`'s among them. The alias registers no claim, so the graph sees only the
+/// claim it points at; every citation of this name warns with its replacement,
+/// and those citations are the later phases' work list.
+#[deprecated = "replaced by AVerbBindingObjectWithoutAnObjectLinkFailsToCompile"]
+pub type AShapeVerbWithoutAnObjectLinkFailsToCompile =
+    AVerbBindingObjectWithoutAnObjectLinkFailsToCompile;
+
+/// When the verb in the claim of a struct deriving
+/// [`Spec`](derive@crate::Spec) has a template that binds `{owner}` and the
+/// first link after the verb is absent or targets no Rust path ending in two
+/// capitalised segments, compilation shall fail naming the verb.
+#[derive(Spec)]
+pub struct AFailureVerbWithoutAVariantObjectFailsToCompile;
 
 /// When the verb in the claim of a struct deriving
 /// [`Spec`](derive@crate::Spec) is one the lexicon does not define,
@@ -206,57 +324,80 @@ pub struct AShapeVerbsTemplatesAreRecordedAsWritten;
 #[derive(Spec)]
 pub struct ABehaviourVerbRecordsTheStarTemplate;
 
+// ---- E1's key: the verbs that bind `{owner}` ---------------------------------
+//
+// E1 (check 21) is the const block bounding a claim's owner on `Outcome`, which
+// the outcome slice designs. Which claims carry it is decided here, by the
+// verb: only a verb whose template binds `{owner}` records an owner, and the
+// bound follows the owner whatever the claim's pattern.
+
+/// When the verb in the claim of a struct deriving
+/// [`Spec`](derive@crate::Spec) has a template that binds `{owner}`, the
+/// derive's expansion shall carry a const block bounding the claim's `owner` on
+/// [`Outcome`](crate::outcome::Outcome), whatever the claim's
+/// [`Pattern`](crate::claim::Pattern).
+#[derive(Spec)]
+pub struct AFailureVerbCarriesTheOutcomeBoundWhateverThePattern;
+
+/// When the verb in the claim of a struct deriving
+/// [`Spec`](derive@crate::Spec) has no template that binds `{owner}`, the
+/// derive's expansion shall not carry a const block bounding an owner on
+/// [`Outcome`](crate::outcome::Outcome), whatever the claim's
+/// [`Pattern`](crate::claim::Pattern) and whatever its links name.
+#[derive(Spec)]
+pub struct AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound;
+
 // ---- The validator's name: check 14 -----------------------------------------
 
-/// When [`validates`](crate::validates) expands on a test fn whose identifier
-/// neither is the `snake_case` of any cited path's last segment nor begins
-/// with that name followed by `_` while a cited claim carries no
+/// When [`validates`](macro@crate::validates) expands on a test fn whose
+/// identifier neither is the `snake_case` of any cited path's last segment nor
+/// begins with that name followed by `_` while a cited claim carries no
 /// `#[lid(free)]`, compilation shall fail naming the expected name for the
 /// first cited claim.
 #[derive(Spec)]
 pub struct AMisnamedValidatorFailsToCompile;
 
-/// When [`validates`](crate::validates) expands on a test fn whose identifier
-/// is the `snake_case` of a cited path's last segment followed by `_` and a
-/// suffix, compilation shall not fail on the name.
+/// When [`validates`](macro@crate::validates) expands on a test fn whose
+/// identifier is the `snake_case` of a cited path's last segment followed by
+/// `_` and a suffix, compilation shall not fail on the name.
 #[derive(Spec)]
 pub struct ASuffixedValidatorNameIsAdmitted;
 
-/// When [`validates`](crate::validates) expands on a test fn citing several
-/// claims whose identifier is the `snake_case` of one that is not the first,
-/// compilation shall not fail on the name.
+/// When [`validates`](macro@crate::validates) expands on a test fn citing
+/// several claims whose identifier is the `snake_case` of one that is not the
+/// first, compilation shall not fail on the name.
 #[derive(Spec)]
 pub struct AValidatorIsNamedForAnyOneCitedClaim;
 
-/// When [`validates`](crate::validates) expands on a test fn whose identifier
-/// is the `snake_case` of a cited path's last segment or begins with that name
-/// followed by `_`, the expansion shall not carry an assertion over the cited
-/// claims' [`FREE`](crate::Spec::FREE).
+/// When [`validates`](macro@crate::validates) expands on a test fn whose
+/// identifier is the `snake_case` of a cited path's last segment or begins with
+/// that name followed by `_`, the expansion shall not carry an assertion over
+/// the cited claims' [`FREE`](crate::Spec::FREE).
 #[derive(Spec)]
 pub struct AnAdmittedNameCarriesNoAssertion;
 
-/// When [`validates`](crate::validates) expands on a test fn whose every cited
-/// claim carries `#[lid(free)]`, compilation shall not fail on the name,
+/// When [`validates`](macro@crate::validates) expands on a test fn whose every
+/// cited claim carries `#[lid(free)]`, compilation shall not fail on the name,
 /// whatever the fn's identifier.
 #[derive(Spec)]
 pub struct AValidatorCitingOnlyFreeClaimsIsNotHeldToTheName;
 
-/// When [`validates`](crate::validates) derives the `snake_case` name of a
-/// cited path's last segment, the name shall be the identifier's words
+/// When [`validates`](macro@crate::validates) derives the `snake_case` name of
+/// a cited path's last segment, the name shall be the identifier's words
 /// lower-cased and joined by `_`, a word starting at each capital that a
 /// lower-case letter follows, so `GainALibrary` is `gain_a_library`.
 #[derive(Spec)]
 pub struct SnakeCaseStartsAWordAtACapitalBeforeALowerCaseLetter;
 
-/// When [`validates`](crate::validates) derives the `snake_case` name of a
-/// cited path's last segment holding a run of capitals that no lower-case
+/// When [`validates`](macro@crate::validates) derives the `snake_case` name of
+/// a cited path's last segment holding a run of capitals that no lower-case
 /// letter follows, that run shall be one word of the name, so `HTTPServer` is
 /// `http_server`.
 #[derive(Spec)]
 pub struct SnakeCaseKeepsARunOfCapitalsAsOneWord;
 
-/// When [`validates`](crate::validates) derives the `snake_case` name of a
-/// cited path's last segment holding a digit, that digit shall be part of the
+/// When [`validates`](macro@crate::validates) derives the `snake_case` name of
+/// a cited path's last segment holding a digit, that digit shall be part of the
 /// word before it, so `Phase7Runs` is `phase7_runs`.
 #[derive(Spec)]
 pub struct SnakeCaseKeepsADigitWithTheWordBeforeIt;

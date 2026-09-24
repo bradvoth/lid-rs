@@ -145,19 +145,34 @@ const _: () = {
     claim_edge!(crate::claim::spec::AnIfClauseIsTheWordsUpToCommaThen, "lid_rs_macros::claim::pattern");
     claim_edge!(crate::claim::spec::AnUnclosedClauseFailsToCompile, "lid_rs_macros::claim::pattern");
 
-    // The parts, and which of them must be links.
-    claim_edge!(crate::claim::spec::ALinkWithAPathTargetsThePath, "lid_rs_macros::claim::link");
-    claim_edge!(crate::claim::spec::ABareLinkTargetsItsBacktickedText, "lid_rs_macros::claim::link");
-    claim_edge!(crate::claim::spec::TheTriggerIsTheFirstLinkInTheClause, "lid_rs_macros::claim::parse");
-    claim_edge!(crate::claim::spec::AUbiquitousTriggerIsTheFirstLinkInTheSubject, "lid_rs_macros::claim::parse");
-    claim_edge!(crate::claim::spec::ATriggerClauseWithoutALinkFailsToCompile, "lid_rs_macros::claim::parse");
+    // The parts, and which of them must be links. A link is found by
+    // `Link::first` and its marks are stripped by `Link::read`; the roles are
+    // read by `actor`, `subject` and `roles`; the object by `response_object`,
+    // which branches on the verb's form to `typed` or `variant`, and whether a
+    // verb is a failure verb at all is `Verb::form`'s answer.
+    claim_edge!(crate::claim::spec::ALinkWithAPathTargetsThePathLessItsMarks, "lid_rs_macros::claim::Link::first");
+    claim_edge!(crate::claim::spec::ALinkWithAPathTargetsThePathLessItsMarks, "lid_rs_macros::claim::Link::read");
+    claim_edge!(crate::claim::spec::ABareLinkTargetsItsBacktickedTextLessItsMarks, "lid_rs_macros::claim::Link::first");
+    claim_edge!(crate::claim::spec::ABareLinkTargetsItsBacktickedTextLessItsMarks, "lid_rs_macros::claim::Link::read");
+    claim_edge!(crate::claim::spec::ABracketInsideBackticksOpensNoLink, "lid_rs_macros::claim::Link::first");
+    claim_edge!(crate::claim::spec::ADisambiguatorIsNotPartOfTheTarget, "lid_rs_macros::claim::Link::read");
+    claim_edge!(crate::claim::spec::ACallOrMacroSuffixIsNotPartOfTheTarget, "lid_rs_macros::claim::Link::read");
+    claim_edge!(crate::claim::spec::TheTriggerIsTheFirstLinkInTheClause, "lid_rs_macros::claim::roles");
+    claim_edge!(crate::claim::spec::AUbiquitousTriggerIsTheFirstLinkInTheSubject, "lid_rs_macros::claim::roles");
+    claim_edge!(crate::claim::spec::TheActorIsTheFirstOperationLinkInTheHead, "lid_rs_macros::claim::actor");
+    claim_edge!(crate::claim::spec::TheSubjectIsTheFirstLinkInTheClauseNotMarkedAsAnOperation, "lid_rs_macros::claim::subject");
+    claim_edge!(crate::claim::spec::AClaimWithNeitherActorNorSubjectFailsToCompile, "lid_rs_macros::claim::roles");
     claim_edge!(crate::claim::spec::TheVerbIsTheFirstWordAfterTheModal, "lid_rs_macros::claim::parse");
     claim_edge!(crate::claim::spec::NotBeforeTheVerbIsRecordedAsNegation, "lid_rs_macros::claim::parse");
-    claim_edge!(crate::claim::spec::TheObjectIsTheFirstLinkAfterTheVerb, "lid_rs_macros::claim::parse");
-    claim_edge!(crate::claim::spec::NoLinkAfterABehaviourVerbLeavesTheObjectEmpty, "lid_rs_macros::claim::parse");
-    claim_edge!(crate::claim::spec::TheOwnerIsTheObjectTargetWithItsLastSegmentRemoved, "lid_rs_macros::claim::parse");
+    claim_edge!(crate::claim::spec::AnObjectIsTheFirstLinkAfterAVerbThatBindsOne, "lid_rs_macros::claim::response_object");
+    claim_edge!(crate::claim::spec::AVerbBindingNoPlaceholderRecordsTheEmptyObject, "lid_rs_macros::claim::response_object");
+    claim_edge!(crate::claim::spec::AFailureVerbsOwnerIsItsObjectLessTheLastSegment, "lid_rs_macros::claim::variant");
+    claim_edge!(crate::claim::spec::AFailureVerbsOwnerIsItsObjectLessTheLastSegment, "lid_rs_macros::claim::Link::owner");
+    claim_edge!(crate::claim::spec::AVerbBindingNoOwnerRecordsTheEmptyOwner, "lid_rs_macros::claim::typed");
     claim_edge!(crate::claim::spec::TheOwnerIsEmptyForAnObjectWithoutAVariant, "lid_rs_macros::claim::parse");
-    claim_edge!(crate::claim::spec::AShapeVerbWithoutAnObjectLinkFailsToCompile, "lid_rs_macros::claim::parse");
+    claim_edge!(crate::claim::spec::AVerbBindingObjectWithoutAnObjectLinkFailsToCompile, "lid_rs_macros::claim::typed");
+    claim_edge!(crate::claim::spec::AFailureVerbWithoutAVariantObjectFailsToCompile, "lid_rs_macros::claim::variant");
+    claim_edge!(crate::claim::spec::AFailureVerbWithoutAVariantObjectFailsToCompile, "lid_rs_macros::claim::lexicon::Verb::form");
     claim_edge!(crate::claim::spec::AnUndefinedVerbFailsToCompile, "lid_rs_macros::claim::parse");
 
     // Prohibited terms, and the order the rules are checked in.
@@ -169,6 +184,12 @@ const _: () = {
     claim_edge!(crate::claim::spec::AParsedClaimIsControlled, "lid_rs_macros::claim::expansion");
     claim_edge!(crate::claim::spec::AShapeVerbsTemplatesAreRecordedAsWritten, "lid_rs_macros::claim::parse");
     claim_edge!(crate::claim::spec::ABehaviourVerbRecordsTheStarTemplate, "lid_rs_macros::claim::parse");
+
+    // E1's key: the verbs that bind `{owner}`. Which claims carry the bound is
+    // decided by `unwanted`, reading the owner only a failure verb records; the
+    // bound it hands on is the outcome slice's emission.
+    claim_edge!(crate::claim::spec::AFailureVerbCarriesTheOutcomeBoundWhateverThePattern, "lid_rs_macros::claim::unwanted");
+    claim_edge!(crate::claim::spec::AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound, "lid_rs_macros::claim::unwanted");
 
     // The validator's name — check 14 — and the name it is compared with.
     claim_edge!(crate::claim::spec::AMisnamedValidatorFailsToCompile, "lid_rs_macros::claim::validator_name");
@@ -243,7 +264,6 @@ const _: () = {
     // reading of the claim's parts, not by the emission.
     outcome_edge!(crate::outcome::spec::AnUnwantedClaimNamingAVariantBoundsItsOwnerOnOutcome, "lid_rs_macros::expand::outcome_bound");
     outcome_edge!(crate::outcome::spec::TheOutcomeBoundNamesTheObjectsLastSegmentAsAVariant, "lid_rs_macros::expand::outcome_bound");
-    outcome_edge!(crate::outcome::spec::AClaimOutsideTheUnwantedPatternCarriesNoOutcomeBound, "lid_rs_macros::claim::unwanted");
     outcome_edge!(crate::outcome::spec::AnUnwantedClaimWithAnEmptyOwnerCarriesNoOutcomeBound, "lid_rs_macros::claim::unwanted");
 };
 

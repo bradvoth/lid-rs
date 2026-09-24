@@ -21,8 +21,9 @@
 //! claim whose object is `Owner::Variant`, `derive(Spec)` can emit a const
 //! block that bounds `Owner` on `Outcome` and matches the variant" — and each
 //! part fails on its own with a diagnostic of its own. An expansion that
-//! emitted the block for every pattern falsifies
-//! [`AClaimOutsideTheUnwantedPatternCarriesNoOutcomeBound`] and no other; one
+//! emitted the block for a claim whose verb binds no `{owner}` falsifies
+//! [`AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound`](crate::claim::spec::AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound)
+//! and no other; one
 //! that emitted it for an empty `owner` falsifies
 //! [`AnUnwantedClaimWithAnEmptyOwnerCarriesNoOutcomeBound`] and would name a
 //! variant of nothing; one that matched the variant without the bound loses
@@ -153,13 +154,19 @@ pub struct AnUnwantedClaimNamingAVariantBoundsItsOwnerOnOutcome;
 #[derive(Spec)]
 pub struct TheOutcomeBoundNamesTheObjectsLastSegmentAsAVariant;
 
-/// When the claim of a struct deriving [`Spec`](derive@crate::Spec) carries a
-/// [`Pattern`](crate::claim::Pattern) other than
-/// [`Pattern::Unwanted`](crate::claim::Pattern::Unwanted), the derive's
-/// expansion shall not carry a const block bounding its owner on
-/// [`Outcome`](crate::outcome::Outcome).
-#[derive(Spec)]
-pub struct AClaimOutsideTheUnwantedPatternCarriesNoOutcomeBound;
+/// The name
+/// [`AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound`](crate::claim::spec::AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound)
+/// carried while E1 keyed on the claim's [`Pattern`](crate::claim::Pattern)
+/// rather than its verb: that a claim outside
+/// [`Pattern::Unwanted`](crate::claim::Pattern::Unwanted) carries no const
+/// block bounding its owner on [`Outcome`](crate::outcome::Outcome). Retired
+/// because E1 now keys on verbs that bind `{owner}`, not on the unwanted
+/// pattern. The alias registers no claim, so the graph sees only the claim it
+/// points at; every citation of this name warns with its replacement, and
+/// those citations are the later phases' work list.
+#[deprecated = "replaced by crate::claim::spec::AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound"]
+pub type AClaimOutsideTheUnwantedPatternCarriesNoOutcomeBound =
+    crate::claim::spec::AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound;
 
 /// When the claim of a struct deriving [`Spec`](derive@crate::Spec) carries
 /// [`Pattern::Unwanted`](crate::claim::Pattern::Unwanted) and the empty `owner`

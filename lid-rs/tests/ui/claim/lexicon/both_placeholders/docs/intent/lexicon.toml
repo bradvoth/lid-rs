@@ -1,0 +1,6 @@
+# `conclude` gives one template binding both placeholders, so `{owner}` wins
+# and the verb is a failure verb whatever else its templates bind.
+
+[verbs.conclude]
+def       = "close the case, naming both the response and its owner"
+signature = ["-> Result<{object}, {owner}>"]

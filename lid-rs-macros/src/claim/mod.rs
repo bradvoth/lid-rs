@@ -25,7 +25,7 @@
 
 mod lexicon;
 
-use lexicon::{Lexicon, Verb};
+use lexicon::{Form, Lexicon, Verb};
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::{Attribute, DeriveInput, Ident, LitStr, Path};
@@ -44,8 +44,8 @@ enum Pattern {
     StateDriven,
     /// `Where …,` — the claim holds where a feature is present.
     Optional,
-    /// Any other opener: the claim holds unconditionally, and its trigger link
-    /// is sought in the subject.
+    /// Any other opener: the claim holds unconditionally, and its clause is its
+    /// whole head, where its subject is sought.
     Ubiquitous,
 }
 
@@ -57,17 +57,25 @@ enum Pattern {
 struct Parts {
     /// The pattern the opener named.
     pattern: Pattern,
-    /// The target of the first link in the trigger clause — or, for a
-    /// ubiquitous claim, in the subject.
+    /// The target of the first link in the head, its marks stripped, whatever
+    /// role that link fills: transitional, read until conformance reads the
+    /// actor and the subject instead.
     trigger: String,
+    /// The target of the first link in the head that an operation mark marks,
+    /// its marks stripped, or empty.
+    actor: String,
+    /// The target of the first link in the clause that no operation mark
+    /// marks, its marks stripped, or empty.
+    subject: String,
     /// The first word after the modal, lower-cased.
     verb: String,
     /// `not` stood between the modal and the verb.
     negated: bool,
-    /// The target of the first link after the verb, or empty.
+    /// The response object's target, its marks stripped, for a verb whose
+    /// templates bind a placeholder; otherwise empty.
     object: String,
-    /// The object's target with its last segment removed, as written, when it
-    /// ended in two capitalised segments; otherwise empty.
+    /// For a failure verb, the object's target with its last segment removed,
+    /// as written; otherwise empty.
     owner: String,
     /// The verb's templates as the lexicon writes them, unmatched against any
     /// signature; `["*"]` for a behaviour verb.
@@ -150,36 +158,37 @@ pub struct Expansion {
     pub claim: TokenStream,
     /// Whether the struct carried `#[lid(free)]`.
     pub free: bool,
-    /// The parts E1's emission is made of, for an unwanted claim whose object
-    /// names a variant; `None` for every other claim.
+    /// The parts E1's emission is made of, for a failure claim, whatever its
+    /// pattern; `None` for every other claim.
     pub unwanted: Option<Unwanted>,
 }
 
 /// What E1's emission needs of a claim: the owner and the object, each as the
-/// claim's author wrote them.
+/// claim's author wrote them, less the marks rustdoc reads on a link's target.
 ///
 /// Returned rather than recovered, for the reason [`Expansion`] gives: the
-/// pattern and the owner are read here, where the sentence is, and a caller
-/// that read them a second time out of the emitted `ClaimMeta` would be a
-/// second reading of one text — two readings that can disagree.
+/// owner is read here, where the sentence is, and a caller that read it a
+/// second time out of the emitted `ClaimMeta` would be a second reading of one
+/// text — two readings that can disagree.
 pub struct Unwanted {
     /// The object's owner: the path the claim's author wrote for the enum,
-    /// which [`owner`] took from the object by removing its last segment.
+    /// which [`Link::owner`] took from the object by removing its last segment.
     pub owner: String,
     /// The object as its author wrote it, whose last segment names the variant.
     pub object: String,
 }
 
-/// The parts E1's emission is made of, or `None` where the claim carries none.
+/// The parts E1's emission is made of, for a claim with a non-empty owner, or
+/// `None` where the claim carries none.
 ///
-/// The two shapes that carry none are the two the emission's negative claims
-/// name: a pattern that is not unwanted — nobody asked for this way to fail, so
-/// nothing is bounded — and an unwanted claim whose object names no variant,
-/// which is exactly the object [`owner`] leaves the owner empty for.
+/// A non-empty owner is exactly a failure claim: only a verb whose templates
+/// bind `{owner}` records one, and check 13 has held that verb's object to a
+/// variant. So the bound follows the verb whatever the claim's pattern — a claim
+/// that says a variant is produced bounds that variant however it is triggered
+/// — and a claim whose verb binds no owner carries none, whatever its links
+/// name.
 fn unwanted(parts: &Parts) -> Option<Unwanted> {
-    let names_variant = matches!(parts.pattern, Pattern::Unwanted) && !parts.owner.is_empty();
-    names_variant
-        .then(|| Unwanted { owner: parts.owner.clone(), object: parts.object.clone() })
+    (!parts.owner.is_empty()).then(|| Unwanted { owner: parts.owner.clone(), object: parts.object.clone() })
 }
 
 /// Whether the struct carries `#[lid(free)]`: the ramp's mark, read before any
@@ -238,6 +247,8 @@ fn free_claim() -> TokenStream {
         language: ::lid_rs::claim::Language::Free,
         pattern: ::lid_rs::claim::Pattern::Ubiquitous,
         trigger: "",
+        actor: "",
+        subject: "",
         verb: "",
         negated: false,
         object: "",
@@ -271,13 +282,15 @@ fn lexicon_include(file: Option<&std::path::Path>) -> TokenStream {
 /// made of: every field a literal, an enum path, or a slice of literals.
 fn claim_meta(parts: &Parts) -> TokenStream {
     let pattern = pattern_path(&parts.pattern);
-    let (trigger, verb) = (&parts.trigger, &parts.verb);
-    let (negated, object, owner) = (parts.negated, &parts.object, &parts.owner);
+    let (trigger, actor, subject) = (&parts.trigger, &parts.actor, &parts.subject);
+    let (verb, negated, object, owner) = (&parts.verb, parts.negated, &parts.object, &parts.owner);
     let templates = &parts.templates;
     quote!(::lid_rs::claim::ClaimMeta {
         language: ::lid_rs::claim::Language::Controlled,
         pattern: #pattern,
         trigger: #trigger,
+        actor: #actor,
+        subject: #subject,
         verb: #verb,
         negated: #negated,
         object: #object,
@@ -369,16 +382,16 @@ fn misnamed(ident: &Ident, paths: &[Path]) -> TokenStream {
 /// The claim to its parts, or the message of the first rule it fails.
 ///
 /// Pure over the joined sentence and the lexicon: the modal is counted, the
-/// opener gives the pattern and the clause, the links give the trigger and the
-/// response object, and the verb is looked up — the rules in the order check 13
-/// states, so a claim with two faults reports the first.
+/// opener gives the pattern and the clause, the verb is looked up, the head's
+/// links give the actor, the subject and the trigger, and the verb's form gives
+/// the response object — the rules in the order check 13 states, so a claim
+/// with two faults reports the first.
 ///
 /// Everything it asks the lexicon is one of its three queries: `Lexicon::verb`
-/// for whether the verb is admitted, whether it is a shape verb and so needs a
-/// response-object link, and the templates the parts record; `Lexicon::extra`
-/// for the terms the project prohibits beyond the built-in list; and
-/// `Lexicon::project` for the file an undefined verb's and a project term's
-/// messages name.
+/// for whether the verb is admitted, the object form its templates bind, and
+/// the templates the parts record; `Lexicon::extra` for the terms the project
+/// prohibits beyond the built-in list; and `Lexicon::project` for the file an
+/// undefined verb's and a project term's messages name.
 fn parse(claim: &str, lexicon: &Lexicon) -> Result<Parts, String> {
     let (head, response) = modal(claim)?;
     let (opened, clause) = pattern(head)?;
@@ -386,15 +399,17 @@ fn parse(claim: &str, lexicon: &Lexicon) -> Result<Parts, String> {
     let admitted = lexicon.verb(&word).ok_or_else(|| undefined_verb(&word, lexicon))?;
     builtin_term(claim)?;
     project_term(claim, lexicon)?;
-    let trigger = link(clause).ok_or_else(|| broken("a claim names its trigger by a link", clause))?;
-    let target = object(after, &word, admitted)?;
+    let read = roles(head, clause)?;
+    let object = response_object(after, &word, admitted)?;
     Ok(Parts {
         pattern: opened,
-        trigger: trigger.to_string(),
+        trigger: read.trigger.map_or("", |link| link.path).to_string(),
+        actor: read.actor.map_or("", |link| link.path).to_string(),
+        subject: read.subject.map_or("", |link| link.path).to_string(),
         verb: word,
         negated,
-        owner: owner(&target),
-        object: target,
+        object: object.target,
+        owner: object.owner,
         templates: admitted.templates.iter().map(|t| t.as_written().to_string()).collect(),
     })
 }
@@ -446,18 +461,18 @@ fn extra_terminator(claim: &str) -> Option<usize> {
         .map(|(at, _)| at)
 }
 
-/// The opener to its pattern and the span the trigger link is sought in, read
-/// from the head — the sentence up to the modal, as [`modal`] divided it.
+/// The opener to its pattern and the clause the subject link is sought in,
+/// read from the head — the sentence up to the modal, as [`modal`] divided it.
 ///
 /// The clause is the head up to the first comma outside backticks, up to
-/// `, then` for `If`; a ubiquitous claim's clause is the whole head, which is
-/// its subject, so the subject needs no second reading of the modal.
+/// `, then` for `If`; a ubiquitous claim's clause is the whole head, so the
+/// clause needs no second reading of the modal.
 ///
 /// The head, not the sentence, is what the closer is sought in, and that is
 /// what makes a `When`, `While`, or `Where` opener whose only comma follows the
-/// modal malformed: a clause allowed to span the modal would take its trigger
+/// modal malformed: a clause allowed to span the modal would take its subject
 /// link from the response, and a condition that links nothing would pass while
-/// recording a trigger the claim never stated.
+/// recording a subject the claim never stated.
 ///
 /// The error names the opener and the `,` or `, then` its clause lacks.
 fn pattern(head: &str) -> Result<(Pattern, &str), String> {
@@ -568,30 +583,101 @@ fn project_term(claim: &str, lexicon: &Lexicon) -> Result<(), String> {
     }
 }
 
-/// The response object's target: the first link after the verb.
+/// The claim's actor: the first link in its head that an operation mark
+/// marks, whether it stands in the opener's clause or in the ‹system› slot.
+/// `None` where the head holds none.
+fn actor(head: &str) -> Option<Link<'_>> {
+    std::iter::successors(Link::first(head), Link::next).find(|link| link.operation)
+}
+
+/// The claim's subject: the first link in its clause that no operation mark
+/// marks, whatever other disambiguator it carries. `None` where the clause
+/// holds none.
 ///
-/// A shape verb without one is the failure, naming the verb — its template is
-/// a promise about a return type the claim then never names. A behaviour verb
-/// without one records the empty object, because its meaning is not a shape.
-fn object(response: &str, verb: &str, admitted: &Verb) -> Result<String, String> {
-    match link(response) {
-        Some(target) => Ok(target.to_string()),
-        None if admitted.is_shape() => {
-            Err(broken("a claim whose verb names a return shape names its response object by a link", verb))
-        }
-        None => Ok(String::new()),
+/// Sought in the clause alone — a ubiquitous claim's clause being its whole
+/// head — because a noun in the ‹system› slot is the system, which is not what
+/// the claim is about.
+fn subject(clause: &str) -> Option<Link<'_>> {
+    std::iter::successors(Link::first(clause), Link::next).find(|link| !link.operation)
+}
+
+/// The roles a claim's links fill, as [`roles`] reads them.
+struct Roles<'a> {
+    /// The first link in the head that an operation mark marks, or `None`.
+    actor: Option<Link<'a>>,
+    /// The first link in the clause that no operation mark marks, or `None`.
+    subject: Option<Link<'a>>,
+    /// The first link in the head, whatever role it fills: transitional, read
+    /// until conformance reads the actor and the subject instead.
+    trigger: Option<Link<'a>>,
+}
+
+/// The actor, the subject and the transitional trigger of a claim, read from
+/// its head and its clause; or the failure for a claim that names neither an
+/// actor nor a subject, naming the head.
+///
+/// A claim is about an operation or a noun, ideally both, and one with neither
+/// names nothing its links could hold it to. [`parse`] asks this after the
+/// prohibited terms and before the object's form, as check 13 orders its rules.
+fn roles<'a>(head: &'a str, clause: &'a str) -> Result<Roles<'a>, String> {
+    let read = Roles { actor: actor(head), subject: subject(clause), trigger: Link::first(head) };
+    if read.actor.is_none() && read.subject.is_none() {
+        Err(broken("a claim names its actor or its subject by a link", head))
+    } else {
+        Ok(read)
     }
 }
 
-/// The object's owner: the target with its last segment removed, as written,
-/// when the target ends in two capitalised segments — `AuthError` from
-/// `AuthError::Backend`. Empty for any other target, which names no variant.
-fn owner(object: &str) -> String {
-    object
-        .rsplit_once("::")
-        .filter(|(head, last)| capitalised(last) && head.rsplit("::").next().is_some_and(capitalised))
-        .map(|(head, _)| head.to_string())
-        .unwrap_or_default()
+/// A claim's response object and its owner, as the registration records them;
+/// both empty by default, which is what a verb taking no object records.
+#[derive(Default)]
+struct Object {
+    /// The object link's target, its marks stripped, or empty.
+    target: String,
+    /// The target less its last segment, for a failure verb's object; empty
+    /// for every other verb, because nothing else binds `{owner}`.
+    owner: String,
+}
+
+/// The response object and its owner, by the form of the verb's object — the
+/// one place the three forms branch: nothing for a verb whose templates bind
+/// no placeholder, whatever follows it; [`typed`] for a verb binding
+/// `{object}`; [`variant`] for a failure verb, whose templates bind `{owner}`.
+///
+/// A link after a verb binding no placeholder is a noun of the predicate and
+/// not a return, so it is not recorded; and only a failure verb's object has an
+/// owner, whatever the object of another verb ends in.
+fn response_object(response: &str, verb: &str, admitted: &Verb) -> Result<Object, String> {
+    match admitted.form() {
+        Form::Absent => Ok(Object::default()),
+        Form::Type => typed(Link::first(response), verb),
+        Form::Variant => variant(Link::first(response), verb),
+    }
+}
+
+/// A type verb's object: the first link after the verb, with no owner; or the
+/// failure naming the verb when no link follows it.
+///
+/// The template promises a return type, and a claim that names none has made a
+/// promise about a type it never states.
+fn typed(found: Option<Link<'_>>, verb: &str) -> Result<Object, String> {
+    found
+        .map(|link| Object { target: link.path.to_string(), owner: String::new() })
+        .ok_or_else(|| broken("a claim whose verb binds {object} names its response object by a link", verb))
+}
+
+/// A failure verb's object and its owner: the first link after the verb when
+/// it names a variant, with the owner its path less the last segment; or the
+/// failure naming the verb when no link follows it or the one that does names
+/// no variant.
+///
+/// A variant and not any link, so that E1's bound always has a path to name:
+/// an owner that did not parse would be a bound silently not emitted.
+fn variant(found: Option<Link<'_>>, verb: &str) -> Result<Object, String> {
+    found
+        .filter(Link::names_variant)
+        .map(|link| Object { target: link.path.to_string(), owner: link.owner().to_string() })
+        .ok_or_else(|| broken("a claim whose verb binds {owner} names a variant as its response object by a link", verb))
 }
 
 /// Whether a path segment is capitalised: its first character is upper-case.
@@ -601,31 +687,103 @@ fn capitalised(segment: &str) -> bool {
     segment.starts_with(char::is_uppercase)
 }
 
-/// The target of the first intra-doc link in a span of text: the path in
-/// parentheses when the link carries one, otherwise the backticked text.
-/// `None` when the span holds no link.
-fn link(text: &str) -> Option<&str> {
-    let (bracketed, rest) = brackets(text)?;
-    Some(paren(rest).unwrap_or_else(|| unbackticked(bracketed)))
-}
-
-/// The first `[…]` span's contents, and the text immediately after its `]`
-/// where a path may follow. `None` when the text holds no bracketed span.
-fn brackets(text: &str) -> Option<(&str, &str)> {
-    text.split_once('[')?.1.split_once(']')
-}
-
-/// The contents of a `(…)` that opens at the very start of the text: the
-/// link's path. `None` when no parenthesis follows, which is a link that
-/// targets its own text.
-fn paren(text: &str) -> Option<&str> {
-    text.strip_prefix('(')?.split_once(')').map(|(path, _)| path)
+/// A parenthesised target that opens at the very start of the text, read to
+/// the `)` that closes the `(` opening it, and the text after that `)`.
+///
+/// Read to the closing parenthesis rather than the first one, so
+/// `(crate::f())` yields `crate::f()` whole, for [`Link::read`] to strip its
+/// `()`: the `)` that closes is the first one by which the text's `)` outnumber
+/// the `(` inside it. `None` when no parenthesis opens the text, which is a
+/// link that targets its own backticked text, or when none closes it.
+fn enclosed(text: &str) -> Option<(&str, &str)> {
+    let inner = text.strip_prefix('(')?;
+    let close = inner
+        .match_indices(')')
+        .map(|(at, _)| at)
+        .find(|at| inner[..*at].matches('(').count() < inner[..=*at].matches(')').count())?;
+    let (target, closed) = inner.split_at(close);
+    Some((target, &closed[1..]))
 }
 
 /// A link's bracketed text with its surrounding backticks removed, which is
 /// the target of a link that carries no path.
 fn unbackticked(text: &str) -> &str {
     text.trim_matches('`')
+}
+
+/// One intra-doc link of a claim, read.
+///
+/// Its target as rustdoc resolves it — the path alone, with the disambiguator
+/// and the `()` or `!` that rustdoc reads as marks on it taken off — whether
+/// one of the four operation prefixes marked it, and the text after it, so the
+/// links of a span are read one after another.
+struct Link<'a> {
+    /// The target, its disambiguator and its `()` or `!` stripped.
+    path: &'a str,
+    /// A `fn@`, `derive@`, `macro@` or `method@` disambiguator marked it.
+    operation: bool,
+    /// The text after the link, where the next one is sought.
+    rest: &'a str,
+}
+
+impl<'a> Link<'a> {
+    /// The first link in a span: the first `[` outside backticks, the first `]`
+    /// after it, and its target — the parenthesised path straight after the
+    /// `]`, read by [`enclosed`], else the backticked text between the
+    /// brackets. `None` when the span holds no link.
+    ///
+    /// A `[` inside backticks opens none, which is what keeps a code span that
+    /// shows a bracket from being read as a link.
+    fn first(text: &'a str) -> Option<Link<'a>> {
+        let open = find_outside(text, "[")?;
+        let (bracketed, after) = text[open + 1..].split_once(']')?;
+        let (target, rest) = enclosed(after).unwrap_or_else(|| (unbackticked(bracketed), after));
+        Some(Link::read(target, rest))
+    }
+
+    /// A target as written, to the link it is: the path with a leading
+    /// disambiguator — lower-case letters and `@` — and a trailing `()` or `!`
+    /// taken off, whether that disambiguator was `fn@`, `derive@`, `macro@` or
+    /// `method@`, and `rest` as the text after the link.
+    ///
+    /// No other mark makes an operation, a trailing `()` included: the four
+    /// prefixes are the ones `cargo doc` checks against the item's kind.
+    fn read(target: &'a str, rest: &'a str) -> Link<'a> {
+        let (mark, path) = target
+            .split_once('@')
+            .filter(|(mark, _)| mark.chars().all(|c| c.is_ascii_lowercase()))
+            .unwrap_or(("", target));
+        Link {
+            path: path.strip_suffix("()").or_else(|| path.strip_suffix('!')).unwrap_or(path),
+            operation: matches!(mark, "fn" | "derive" | "macro" | "method"),
+            rest,
+        }
+    }
+
+    /// The link after this one, sought by [`Link::first`] in the text after
+    /// it. `None` when that text holds no link.
+    fn next(&self) -> Option<Link<'a>> {
+        Link::first(self.rest)
+    }
+
+    /// The path less its last segment, as written, where the path ends in two
+    /// capitalised segments — `crate::AuthError` from
+    /// `crate::AuthError::Backend` — and empty otherwise, since a path that
+    /// does not end so names no variant and so no owner.
+    fn owner(&self) -> &'a str {
+        self.path
+            .rsplit_once("::")
+            .filter(|(head, last)| capitalised(last) && head.rsplit("::").next().is_some_and(capitalised))
+            .map(|(head, _)| head)
+            .unwrap_or_default()
+    }
+
+    /// Whether the path is a Rust path ending in two capitalised segments: a
+    /// variant, which is what a failure verb's object names, so that E1's bound
+    /// always has a path to parse.
+    fn names_variant(&self) -> bool {
+        !self.owner().is_empty() && syn::parse_str::<Path>(self.path).is_ok()
+    }
 }
 
 /// An identifier's `snake_case` name, by the rule check 14 states: a word

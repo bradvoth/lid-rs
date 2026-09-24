@@ -1,0 +1,41 @@
+error: lid-rs: a claim whose verb binds {owner} names a variant as its response object by a link: reject
+  --> tests/ui/claim/fail/forms.rs:40:8
+   |
+40 | struct ARejectOfATypeNotAVariant;
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the trait bound `PaymentError: Outcome` is not satisfied
+  --> tests/ui/claim/fail/forms.rs:35:10
+   |
+35 | #[derive(lid_rs::Spec)]
+   |          ^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `Outcome` is not implemented for `PaymentError`
+  --> tests/ui/claim/fail/forms.rs:28:1
+   |
+28 | pub enum PaymentError {
+   | ^^^^^^^^^^^^^^^^^^^^^
+help: the trait `Outcome` is implemented for `CanaryOutcome`
+  --> src/outcome/canary.rs
+   |
+   | impl Outcome for CanaryOutcome {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the derive macro `lid_rs::Spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `ShippingError: Outcome` is not satisfied
+  --> tests/ui/claim/fail/forms.rs:51:10
+   |
+51 | #[derive(lid_rs::Spec)]
+   |          ^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `Outcome` is not implemented for `ShippingError`
+  --> tests/ui/claim/fail/forms.rs:44:1
+   |
+44 | pub enum ShippingError {
+   | ^^^^^^^^^^^^^^^^^^^^^^
+help: the trait `Outcome` is implemented for `CanaryOutcome`
+  --> src/outcome/canary.rs
+   |
+   | impl Outcome for CanaryOutcome {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the derive macro `lid_rs::Spec` (in Nightly builds, run with -Z macro-backtrace for more info)

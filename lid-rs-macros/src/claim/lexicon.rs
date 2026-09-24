@@ -68,9 +68,9 @@ impl Lexicon {
     /// The verb this lexicon admits under `name`, or `None`.
     ///
     /// The one lookup the language turns on: a miss is the undefined-verb
-    /// rule, and a hit carries whether the verb's meaning is a shape or a
-    /// behaviour — so whether the claim needs a response-object link — and the
-    /// templates the claim's parts record.
+    /// rule, and a hit carries the object form the verb's templates bind — so
+    /// which response object the claim names — and the templates the claim's
+    /// parts record.
     pub fn verb(&self, name: &str) -> Option<&Verb> {
         self.verbs.get(name)
     }
@@ -96,7 +96,8 @@ impl Lexicon {
 }
 
 /// One admitted verb: the shape the signature of an implementer of a claim
-/// using it takes, and so whether the claim needs a response-object link.
+/// using it takes, and so the response object — none, a type, or a variant —
+/// the claim names.
 ///
 /// The verb's table holds a definition too, required and checked by [`parse`],
 /// but a definition answers no question the rules ask: no message quotes it and
@@ -108,12 +109,32 @@ pub struct Verb {
 }
 
 impl Verb {
-    /// Whether a claim taking this verb needs a response-object link: a verb
-    /// whose signature is templates rather than `*` names a return shape, and
-    /// a shape has an object.
-    pub fn is_shape(&self) -> bool {
-        self.templates.iter().any(|template| matches!(template, Template::Shape(_)))
+    /// The object a claim taking this verb names: the maximum of its
+    /// templates' forms, [`Form::Absent`] where it has none.
+    ///
+    /// [`Form`]'s declaration order is the precedence, so a verb any of whose
+    /// templates binds `{owner}` is a failure verb whatever its others bind,
+    /// and the precedence is a maximum rather than a branch.
+    pub(crate) fn form(&self) -> Form {
+        self.templates.iter().map(Template::form).max().unwrap_or(Form::Absent)
     }
+}
+
+/// The object a verb's templates bind, declared in the order a maximum reads
+/// as precedence: a verb binding no placeholder takes no object, one binding
+/// `{object}` a type, and one binding `{owner}` a variant, whatever else it
+/// binds.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Form {
+    /// No placeholder is bound: the verb takes no object, and a claim using it
+    /// records none, whatever follows the verb.
+    Absent,
+    /// `{object}` is bound and `{owner}` is not: the object is a type, named by
+    /// the first link after the verb.
+    Type,
+    /// `{owner}` is bound: the verb is a failure verb, and its object is a
+    /// variant whose path less its last segment is the owner.
+    Variant,
 }
 
 /// One entry of a verb's `signature`.
@@ -158,6 +179,35 @@ impl Template {
             Self::Any => ANY,
             Self::Shape(entry) => entry,
         }
+    }
+
+    /// The object this entry binds: [`Form::Absent`] for [`Template::Any`],
+    /// and for [`Template::Shape`] the maximum of its placeholders' forms,
+    /// `Absent` where it holds none.
+    ///
+    /// So a template that is a shape and binds nothing — `emit`'s `-> ()` —
+    /// takes no object: what says an object is needed is the placeholder, not
+    /// the template.
+    pub(crate) fn form(&self) -> Form {
+        match self {
+            Self::Any => Form::Absent,
+            Self::Shape(entry) => {
+                braces(entry).unwrap_or_default().into_iter().map(placeholder_form).max().unwrap_or(Form::Absent)
+            }
+        }
+    }
+}
+
+/// A placeholder's name to the form it binds: `owner` to [`Form::Variant`],
+/// `object` to [`Form::Type`].
+///
+/// The one place a placeholder's name is a decision; [`well_formed`] has
+/// already held every name a template carries to [`PLACEHOLDERS`], so the name
+/// that is not `owner` is `object`.
+fn placeholder_form(name: &str) -> Form {
+    match name {
+        "owner" => Form::Variant,
+        _ => Form::Type,
     }
 }
 

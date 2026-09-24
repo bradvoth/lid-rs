@@ -14,7 +14,7 @@ pub enum PaymentError {
     Declined,
 }
 
-/// If the [`Card`] is rejected, then the run shall report
+/// If the [`Card`] is rejected, then the run shall reject with
 /// [`PaymentError::Declined`].
 #[derive(Spec)]
 struct AnUnwantedClaimWhoseOwnerDerivesNoOutcome;

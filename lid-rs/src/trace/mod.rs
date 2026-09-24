@@ -593,6 +593,8 @@ mod tests {
                 language,
                 pattern,
                 trigger: "",
+                actor: "",
+                subject: "",
                 verb: "",
                 negated: false,
                 object: "",

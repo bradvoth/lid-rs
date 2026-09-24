@@ -17,7 +17,7 @@ pub enum AuthError {
     Refused,
 }
 
-/// If the [`Store`] is unreachable, then the run shall report
+/// If the [`Store`] is unreachable, then the run shall reject with
 /// [`AuthError::Expired`].
 #[derive(Spec)]
 struct AnUnwantedClaimNamingAVariantTheOwnerDoesNotDeclare;

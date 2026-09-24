@@ -1,11 +1,15 @@
-//! The two shapes of claim that carry no outcome bound at all.
+//! Three claims, all verbed `report`, which binds no `{owner}`, so the derive
+//! emits no bound for any of them, and `reject` is the only verb whose
+//! template does.
 //!
-//! Both name a type that derives nothing and could not satisfy an `Outcome`
+//! Each names a type that derives nothing and could not satisfy an `Outcome`
 //! bound, so each compiles only because the derive emitted none. A derive that
 //! bounded every claim's owner, or that read the empty owner as a path, would
 //! fail this fixture with `E0277` rather than pass it silently — which is what
-//! makes these two claims red before the derive enforces anything, and why
-//! they share their harness with the `fail` fixtures beside them.
+//! makes `AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound` and
+//! `AnUnwantedClaimWithAnEmptyOwnerCarriesNoOutcomeBound` red before the
+//! derive enforces anything, and why they share their harness with the `fail`
+//! fixtures beside them.
 
 use lid_rs::Spec;
 
@@ -21,14 +25,15 @@ pub enum ShippingError {
 }
 
 /// When the [`Turn`] ends, the run shall report [`ShippingError::Lost`].
-// Event-driven, not unwanted: a non-empty owner, and no bound. Written `//`
-// and not `///`: a claim is one sentence, and a second doc paragraph would be a
-// second terminator.
+// Event-driven, verbed `report`: a non-empty owner, and no bound, since
+// `report` binds no `{owner}`. Written `//` and not `///`: a claim is one
+// sentence, and a second doc paragraph would be a second terminator.
 #[derive(Spec)]
 struct AnEventDrivenClaimNamingAVariant;
 
 /// While the [`Session`] is open, the run shall report [`Receipt`].
-// State-driven, not unwanted: a non-empty object whose owner is empty.
+// State-driven, verbed `report`: a non-empty object, no bound, since
+// `report` binds no `{owner}`.
 #[derive(Spec)]
 struct AStateDrivenClaimNamingAType;
 

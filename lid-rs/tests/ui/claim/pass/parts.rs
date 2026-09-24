@@ -6,8 +6,16 @@
 //! are joined by a single space, so a claim that reached the derive unjoined
 //! would not compile at all.
 
-use lid_rs::Spec;
+use lid_rs::{Outcome, Spec};
 use lid_rs::claim::{ClaimMeta, Language};
+
+/// The enum [`AnOwnerBearingObject`] owns, deriving [`Outcome`] so the bound
+/// E1 carries once the swap lands can be satisfied.
+#[derive(Debug, Outcome)]
+pub enum AuthError {
+    /// The variant [`AnOwnerBearingObject`] names.
+    Backend,
+}
 
 /// When the [`Turn`]
 /// ends, the run shall stop.
@@ -53,7 +61,9 @@ fn main() {
     let negated = claim(<ANegatedVerb as Spec>::NAME);
     assert_eq!(negated.verb, "carry");
     assert!(negated.negated);
-    assert_eq!(negated.object, "Entry");
+    // `carry` binds no placeholder, so its object is empty whatever follows
+    // the verb: the link after it is a noun of the predicate, not a return.
+    assert_eq!(negated.object, "");
     assert_eq!(negated.owner, "");
 
     let shape = claim(<AShapeVerbWithAnObject as Spec>::NAME);
@@ -72,7 +82,9 @@ fn main() {
 
     let pathed = claim(<AnOwnerFromAPathTarget as Spec>::NAME);
     assert_eq!(pathed.object, "crate::claim::Language::Free");
-    assert_eq!(pathed.owner, "crate::claim::Language");
+    // `return` binds `{object}`, not `{owner}`: the owner is empty even
+    // though the object's path ends in two capitalised segments.
+    assert_eq!(pathed.owner, "");
 
     let behaviour = claim(<ABehaviourVerbWithoutAnObject as Spec>::NAME);
     assert_eq!(behaviour.verb, "stop");

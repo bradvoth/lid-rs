@@ -409,10 +409,10 @@ the shape each predicts for the implementation and for the validator's trace:
 The "implementing shape" column began as a Phase 3 heuristic. Through the
 verb, it is checked (check 19).
 
-**What the derive extracts** into `SpecMeta`: pattern, modal, verb, and the links
-that fill a claim's three roles (below) — *actor*, *subject*, and *object*, the
-response — with the object's *owner* when its link is a variant path
-(`AuthError` from `AuthError::InvalidCredentials`).
+**What the derive extracts** into `SpecMeta`: pattern, modal, verb, and the
+links that fill a claim's three roles (below) — *actor*, *subject*, and
+*object*, the response — with an *owner* recorded only for a verb whose
+template binds `{owner}`; E1 (check 21) bounds it whatever the pattern.
 
 **What the derive rejects** (check 13, a compile error at the spec struct,
 naming the offence): more than one sentence, or an opener whose clause is not
@@ -1995,19 +1995,19 @@ controlled language with its lexicon
 ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) — with every
 claim either written in the language or carrying a counted `#[lid(free)]`
 mark that the ramp burns down slice by slice — the colocated layout
-([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)),
-`#[derive(Outcome)]` with E1 as a compile-time bound keyed to the *unwanted* pattern
-(check 21) and E2 emitted at link time (check 22), `Traceable` as a trait with
-primitive impls (no derive yet), the shape pass as a library (`lid-rs-shape`: F1–F6,
-rules A/B/V, `signatures()`), the `tracing` span opened by `#[implements]` and the
-capturing subscriber in `#[validates]`, and the `trace.md` generator, emitted and
-freshness-gated (check 26). Exists but does not yet gate, each waiting on the step
-named: checks 23–24 (printed at warn; parameter recording not built), and S2 (20)
-as `cargo lid-rs conform` at `conformance.level`, reading each claim's one trigger
-link (no gate step yet). Not built: rule P (17) — `#[flow]`/`#[leaf]` exist but only
-`#[leaf]` gates rule B — S1 (19), the three roles' extraction, S2-op and S2-noun, E1
-keyed to the failure verbs, the noun assertion, check 25, `derive(Traceable)`,
-`conformance.aliases` and `runtime.level` in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline beyond `status`.
+([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)), the three roles' extraction
+(actor, subject, object), `#[derive(Outcome)]` with E1 as a compile-time bound keyed to the verb
+that binds `{owner}` (check 21) and E2 emitted at link time (check 22), `Traceable` as a trait
+with primitive impls (no derive yet), the shape pass as a library (`lid-rs-shape`: F1–F6, rules
+A/B/V, `signatures()`), the `tracing` span opened by `#[implements]` and the capturing subscriber
+in `#[validates]`, and the `trace.md` generator, emitted and freshness-gated (check 26). Exists
+but does not yet gate, each waiting on the step named: checks 23–24 (printed at warn; parameter
+recording not built), and S2 (20) as `cargo lid-rs conform` at `conformance.level`, reading each
+claim's one trigger link (no gate step yet). Not built: rule P (17) — `#[flow]`/`#[leaf]` exist
+but only `#[leaf]` gates rule B — S1 (19), S2-op and S2-noun, `fail` and `refuse` as failure
+verbs, the noun assertion, check 25, `derive(Traceable)`, `conformance.aliases` and
+`runtime.level` in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and
+the pipeline beyond `status`.
 <!-- ANCHOR_END: limits -->
 
 ---
