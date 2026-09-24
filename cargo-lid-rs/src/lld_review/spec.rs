@@ -160,13 +160,13 @@ pub struct AnUnreadableSyncedArtifactFailsNamingItsPath;
 // declaration has no wrong answer a test could catch, so the claim about that
 // order is cited by `check_all`, which runs them in it.
 
-/// When [`check_all`](crate::lld_review::check_all) applies the checks, the
-/// failures it answers shall be in the order the table of checks states them
-/// — decisions exist, alternatives, shape rows, rows agree with the code,
-/// returns are skeletonable, a reuse row is linked, a reuse row's crate is a
-/// dependency, deferred is numbered, guideline names every check, reader
-/// observes only — which is the order [`Check`](crate::lld_review::Check)
-/// declares its variants.
+/// When [`check_all`](fn@crate::lld_review::check_all) applies the checks,
+/// the failures it answers shall be in the order the table of checks states
+/// them — decisions exist, alternatives, shape rows, rows agree with the
+/// code, returns are skeletonable, a reuse row is linked, a reuse row's
+/// crate is a dependency, deferred is numbered, guideline names every check,
+/// reader observes only — which is the order
+/// [`Check`](crate::lld_review::Check) declares its variants.
 #[derive(Spec)]
 #[lid(free)]
 pub struct TheChecksRunInTheOrderTheTableStatesThem;
@@ -180,9 +180,9 @@ pub struct TheChecksRunInTheOrderTheTableStatesThem;
 
 /// When `declared` reads a slice, the functions it answers shall be those the
 /// shape pass reads over the slice's own crate,
-/// [`own_crate`](crate::layout::own_crate), whose file is under
-/// [`slice_dir`](crate::layout::slice_dir) or is the `src/<module>.rs` file
-/// module beside it — and no function from elsewhere in that crate.
+/// [`own_crate`](fn@crate::layout::own_crate), whose file is under
+/// [`slice_dir`](fn@crate::layout::slice_dir) or is the `src/<module>.rs`
+/// file module beside it — and no function from elsewhere in that crate.
 #[derive(Spec)]
 #[lid(free)]
 pub struct TheDeclaredFunctionsAreTheSlicesOwnCratesUnderItsDirectory;
@@ -366,11 +366,12 @@ pub struct ASiblingIsAFileStemOrADirectoryNameOneLevelInsideTheSlice;
 #[lid(free)]
 pub struct ASliceWithNoDirectoryToReadListsNoSibling;
 
-/// When `crate_names` lists the workspace, it shall answer each member's
-/// package name —
-/// [`Project::member_manifest_dirs`](crate::project::Project::member_manifest_dirs)
-/// for the members, [`Project::package_at`](crate::project::Project::package_at)
-/// for each one's name — with hyphens read as underscores.
+/// When `crate_names` lists the workspace, it shall answer each member's package
+/// name —
+/// [`Project::member_manifest_dirs`](method@crate::project::Project::member_manifest_dirs)
+/// for the members,
+/// [`Project::package_at`](method@crate::project::Project::package_at) for each
+/// one's name — with hyphens read as underscores.
 #[derive(Spec)]
 #[lid(free)]
 pub struct ACrateNameIsAMembersPackageNameWithHyphensAsUnderscores;
@@ -406,74 +407,75 @@ pub struct ARowWhoseReturnCannotBeSkeletonisedFailsOnItsLine;
 // fails to declare. These are the first claims in this file written in the
 // controlled language rather than marked `#[lid(free)]`.
 
-/// When [`dependency_names_at`](crate::lld_review::dependency_names_at) reads
-/// a manifest entry whose kind is `None`, the name it answers for that entry
-/// shall equal the entry's declared name with hyphens read as underscores.
+/// When [`dependency_names_at`](fn@crate::lld_review::dependency_names_at)
+/// reads a manifest entry whose kind is `None`, the name it answers for that
+/// entry shall equal the entry's declared name with hyphens read as
+/// underscores.
 #[derive(Spec)]
 pub struct ADependencyNameIsItsDeclaredNameWithHyphensAsUnderscores;
 
-/// When [`dependency_names_at`](crate::lld_review::dependency_names_at) reads
-/// a manifest entry whose kind is not `None`, it shall not carry that entry's
-/// name.
+/// When [`dependency_names_at`](fn@crate::lld_review::dependency_names_at)
+/// reads a manifest entry whose kind is not `None`, it shall not carry that
+/// entry's name.
 #[derive(Spec)]
 pub struct ADevOrBuildDependencyIsNotADeclaredOne;
 
-/// When [`own_crate`](crate::layout::own_crate) answers no crate for the
-/// slice, the failures
-/// [`reuse_row_deps`](crate::lld_review::reuse_row_deps) answers shall be
-/// empty.
+/// When [`own_crate`](fn@crate::layout::own_crate) answers no crate for
+/// the slice, the failures
+/// [`reuse_row_deps`](fn@crate::lld_review::reuse_row_deps) answers shall
+/// be empty.
 #[derive(Spec)]
 pub struct ASliceNoCrateHoldsHasNoDependencyToCheck;
 
 /// When a fragment's path has two or more segments and a first segment that
 /// is lowercase and names a workspace crate other than
-/// [`own_crate`](crate::layout::own_crate) or its declared companion,
-/// [`dependency_reference`](crate::lld_review::dependency_reference) shall
-/// carry that crate's name.
+/// [`own_crate`](fn@crate::layout::own_crate) or its declared companion,
+/// [`dependency_reference`](fn@crate::lld_review::dependency_reference)
+/// shall carry that crate's name.
 #[derive(Spec)]
 pub struct AFragmentNamingAWorkspaceCrateIsADependencyReference;
 
 /// When a fragment's first segment names
-/// [`own_crate`](crate::layout::own_crate) or the crate
-/// [`companion`](crate::phase::policy::companion) resolves for the slice,
-/// [`reuse_row_deps`](crate::lld_review::reuse_row_deps) shall carry no
-/// failure for that row on account of it.
+/// [`own_crate`](fn@crate::layout::own_crate) or the crate
+/// [`companion`](fn@crate::phase::policy::companion) resolves for the
+/// slice, [`reuse_row_deps`](fn@crate::lld_review::reuse_row_deps) shall
+/// carry no failure for that row on account of it.
 #[derive(Spec)]
 pub struct AFragmentNamingItsOwnCrateOrCompanionIsNotADependencyReference;
 
 /// When a fragment names no crate that
-/// [`crate_names`](crate::lld_review::crate_names) lists,
-/// [`dependency_reference`](crate::lld_review::dependency_reference) shall
-/// carry no crate.
+/// [`crate_names`](fn@crate::lld_review::crate_names) lists,
+/// [`dependency_reference`](fn@crate::lld_review::dependency_reference)
+/// shall carry no crate.
 #[derive(Spec)]
 pub struct AFragmentNamingNoWorkspaceCrateIsComparedToNothing;
 
 /// When a fragment of a row's first cell names a crate
-/// [`dependency_reference`](crate::lld_review::dependency_reference) points at
-/// that [`dependency_names_at`](crate::lld_review::dependency_names_at) does
-/// not list,
-/// [`reuse_row_deps`](crate::lld_review::reuse_row_deps) shall fail that row
-/// on its line.
+/// [`dependency_reference`](fn@crate::lld_review::dependency_reference) points
+/// at that [`dependency_names_at`](fn@crate::lld_review::dependency_names_at)
+/// does not list, [`reuse_row_deps`](fn@crate::lld_review::reuse_row_deps)
+/// shall fail that row on its line.
 #[derive(Spec)]
 pub struct AFragmentNamingAnUndeclaredDependencyFailsItsRow;
 
 /// When every fragment of a row's first cell names either no crate or a
-/// crate [`dependency_names_at`](crate::lld_review::dependency_names_at)
+/// crate [`dependency_names_at`](fn@crate::lld_review::dependency_names_at)
 /// lists,
-/// [`undeclared_dependency`](crate::lld_review::undeclared_dependency) shall
-/// carry no failure for it.
+/// [`undeclared_dependency`](fn@crate::lld_review::undeclared_dependency)
+/// shall carry no failure for it.
 #[derive(Spec)]
 pub struct ARowWhoseFragmentsNameNoCrateOrADeclaredOneHolds;
 
 /// When a row's first cell names more than one crate
-/// [`dependency_names_at`](crate::lld_review::dependency_names_at) does not
-/// list,
-/// [`undeclared_dependency`](crate::lld_review::undeclared_dependency) shall
-/// carry one failure for that row.
+/// [`dependency_names_at`](fn@crate::lld_review::dependency_names_at) does
+/// not list,
+/// [`undeclared_dependency`](fn@crate::lld_review::undeclared_dependency)
+/// shall carry one failure for that row.
 #[derive(Spec)]
 pub struct OneFailureCoversEveryUndeclaredCrateARowNames;
 
-/// When [`undeclared_dependency`](crate::lld_review::undeclared_dependency)
+/// When
+/// [`undeclared_dependency`](fn@crate::lld_review::undeclared_dependency)
 /// builds a failure, its message shall name every crate the row's fragments
 /// pointed at that the slice's crate does not declare.
 #[derive(Spec)]
@@ -498,39 +500,40 @@ pub struct AnUndeclaredDependencyFailureNamesEveryMissingCrate;
 // corrected there.
 
 /// When a comma in the list
-/// [`top_level_arguments`](crate::lld_review::top_level_arguments) reads lies
-/// inside no bracket pair nested in that list, that comma shall be a cut
+/// [`top_level_arguments`](fn@crate::lld_review::top_level_arguments) reads
+/// lies inside no bracket pair nested in that list, that comma shall be a cut
 /// between two of the arguments it answers.
 #[derive(Spec)]
 pub struct ACommaAtDepthZeroCutsTheArgumentList;
 
 /// When a comma in the list
-/// [`top_level_arguments`](crate::lld_review::top_level_arguments) reads lies
-/// inside a bracket pair nested in that list, that comma shall be part of one
-/// of the arguments it answers rather than a cut between two, so that a first
-/// cell's fragment writing `groups: &BTreeMap<TestPlan, Vec<String>>` writes
-/// one argument there and not two.
+/// [`top_level_arguments`](fn@crate::lld_review::top_level_arguments) reads
+/// lies inside a bracket pair nested in that list, that comma shall be part
+/// of one of the arguments it answers rather than a cut between two, so that
+/// a first cell's fragment writing `groups: &BTreeMap<TestPlan, Vec<String>>`
+/// writes one argument there and not two.
 #[derive(Spec)]
 pub struct ACommaInsideANestedBracketPairCutsNothing;
 
-/// When the list [`top_level_arguments`](crate::lld_review::top_level_arguments)
-/// reads holds a `(…)` or a `[…]` pair rather than a `<…>` one, that pair shall
-/// be counted as a `<…>` pair is, on the one counter that never asks which kind
-/// of bracket it is holding open, so that a comma inside `Fn(u8, u8)` or inside
+/// When the list
+/// [`top_level_arguments`](fn@crate::lld_review::top_level_arguments) reads
+/// holds a `(…)` or a `[…]` pair rather than a `<…>` one, that pair shall be
+/// counted as a `<…>` pair is, on the one counter that never asks which kind of
+/// bracket it is holding open, so that a comma inside `Fn(u8, u8)` or inside
 /// `[(u8, u8); 2]` cuts nothing.
 #[derive(Spec)]
 pub struct TheDepthIsOneCounterOverAngleRoundAndSquareBrackets;
 
-/// When [`top_level_arguments`](crate::lld_review::top_level_arguments) or
-/// [`written_return`](crate::lld_review::written_return) counts its depth over a
-/// `-` immediately followed by `>`, that depth shall be the same on both sides
-/// of those two characters, since only the second of them looks like a closing
-/// bracket and an ASCII `->` closes none.
+/// When [`top_level_arguments`](fn@crate::lld_review::top_level_arguments) or
+/// [`written_return`](fn@crate::lld_review::written_return) counts its depth
+/// over a `-` immediately followed by `>`, that depth shall be the same on both
+/// sides of those two characters, since only the second of them looks like a
+/// closing bracket and an ASCII `->` closes none.
 #[derive(Spec)]
 pub struct TheGreaterThanOfAnAsciiArrowClosesNoBracket;
 
 /// When the identifier given to
-/// [`written_return`](crate::lld_review::written_return) holds an ASCII `->`
+/// [`written_return`](fn@crate::lld_review::written_return) holds an ASCII `->`
 /// at depth zero, the return it answers shall be the type after the first such
 /// arrow, so that `run(f: Box<dyn Fn(u8) -> u8>) -> bool` returns `bool` rather
 /// than the text the argument's own arrow introduces.
@@ -538,9 +541,9 @@ pub struct TheGreaterThanOfAnAsciiArrowClosesNoBracket;
 pub struct AFragmentsReturnIsTheTypeAfterTheFirstDepthZeroArrow;
 
 /// When every ASCII `->` in the identifier given to
-/// [`written_return`](crate::lld_review::written_return) lies at a depth other
-/// than zero, the return it answers shall be none, since an arrow the count
-/// reaches inside a bracket pair belongs to a nested type and not to the
+/// [`written_return`](fn@crate::lld_review::written_return) lies at a depth
+/// other than zero, the return it answers shall be none, since an arrow the
+/// count reaches inside a bracket pair belongs to a nested type and not to the
 /// fragment.
 #[derive(Spec)]
 pub struct AnArrowAtANonZeroDepthIsNoFragmentsReturn;

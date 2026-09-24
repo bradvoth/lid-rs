@@ -181,42 +181,42 @@ use lid_rs::Spec;
 
 // ---- One command, one invocation, one report ---------------------------------
 
-/// When [`run_with`](crate::catalog::run_with) is given a command, the
+/// When [`run_with`](fn@crate::catalog::run_with) is given a command, the
 /// [`Invocation`](crate::catalog::Invocation) it hands the
 /// [`Runner`](crate::catalog::Runner) shall be the fixed one that command's
-/// entry in [`table`](crate::catalog::table) names, taking no argument from the
-/// command line.
+/// entry in [`table`](fn@crate::catalog::table) names, taking no argument from
+/// the command line.
 #[derive(Spec)]
 pub struct ACommandRunsTheFixedInvocationItsEntryNames;
 
-/// When [`run_with`](crate::catalog::run_with) has finished a command
-/// [`table`](crate::catalog::table) holds an entry for, the
+/// When [`run_with`](fn@crate::catalog::run_with) has finished a command
+/// [`table`](fn@crate::catalog::table) holds an entry for, the
 /// [`Report`](crate::catalog::Report) it writes shall be at
 /// `target/lid/<entry name>.json`, carrying the empty finding list where that
 /// command found nothing.
 #[derive(Spec)]
 pub struct ARunWritesItsReportEvenWhenItFindsNothing;
 
-/// When [`render`](crate::catalog::render) is given a
+/// When [`render`](fn@crate::catalog::render) is given a
 /// [`Report`](crate::catalog::Report), the text it prints shall be built from
 /// that report's findings and never from the output of the tool the command ran.
 #[derive(Spec)]
 pub struct TheRenderingIsBuiltFromTheFindingsAndNotTheToolsOutput;
 
-/// When [`run_with`](crate::catalog::run_with) has mapped a command's output to
-/// findings, the [`Status`](crate::catalog::Status) it answers with shall be 0
-/// where that finding list is empty and 1 where it holds a finding.
+/// When [`run_with`](fn@crate::catalog::run_with) has mapped a command's output
+/// to findings, the [`Status`](crate::catalog::Status) it answers with shall be
+/// 0 where that finding list is empty and 1 where it holds a finding.
 #[derive(Spec)]
 pub struct TheStatusIsZeroWithNoFindingAndOneWithAFinding;
 
-/// When [`run_with`](crate::catalog::run_with) reaches no answer about the
+/// When [`run_with`](fn@crate::catalog::run_with) reaches no answer about the
 /// project for a command, the [`Status`](crate::catalog::Status) it answers with
 /// shall be 2, a status no finding list produces.
 #[derive(Spec)]
 pub struct ARunThatReachesNoAnswerIsTheToolingStatus;
 
-/// When [`run_with`](crate::catalog::run_with) runs a command whose entry's
-/// invocation is `Invocation::NothingToDo`, the
+/// When [`run_with`](fn@crate::catalog::run_with) runs a command whose
+/// entry's invocation is `Invocation::NothingToDo`, the
 /// [`Report`](crate::catalog::Report) it answers with shall carry no findings
 /// and a [`Status`](crate::catalog::Status) of `Pass` — never the refusal an
 /// `Unbuilt` entry answers with.
@@ -225,16 +225,16 @@ pub struct ANothingToDoInvocationAnswersAPassNotARefusal;
 
 // ---- The catalog lists itself -------------------------------------------------
 
-/// When [`table`](crate::catalog::table) is read, every command of pipeline
-/// `§5.1`, and the `package` step this workspace adds beside them, shall be
-/// named there with whether this workspace builds it.
+/// When [`table`](fn@crate::catalog::table) is read, every command of
+/// pipeline `§5.1`, and the `package` step this workspace adds beside them,
+/// shall be named there with whether this workspace builds it.
 #[derive(Spec)]
 pub struct TheCatalogNamesEveryCommandAndWhetherItIsBuilt;
 
-/// When [`table`](crate::catalog::table) holds a command this workspace does not
-/// build, the [`Unbuilt`](crate::catalog::Unbuilt) that entry carries shall name
-/// the slice the command lands with, the question it waits on, or the thing that
-/// owns the command where this tool builds it at no point.
+/// When [`table`](fn@crate::catalog::table) holds a command this workspace does
+/// not build, the [`Unbuilt`](crate::catalog::Unbuilt) that entry carries shall
+/// name the slice the command lands with, the question it waits on, or the thing
+/// that owns the command where this tool builds it at no point.
 #[derive(Spec)]
 pub struct AnUnbuiltEntryNamesASliceAQuestionOrAnOwnerElsewhere;
 
@@ -247,42 +247,42 @@ pub struct AnUnbuiltEntryNamesASliceAQuestionOrAnOwnerElsewhere;
 pub type AnUnbuiltEntryNamesTheSliceOrTheQuestionItWaitsOn =
     AnUnbuiltEntryNamesASliceAQuestionOrAnOwnerElsewhere;
 
-/// When [`run_with`](crate::catalog::run_with) is given the name of a command
-/// [`table`](crate::catalog::table) holds as unbuilt, it shall refuse with that
-/// entry's reason, reaching no answer about the project.
+/// When [`run_with`](fn@crate::catalog::run_with) is given the name of a
+/// command [`table`](fn@crate::catalog::table) holds as unbuilt, it shall
+/// refuse with that entry's reason, reaching no answer about the project.
 #[derive(Spec)]
 pub struct AnUnbuiltCommandRefusesWithTheCatalogsReason;
 
-/// When [`run_with`](crate::catalog::run_with) is given a name
-/// [`table`](crate::catalog::table) holds no entry for, it shall refuse naming
-/// the name it was given, reaching no answer about the project.
+/// When [`run_with`](fn@crate::catalog::run_with) is given a name
+/// [`table`](fn@crate::catalog::table) holds no entry for, it shall refuse
+/// naming the name it was given, reaching no answer about the project.
 #[derive(Spec)]
 pub struct ANameTheCatalogHoldsNoEntryForIsRefusedByName;
 
-/// When [`run_with`](crate::catalog::run_with) refuses a name
-/// [`table`](crate::catalog::table) holds no entry for, that refusal shall be
-/// carried to the caller in a [`Report`](crate::catalog::Report) and written to
-/// no file, since there is no entry whose report it would be.
+/// When [`run_with`](fn@crate::catalog::run_with) refuses a name
+/// [`table`](fn@crate::catalog::table) holds no entry for, that refusal shall
+/// be carried to the caller in a [`Report`](crate::catalog::Report) and written
+/// to no file, since there is no entry whose report it would be.
 #[derive(Spec)]
 pub struct ARefusalOfANameWithNoEntryWritesNoFile;
 
 // ---- What a diagnostic becomes, whichever stream it arrived on ----------------
 
-/// When [`finding_of`](crate::catalog::finding_of) is given a
+/// When [`finding_of`](fn@crate::catalog::finding_of) is given a
 /// [`Diagnostic`](crate::catalog::Diagnostic) that points at a place in the
 /// source, the [`Finding`](crate::catalog::Finding) it answers with shall name
 /// that file and line.
 #[derive(Spec)]
 pub struct AFindingNamesTheFileAndLineOfItsDiagnostic;
 
-/// When [`finding_of`](crate::catalog::finding_of) sets a
+/// When [`finding_of`](fn@crate::catalog::finding_of) sets a
 /// [`Finding`](crate::catalog::Finding)'s check number, that number shall be the
 /// number of the LID-rs check naming the lint that raised the diagnostic, and 0
 /// where no check names it.
 #[derive(Spec)]
 pub struct TheCheckNumberComesFromTheLintOrIsZero;
 
-/// When [`finding_of`](crate::catalog::finding_of) builds a
+/// When [`finding_of`](fn@crate::catalog::finding_of) builds a
 /// [`Finding`](crate::catalog::Finding) whose check the skill's
 /// `references/gates.md` holds a row for, the `fix` that finding carries shall
 /// be that row's correct response.
@@ -291,7 +291,7 @@ pub struct TheFixLineIsTheGatesRowForTheFindingsCheck;
 
 // ---- The findings of a command whose tool emits JSON diagnostics --------------
 
-/// When [`findings_from_cargo`](crate::catalog::findings_from_cargo) reads
+/// When [`findings_from_cargo`](fn@crate::catalog::findings_from_cargo) reads
 /// cargo's JSON diagnostic stream, every diagnostic that stream holds shall be
 /// carried into a [`Finding`](crate::catalog::Finding), whether or not a LID-rs
 /// check names the lint that raised it.
@@ -300,13 +300,14 @@ pub struct EveryDiagnosticOfTheStreamBecomesAFinding;
 
 // ---- The findings of a command whose tool emits none --------------------------
 
-/// When [`findings_from_stderr`](crate::catalog::findings_from_stderr) is given
-/// the stderr of a tool that emits no JSON diagnostic stream, each diagnostic
-/// printed there shall be carried into a [`Finding`](crate::catalog::Finding).
+/// When [`findings_from_stderr`](fn@crate::catalog::findings_from_stderr) is
+/// given the stderr of a tool that emits no JSON diagnostic stream, each
+/// diagnostic printed there shall be carried into a
+/// [`Finding`](crate::catalog::Finding).
 #[derive(Spec)]
 pub struct ADiagnosticFromAToolWithNoJsonStreamIsReadFromStderr;
 
-/// When [`run_with`](crate::catalog::run_with) has run the `sync` command's
+/// When [`run_with`](fn@crate::catalog::run_with) has run the `sync` command's
 /// comparison, the findings of that run shall be one
 /// [`Finding`](crate::catalog::Finding) carrying the comparison's message whole
 /// where that comparison reported differences, and empty where it reported
@@ -325,14 +326,14 @@ pub type TheSyncCommandYieldsOneFindingCarryingTheComparisonsMessage =
 
 // ---- The rows whose invocation is a behaviour ---------------------------------
 
-/// When [`run_with`](crate::catalog::run_with) is given the `package` command,
-/// the one [`Invocation`](crate::catalog::Invocation) it hands the
+/// When [`run_with`](fn@crate::catalog::run_with) is given the `package`
+/// command, the one [`Invocation`](crate::catalog::Invocation) it hands the
 /// [`Runner`](crate::catalog::Runner) shall name every member of the workspace
 /// that publishes.
 #[derive(Spec)]
 pub struct PackageNamesEveryPublishingMemberInOneInvocation;
 
-/// When [`table`](crate::catalog::table) builds the `package` entry, the
+/// When [`table`](fn@crate::catalog::table) builds the `package` entry, the
 /// [`Invocation`](crate::catalog::Invocation) it carries shall be
 /// `Invocation::NothingToDo` where the workspace names no publishing member,
 /// and the existing named form — naming every publishing member in one
@@ -340,16 +341,16 @@ pub struct PackageNamesEveryPublishingMemberInOneInvocation;
 #[derive(Spec)]
 pub struct ACatalogWithNothingToPackageNamesTheNothingToDoInvocation;
 
-/// When [`run_with`](crate::catalog::run_with) is given the `doc` command, the
-/// [`Invocation`](crate::catalog::Invocation) it hands the
+/// When [`run_with`](fn@crate::catalog::run_with) is given the `doc` command,
+/// the [`Invocation`](crate::catalog::Invocation) it hands the
 /// [`Runner`](crate::catalog::Runner) shall name the flag that documents a
 /// crate's private items, so that what a private item's documentation says is
 /// read at all.
 #[derive(Spec)]
 pub struct TheDocInvocationNamesTheFlagThatDocumentsPrivateItems;
 
-/// When [`run_with`](crate::catalog::run_with) is given the `doc` command, the
-/// [`Invocation`](crate::catalog::Invocation) it hands the
+/// When [`run_with`](fn@crate::catalog::run_with) is given the `doc` command,
+/// the [`Invocation`](crate::catalog::Invocation) it hands the
 /// [`Runner`](crate::catalog::Runner) shall carry the `RUSTDOCFLAGS` that denies
 /// a broken intra-doc link, without which rustdoc answers success over one.
 #[derive(Spec)]
@@ -357,21 +358,21 @@ pub struct TheDocInvocationCarriesTheEnvironmentThatDeniesABrokenLink;
 
 // ---- Where the report goes, and what it carries -------------------------------
 
-/// When [`run_with`](crate::catalog::run_with) has a
+/// When [`run_with`](fn@crate::catalog::run_with) has a
 /// [`Report`](crate::catalog::Report) to write and the workspace root holds no
 /// `target/lid` directory, that directory shall be created before the report is
 /// written.
 #[derive(Spec)]
 pub struct TheReportDirectoryIsCreatedOnDemand;
 
-/// When the `target/lid` directory [`run_with`](crate::catalog::run_with) needs
-/// cannot be created, that run shall report a
+/// When the `target/lid` directory [`run_with`](fn@crate::catalog::run_with)
+/// needs cannot be created, that run shall report a
 /// [`Finding`](crate::catalog::Finding) naming the directory, reaching no answer
 /// about the project.
 #[derive(Spec)]
 pub struct ADirectoryThatCannotBeCreatedIsNamedByAFinding;
 
-/// When [`run_with`](crate::catalog::run_with) answers with a
+/// When [`run_with`](fn@crate::catalog::run_with) answers with a
 /// [`Report`](crate::catalog::Report), that report shall carry the run's
 /// [`Status`](crate::catalog::Status), where a reader finds it though the
 /// process's exit code cannot hold it.

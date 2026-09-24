@@ -224,19 +224,19 @@ pub struct TheReturnedGuardRecordsNoOutcomeWhileItsBodyUnwinds;
 
 // ---- `captured`: the seam between the emission and the checks ----------------
 
-/// When [`captured`](crate::validate::captured) is given a closure that opens a
-/// span at the `lid` target, the [`Trace`](crate::validate::Trace) it answers
-/// with shall carry that span.
+/// When [`captured`](fn@crate::validate::captured) is given a closure that
+/// opens a span at the `lid` target, the [`Trace`](crate::validate::Trace) it
+/// answers with shall carry that span.
 #[derive(Spec)]
 pub struct TheCapturedTraceCarriesTheSpansOpenedInTheClosure;
 
-/// When [`captured`](crate::validate::captured) is given a closure after an
-/// earlier closure opened a span, the [`Trace`](crate::validate::Trace) it
-/// answers with shall not carry that earlier span.
+/// When [`captured`](fn@crate::validate::captured) is given a closure after
+/// an earlier closure opened a span, the [`Trace`](crate::validate::Trace)
+/// it answers with shall not carry that earlier span.
 #[derive(Spec)]
 pub struct TheCapturedTraceCarriesNoEarlierRunsSpans;
 
-/// When [`captured`](crate::validate::captured) is given a closure opening
+/// When [`captured`](fn@crate::validate::captured) is given a closure opening
 /// several spans, the [`Trace`](crate::validate::Trace) it answers with shall
 /// carry them in the order they were opened.
 #[derive(Spec)]
@@ -244,13 +244,13 @@ pub struct TheCapturedTraceIsInTheOrderItsSpansWereOpened;
 
 // ---- Check 23: the claim no span cites ---------------------------------------
 
-/// When [`unreached`](crate::validate::unreached) is given a
+/// When [`unreached`](fn@crate::validate::unreached) is given a
 /// [`Trace`](crate::validate::Trace) in which no span cites the claim it was
 /// given, it shall carry a finding.
 #[derive(Spec)]
 pub struct NoSpanCitingTheClaimIsAFinding;
 
-/// When [`unreached`](crate::validate::unreached) is given a
+/// When [`unreached`](fn@crate::validate::unreached) is given a
 /// [`Trace`](crate::validate::Trace) in which a span cites the claim it was
 /// given, it shall not carry a finding.
 #[derive(Spec)]
@@ -258,52 +258,52 @@ pub struct ASpanCitingTheClaimIsNoFinding;
 
 // ---- Check 24: the dispatch over the claim's pattern -------------------------
 
-/// When [`wrong_outcome`](crate::validate::wrong_outcome) is given a
+/// When [`wrong_outcome`](fn@crate::validate::wrong_outcome) is given a
 /// [`SpecMeta`](crate::registry::SpecMeta) carrying
 /// [`Pattern::EventDriven`](crate::claim::Pattern::EventDriven) and a
 /// [`Trace`](crate::validate::Trace) that
-/// [`event_driven`](crate::validate::event_driven) is not satisfied by, it
-/// shall carry a finding.
+/// [`event_driven`](fn@crate::validate::event_driven) is not satisfied by,
+/// it shall carry a finding.
 #[derive(Spec)]
 pub struct TheEventDrivenRuleDecidesAnEventDrivenClaim;
 
-/// When [`wrong_outcome`](crate::validate::wrong_outcome) is given a
+/// When [`wrong_outcome`](fn@crate::validate::wrong_outcome) is given a
 /// [`SpecMeta`](crate::registry::SpecMeta) carrying
 /// [`Pattern::Unwanted`](crate::claim::Pattern::Unwanted) and a
 /// [`Trace`](crate::validate::Trace) that
-/// [`unwanted`](crate::validate::unwanted) is not satisfied by, it shall carry
-/// a finding.
+/// [`unwanted`](fn@crate::validate::unwanted) is not satisfied by, it shall
+/// carry a finding.
 #[derive(Spec)]
 pub struct TheUnwantedRuleDecidesAnUnwantedClaim;
 
-/// When [`wrong_outcome`](crate::validate::wrong_outcome) is given a
+/// When [`wrong_outcome`](fn@crate::validate::wrong_outcome) is given a
 /// [`SpecMeta`](crate::registry::SpecMeta) carrying
 /// [`Pattern::Optional`](crate::claim::Pattern::Optional) and a
 /// [`Trace`](crate::validate::Trace) that
-/// [`optional`](crate::validate::optional) is not satisfied by, it shall carry
-/// a finding.
+/// [`optional`](fn@crate::validate::optional) is not satisfied by, it shall
+/// carry a finding.
 #[derive(Spec)]
 pub struct TheOptionalRuleDecidesAnOptionalClaim;
 
-/// When [`wrong_outcome`](crate::validate::wrong_outcome) is given a
+/// When [`wrong_outcome`](fn@crate::validate::wrong_outcome) is given a
 /// [`SpecMeta`](crate::registry::SpecMeta) carrying
 /// [`Pattern::StateDriven`](crate::claim::Pattern::StateDriven) and a
 /// [`Trace`](crate::validate::Trace) that
-/// [`state_driven`](crate::validate::state_driven) is not satisfied by, it
-/// shall carry a finding.
+/// [`state_driven`](fn@crate::validate::state_driven) is not satisfied by,
+/// it shall carry a finding.
 #[derive(Spec)]
 pub struct TheStateDrivenRuleDecidesAStateDrivenClaim;
 
-/// When [`wrong_outcome`](crate::validate::wrong_outcome) is given a
+/// When [`wrong_outcome`](fn@crate::validate::wrong_outcome) is given a
 /// [`SpecMeta`](crate::registry::SpecMeta) carrying
 /// [`Pattern::Ubiquitous`](crate::claim::Pattern::Ubiquitous) and a
 /// [`Trace`](crate::validate::Trace) that
-/// [`ubiquitous`](crate::validate::ubiquitous) is not satisfied by, it shall
-/// carry a finding.
+/// [`ubiquitous`](fn@crate::validate::ubiquitous) is not satisfied by, it
+/// shall carry a finding.
 #[derive(Spec)]
 pub struct TheUbiquitousRuleDecidesAUbiquitousClaim;
 
-/// When [`wrong_outcome`](crate::validate::wrong_outcome) is given a
+/// When [`wrong_outcome`](fn@crate::validate::wrong_outcome) is given a
 /// [`Trace`](crate::validate::Trace) that the rule of its
 /// [`SpecMeta`](crate::registry::SpecMeta)'s
 /// [`pattern`](crate::claim::ClaimMeta::pattern) is satisfied by, it shall not
@@ -313,14 +313,14 @@ pub struct ASatisfiedRuleIsNoFinding;
 
 // ---- Check 24's event-driven rule --------------------------------------------
 
-/// When [`event_driven`](crate::validate::event_driven) is given a
+/// When [`event_driven`](fn@crate::validate::event_driven) is given a
 /// [`Trace`](crate::validate::Trace) in which a span citing the claim closed
 /// `Ok` of the claim's [`object`](crate::claim::ClaimMeta::object), it shall be
 /// satisfied.
 #[derive(Spec)]
 pub struct TheEventDrivenRuleIsSatisfiedByAnOkOutcome;
 
-/// When [`event_driven`](crate::validate::event_driven) is given a
+/// When [`event_driven`](fn@crate::validate::event_driven) is given a
 /// [`Trace`](crate::validate::Trace) in which no span citing the claim closed
 /// `Ok` of the claim's [`object`](crate::claim::ClaimMeta::object), it shall
 /// not be satisfied.
@@ -329,14 +329,14 @@ pub struct TheEventDrivenRuleIsNotSatisfiedWithoutAnOkOutcome;
 
 // ---- Check 24's unwanted rule ------------------------------------------------
 
-/// When [`unwanted`](crate::validate::unwanted) is given a
+/// When [`unwanted`](fn@crate::validate::unwanted) is given a
 /// [`Trace`](crate::validate::Trace) in which a span citing the claim closed
 /// `Err` of the claim's [`object`](crate::claim::ClaimMeta::object), it shall
 /// be satisfied.
 #[derive(Spec)]
 pub struct TheUnwantedRuleIsSatisfiedByAnErrOutcome;
 
-/// When [`unwanted`](crate::validate::unwanted) is given a
+/// When [`unwanted`](fn@crate::validate::unwanted) is given a
 /// [`Trace`](crate::validate::Trace) in which no span citing the claim closed
 /// `Err` of the claim's [`object`](crate::claim::ClaimMeta::object), it shall
 /// not be satisfied.
@@ -345,14 +345,14 @@ pub struct TheUnwantedRuleIsNotSatisfiedWithoutAnErrOutcome;
 
 // ---- Check 24's optional rule ------------------------------------------------
 
-/// When [`optional`](crate::validate::optional) is given a
+/// When [`optional`](fn@crate::validate::optional) is given a
 /// [`Trace`](crate::validate::Trace) in which a span citing the claim carries a
 /// `lid.feature` field equal to the claim's
 /// [`object`](crate::claim::ClaimMeta::object), it shall be satisfied.
 #[derive(Spec)]
 pub struct TheOptionalRuleIsSatisfiedByASpanCarryingTheFeature;
 
-/// When [`optional`](crate::validate::optional) is given a
+/// When [`optional`](fn@crate::validate::optional) is given a
 /// [`Trace`](crate::validate::Trace) in which no span citing the claim carries
 /// a `lid.feature` field equal to the claim's
 /// [`object`](crate::claim::ClaimMeta::object), it shall not be satisfied.
@@ -361,13 +361,13 @@ pub struct TheOptionalRuleIsNotSatisfiedWithoutThatFeature;
 
 // ---- Check 24's state-driven rule --------------------------------------------
 
-/// When [`state_driven`](crate::validate::state_driven) is given a
+/// When [`state_driven`](fn@crate::validate::state_driven) is given a
 /// [`Trace`](crate::validate::Trace) in which the spans citing the claim carry
 /// two distinct `lid.state` values, it shall be satisfied.
 #[derive(Spec)]
 pub struct TheStateDrivenRuleIsSatisfiedByTwoDistinctStates;
 
-/// When [`state_driven`](crate::validate::state_driven) is given a
+/// When [`state_driven`](fn@crate::validate::state_driven) is given a
 /// [`Trace`](crate::validate::Trace) in which the spans citing the claim carry
 /// fewer than two distinct `lid.state` values, it shall not be satisfied.
 #[derive(Spec)]
@@ -375,55 +375,55 @@ pub struct TheStateDrivenRuleIsNotSatisfiedByOneState;
 
 // ---- Check 24's ubiquitous rule, and the three it conjoins -------------------
 
-/// When [`ubiquitous`](crate::validate::ubiquitous) is given a
+/// When [`ubiquitous`](fn@crate::validate::ubiquitous) is given a
 /// [`Trace`](crate::validate::Trace) that
-/// [`enough_spans`](crate::validate::enough_spans) and
-/// [`distinct_inputs`](crate::validate::distinct_inputs) and
-/// [`no_panics`](crate::validate::no_panics) are satisfied by, it shall be
-/// satisfied.
+/// [`enough_spans`](fn@crate::validate::enough_spans) and
+/// [`distinct_inputs`](fn@crate::validate::distinct_inputs) and
+/// [`no_panics`](fn@crate::validate::no_panics) are satisfied by, it shall
+/// be satisfied.
 #[derive(Spec)]
 pub struct TheUbiquitousRuleIsSatisfiedByItsThreeRulesTogether;
 
-/// When [`ubiquitous`](crate::validate::ubiquitous) is given a
+/// When [`ubiquitous`](fn@crate::validate::ubiquitous) is given a
 /// [`Trace`](crate::validate::Trace) that one of
-/// [`enough_spans`](crate::validate::enough_spans) and
-/// [`distinct_inputs`](crate::validate::distinct_inputs) and
-/// [`no_panics`](crate::validate::no_panics) is not satisfied by, it shall not
-/// be satisfied.
+/// [`enough_spans`](fn@crate::validate::enough_spans) and
+/// [`distinct_inputs`](fn@crate::validate::distinct_inputs) and
+/// [`no_panics`](fn@crate::validate::no_panics) is not satisfied by, it shall
+/// not be satisfied.
 #[derive(Spec)]
 pub struct TheUbiquitousRuleIsNotSatisfiedWhenOneOfItsRulesIsNot;
 
-/// When [`enough_spans`](crate::validate::enough_spans) is given a
+/// When [`enough_spans`](fn@crate::validate::enough_spans) is given a
 /// [`Trace`](crate::validate::Trace) holding at least as many spans citing the
 /// claim as the minimum it is given, it shall be satisfied.
 #[derive(Spec)]
 pub struct TheEnoughSpansRuleIsSatisfiedByMinInputsCitingSpans;
 
-/// When [`enough_spans`](crate::validate::enough_spans) is given a
+/// When [`enough_spans`](fn@crate::validate::enough_spans) is given a
 /// [`Trace`](crate::validate::Trace) holding fewer spans citing the claim than
 /// the minimum it is given, it shall not be satisfied.
 #[derive(Spec)]
 pub struct TheEnoughSpansRuleIsNotSatisfiedByFewerCitingSpans;
 
-/// When [`distinct_inputs`](crate::validate::distinct_inputs) is given a
+/// When [`distinct_inputs`](fn@crate::validate::distinct_inputs) is given a
 /// [`Trace`](crate::validate::Trace) in which the spans citing the claim carry
 /// differing `lid.noun` fields, it shall be satisfied.
 #[derive(Spec)]
 pub struct TheDistinctInputsRuleIsSatisfiedByDifferingNouns;
 
-/// When [`distinct_inputs`](crate::validate::distinct_inputs) is given a
+/// When [`distinct_inputs`](fn@crate::validate::distinct_inputs) is given a
 /// [`Trace`](crate::validate::Trace) in which two spans citing the claim carry
 /// the same `lid.noun` fields, it shall not be satisfied.
 #[derive(Spec)]
 pub struct TheDistinctInputsRuleIsNotSatisfiedByRepeatedNouns;
 
-/// When [`no_panics`](crate::validate::no_panics) is given a
+/// When [`no_panics`](fn@crate::validate::no_panics) is given a
 /// [`Trace`](crate::validate::Trace) in which every span citing the claim
 /// recorded a `lid.outcome`, it shall be satisfied.
 #[derive(Spec)]
 pub struct TheNoPanicsRuleIsSatisfiedByAnOutcomeOnEveryCitingSpan;
 
-/// When [`no_panics`](crate::validate::no_panics) is given a
+/// When [`no_panics`](fn@crate::validate::no_panics) is given a
 /// [`Trace`](crate::validate::Trace) in which a span citing the claim recorded
 /// no `lid.outcome`, it shall not be satisfied.
 #[derive(Spec)]
@@ -431,98 +431,99 @@ pub struct TheNoPanicsRuleIsNotSatisfiedByASpanThatRecordedNoOutcome;
 
 // ---- `min_inputs_from`: the minimum the count rule is given ------------------
 
-/// When [`min_inputs_from`](crate::validate::min_inputs_from) is given `None`,
-/// the number it answers with shall be
+/// When [`min_inputs_from`](fn@crate::validate::min_inputs_from) is given
+/// `None`, the number it answers with shall be
 /// [`MIN_INPUTS`](crate::validate::MIN_INPUTS).
 #[derive(Spec)]
 pub struct MinInputsFromDefaultsWhenUnset;
 
-/// When [`min_inputs_from`](crate::validate::min_inputs_from) is given a
-/// non-negative decimal integer, the number it answers with shall be that
-/// integer.
+/// When [`min_inputs_from`](fn@crate::validate::min_inputs_from) is given
+/// a non-negative decimal integer, the number it answers with shall be
+/// that integer.
 #[derive(Spec)]
 pub struct MinInputsFromParsesADecimalValue;
 
-/// When [`min_inputs_from`](crate::validate::min_inputs_from) is given a value
-/// that is not a non-negative decimal integer, it shall fail naming
+/// When [`min_inputs_from`](fn@crate::validate::min_inputs_from) is given a
+/// value that is not a non-negative decimal integer, it shall fail naming
 /// `LID_RS_MIN_INPUTS` beside the value as written.
 #[derive(Spec)]
 pub struct MinInputsFromPanicsOnAMalformedValue;
 
 // ---- `render`: the tree as this slice can print it ----------------------------
 
-/// When [`render`](crate::validate::render) is given a
+/// When [`render`](fn@crate::validate::render) is given a
 /// [`Trace`](crate::validate::Trace), the tree it answers with shall name every
 /// span that trace carries.
 #[derive(Spec)]
 pub struct TheRenderedTreeNamesEverySpanOfTheTrace;
 
-/// When [`render`](crate::validate::render) is given a
+/// When [`render`](fn@crate::validate::render) is given a
 /// [`Trace`](crate::validate::Trace) holding a span with a parent, the line it
 /// carries for that span shall be indented below the parent's line by a
 /// box-drawing branch.
 #[derive(Spec)]
 pub struct TheRenderedTreeSetsAChildSpanBelowItsParent;
 
-/// When [`render`](crate::validate::render) is given a
+/// When [`render`](fn@crate::validate::render) is given a
 /// [`Trace`](crate::validate::Trace) holding a span citing a claim, the line it
 /// carries for that span shall name that claim.
 #[derive(Spec)]
 pub struct TheRenderedTreeNamesTheClaimBesideTheSpanThatCitesIt;
 
-/// When [`render`](crate::validate::render) is given a
+/// When [`render`](fn@crate::validate::render) is given a
 /// [`Trace`](crate::validate::Trace) holding a span that recorded an outcome,
 /// the line it carries for that span shall name that outcome.
 #[derive(Spec)]
 pub struct TheRenderedTreeNamesEachSpansRecordedOutcome;
 
-/// When [`render`](crate::validate::render) is given a
+/// When [`render`](fn@crate::validate::render) is given a
 /// [`Trace`](crate::validate::Trace) and a claim
-/// [`wrong_outcome`](crate::validate::wrong_outcome) carries no finding for,
-/// the line it carries for the span citing that claim shall name that claim as
-/// promised.
+/// [`wrong_outcome`](fn@crate::validate::wrong_outcome) carries no finding
+/// for, the line it carries for the span citing that claim shall name that
+/// claim as promised.
 #[derive(Spec)]
 pub struct TheRenderedTreeMarksAKeptClaimAsPromised;
 
-/// When [`render`](crate::validate::render) is given a
+/// When [`render`](fn@crate::validate::render) is given a
 /// [`Trace`](crate::validate::Trace) and a claim
-/// [`wrong_outcome`](crate::validate::wrong_outcome) carries a finding for, the
-/// line it carries for the span citing that claim shall not name that claim as
-/// promised.
+/// [`wrong_outcome`](fn@crate::validate::wrong_outcome) carries a finding for,
+/// the line it carries for the span citing that claim shall not name that claim
+/// as promised.
 #[derive(Spec)]
 pub struct TheRenderedTreeLeavesAClaimWithAFindingUnmarked;
 
 // ---- `report`: what a validator prints ---------------------------------------
 
-/// When [`report`](crate::validate::report) is given a
+/// When [`report`](fn@crate::validate::report) is given a
 /// [`Trace`](crate::validate::Trace) and a claim
-/// [`unreached`](crate::validate::unreached) carries a finding for, it shall
-/// name that claim as unreached.
+/// [`unreached`](fn@crate::validate::unreached) carries a finding for, it
+/// shall name that claim as unreached.
 #[derive(Spec)]
 pub struct TheReportNamesAnUnreachedClaim;
 
-/// When [`report`](crate::validate::report) is given a
+/// When [`report`](fn@crate::validate::report) is given a
 /// [`Trace`](crate::validate::Trace) and a claim
-/// [`wrong_outcome`](crate::validate::wrong_outcome) carries a finding for, it
-/// shall name that claim as a wrong outcome.
+/// [`wrong_outcome`](fn@crate::validate::wrong_outcome) carries a finding for,
+/// it shall name that claim as a wrong outcome.
 #[derive(Spec)]
 pub struct TheReportNamesAClaimWithAWrongOutcome;
 
-/// When [`report`](crate::validate::report) is given a
+/// When [`report`](fn@crate::validate::report) is given a
 /// [`Trace`](crate::validate::Trace) and a claim that neither
-/// [`unreached`](crate::validate::unreached) nor
-/// [`wrong_outcome`](crate::validate::wrong_outcome) carries a finding for, it
-/// shall be empty.
+/// [`unreached`](fn@crate::validate::unreached) nor
+/// [`wrong_outcome`](fn@crate::validate::wrong_outcome) carries a finding for,
+/// it shall be empty.
 #[derive(Spec)]
 pub struct TheReportOfAClaimWithNoFindingIsEmpty;
 
-/// When [`report`](crate::validate::report) carries a finding, it shall carry
-/// the [`Trace`](crate::validate::Trace) as
-/// [`render`](crate::validate::render) draws it.
+/// When [`report`](fn@crate::validate::report) carries a finding, it shall
+/// carry the [`Trace`](crate::validate::Trace) as
+/// [`render`](fn@crate::validate::render) draws it.
 #[derive(Spec)]
 pub struct TheReportCarriesTheRenderedTree;
 
-/// When [`report`](crate::validate::report) is given a claim that
-/// [`SPECS`](crate::SPECS) does not register, it shall be empty.
+/// When [`report`](fn@crate::validate::report) is given a claim
+/// that [`SPECS`](crate::SPECS) does not register, it shall be
+/// empty.
 #[derive(Spec)]
 pub struct TheReportOfAnUnregisteredClaimIsEmpty;

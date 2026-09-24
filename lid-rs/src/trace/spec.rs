@@ -92,7 +92,7 @@ use lid_rs::Spec;
 
 // ---- Where the document goes -------------------------------------------------
 
-/// When [`document_path`](crate::trace::document_path) is given a package's
+/// When [`document_path`](fn@crate::trace::document_path) is given a package's
 /// manifest directory, the path it carries shall be that directory joined with
 /// `docs/intent/trace.md`.
 #[derive(Spec)]
@@ -101,142 +101,143 @@ pub struct TheDocumentPathIsTheIntentDocumentOfTheManifestDirectory;
 // ---- `render`: the refusal, the empty case, and what the document holds ------
 
 /// When the canary triple is absent from the registries
-/// [`render`](crate::trace::render) is given, it shall refuse with
-/// [`CanaryStripped`](crate::graph::CanaryStripped).
+/// [`render`](fn@crate::trace::render) is given, it shall refuse
+/// with [`CanaryStripped`](crate::graph::CanaryStripped).
 #[derive(Spec)]
 pub struct RenderRefusesAStrippedRegistry;
 
-/// When [`render`](crate::trace::render) is given no claim registered by the
-/// crate it was given, the document it carries shall be empty.
+/// When [`render`](fn@crate::trace::render) is given no claim registered by
+/// the crate it was given, the document it carries shall be empty.
 #[derive(Spec)]
 pub struct ACrateWithNoClaimsRendersTheEmptyDocument;
 
-/// When [`render`](crate::trace::render) is given a claim registered by the
+/// When [`render`](fn@crate::trace::render) is given a claim registered by the
 /// crate it was given, the document it carries shall carry a header naming that
 /// the row of a claim marked [`Language::Free`](crate::claim::Language::Free)
 /// holds none of that claim's wording.
 #[derive(Spec)]
 pub struct TheHeaderNamesThatAFreeClaimsRowHoldsNoWording;
 
-/// When [`render`](crate::trace::render) is given claims registered by the crate
-/// it was given, the document it carries shall name each
+/// When [`render`](fn@crate::trace::render) is given claims registered by the
+/// crate it was given, the document it carries shall name each
 /// [`Section`](crate::trace::Section) those claims fall into.
 #[derive(Spec)]
 pub struct TheDocumentNamesEverySectionItsClaimsFallInto;
 
-/// When [`render`](crate::trace::render) is given a claim registered by the
-/// crate it was given, the document it carries shall carry the
-/// [`row`](crate::trace::row) of that claim.
+/// When [`render`](fn@crate::trace::render) is given a claim registered by
+/// the crate it was given, the document it carries shall carry the
+/// [`row`](fn@crate::trace::row) of that claim.
 #[derive(Spec)]
 pub struct TheDocumentCarriesTheRowOfEveryClaimOfTheCrate;
 
-/// When [`render`](crate::trace::render) carries a document holding a
+/// When [`render`](fn@crate::trace::render) carries a document holding a
 /// [`Section`](crate::trace::Section), that document shall name the
 /// [`Ledger`](crate::trace::Ledger) of that section below the section's own
 /// name.
 #[derive(Spec)]
 pub struct TheDocumentNamesEachSectionsLedgerBelowThatSectionsName;
 
-/// When [`render`](crate::trace::render) carries a document holding a
+/// When [`render`](fn@crate::trace::render) carries a document holding a
 /// [`Section`](crate::trace::Section), that document shall name the
 /// [`Ledger`](crate::trace::Ledger) of all the crate's claims above its first
 /// section.
 #[derive(Spec)]
 pub struct TheDocumentNamesTheLedgerOfAllItsClaimsAboveItsSections;
 
-/// When [`render`](crate::trace::render) is given one crate's registrations in
-/// two orders, the two documents it carries shall equal one another.
+/// When [`render`](fn@crate::trace::render) is given one crate's registrations
+/// in two orders, the two documents it carries shall equal one another.
 #[derive(Spec)]
 pub struct OneRegistryRendersOneDocumentWhateverItsOrder;
 
 // ---- `sections`: the grouping, the crate scope, and each section's ledger ----
 
-/// When [`sections`](crate::trace::sections) is given claims registered by the
-/// crate it was given, it shall carry one [`Section`](crate::trace::Section) for
-/// each slice their names spell.
+/// When [`sections`](fn@crate::trace::sections) is given claims registered by
+/// the crate it was given, it shall carry one [`Section`](crate::trace::Section)
+/// for each slice their names spell.
 #[derive(Spec)]
 pub struct SectionsGroupTheCratesClaimsByTheirSlice;
 
-/// When [`sections`](crate::trace::sections) is given a claim registered by
-/// another crate, it shall not carry a [`Section`](crate::trace::Section) for
-/// that claim.
+/// When [`sections`](fn@crate::trace::sections) is given a claim registered
+/// by another crate, it shall not carry a [`Section`](crate::trace::Section)
+/// for that claim.
 #[derive(Spec)]
 pub struct SectionsScopeToTheCrateTheyWereGiven;
 
-/// When [`sections`](crate::trace::sections) is given a claim whose
-/// [`slice_of`](crate::trace::slice_of) is empty, the
+/// When [`sections`](fn@crate::trace::sections) is given a claim whose
+/// [`slice_of`](fn@crate::trace::slice_of) is empty, the
 /// [`Section`](crate::trace::Section) it carries for that claim shall be named
 /// for the crate it was given.
 #[derive(Spec)]
 pub struct ACrateRootSlicesSectionIsNamedForTheCrate;
 
-/// When [`sections`](crate::trace::sections) carries a
+/// When [`sections`](fn@crate::trace::sections) carries a
 /// [`Section`](crate::trace::Section), the [`Ledger`](crate::trace::Ledger) that
-/// section carries shall be the [`ledger`](crate::trace::ledger) of the claims
-/// in that section.
+/// section carries shall be the [`ledger`](fn@crate::trace::ledger) of the
+/// claims in that section.
 #[derive(Spec)]
 pub struct EachSectionCarriesTheLedgerOfItsOwnClaims;
 
 // ---- `slice_of`: the section a claim's name spells ---------------------------
 
-/// When [`slice_of`](crate::trace::slice_of) is given a claim's name, it shall
-/// carry the segments of that name between its crate segment and its trailing
-/// `spec` and claim segments.
+/// When [`slice_of`](fn@crate::trace::slice_of) is given a claim's name, it
+/// shall carry the segments of that name between its crate segment and its
+/// trailing `spec` and claim segments.
 #[derive(Spec)]
 pub struct TheSliceIsTheSegmentsBetweenTheCrateAndTheSpecModule;
 
-/// When [`slice_of`](crate::trace::slice_of) is given a name holding no segment
-/// between its crate segment and its trailing `spec` segment, it shall carry the
-/// empty string.
+/// When [`slice_of`](fn@crate::trace::slice_of) is given a name holding no
+/// segment between its crate segment and its trailing `spec` segment, it shall
+/// carry the empty string.
 #[derive(Spec)]
 pub struct ACrateRootClaimsSliceIsEmpty;
 
 // ---- `row`: one claim's line ---------------------------------------------------
 
-/// When [`row`](crate::trace::row) is given a [`SpecMeta`](crate::SpecMeta), the
-/// row it carries shall name that registration's [`name`](crate::SpecMeta::name).
+/// When [`row`](fn@crate::trace::row) is given a [`SpecMeta`](crate::SpecMeta),
+/// the row it carries shall name that registration's
+/// [`name`](crate::SpecMeta::name).
 #[derive(Spec)]
 pub struct ARowNamesItsClaim;
 
-/// When [`row`](crate::trace::row) is given a [`SpecMeta`](crate::SpecMeta), the
-/// row it carries shall name the [`Pattern`](crate::claim::Pattern) that claim
-/// carries.
+/// When [`row`](fn@crate::trace::row) is given a [`SpecMeta`](crate::SpecMeta),
+/// the row it carries shall name the [`Pattern`](crate::claim::Pattern) that
+/// claim carries.
 #[derive(Spec)]
 pub struct ARowNamesItsClaimsPattern;
 
-/// When [`row`](crate::trace::row) is given a claim marked
+/// When [`row`](fn@crate::trace::row) is given a claim marked
 /// [`Language::Free`](crate::claim::Language::Free), the row it carries shall
 /// name that claim as free.
 #[derive(Spec)]
 pub struct ARowNamesAFreeClaimAsFree;
 
-/// When [`row`](crate::trace::row) is given a claim carrying
+/// When [`row`](fn@crate::trace::row) is given a claim carrying
 /// [`Language::Controlled`](crate::claim::Language::Controlled), the row it
 /// carries shall not name that claim as free.
 #[derive(Spec)]
 pub struct ARowDoesNotNameAHeldClaimAsFree;
 
-/// When [`row`](crate::trace::row) is given a [`SpecMeta`](crate::SpecMeta) and
-/// the implementation edges, the row it carries shall carry the
-/// [`citations`](crate::trace::citations) of that claim among those edges.
+/// When [`row`](fn@crate::trace::row) is given a [`SpecMeta`](crate::SpecMeta)
+/// and the implementation edges, the row it carries shall carry the
+/// [`citations`](fn@crate::trace::citations) of that claim among those edges.
 #[derive(Spec)]
 pub struct ARowCarriesItsClaimsImplementingItems;
 
-/// When [`row`](crate::trace::row) is given a [`SpecMeta`](crate::SpecMeta) and
-/// the validation edges, the row it carries shall carry the
-/// [`citations`](crate::trace::citations) of that claim among those edges.
+/// When [`row`](fn@crate::trace::row) is given a [`SpecMeta`](crate::SpecMeta)
+/// and the validation edges, the row it carries shall carry the
+/// [`citations`](fn@crate::trace::citations) of that claim among those edges.
 #[derive(Spec)]
 pub struct ARowCarriesItsClaimsValidatingItems;
 
 // ---- `citations`: the citing items, and the site each stands at --------------
 
-/// When [`citations`](crate::trace::citations) is given an
+/// When [`citations`](fn@crate::trace::citations) is given an
 /// [`Edge`](crate::Edge) citing the claim it was given, it shall name that
 /// edge's item with its file and line as `item (file:line)`.
 #[derive(Spec)]
 pub struct ACitationNamesTheCitingItemWithItsSite;
 
-/// When [`citations`](crate::trace::citations) is given an
+/// When [`citations`](fn@crate::trace::citations) is given an
 /// [`Edge`](crate::Edge) citing another claim, it shall not name that edge's
 /// item.
 #[derive(Spec)]
@@ -244,46 +245,46 @@ pub struct ACitationIsNotMadeForAnotherClaimsEdge;
 
 // ---- `ledger`: the ramp the registry can count today -------------------------
 
-/// When [`ledger`](crate::trace::ledger) is given claims, the controlled count
-/// of the [`Ledger`](crate::trace::Ledger) it carries shall be how many of them
-/// carry [`Language::Controlled`](crate::claim::Language::Controlled).
+/// When [`ledger`](fn@crate::trace::ledger) is given claims, the controlled
+/// count of the [`Ledger`](crate::trace::Ledger) it carries shall be how many
+/// of them carry [`Language::Controlled`](crate::claim::Language::Controlled).
 #[derive(Spec)]
 pub struct TheControlledCountIsTheClaimsHeldToTheLanguage;
 
-/// When [`ledger`](crate::trace::ledger) is given claims, the free count of the
-/// [`Ledger`](crate::trace::Ledger) it carries shall be how many of them carry
-/// [`Language::Free`](crate::claim::Language::Free).
+/// When [`ledger`](fn@crate::trace::ledger) is given claims, the free count of
+/// the [`Ledger`](crate::trace::Ledger) it carries shall be how many of them
+/// carry [`Language::Free`](crate::claim::Language::Free).
 #[derive(Spec)]
 pub struct TheFreeCountIsTheClaimsMarkedFree;
 
 // ---- `committed`: the document as it stands, or its absence ------------------
 
-/// When [`committed`](crate::trace::committed) is given a path a file stands at,
-/// it shall carry that file's text.
+/// When [`committed`](fn@crate::trace::committed) is given a path a file stands
+/// at, it shall carry that file's text.
 #[derive(Spec)]
 pub struct TheCommittedDocumentIsTheFilesText;
 
-/// When [`committed`](crate::trace::committed) is given a path no file stands
-/// at, it shall carry the empty string.
+/// When [`committed`](fn@crate::trace::committed) is given a path no file
+/// stands at, it shall carry the empty string.
 #[derive(Spec)]
 pub struct AnAbsentDocumentIsTheEmptyDocument;
 
 // ---- `stale`: check 26's verdict ---------------------------------------------
 
-/// When [`stale`](crate::trace::stale) is given a generated document and a
-/// committed document that equal one another, it shall carry
+/// When [`stale`](fn@crate::trace::stale) is given a generated document
+/// and a committed document that equal one another, it shall carry
 /// [`Option::None`].
 #[derive(Spec)]
 pub struct AnAgreeingDocumentIsNotStale;
 
-/// When [`stale`](crate::trace::stale) is given a generated document differing
-/// from the committed one, the message it carries shall name the first line at
-/// which the two differ.
+/// When [`stale`](fn@crate::trace::stale) is given a generated document
+/// differing from the committed one, the message it carries shall name the
+/// first line at which the two differ.
 #[derive(Spec)]
 pub struct AStaleDocumentIsNamedByItsFirstDifferingLine;
 
-/// When [`stale`](crate::trace::stale) is given a generated document differing
-/// from the committed one, the message it carries shall name the
+/// When [`stale`](fn@crate::trace::stale) is given a generated document
+/// differing from the committed one, the message it carries shall name the
 /// `cargo test --lib -- --ignored regen` invocation that writes the document
 /// again.
 #[derive(Spec)]

@@ -213,94 +213,94 @@ use lid_rs::Spec;
 
 // ---- The six rules of README §3.7, and the verdict they compose -------------
 
-/// When [`classify`](crate::classify) reads a function whose body holds a
+/// When [`classify`](fn@crate::classify) reads a function whose body holds a
 /// statement outside the forms F1 admits, the [`Shape`](crate::Shape) it answers
 /// with shall be a leaf, those forms being `let pat = call(...)?;`, a bare call,
 /// the tail call, and the one decision structure F2 admits.
 #[derive(Spec)]
 pub struct ABodyWithAStatementThatIsNoCallFormIsALeafUnderF1;
 
-/// When [`classify`](crate::classify) reads a function whose body holds more
+/// When [`classify`](fn@crate::classify) reads a function whose body holds more
 /// than one decision structure, the [`Shape`](crate::Shape) it answers with
 /// shall be a leaf, F2 admitting one `match` or one two-way `if` and no second.
 #[derive(Spec)]
 pub struct ABodyWithMoreThanOneDecisionStructureIsALeafUnderF2;
 
-/// When [`classify`](crate::classify) reads a function whose decision structure
-/// holds an arm that is not a single call, the [`Shape`](crate::Shape) it
-/// answers with shall be a leaf, F2 admitting an arm that is a single call and
-/// no other.
+/// When [`classify`](fn@crate::classify) reads a function whose decision
+/// structure holds an arm that is not a single call, the
+/// [`Shape`](crate::Shape) it answers with shall be a leaf, F2 admitting an arm
+/// that is a single call and no other.
 #[derive(Spec)]
 pub struct ADecisionArmThatIsNoSingleCallMakesTheBodyALeafUnderF2;
 
-/// When [`classify`](crate::classify) reads a function whose body holds a call
-/// taking an argument outside the forms F3 admits, the [`Shape`](crate::Shape)
-/// it answers with shall be a leaf, those forms being a path, a field access, a
-/// reference, and an accessor chain.
+/// When [`classify`](fn@crate::classify) reads a function whose body holds a
+/// call taking an argument outside the forms F3 admits, the
+/// [`Shape`](crate::Shape) it answers with shall be a leaf, those forms being a
+/// path, a field access, a reference, and an accessor chain.
 #[derive(Spec)]
 pub struct AnArgumentOutsideTheAdmittedFormsMakesTheBodyALeafUnderF3;
 
-/// When [`classify`](crate::classify) reads a function whose body holds a
+/// When [`classify`](fn@crate::classify) reads a function whose body holds a
 /// closure or a block that is no arm of the decision structure F2 admits, the
 /// [`Shape`](crate::Shape) it answers with shall be a leaf.
 #[derive(Spec)]
 pub struct AClosureOrANonArmBlockMakesTheBodyALeafUnderF4;
 
-/// When [`classify`](crate::classify) reads a function whose body holds a
+/// When [`classify`](fn@crate::classify) reads a function whose body holds a
 /// literal other than `()`, the [`Shape`](crate::Shape) it answers with shall be
 /// a leaf, F5 admitting the unit literal alone.
 #[derive(Spec)]
 pub struct ALiteralOtherThanUnitMakesTheBodyALeafUnderF5;
 
-/// When [`classify`](crate::classify) reads a function whose body invokes a
+/// When [`classify`](fn@crate::classify) reads a function whose body invokes a
 /// macro outside the allowed macros it was given, the [`Shape`](crate::Shape) it
 /// answers with shall be a leaf, F6 reading that set from its caller and holding
 /// none of its own.
 #[derive(Spec)]
 pub struct AMacroOutsideTheAllowedSetMakesTheBodyALeafUnderF6;
 
-/// When [`classify`](crate::classify) reads a function whose body fails one or
-/// more of F1 through F6, the [`Shape`](crate::Shape) it answers with shall name
-/// the lowest-numbered rule among them.
+/// When [`classify`](fn@crate::classify) reads a function whose body fails one
+/// or more of F1 through F6, the [`Shape`](crate::Shape) it answers with shall
+/// name the lowest-numbered rule among them.
 #[derive(Spec)]
 pub struct TheVerdictNamesTheLowestNumberedRuleTheBodyFailed;
 
-/// When [`classify`](crate::classify) reads a function whose body fails none of
-/// F1 through F6, the [`Shape`](crate::Shape) it answers with shall be flow.
+/// When [`classify`](fn@crate::classify) reads a function whose body fails none
+/// of F1 through F6, the [`Shape`](crate::Shape) it answers with shall be flow.
 #[derive(Spec)]
 pub struct ABodyFailingNoneOfTheSixRulesIsFlow;
 
 // ---- Rule A (check 15): routing must be flow --------------------------------
 
-/// When [`check`](crate::check) is given a leaf whose dispatch arity reaches the
-/// arm count it was given, it shall report a [`Finding`](crate::Finding) against
-/// that function under rule A.
+/// When [`check`](fn@crate::check) is given a leaf whose dispatch arity reaches
+/// the arm count it was given, it shall report a [`Finding`](crate::Finding)
+/// against that function under rule A.
 #[derive(Spec)]
 pub struct ALeafRoutingAmongTheGivenArmCountIsAFindingUnderRuleA;
 
 // ---- Rule B (check 16): a slice's public functions, and the mark's escape ----
 
-/// When [`check`](crate::check) is given a `pub fn` that is a leaf in one of the
-/// slice `mod.rs` files it was given and carries no `#[leaf]` mark, it shall
+/// When [`check`](fn@crate::check) is given a `pub fn` that is a leaf in one of
+/// the slice `mod.rs` files it was given and carries no `#[leaf]` mark, it shall
 /// report a [`Finding`](crate::Finding) against that function under rule B.
 #[derive(Spec)]
 pub struct AnUnmarkedPublicLeafInASliceModIsAFindingUnderRuleB;
 
-/// When [`check`](crate::check) is given a `pub fn` that is a leaf in one of the
-/// slice `mod.rs` files it was given and carries the `#[leaf]` mark, it shall
-/// report no [`Finding`](crate::Finding) against that function, the mark being
-/// rule B's escape.
+/// When [`check`](fn@crate::check) is given a `pub fn` that is a leaf in one of
+/// the slice `mod.rs` files it was given and carries the `#[leaf]` mark, it
+/// shall report no [`Finding`](crate::Finding) against that function, the mark
+/// being rule B's escape.
 #[derive(Spec)]
 pub struct APublicLeafMarkedLeafIsNoFindingUnderRuleB;
 
-/// When [`classify`](crate::classify) reads a function carrying the `#[leaf]`
+/// When [`classify`](fn@crate::classify) reads a function carrying the `#[leaf]`
 /// mark, the [`Shape`](crate::Shape) it answers with shall carry that mark, so a
 /// reader of the [`Classification`](crate::Classification) counts the public
 /// leaves rule B allowed.
 #[derive(Spec)]
 pub struct TheShapeOfAMarkedFunctionCarriesTheMarkSoItIsCounted;
 
-/// When [`classify`](crate::classify) reads a function carrying the `#[leaf]`
+/// When [`classify`](fn@crate::classify) reads a function carrying the `#[leaf]`
 /// mark written as the qualified path `#[lid_rs::leaf]`, the
 /// [`Shape`](crate::Shape) it answers with shall carry that mark, which the shape
 /// of the same function marked `#[lid_rs::flow]` instead does not carry.
@@ -309,55 +309,57 @@ pub struct AQualifiedLidRsLeafMarkReadsAsMarkedLeaf;
 
 // ---- Rule P (check 17): a function pinned flow that has become a leaf -------
 
-/// When [`classify`](crate::classify) reads a function carrying the bare
+/// When [`classify`](fn@crate::classify) reads a function carrying the bare
 /// `#[flow]` mark, the [`Shape`](crate::Shape) it answers with shall carry that
 /// mark, which the shape of the same function marked `#[leaf]` instead does not
 /// carry.
 #[derive(Spec)]
 pub struct ABareFlowMarkReadsAsMarkedFlow;
 
-/// When [`classify`](crate::classify) reads a function carrying the `#[flow]`
+/// When [`classify`](fn@crate::classify) reads a function carrying the `#[flow]`
 /// mark written as the qualified path `#[lid_rs::flow]`, the
 /// [`Shape`](crate::Shape) it answers with shall carry that mark, which the shape
 /// of the same function marked `#[lid_rs::leaf]` instead does not carry.
 #[derive(Spec)]
 pub struct AQualifiedLidRsFlowMarkReadsAsMarkedFlow;
 
-/// When [`classify`](crate::classify) reads a function that carries the
+/// When [`classify`](fn@crate::classify) reads a function that carries the
 /// `#[flow]` mark in either of its two spellings and whose body fails one or
 /// more of F1 through F6, the [`Shape`](crate::Shape) it answers with shall be
 /// a leaf that still carries that mark, the pin changing no verdict.
 #[derive(Spec)]
 pub struct AFlowMarkIsAPinNotAClassification;
 
-/// When [`check`](crate::check) is given a function that both carries the
+/// When [`check`](fn@crate::check) is given a function that both carries the
 /// `#[flow]` mark and is a leaf, it shall report a [`Finding`](crate::Finding)
 /// against that function under rule P, a pin over a body that has acquired work
 /// being a broken pin.
 #[derive(Spec)]
 pub struct AFlowMarkedFunctionThatIsALeafIsAFindingUnderRuleP;
 
-/// When [`check`](crate::check) is given a function that carries the `#[flow]`
-/// mark and is flow, it shall report no [`Finding`](crate::Finding) against that
-/// function under rule P, a pin its body still keeps being no broken pin.
+/// When [`check`](fn@crate::check) is given a function that carries the
+/// `#[flow]` mark and is flow, it shall report no [`Finding`](crate::Finding)
+/// against that function under rule P, a pin its body still keeps being no
+/// broken pin.
 #[derive(Spec)]
 pub struct AFlowMarkedFunctionThatStaysFlowIsNoFindingUnderRuleP;
 
-/// When [`check`](crate::check) is given a function that carries no `#[flow]`
-/// mark and is a leaf, it shall report no [`Finding`](crate::Finding) against
-/// that function under rule P, a leaf nobody pinned being no broken pin.
+/// When [`check`](fn@crate::check) is given a function that carries no
+/// `#[flow]` mark and is a leaf, it shall report no
+/// [`Finding`](crate::Finding) against that function under rule P, a leaf
+/// nobody pinned being no broken pin.
 #[derive(Spec)]
 pub struct AnUnmarkedLeafIsNoFindingUnderRuleP;
 
-/// When [`check`](crate::check) is given a function whose declaration does not
-/// say `pub` and that both carries the `#[flow]` mark and is a leaf, it shall
-/// report a [`Finding`](crate::Finding) against that function under rule P, the
-/// mark being its author's promise about that function and not about a slice's
-/// public surface.
+/// When [`check`](fn@crate::check) is given a function whose declaration does
+/// not say `pub` and that both carries the `#[flow]` mark and is a leaf, it
+/// shall report a [`Finding`](crate::Finding) against that function under rule
+/// P, the mark being its author's promise about that function and not about a
+/// slice's public surface.
 #[derive(Spec)]
 pub struct RulePAppliesToAPrivateFunctionRegardlessOfVisibility;
 
-/// When [`check`](crate::check) is given a function that both carries the
+/// When [`check`](fn@crate::check) is given a function that both carries the
 /// `#[flow]` mark and is a leaf, the [`Finding`](crate::Finding) it reports
 /// against that function under rule P shall name the lowest-numbered rule of F1
 /// through F6 that the function's [`Shape`](crate::Shape) names as failed, rather
@@ -365,8 +367,8 @@ pub struct RulePAppliesToAPrivateFunctionRegardlessOfVisibility;
 #[derive(Spec)]
 pub struct TheRulePFindingNamesTheLowestFailedFRule;
 
-/// When [`check`](crate::check) is given a leaf that is a finding under rules A
-/// and B as well as under rule P, it shall report the rule P
+/// When [`check`](fn@crate::check) is given a leaf that is a finding under
+/// rules A and B as well as under rule P, it shall report the rule P
 /// [`Finding`](crate::Finding) against that leaf after the rule A and rule B
 /// findings against it, check 17 following checks 15 and 16.
 #[derive(Spec)]
@@ -374,52 +376,53 @@ pub struct RulePFindingsFollowRuleBByCheckNumber;
 
 // ---- Rule V (check 18): the deny clause, unwrapped, in two positions ---------
 
-/// When [`check`](crate::check) tests a written type under rule V, the names it
-/// denies shall be `String`, `&str`, `bool`, the integer types, the float types
-/// and `char`, and no other name, this crate narrowing README's allow-list to
-/// that deny clause.
+/// When [`check`](fn@crate::check) tests a written type under rule V, the names
+/// it denies shall be `String`, `&str`, `bool`, the integer types, the float
+/// types and `char`, and no other name, this crate narrowing README's
+/// allow-list to that deny clause.
 #[derive(Spec)]
 pub struct RuleVDeniesReadmesDenyClauseAndNoOtherName;
 
-/// When [`check`](crate::check) is given a flow function whose parameter is
-/// written as a name rule V denies, it shall report a
+/// When [`check`](fn@crate::check) is given a flow function whose parameter
+/// is written as a name rule V denies, it shall report a
 /// [`Finding`](crate::Finding) against that function under rule V.
 #[derive(Spec)]
 pub struct AFlowParameterWrittenAsADeniedNameIsAFindingUnderRuleV;
 
-/// When [`check`](crate::check) is given a flow function whose `Ok` type is
-/// written as a name rule V denies, it shall report a
+/// When [`check`](fn@crate::check) is given a flow function whose `Ok` type
+/// is written as a name rule V denies, it shall report a
 /// [`Finding`](crate::Finding) against that function under rule V.
 #[derive(Spec)]
 pub struct AFlowOkTypeWrittenAsADeniedNameIsAFindingUnderRuleV;
 
-/// When [`check`](crate::check) tests a written type under rule V whose
+/// When [`check`](fn@crate::check) tests a written type under rule V whose
 /// outermost name is one of the wrappers it was given, the name it tests shall
 /// be the one that wrapper holds.
 #[derive(Spec)]
 pub struct AGivenWrapperIsUnwrappedBeforeRuleVTestsTheName;
 
-/// When [`check`](crate::check) tests a written type under rule V, the name it
-/// compares shall be the one the source wrote, rather than one a `use` or a type
-/// alias would resolve it to.
+/// When [`check`](fn@crate::check) tests a written type under rule V, the name
+/// it compares shall be the one the source wrote, rather than one a `use` or a
+/// type alias would resolve it to.
 #[derive(Spec)]
 pub struct RuleVTestsTheNameTheSourceWroteAndResolvesNothing;
 
 // ---- The signature tokens rule V reads and slice 19 consumes ----------------
 
-/// For every function of the crate it is given, [`signatures`](crate::signatures)
-/// shall carry that function's parameter and return type tokens, whether
-/// [`classify`](crate::classify) answers flow or leaf for it.
+/// For every function of the crate it is given,
+/// [`signatures`](fn@crate::signatures) shall carry that function's parameter and
+/// return type tokens, whether [`classify`](fn@crate::classify) answers flow or
+/// leaf for it.
 #[derive(Spec)]
 pub struct EveryFunctionOfTheCrateHasItsSignatureTokens;
 
-/// When [`signatures`](crate::signatures) reads a function returning a `Result`,
-/// the tokens it carries for that return shall be the whole written type, and
-/// not the `Ok` type alone.
+/// When [`signatures`](fn@crate::signatures) reads a function returning a
+/// `Result`, the tokens it carries for that return shall be the whole written
+/// type, and not the `Ok` type alone.
 #[derive(Spec)]
 pub struct TheReturnTokensAreTheWholeWrittenTypeAndNotTheOkTypeAlone;
 
-/// When [`signatures`](crate::signatures) reads a function, the
+/// When [`signatures`](fn@crate::signatures) reads a function, the
 /// [`Signature`](crate::Signature) it carries for it shall carry as its owner
 /// the self type of the `impl` block the function was read from as the source
 /// wrote it, the name of the `trait` block it was read from, or none for a free
@@ -430,26 +433,27 @@ pub struct ASignaturesOwnerIsTheBlockItWasReadFrom;
 
 // ---- What the pass does where it cannot answer ------------------------------
 
-/// When [`classify`](crate::classify) is given a source file `syn` cannot parse,
-/// it shall report a [`Finding`](crate::Finding) against that file, rather than
-/// ending the pass or passing the file over.
+/// When [`classify`](fn@crate::classify) is given a source file `syn` cannot
+/// parse, it shall report a [`Finding`](crate::Finding) against that file,
+/// rather than ending the pass or passing the file over.
 #[derive(Spec)]
 pub struct AFileSynCannotParseIsAFindingAndNotAPanic;
 
-/// When [`classify`](crate::classify) is given a crate that has no `src`
+/// When [`classify`](fn@crate::classify) is given a crate that has no `src`
 /// directory, the [`Classification`](crate::Classification) it answers with
 /// shall be empty rather than a refusal, a member with nothing to classify being
 /// no violation.
 #[derive(Spec)]
 pub struct ACrateWithNoSrcDirectoryIsTheEmptyClassification;
 
-/// When [`classify`](crate::classify) reads a module the source gates with
-/// `#[cfg]`, the [`Shape`](crate::Shape) of each function that module holds
-/// shall be the one its written tokens give, the pass evaluating no gate.
+/// When [`classify`](fn@crate::classify) reads a module the source gates
+/// with `#[cfg]`, the [`Shape`](crate::Shape) of each function that module
+/// holds shall be the one its written tokens give, the pass evaluating no
+/// gate.
 #[derive(Spec)]
 pub struct ACfgGatedModuleIsClassifiedAsWritten;
 
-/// When [`classify`](crate::classify) reads a module declaration whose
+/// When [`classify`](fn@crate::classify) reads a module declaration whose
 /// `#[path]` attribute names no string literal, it shall report a
 /// [`Finding`](crate::Finding) naming that module unreachable, coverage the pass
 /// cannot read being coverage it must not claim.

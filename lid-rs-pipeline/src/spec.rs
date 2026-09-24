@@ -130,41 +130,41 @@ use lid_rs::Spec;
 
 // ---- The state: the newest `phase N:` subject made on this branch ------------
 
-/// When [`status`](crate::status) reads a branch whose own commits carry a
+/// When [`status`](fn@crate::status) reads a branch whose own commits carry a
 /// `phase N:` subject, the phase the [`Status`](crate::Status) it answers with
 /// names shall be the phase of the newest of those commits.
 #[derive(Spec)]
 pub struct TheStateIsTheNewestPhaseCommitTheBranchMade;
 
-/// When [`status`](crate::status) reads a branch, a commit the branch's base
-/// also reaches shall be no part of the [`Status`](crate::Status) it answers
-/// with, whatever subject that commit carries.
+/// When [`status`](fn@crate::status) reads a branch, a commit the branch's
+/// base also reaches shall be no part of the [`Status`](crate::Status) it
+/// answers with, whatever subject that commit carries.
 #[derive(Spec)]
 pub struct ACommitTheBranchsBaseAlsoReachesIsNotThisBranchsPhase;
 
-/// When [`status`](crate::status) reads a commit made on the branch, the phase
-/// it takes that commit for shall be the number of the subject's `phase <N>:`
-/// prefix, and no phase at all where the subject carries no such prefix.
+/// When [`status`](fn@crate::status) reads a commit made on the branch, the
+/// phase it takes that commit for shall be the number of the subject's `phase
+/// <N>:` prefix, and no phase at all where the subject carries no such prefix.
 #[derive(Spec)]
 pub struct APhaseIsTheNumberOfItsSubjectsPhasePrefix;
 
 // ---- What else the state carries ---------------------------------------------
 
-/// When [`status`](crate::status) answers for a branch, the phase it names as
-/// next shall be the first of the phases a run builds
+/// When [`status`](fn@crate::status) answers for a branch, the phase it names
+/// as next shall be the first of the phases a run builds
 /// ([`PHASES`](cargo_lid_rs::headless_canopy_agent::PHASES)) that the branch's
 /// own commits hold no commit for.
 #[derive(Spec)]
 pub struct ThePhaseNextIsTheFirstOneTheBranchHasNoCommitFor;
 
-/// When [`status`](crate::status) reads a branch whose own commits carry no
+/// When [`status`](fn@crate::status) reads a branch whose own commits carry no
 /// `phase N:` subject, the [`Status`](crate::Status) it answers with shall name
 /// the commit the branch left its base at and no phase, rather than a phase the
 /// base carries.
 #[derive(Spec)]
 pub struct ABranchWithNoPhaseCommitOfItsOwnIsAnsweredWithItsBranchPoint;
 
-/// When [`status`](crate::status) answers for a branch, the
+/// When [`status`](fn@crate::status) answers for a branch, the
 /// [`Status`](crate::Status) it answers with shall carry the trailers of every
 /// `phase N:` commit the branch made, and not the newest commit's alone.
 #[derive(Spec)]
@@ -178,8 +178,8 @@ pub struct EveryPhaseCommitOnTheBranchIsReportedWithItsTrailers;
 #[derive(Spec)]
 pub struct ADocumentChangedAfterTheNewestPhaseCommitRestartsAtPhaseTwo;
 
-/// When [`status`](crate::status) reads a branch whose working tree holds
-/// uncommitted work, it shall report that work in the
+/// When [`status`](fn@crate::status) reads a branch whose working tree
+/// holds uncommitted work, it shall report that work in the
 /// [`Status`](crate::Status) it answers with, rather than refusing to read.
 #[derive(Spec)]
 pub struct ADirtyWorkingTreeIsReportedAndNotRefused;
@@ -188,7 +188,7 @@ pub struct ADirtyWorkingTreeIsReportedAndNotRefused;
 
 /// When a [`PhaseCommit`](crate::PhaseCommit) the branch made carries a subject
 /// that opens `phase ` and names no number a phase can be read from,
-/// [`status`](crate::status) shall report a
+/// [`status`](fn@crate::status) shall report a
 /// [`Finding`](cargo_lid_rs::catalog::Finding) against that commit, rather than
 /// passing over it or ending the reading.
 #[derive(Spec)]
@@ -196,57 +196,58 @@ pub struct AMalformedPhaseSubjectIsAFindingAgainstItsCommit;
 
 /// When a [`PhaseCommit`](crate::PhaseCommit) the branch made carries a
 /// [`Trailer`](crate::Trailer) named `Lid-Rs-Tool` whose value is not the
-/// running binary's version, [`status`](crate::status) shall report a
+/// running binary's version, [`status`](fn@crate::status) shall report a
 /// [`Finding`](cargo_lid_rs::catalog::Finding) naming that commit, so that a
 /// resume across a tool change is visible.
 #[derive(Spec)]
 pub struct AToolTrailerTheBinaryDoesNotMatchIsAFinding;
 
-/// When the branch [`status`](crate::status) reads names a slice no workspace
-/// member holds a document for, it shall report a
+/// When the branch [`status`](fn@crate::status) reads names a slice no
+/// workspace member holds a document for, it shall report a
 /// [`Finding`](cargo_lid_rs::catalog::Finding) naming that slice beside the
 /// [`Status`](crate::Status) in the [`Report`](crate::Report) it answers with,
 /// rather than refusing the reading.
 #[derive(Spec)]
 pub struct AnUnresolvableSliceIsAFindingBesideTheStateAndNotARefusal;
 
-/// When the branch [`status`](crate::status) reads names a slice no workspace
-/// member holds a document for, the [`Status`](crate::Status) it answers with
-/// shall carry no [`Restart`](crate::Restart) verdict, that verdict needing the
-/// `lld.md` the layout could not place.
+/// When the branch [`status`](fn@crate::status) reads names a slice no
+/// workspace member holds a document for, the [`Status`](crate::Status) it
+/// answers with shall carry no [`Restart`](crate::Restart) verdict, that
+/// verdict needing the `lld.md` the layout could not place.
 #[derive(Spec)]
 pub struct AnUnresolvableSliceLeavesTheRestartVerdictUnanswered;
 
 // ---- The one occasion a reading refuses --------------------------------------
 
-/// When [`status`](crate::status) is given a branch that is not `lld/<slice>`
-/// and no slice beside it, it shall refuse naming that convention, reading no
-/// state.
+/// When [`status`](fn@crate::status) is given a branch that is not
+/// `lld/<slice>` and no slice beside it, it shall refuse naming that
+/// convention, reading no state.
 #[derive(Spec)]
 pub struct ABranchThatNamesNoSliceIsRefusedNamingTheConvention;
 
 // ---- The report, and the rendering built from it ------------------------------
 
-/// When [`status`](crate::status) has read a branch, the
+/// When [`status`](fn@crate::status) has read a branch, the
 /// [`Report`](crate::Report) it answers with shall carry that branch's
 /// [`Status`](crate::Status) beside the findings the reading raised, carrying
 /// the empty finding list where it raised none.
 #[derive(Spec)]
 pub struct TheReportCarriesTheStateAndTheFindingsTheReadingRaised;
 
-/// When [`write_report`](crate::write_report) is given a reading's report, the
-/// [`Report`](crate::Report) it is handed shall be written to
+/// When [`write_report`](fn@crate::write_report) is given a reading's report,
+/// the [`Report`](crate::Report) it is handed shall be written to
 /// `target/lid/status.json`, whether or not the reading raised a finding.
 #[derive(Spec)]
 pub struct TheReportIsWrittenToStatusJsonWhateverItFound;
 
-/// When [`rendering`](crate::rendering) is given a [`Report`](crate::Report),
-/// the text it answers with shall be built from that report and never from a
-/// second reading of the repository.
+/// When [`rendering`](fn@crate::rendering) is given a
+/// [`Report`](crate::Report), the text it answers with shall be built from
+/// that report and never from a second reading of the repository.
 #[derive(Spec)]
 pub struct TheRenderingIsBuiltFromTheReportAndNeverFromASecondReading;
 
-/// When [`rendering`](crate::rendering) is given a [`Report`](crate::Report)
-/// that holds findings, the text it answers with shall name each of them.
+/// When [`rendering`](fn@crate::rendering) is given a
+/// [`Report`](crate::Report) that holds findings, the text it answers with
+/// shall name each of them.
 #[derive(Spec)]
 pub struct TheRenderingNamesEveryFindingTheReportHolds;

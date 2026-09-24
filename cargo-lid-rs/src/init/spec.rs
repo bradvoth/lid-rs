@@ -75,11 +75,11 @@ pub struct EmittedFilesCarryThePackageFacts;
 #[lid(free)]
 pub struct MutationOutputIsIgnoredWithoutConflict;
 
-/// When [`init_in`](crate::init::init_in) succeeds on a package, that package
-/// shall be a crate-root slice that passes its own gate:
-/// [`Form::of_slice`](crate::layout::Form::of_slice) answers
+/// When [`init_in`](fn@crate::init::init_in) succeeds on a package, that
+/// package shall be a crate-root slice that passes its own gate:
+/// [`Form::of_slice`](fn@crate::layout::Form::of_slice) answers
 /// [`CrateRoot`](crate::layout::Form::CrateRoot) for the package's name,
-/// [`check_all`](crate::lld_review::check_all) reports no failure over the
+/// [`check_all`](fn@crate::lld_review::check_all) reports no failure over the
 /// scaffolded `src/lld.md`, `cargo test --lib` runs the graph checks over a
 /// canary-verified registry, and clippy passes at the emitted lint levels.
 #[derive(Spec)]

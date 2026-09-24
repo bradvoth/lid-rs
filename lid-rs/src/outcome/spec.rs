@@ -179,14 +179,14 @@ pub struct AnUnwantedClaimWithAnEmptyOwnerCarriesNoOutcomeBound;
 
 // ---- E2 (check 22), first side: which enums the check is about ---------------
 
-/// When [`claimed_owners`](crate::outcome::claimed_owners) is given a
+/// When [`claimed_owners`](fn@crate::outcome::claimed_owners) is given a
 /// [`SpecMeta`](crate::SpecMeta) whose claim carries
 /// [`Pattern::Unwanted`](crate::claim::Pattern::Unwanted) and a non-empty
 /// `owner`, it shall carry that owner.
 #[derive(Spec)]
 pub struct AnUnwantedClaimsOwnerIsAClaimedOwner;
 
-/// When [`claimed_owners`](crate::outcome::claimed_owners) is given a
+/// When [`claimed_owners`](fn@crate::outcome::claimed_owners) is given a
 /// [`SpecMeta`](crate::SpecMeta) whose claim carries a
 /// [`Pattern`](crate::claim::Pattern) other than
 /// [`Pattern::Unwanted`](crate::claim::Pattern::Unwanted), it shall not carry
@@ -194,10 +194,8 @@ pub struct AnUnwantedClaimsOwnerIsAClaimedOwner;
 #[derive(Spec)]
 pub struct AClaimOutsideTheUnwantedPatternIsNoClaimedOwner;
 
-/// When [`claimed_owners`](crate::outcome::claimed_owners) is given a
-/// [`SpecMeta`](crate::SpecMeta) whose claim carries
-/// [`Pattern::Unwanted`](crate::claim::Pattern::Unwanted) and the empty `owner`
-/// that
+/// When [`claimed_owners`](fn@crate::outcome::claimed_owners) is given a [`SpecMeta`](crate::SpecMeta) whose
+/// claim carries [`Pattern::Unwanted`](crate::claim::Pattern::Unwanted) and the empty `owner` that
 /// [`TheOwnerIsEmptyForAnObjectWithoutAVariant`](crate::claim::spec::TheOwnerIsEmptyForAnObjectWithoutAVariant)
 /// records, it shall not carry an owner for that claim.
 #[derive(Spec)]
@@ -205,36 +203,37 @@ pub struct AnUnwantedClaimWithAnEmptyOwnerIsNoClaimedOwner;
 
 // ---- E2, second side: which variants are claimed, and what is reported -------
 
-/// When [`unclaimed_variants`](crate::outcome::unclaimed_variants) is given an
-/// [`OutcomeMeta`](crate::outcome::OutcomeMeta) whose enum is named by no owner
-/// [`claimed_owners`](crate::outcome::claimed_owners) carries, it shall not
-/// name that variant.
+/// When [`unclaimed_variants`](fn@crate::outcome::unclaimed_variants) is given
+/// an [`OutcomeMeta`](crate::outcome::OutcomeMeta) whose enum is named by no
+/// owner [`claimed_owners`](fn@crate::outcome::claimed_owners) carries, it
+/// shall not name that variant.
 #[derive(Spec)]
 pub struct AVariantOfAnEnumNoClaimOwnsIsNotReported;
 
-/// When [`unclaimed_variants`](crate::outcome::unclaimed_variants) is given an
-/// [`OutcomeMeta`](crate::outcome::OutcomeMeta) that the `object` of an
+/// When [`unclaimed_variants`](fn@crate::outcome::unclaimed_variants) is given
+/// an [`OutcomeMeta`](crate::outcome::OutcomeMeta) that the `object` of an
 /// unwanted claim it was given names, it shall not name that variant.
 #[derive(Spec)]
 pub struct AVariantAnUnwantedClaimNamesIsNotReported;
 
-/// When [`unclaimed_variants`](crate::outcome::unclaimed_variants) is given an
-/// [`OutcomeMeta`](crate::outcome::OutcomeMeta) whose enum a claimed owner
+/// When [`unclaimed_variants`](fn@crate::outcome::unclaimed_variants) is given
+/// an [`OutcomeMeta`](crate::outcome::OutcomeMeta) whose enum a claimed owner
 /// names and whose variant the `object` of no unwanted claim names, it shall
 /// name that variant.
 #[derive(Spec)]
 pub struct AVariantOfAClaimedOwnerThatNoUnwantedClaimNamesIsReported;
 
-/// When [`unclaimed_variants`](crate::outcome::unclaimed_variants) names a
+/// When [`unclaimed_variants`](fn@crate::outcome::unclaimed_variants) names a
 /// variant, the text it carries for that variant shall be the registered name
-/// of the variant with the file and the line it stands at, formatted
-/// `name (file:line)`.
+/// of the variant with the file and the line it stands at, formatted `name
+/// (file:line)`.
 #[derive(Spec)]
 pub struct AReportedVariantIsNamedWithItsFileAndLine;
 
-/// When [`unclaimed_variants`](crate::outcome::unclaimed_variants) is given a
-/// [`SpecMeta`](crate::SpecMeta) that a crate other than the one it was given
-/// registered, it shall not name a variant of the enum that claim owns.
+/// When [`unclaimed_variants`](fn@crate::outcome::unclaimed_variants) is
+/// given a [`SpecMeta`](crate::SpecMeta) that a crate other than the one it
+/// was given registered, it shall not name a variant of the enum that claim
+/// owns.
 #[derive(Spec)]
 pub struct UnclaimedVariantsScopeToTheInvokingCrate;
 

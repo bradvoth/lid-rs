@@ -8,8 +8,8 @@ use lid_rs::Spec;
 #[derive(Spec)]
 pub struct LinkedRegistrationsAreEnumerable;
 
-/// When [`present`](crate::registry::canary::present) finds the canary spec,
-/// implementation edge, and validation edge all enumerable in the
+/// When [`present`](fn@crate::registry::canary::present) finds the canary
+/// spec, implementation edge, and validation edge all enumerable in the
 /// registries, it shall report `true`.
 #[derive(Spec)]
 pub struct CanaryConfirmsRegistryPresence;

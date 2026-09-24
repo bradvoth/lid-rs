@@ -52,57 +52,61 @@ pub struct DerivedSpecsCarryTheirDefinitionPath;
 #[derive(Spec)]
 pub struct DerivedSpecsRegisterIntoSpecs;
 
-/// When an item carries [`implements`](crate::implements),
+/// When an item carries [`implements`](macro@crate::implements),
 /// [`IMPLEMENTATIONS`](crate::IMPLEMENTATIONS) shall carry one edge per
 /// cited spec, keyed by the cited spec's `NAME` and naming the citing item.
 #[derive(Spec)]
 pub struct ImplementsCitationsRegisterEdges;
 
-/// When a test fn carries [`validates`](crate::validates),
+/// When a test fn carries [`validates`](macro@crate::validates),
 /// [`VALIDATIONS`](crate::VALIDATIONS) shall carry one edge per cited
 /// spec, keyed by the cited spec's `NAME` and naming the citing test.
 #[derive(Spec)]
 pub struct ValidatesCitationsRegisterEdges;
 
-/// When [`implements_module`](crate::implements_module) is invoked inside a
-/// module, the registered edge's item shall be the enclosing module path.
+/// When [`implements_module`](macro@crate::implements_module) is invoked
+/// inside a module, the registered edge's item shall be the enclosing
+/// module path.
 #[derive(Spec)]
 pub struct ModuleCitationsTraceByContainment;
 
-/// When one of [`Spec`](derive@crate::Spec), [`implements`](crate::implements),
-/// or [`validates`](crate::validates) receives malformed input — an
-/// unresolvable path, a type that does not implement `Spec`, an empty
-/// citation list, a generic path, or a derive target that is not a unit
-/// struct — compilation shall fail.
+/// When one of [`Spec`](derive@crate::Spec),
+/// [`implements`](macro@crate::implements), or
+/// [`validates`](macro@crate::validates) receives malformed input — an
+/// unresolvable path, a type that does not implement `Spec`, an empty citation
+/// list, a generic path, or a derive target that is not a unit struct —
+/// compilation shall fail.
 #[derive(Spec)]
 pub struct MalformedCitationsFailToCompile;
 
 // ---- Citing an `async fn` is refused -----------------------------------------
 
-/// When [`implements`](crate::implements) or [`validates`](crate::validates)
-/// is written on an `async fn`, compilation shall fail with one diagnostic
-/// spanned on the `async` keyword, the same for either attribute.
+/// When [`implements`](macro@crate::implements) or
+/// [`validates`](macro@crate::validates) is written on an `async fn`,
+/// compilation shall fail with one diagnostic spanned on the `async`
+/// keyword, the same for either attribute.
 #[derive(Spec)]
 pub struct AsyncCitationsFailToCompile;
 
 // ---- The shape pins ----------------------------------------------------------
 
-/// When [`flow`](crate::flow) or [`leaf`](crate::leaf) with no arguments is
-/// written on a fn, the expansion shall be that fn's tokens unchanged.
+/// When [`flow`](macro@crate::flow) or [`leaf`](macro@crate::leaf) with no
+/// arguments is written on a fn, the expansion shall be that fn's tokens
+/// unchanged.
 #[derive(Spec)]
 pub struct PinsExpandToTheirItemUnchanged;
 
-/// When [`flow`](crate::flow) or [`leaf`](crate::leaf) is given a non-empty
-/// argument list, compilation shall fail with one diagnostic spanned on those
-/// arguments.
+/// When [`flow`](macro@crate::flow) or [`leaf`](macro@crate::leaf) is given a
+/// non-empty argument list, compilation shall fail with one diagnostic
+/// spanned on those arguments.
 #[derive(Spec)]
 pub struct PinsRefuseArguments;
 
 // ---- Doc-line spans -----------------------------------------------------
 
-/// When [`implements`](crate::implements) or [`validates`](crate::validates)
-/// appends its doc line to an item, an unresolvable intra-doc link already
-/// present in that item's own doc comment shall be reported by rustdoc's
-/// broken-link check.
+/// When [`implements`](macro@crate::implements) or
+/// [`validates`](macro@crate::validates) appends its doc line to an item, an
+/// unresolvable intra-doc link already present in that item's own doc
+/// comment shall be reported by rustdoc's broken-link check.
 #[derive(Spec)]
 pub struct AppendedDocLinesStayCheckedForBrokenLinks;

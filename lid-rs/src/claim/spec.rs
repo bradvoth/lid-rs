@@ -430,7 +430,7 @@ pub struct TheFreeConstRecordsTheMark;
 #[derive(Spec)]
 pub struct TheMarkTakesOnlyTheWordFree;
 
-/// When [`free`](crate::claim::free) is called, it shall carry each
+/// When [`free`](fn@crate::claim::free) is called, it shall carry each
 /// [`SpecMeta`](crate::SpecMeta) in [`SPECS`](crate::SPECS) whose language is
 /// `Free`, in registry order.
 #[derive(Spec)]

@@ -54,14 +54,14 @@
 
 use lid_rs::Spec;
 
-/// When [`graph_orphans`](crate::graph::graph_orphans) is given
+/// When [`graph_orphans`](fn@crate::graph::graph_orphans) is given
 /// [`EdgeKind::Implementations`](crate::graph::EdgeKind::Implementations) and
 /// a current-crate spec cited by no edge, the implementer check shall fail,
 /// naming that spec and its source location.
 #[derive(Spec)]
 pub struct UncitedSpecsFailTheGraphCheck;
 
-/// When [`graph_orphans`](crate::graph::graph_orphans) is given
+/// When [`graph_orphans`](fn@crate::graph::graph_orphans) is given
 /// [`EdgeKind::Validations`](crate::graph::EdgeKind::Validations) and a
 /// current-crate spec cited by no edge, the validation check shall fail,
 /// naming that spec and its source location.
@@ -69,28 +69,28 @@ pub struct UncitedSpecsFailTheGraphCheck;
 pub struct UnvalidatedSpecsFailTheGraphCheck;
 
 /// When the canary triple is absent from the registries
-/// [`graph_orphans`](crate::graph::graph_orphans) is given, it shall refuse
-/// with [`CanaryStripped`](crate::graph::CanaryStripped) before asserting
-/// anything over them.
+/// [`graph_orphans`](fn@crate::graph::graph_orphans) is given, it shall
+/// refuse with [`CanaryStripped`](crate::graph::CanaryStripped) before
+/// asserting anything over them.
 #[derive(Spec)]
 pub struct GraphChecksRequireThePresentCanary;
 
-/// When [`graph_orphans`](crate::graph::graph_orphans) is given a spec
+/// When [`graph_orphans`](fn@crate::graph::graph_orphans) is given a spec
 /// registered by a different crate in the same binary, the current crate's
 /// graph checks shall not fail on it.
 #[derive(Spec)]
 pub struct GraphChecksScopeToTheCurrentCrate;
 
 /// When every current-crate spec
-/// [`graph_orphans`](crate::graph::graph_orphans) is given has at least one
-/// edge in the checked set, the graph check shall not fail.
+/// [`graph_orphans`](fn@crate::graph::graph_orphans) is given has at least
+/// one edge in the checked set, the graph check shall not fail.
 #[derive(Spec)]
 pub struct CoveredGraphsPassTheGraphCheck;
 
 // ---- E2 (check 22), the fifth emitted test's guard ---------------------------
 
 /// When the outcome canary is absent from the [`OUTCOMES`](crate::OUTCOMES)
-/// [`outcome_orphans`](crate::graph::outcome_orphans) is given, it shall
+/// [`outcome_orphans`](fn@crate::graph::outcome_orphans) is given, it shall
 /// refuse with
 /// [`OutcomeCanaryStripped`](crate::graph::OutcomeCanaryStripped) before
 /// asserting anything over the outcome registries.
@@ -100,44 +100,45 @@ pub struct TheOutcomeCheckRequiresThePresentCanary;
 // ---- Check 26, the sixth and seventh emitted tests' leaves -------------------
 
 /// When the canary triple is absent from the registries
-/// [`trace_is_stale`](crate::graph::trace_is_stale) is given, it shall refuse
-/// with [`CanaryStripped`](crate::graph::CanaryStripped).
+/// [`trace_is_stale`](fn@crate::graph::trace_is_stale) is given, it shall
+/// refuse with [`CanaryStripped`](crate::graph::CanaryStripped).
 #[derive(Spec)]
 pub struct TheFreshnessVerdictRefusesAStrippedRegistry;
 
-/// When [`trace_is_stale`](crate::graph::trace_is_stale) is given a crate's
+/// When [`trace_is_stale`](fn@crate::graph::trace_is_stale) is given a crate's
 /// registrations and that crate's manifest directory, the verdict it carries
-/// shall be the [`stale`](crate::trace::stale) verdict over the document
-/// [`render`](crate::trace::render) carries for those registrations and the
-/// document standing at [`document_path`](crate::trace::document_path) of that
-/// directory.
+/// shall be the [`stale`](fn@crate::trace::stale) verdict over the document
+/// [`render`](fn@crate::trace::render) carries for those registrations and the
+/// document standing at [`document_path`](fn@crate::trace::document_path) of
+/// that directory.
 #[derive(Spec)]
 pub struct TheVerdictComparesTheCratesRegistryWithItsCommittedDocument;
 
 /// When the canary triple is absent from the registries
-/// [`write_trace_document`](crate::graph::write_trace_document) is given, it
-/// shall refuse, writing nothing at
-/// [`document_path`](crate::trace::document_path).
+/// [`write_trace_document`](fn@crate::graph::write_trace_document) is given,
+/// it shall refuse, writing nothing at
+/// [`document_path`](fn@crate::trace::document_path).
 #[derive(Spec)]
 pub struct TheRegenerationRefusesAStrippedRegistry;
 
-/// When [`write_trace_document`](crate::graph::write_trace_document) is given a
-/// crate's registrations and that crate's manifest directory, the file standing
-/// at [`document_path`](crate::trace::document_path) of that directory shall
-/// equal the document [`render`](crate::trace::render) carries for those
-/// registrations.
+/// When [`write_trace_document`](fn@crate::graph::write_trace_document) is
+/// given a crate's registrations and that crate's manifest directory, the file
+/// standing at [`document_path`](fn@crate::trace::document_path) of that
+/// directory shall equal the document [`render`](fn@crate::trace::render)
+/// carries for those registrations.
 #[derive(Spec)]
 pub struct TheRegenerationWritesTheRenderedDocument;
 
-/// When [`write_trace_document`](crate::graph::write_trace_document) cannot
-/// write the document at [`document_path`](crate::trace::document_path), it
-/// shall refuse, naming the path it could not reach.
+/// When [`write_trace_document`](fn@crate::graph::write_trace_document)
+/// cannot write the document at
+/// [`document_path`](fn@crate::trace::document_path), it shall refuse,
+/// naming the path it could not reach.
 #[derive(Spec)]
 pub struct TheRegenerationNamesThePathItCouldNotWrite;
 
 // ---- Stage 4.2 A, the CLAIM dump line -----------------------------------------
 
-/// When [`claim_dump_line`](crate::graph::claim_dump_line) is given a
+/// When [`claim_dump_line`](fn@crate::graph::claim_dump_line) is given a
 /// [`SpecMeta`](crate::SpecMeta), the line it returns shall carry the
 /// `LID-DUMP\tCLAIM` prefix, then that registration's name and its claim's
 /// verb, trigger and templates, unchanged and in that order.

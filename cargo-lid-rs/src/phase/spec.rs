@@ -149,7 +149,7 @@ pub type PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnceWhenAnyPublish
 pub type PhaseSevenRunsTheGateInOrderPackagingEveryPublisherAtOnce =
     PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish;
 
-/// When [`plan`](crate::phase::plan) is asked for phase 7 with no publishing
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7 with no publishing
 /// member, the vector it answers with shall carry no `Step::Package` at all —
 /// so a workspace whose every member says `publish = false`, or whose metadata
 /// names none, runs the rest of the floor and no `cargo package`, which without
@@ -194,7 +194,7 @@ pub struct AGateWithNothingToPackageNamesNoPackageStep;
 // Written in the controlled language and carrying no mark; its validator is
 // named for it from the first commit.
 
-/// When [`plan`](crate::phase::plan) is asked for phase 7, the vector it
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
 /// answers with shall carry [`Step::Regen`](crate::phase::Step::Regen)
 /// immediately before [`Step::LibTests`](crate::phase::Step::LibTests), behind
 /// the check, clippy, doc and doctest steps, so the lib tests read a tree the
@@ -210,7 +210,7 @@ pub struct TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor;
 // language and carrying no mark; its validator is named for it from the first
 // commit.
 
-/// When [`plan`](crate::phase::plan) is asked for phase 7, the vector it
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
 /// answers with shall carry [`Step::Shape`](crate::phase::Step::Shape)
 /// immediately before [`Step::Regen`](crate::phase::Step::Regen), so the two
 /// steps that write a crate's documents run side by side, after the doctests
@@ -248,14 +248,14 @@ pub struct ACheckStopsAtTheFirstFailingStep;
 // extending that enumeration to the new variant, as work on a claim outside the
 // red set that must stay green throughout.
 
-/// When [`args_of`](crate::phase::args_of) is asked for a step that invokes
+/// When [`args_of`](fn@crate::phase::args_of) is asked for a step that invokes
 /// cargo, the argument list it answers with shall carry `--locked`, whichever
 /// step it is, so the check proves the workspace builds from the lock file the
 /// commit carries rather than from one cargo rewrote on the way past.
 #[derive(Spec)]
 pub struct EveryCargoStepIsLocked;
 
-/// When [`args_of`](crate::phase::args_of) is asked for
+/// When [`args_of`](fn@crate::phase::args_of) is asked for
 /// [`Step::Doc`](crate::phase::Step::Doc), the argument list it answers with
 /// shall carry `--document-private-items` beside `--no-deps`, so rustdoc reads
 /// the private items a slice's claims mostly cite instead of skipping them.
@@ -270,24 +270,24 @@ pub struct TheDocStepDocumentsPrivateItems;
 // mutation step does with the answer, so either could change without the
 // other. All three are written in the controlled language and carry no mark.
 
-/// When [`gate_base`](crate::phase::gate_base) answers with a gate commit at
-/// the gate's mutation step, [`run_step`](crate::phase::run_step) shall run the
-/// mutation engine with `--diff-base` naming that commit and no other base,
+/// When [`gate_base`](fn@crate::phase::gate_base) answers with a gate commit at
+/// the gate's mutation step, [`run_step`](fn@crate::phase::run_step) shall run
+/// the mutation engine with `--diff-base` naming that commit and no other base,
 /// so check 12 is scoped to what this branch's phases changed since the slice
 /// was last whole.
 #[derive(Spec)]
 pub struct TheGatesMutationStepDiffsAgainstTheGateCommit;
 
-/// When [`mutation_base`](crate::phase::mutation_base) is asked on a history
-/// holding no `phase 7:` commit reachable from `HEAD`, the base it answers
-/// with shall be the commit `git merge-base main HEAD` names — the point the
-/// branch was cut from — and never the trunk itself.
+/// When [`mutation_base`](fn@crate::phase::mutation_base) is asked on a
+/// history holding no `phase 7:` commit reachable from `HEAD`, the base it
+/// answers with shall be the commit `git merge-base main HEAD` names — the
+/// point the branch was cut from — and never the trunk itself.
 #[derive(Spec)]
 pub struct WithoutAGateCommitTheMutationBaseIsTheMergeBaseWithMain;
 
-/// When [`merge_base_with_main`](crate::phase::merge_base_with_main) finds no
-/// `main` or no common ancestor of `main` and `HEAD`, the mutation step shall
-/// fail naming `main` rather than run against a base that would mean
+/// When [`merge_base_with_main`](fn@crate::phase::merge_base_with_main) finds
+/// no `main` or no common ancestor of `main` and `HEAD`, the mutation step
+/// shall fail naming `main` rather than run against a base that would mean
 /// something else.
 #[derive(Spec)]
 pub struct NoMergeBaseWithMainFailsTheMutationStepNamingTheRef;
@@ -306,33 +306,34 @@ pub struct NoMergeBaseWithMainFailsTheMutationStepNamingTheRef;
 // red run already share. All seven are written in the controlled language and
 // carry no mark.
 
-/// When [`plan`](crate::phase::plan) is asked for phase 7 with the workspace's
-/// configured `gate_extra` entries, the vector it answers with shall carry one
-/// `Step::Extra` per entry in the order configured after
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7 with the
+/// workspace's configured `gate_extra` entries, the vector it answers with
+/// shall carry one `Step::Extra` per entry in the order configured after
 /// [`Step::Mutants`](crate::phase::Step::Mutants) — the last step of the floor
 /// — so the workspace's own steps run last, against a tree the floor has
 /// already accepted, and the floor's cheap and specific steps still fail first.
 #[derive(Spec)]
 pub struct TheExtraStepsFollowTheMutationStepInTheOrderConfigured;
 
-/// When [`check`](crate::phase::check) builds its plan for a project whose
+/// When [`check`](fn@crate::phase::check) builds its plan for a project whose
 /// metadata names no `gate_extra` key, the extra steps it hands
-/// [`plan`](crate::phase::plan) shall be the empty list — `policy::gate_extra`'s
-/// answer for an absent key — so a workspace that configures nothing runs the
-/// floor and only the floor, and no consumer's gate changes by upgrading.
+/// [`plan`](fn@crate::phase::plan) shall be the empty list —
+/// `policy::gate_extra`'s answer for an absent key — so a workspace that
+/// configures nothing runs the floor and only the floor, and no consumer's gate
+/// changes by upgrading.
 #[derive(Spec)]
 pub struct AnAbsentGateExtraIsTheEmptyListSoTheFloorAloneRuns;
 
-/// When [`check`](crate::phase::check) reads the workspace's `gate_extra`, the
-/// value `policy::gate_extra` parses shall be the `[workspace.metadata.lid_rs]`
-/// table's entry as `cargo metadata` reports it — falling back to the
-/// `[package.metadata.lid_rs]` table of the package whose manifest is the
-/// workspace root's when the workspace table names no such key, as
-/// `mutation_scope` is read — and never a manifest the tool parsed itself.
+/// When [`check`](fn@crate::phase::check) reads the workspace's `gate_extra`,
+/// the value `policy::gate_extra` parses shall be the
+/// `[workspace.metadata.lid_rs]` table's entry as `cargo metadata` reports it —
+/// falling back to the `[package.metadata.lid_rs]` table of the package whose
+/// manifest is the workspace root's when the workspace table names no such key,
+/// as `mutation_scope` is read — and never a manifest the tool parsed itself.
 #[derive(Spec)]
 pub struct GateExtraIsReadFromTheMetadataCargoReportsNeverFromAManifest;
 
-/// When [`check`](crate::phase::check) builds its plan from a `gate_extra`
+/// When [`check`](fn@crate::phase::check) builds its plan from a `gate_extra`
 /// whose value is not a list — a string, a table, a boolean, a number — the
 /// check shall fail naming `gate_extra` and what it found instead, a value that
 /// is neither an absent key nor an entry, at whichever phase is running and
@@ -340,7 +341,7 @@ pub struct GateExtraIsReadFromTheMetadataCargoReportsNeverFromAManifest;
 #[derive(Spec)]
 pub struct AGateExtraThatIsNotAListFailsTheCheckNamingWhatItFound;
 
-/// When [`check`](crate::phase::check) builds its plan from a `gate_extra`
+/// When [`check`](fn@crate::phase::check) builds its plan from a `gate_extra`
 /// holding an entry that is not a non-empty list of strings — an empty list, a
 /// bare string, a number among the words — the check shall fail naming
 /// `gate_extra` and the entry it could not read, at whichever phase is running
@@ -349,7 +350,7 @@ pub struct AGateExtraThatIsNotAListFailsTheCheckNamingWhatItFound;
 #[derive(Spec)]
 pub struct AGateExtraEntryThatIsNotANonEmptyListOfStringsFailsTheCheckNamingTheEntry;
 
-/// When [`run_step`](crate::phase::run_step) reaches a `Step::Extra`,
+/// When [`run_step`](fn@crate::phase::run_step) reaches a `Step::Extra`,
 /// `extra_step` shall run the entry's first word as a program with the rest as
 /// its arguments, at the workspace root and through no shell, so no quoting
 /// grammar, word splitting, or variable expansion stands between the manifest
@@ -357,10 +358,11 @@ pub struct AGateExtraEntryThatIsNotANonEmptyListOfStringsFailsTheCheckNamingTheE
 #[derive(Spec)]
 pub struct AnExtraStepRunsItsEntryAsAProgramAtTheWorkspaceRootThroughNoShell;
 
-/// When [`run_step`](crate::phase::run_step) runs an extra step whose program
-/// exits non-zero or is not on the machine at all, the step shall fail naming
-/// the entry and carrying the program's output, the two outcomes being one
-/// answer because a step that could not run is not a step that passed.
+/// When [`run_step`](fn@crate::phase::run_step) runs an extra step whose
+/// program exits non-zero or is not on the machine at all, the step shall
+/// fail naming the entry and carrying the program's output, the two outcomes
+/// being one answer because a step that could not run is not a step that
+/// passed.
 #[derive(Spec)]
 pub struct AnExtraStepThatExitsNonZeroOrCannotRunFailsTheGateNamingTheEntry;
 
@@ -660,11 +662,11 @@ pub struct PhaseTwoMayWriteTheCompanionsSpecFilesAndItsForcedEdits;
 pub type PhaseTwoMayWriteOnlyTheCompanionsSpecFiles =
     PhaseTwoMayWriteTheCompanionsSpecFilesAndItsForcedEdits;
 
-/// When [`seat_claims`](crate::phase::policy::seat_claims) is asked for the
-/// companion seat, the claims file it answers with shall be the `spec.rs` in
-/// the companion's module directory named for the slice, whatever form the
-/// slice's own crate takes, and never the layout's own-crate answer placed
-/// under the companion.
+/// When [`seat_claims`](fn@crate::phase::policy::seat_claims) is asked for
+/// the companion seat, the claims file it answers with shall be the
+/// `spec.rs` in the companion's module directory named for the slice,
+/// whatever form the slice's own crate takes, and never the layout's
+/// own-crate answer placed under the companion.
 #[derive(Spec)]
 pub struct TheCompanionSeatsClaimsFileIsItsModuleDirectorysSpec;
 
@@ -848,16 +850,18 @@ pub struct SyncedArtifactsMustMatchAtTheStop;
 // directly after, and the two are complementary halves of one filter, each
 // needing a validator of its own.
 
-/// When [`outside_policy_clean`](crate::phase::integrity::outside_policy_clean)
+/// When
+/// [`outside_policy_clean`](fn@crate::phase::integrity::outside_policy_clean)
 /// finds a path outside the phase's staged set, and outside
-/// [`tolerated_document_paths`](crate::phase::policy::tolerated_document_paths)'s
+/// [`tolerated_document_paths`](fn@crate::phase::policy::tolerated_document_paths)'s
 /// own answer, changed after the check, the stop shall be refused naming that
 /// path, and nothing committed.
 #[derive(Spec)]
 #[lid(free)]
 pub struct ChangesOutsideTheStagedSetRefuseTheStop;
 
-/// When [`outside_policy_clean`](crate::phase::integrity::outside_policy_clean)
+/// When
+/// [`outside_policy_clean`](fn@crate::phase::integrity::outside_policy_clean)
 /// finds a library member's `docs/intent/trace.md` or `docs/intent/shape.md`
 /// changed at a phase whose staged set does not carry it, the stop shall not be
 /// refused over that document — which, being outside the staged set, is still
@@ -873,11 +877,12 @@ pub struct ARegeneratedDocumentChangedOutsideItsStagedPhaseDoesNotRefuseTheStop;
 #[deprecated = "replaced by ChangesOutsideTheStagedSetRefuseTheStop"]
 pub type ChangesOutsideThePolicyRefuseTheStop = ChangesOutsideTheStagedSetRefuseTheStop;
 
-/// When [`outside_policy_clean`](crate::phase::integrity::outside_policy_clean)
+/// When
+/// [`outside_policy_clean`](fn@crate::phase::integrity::outside_policy_clean)
 /// runs for a slice whose crate has a companion, the `git status` it reads
-/// shall be filtered against the staged set of both crates — each seat's
-/// table relative to its crate — so a change under the companion's table is
-/// the phase's own and any other is named.
+/// shall be filtered against the staged set of both crates — each seat's table
+/// relative to its crate — so a change under the companion's table is the
+/// phase's own and any other is named.
 #[derive(Spec)]
 pub struct IntegrityFiltersAgainstBothCratesStagedPaths;
 
@@ -890,9 +895,9 @@ pub struct IntegrityFiltersAgainstBothCratesStagedPaths;
 pub type IntegrityFiltersAgainstBothCratesAllowedPaths = IntegrityFiltersAgainstBothCratesStagedPaths;
 
 /// When the check and both integrity checks pass at
-/// [`hook_stop`](crate::phase::hook_stop), the commit it makes shall carry
-/// exactly the changes within the staged set — the phase's allowed paths
-/// plus what the hook itself wrote — under the block's message.
+/// [`hook_stop`](fn@crate::phase::hook_stop), the commit it makes shall
+/// carry exactly the changes within the staged set — the phase's allowed
+/// paths plus what the hook itself wrote — under the block's message.
 #[derive(Spec)]
 #[lid(free)]
 pub struct TheStopStagesExactlyTheStagedSet;
@@ -905,10 +910,10 @@ pub struct TheStopStagesExactlyTheStagedSet;
 #[deprecated = "replaced by TheStopStagesExactlyTheStagedSet"]
 pub type OnlyThePoliciesPathsAreStaged = TheStopStagesExactlyTheStagedSet;
 
-/// When [`staged_paths`](crate::phase::policy::staged_paths) is asked for a
-/// slice whose crate has a companion, the set it answers with shall carry the
-/// phase's allowed paths of both crates — each seat's table relative to its
-/// crate — beside what the hook wrote, and nothing else.
+/// When [`staged_paths`](fn@crate::phase::policy::staged_paths) is asked for
+/// a slice whose crate has a companion, the set it answers with shall carry
+/// the phase's allowed paths of both crates — each seat's table relative to
+/// its crate — beside what the hook wrote, and nothing else.
 #[derive(Spec)]
 #[lid(free)]
 pub struct TheStopStagesBothCratesStagedPaths;
@@ -921,9 +926,9 @@ pub struct TheStopStagesBothCratesStagedPaths;
 #[deprecated = "replaced by TheStopStagesBothCratesStagedPaths"]
 pub type TheStopStagesBothCratesAllowedPaths = TheStopStagesBothCratesStagedPaths;
 
-/// When [`hook_stop`](crate::phase::hook_stop) asks `nothing_to_commit` at any
-/// phase but Seven and finds no change under that phase's editing set — its
-/// allowed paths, and nothing the bump wrote — it shall refuse the stop as
+/// When [`hook_stop`](fn@crate::phase::hook_stop) asks `nothing_to_commit` at
+/// any phase but Seven and finds no change under that phase's editing set —
+/// its allowed paths, and nothing the bump wrote — it shall refuse the stop as
 /// having nothing to commit, ahead of the tip's replacement and the undo.
 #[derive(Spec)]
 #[lid(free)]
@@ -938,7 +943,7 @@ pub struct NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven;
 pub type NothingChangedInTheEditingSetIsARefusal =
     NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven;
 
-/// When [`hook_stop`](crate::phase::hook_stop) asks `nothing_to_commit` at a
+/// When [`hook_stop`](fn@crate::phase::hook_stop) asks `nothing_to_commit` at a
 /// Phase 7 stop, the answer it reads shall be `Ok(())` whatever the editing set
 /// holds — an empty set refusing nothing there — so the stop goes on to
 /// `replaced_tip`, the undo and the poll it would have reached with an edit in
@@ -956,8 +961,8 @@ pub struct APhaseSevenStopAsksNothingOfTheEditingSet;
 #[deprecated = "replaced by NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven"]
 pub type NothingToCommitIsARefusal = NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven;
 
-/// When [`staged_paths`](crate::phase::policy::staged_paths) is asked for
-/// Phase 7, the set it answers with shall carry the workspace root's
+/// When [`staged_paths`](fn@crate::phase::policy::staged_paths) is asked
+/// for Phase 7, the set it answers with shall carry the workspace root's
 /// `Cargo.toml` and `Cargo.lock` beside the phase's allowed paths, and at
 /// every other phase the allowed paths alone.
 #[derive(Spec)]
@@ -988,12 +993,12 @@ pub struct TheBumpsRootFilesJoinTheStagedSetAtPhaseSevenOnly;
 // Written in the controlled language and carrying no mark: its validator is
 // named for it from the first commit.
 
-/// When [`staged_paths`](crate::phase::policy::staged_paths) is asked for Phase
-/// 7, the set it answers with shall carry each of `project.library_members()`'s
-/// own `docs/intent/trace.md`, under that member's manifest directory, beside
-/// the phase's allowed paths and the bump's root files, and at every other phase
-/// none of those documents — so the stop stages what a workspace-wide regen
-/// wrote wherever in the workspace it wrote it.
+/// When [`staged_paths`](fn@crate::phase::policy::staged_paths) is asked for
+/// Phase 7, the set it answers with shall carry each of
+/// `project.library_members()`'s own `docs/intent/trace.md`, under that member's
+/// manifest directory, beside the phase's allowed paths and the bump's root
+/// files, and at every other phase none of those documents — so the stop stages
+/// what a workspace-wide regen wrote wherever in the workspace it wrote it.
 #[derive(Spec)]
 pub struct TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly;
 
@@ -1005,19 +1010,20 @@ pub struct TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly;
 // the same leaf given a different mapping. Written in the controlled language
 // and carrying no mark; its validator is named for it from the first commit.
 
-/// When [`staged_paths`](crate::phase::policy::staged_paths) is asked for Phase
-/// 7, the set it answers with shall carry each of `project.library_members()`'s
-/// own `docs/intent/shape.md`, under that member's manifest directory, beside
-/// the phase's allowed paths and the bump's root files, and at every other phase
-/// none of those documents — so the stop stages what the shape step wrote
-/// wherever in the workspace it wrote it.
+/// When [`staged_paths`](fn@crate::phase::policy::staged_paths) is asked for
+/// Phase 7, the set it answers with shall carry each of
+/// `project.library_members()`'s own `docs/intent/shape.md`, under that member's
+/// manifest directory, beside the phase's allowed paths and the bump's root
+/// files, and at every other phase none of those documents — so the stop stages
+/// what the shape step wrote wherever in the workspace it wrote it.
 #[derive(Spec)]
 pub struct TheRegeneratedShapeDocumentsJoinTheStagedSetAtPhaseSevenOnly;
 
-/// When [`bumped_files_untouched`](crate::phase::integrity::bumped_files_untouched)
-/// finds `Cargo.toml` or `Cargo.lock` at the workspace root differing after
-/// the check from what the bump wrote, the stop shall be refused naming that
-/// file, and nothing committed.
+/// When
+/// [`bumped_files_untouched`](fn@crate::phase::integrity::bumped_files_untouched)
+/// finds `Cargo.toml` or `Cargo.lock` at the workspace root differing after the
+/// check from what the bump wrote, the stop shall be refused naming that file, and
+/// nothing committed.
 #[derive(Spec)]
 pub struct TheBumpedRootFilesMustStillEqualWhatTheBumpWrote;
 
@@ -1037,14 +1043,14 @@ pub struct TheBumpedRootFilesMustStillEqualWhatTheBumpWrote;
 // `ACommitSubjectMustCarryThisPhasesTag`, which is about the tag and says
 // nothing about a version.
 
-/// When [`bump_workspace_version`](crate::phase::bump_workspace_version)
+/// When [`bump_workspace_version`](fn@crate::phase::bump_workspace_version)
 /// runs, the version it writes to the working tree shall be one patch level
 /// above the workspace `version` the root manifest holds as committed at
 /// `HEAD`, so a second bump before any commit writes the same version again.
 #[derive(Spec)]
 pub struct PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead;
 
-/// When [`version_line`](crate::phase::version_line) scans the root
+/// When [`version_line`](fn@crate::phase::version_line) scans the root
 /// manifest, the line it answers with shall be the first line beginning
 /// `version = "` after the workspace package table's header and before the
 /// next line that opens a table, so a later table's `version` is never the
@@ -1052,16 +1058,16 @@ pub struct PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead;
 #[derive(Spec)]
 pub struct TheVersionLineIsTheFirstUnderWorkspacePackageBeforeTheNextTable;
 
-/// When [`bump_patch_version`](crate::phase::bump_patch_version) is given a
-/// manifest with no workspace package header or with no `version = "` line
-/// under that header before the next table or with a version that is not
-/// three dot-separated numbers, it shall fail naming what it looked for and
-/// patch no other line.
+/// When [`bump_patch_version`](fn@crate::phase::bump_patch_version) is
+/// given a manifest with no workspace package header or with no `version =
+/// "` line under that header before the next table or with a version that
+/// is not three dot-separated numbers, it shall fail naming what it looked
+/// for and patch no other line.
 #[derive(Spec)]
 pub struct AManifestTheBumpCannotReadFailsNamingWhatItLookedFor;
 
-/// When [`bump_workspace_version`](crate::phase::bump_workspace_version) has
-/// written the raised manifest, it shall run `cargo update --workspace
+/// When [`bump_workspace_version`](fn@crate::phase::bump_workspace_version)
+/// has written the raised manifest, it shall run `cargo update --workspace
 /// --offline` and nothing wider, so `Cargo.lock` follows the members' new
 /// version while no third-party entry moves.
 #[derive(Spec)]
@@ -1079,8 +1085,8 @@ pub struct TheBumpUpdatesTheLockForTheMembersAloneOffline;
 // implemented, and are already validated against the order the sentence now
 // states, so no skeleton stands under them to answer it wrongly.
 
-/// When the version [`subject_version`](crate::phase::subject_version) reads
-/// from a Phase 7 `commit` block's subject is not the one
+/// When the version [`subject_version`](fn@crate::phase::subject_version)
+/// reads from a Phase 7 `commit` block's subject is not the one
 /// `version_the_bump_will_write` computes from the manifest at `HEAD` without
 /// running the bump, the stop shall be refused naming both versions — before
 /// the poll, and so before any job begins.
@@ -1106,7 +1112,7 @@ pub type APhaseSevenSubjectMustCarryTheBumpedVersion =
 // alone: a stop that replaces a tip and reads `Lid-Rs-Reworks: 1` off the
 // commit that comes out is what makes it red.
 
-/// When [`hook_stop`](crate::phase::hook_stop) commits a phase, its message
+/// When [`hook_stop`](fn@crate::phase::hook_stop) commits a phase, its message
 /// shall end with the six trailers `tally::trailers` renders — `Lid-Rs-Phase`,
 /// `Lid-Rs-Agent`, `Lid-Rs-Tools`, `Lid-Rs-Checks`, `Lid-Rs-Refusals`, and
 /// `Lid-Rs-Reworks` — `Lid-Rs-Agent` naming every agent whose work the commit
@@ -1148,63 +1154,63 @@ pub type TheTallyIsWrittenAsTrailers = APhaseCommitEndsWithTheSixTrailersNamingE
 // to carry the Phase 7 half of the same claim answers a different claim now.
 // Every claim here is written in the controlled language and carries no mark.
 
-/// When [`gate_commit`](crate::phase::gate_commit) runs over a branch tip that
-/// `replaced_tip` answers as replaceable, the commit the stop makes shall be
-/// that tip's replacement and not a second commit stacked after it — the
+/// When [`gate_commit`](fn@crate::phase::gate_commit) runs over a branch tip
+/// that `replaced_tip` answers as replaceable, the commit the stop makes shall
+/// be that tip's replacement and not a second commit stacked after it — the
 /// rejected attempt gone from the branch and its work carried whole — so the
 /// branch holds one commit for the phase whatever it took to make it.
 #[derive(Spec)]
 pub struct AReworkedPhaseReplacesItsCommitRatherThanStackingASecond;
 
-/// When [`gate_commit`](crate::phase::gate_commit) asks `replaced_tip` whether
-/// the branch tip is this phase's attempt to replace, the tip it answers with
-/// shall carry this phase's `phase <n>:` tag in its subject — `tag_of`
-/// answering `Tag::Checked` of this phase — a tip tagged for another phase
-/// being none, left where it is and committed on top of as a first attempt's
-/// tip is.
+/// When [`gate_commit`](fn@crate::phase::gate_commit) asks `replaced_tip`
+/// whether the branch tip is this phase's attempt to replace, the tip it
+/// answers with shall carry this phase's `phase <n>:` tag in its subject —
+/// `tag_of` answering `Tag::Checked` of this phase — a tip tagged for another
+/// phase being none, left where it is and committed on top of as a first
+/// attempt's tip is.
 #[derive(Spec)]
 pub struct AReplacedTipsSubjectTagNamesThisPhase;
 
-/// When [`gate_commit`](crate::phase::gate_commit) asks `replaced_tip` whether
-/// the branch tip is this phase's attempt to replace, the tip it answers with
-/// shall carry a `Lid-Rs-Phase` trailer naming this phase — `trailer_of`'s
-/// answer for the body, the hook's own signature that no agent holds the git
-/// to write — so a commit made by hand under the tag and carrying no trailer
-/// is left standing and never swallowed.
+/// When [`gate_commit`](fn@crate::phase::gate_commit) asks `replaced_tip`
+/// whether the branch tip is this phase's attempt to replace, the tip it
+/// answers with shall carry a `Lid-Rs-Phase` trailer naming this phase —
+/// `trailer_of`'s answer for the body, the hook's own signature that no agent
+/// holds the git to write — so a commit made by hand under the tag and
+/// carrying no trailer is left standing and never swallowed.
 #[derive(Spec)]
 pub struct AReplacedTipCarriesTheHooksPhaseTrailerForThisPhase;
 
-/// When [`gate_commit`](crate::phase::gate_commit) asks `replaced_tip` about a
-/// branch tip that `on_the_trunk` finds reachable from `main`, the answer
-/// shall be none whatever tag and trailer the tip carries — a commit the trunk
-/// holds is never this branch's to replace — while a repository with no
-/// `main` reaches nothing from it and leaves the first two conditions to
+/// When [`gate_commit`](fn@crate::phase::gate_commit) asks `replaced_tip`
+/// about a branch tip that `on_the_trunk` finds reachable from `main`, the
+/// answer shall be none whatever tag and trailer the tip carries — a commit
+/// the trunk holds is never this branch's to replace — while a repository with
+/// no `main` reaches nothing from it and leaves the first two conditions to
 /// decide.
 #[derive(Spec)]
 pub struct ATipReachableFromMainIsNeverReplaced;
 
-/// When [`gate_commit`](crate::phase::gate_commit) holds a replaceable tip, it
-/// shall run `undo_tip` — `git reset --soft HEAD~1`, the commit gone and every
-/// change it carried kept in the index — before the Phase 7 bump and before
-/// the check, so the bump and every reading after it see the commit below the
-/// one being replaced without being told a rework is in flight.
+/// When [`gate_commit`](fn@crate::phase::gate_commit) holds a replaceable tip,
+/// it shall run `undo_tip` — `git reset --soft HEAD~1`, the commit gone and
+/// every change it carried kept in the index — before the Phase 7 bump and
+/// before the check, so the bump and every reading after it see the commit
+/// below the one being replaced without being told a rework is in flight.
 #[derive(Spec)]
 pub struct TheReplacedTipIsUndoneBeforeTheBumpAndTheCheck;
 
 /// When `undo_tip` has undone a replaceable `phase 7:` tip and
-/// [`mutation_base`](crate::phase::mutation_base) is asked for the gate's diff
-/// base, the base it answers with shall be the newest gate commit reachable
-/// from the `HEAD` that remains — the gate below the one being replaced, the
-/// base the rejected attempt ran against — so a reworked gate's mutation step
-/// covers everything the slice changed and not the difference between two
-/// attempts at one phase.
+/// [`mutation_base`](fn@crate::phase::mutation_base) is asked for the gate's
+/// diff base, the base it answers with shall be the newest gate commit
+/// reachable from the `HEAD` that remains — the gate below the one being
+/// replaced, the base the rejected attempt ran against — so a reworked gate's
+/// mutation step covers everything the slice changed and not the difference
+/// between two attempts at one phase.
 #[derive(Spec)]
 pub struct AReworkedGateDiffsAgainstTheGateBelowTheReplacedCommit;
 
 /// When `undo_tip` has undone a replaceable `phase 7:` tip and
-/// [`bump_workspace_version`](crate::phase::bump_workspace_version) then runs,
-/// the version it writes shall be the one the replaced commit carried — one
-/// patch level above the manifest at the `HEAD` that remains, which is the
+/// [`bump_workspace_version`](fn@crate::phase::bump_workspace_version) then
+/// runs, the version it writes shall be the one the replaced commit carried —
+/// one patch level above the manifest at the `HEAD` that remains, which is the
 /// commit below the release — so a rejection spends no version number and the
 /// subject the agent writes is the same across attempts.
 #[derive(Spec)]
@@ -1230,17 +1236,17 @@ pub struct AResumedAgentsCountsAreNotAddedToTheCommitThatAlreadyCoversThem;
 pub struct AFreshAgentsCountsAreAddedToTheReplacedCommits;
 
 /// When `tally::agents` is asked which agents the commit
-/// [`gate_commit`](crate::phase::gate_commit) is about to make carries, the
-/// list it answers with shall be the replaced commit's agents in the order
-/// they worked with this agent appended when it is not already among them —
-/// every agent whose work the commit carries, in order, none of them twice,
-/// and this agent alone when nothing was replaced — which is the
+/// [`gate_commit`](fn@crate::phase::gate_commit) is about to make carries,
+/// the list it answers with shall be the replaced commit's agents in the
+/// order they worked with this agent appended when it is not already among
+/// them — every agent whose work the commit carries, in order, none of them
+/// twice, and this agent alone when nothing was replaced — which is the
 /// `Lid-Rs-Agent` line the trailers render.
 #[derive(Spec)]
 pub struct LidRsAgentNamesEveryAgentThatMadeTheCommitInOrderNoneTwice;
 
 /// When `Replaced::next_reworks` is asked for the `Lid-Rs-Reworks` the commit
-/// [`gate_commit`](crate::phase::gate_commit) is about to make carries, the
+/// [`gate_commit`](fn@crate::phase::gate_commit) is about to make carries, the
 /// number it answers with shall be one more than the replaced commit's own
 /// value — which `Replaced::of` reads as zero when that commit carries no such
 /// line, as every phase commit made before the trailer existed does — and zero
@@ -1250,7 +1256,7 @@ pub struct LidRsAgentNamesEveryAgentThatMadeTheCommitInOrderNoneTwice;
 pub struct LidRsReworksIsOneMoreThanTheReplacedCommitsValueAndZeroWhenNothingIsReplaced;
 
 /// When a failure after the undo turns the stop
-/// [`gate_commit`](crate::phase::gate_commit) is making into a refusal, it
+/// [`gate_commit`](fn@crate::phase::gate_commit) is making into a refusal, it
 /// shall run `restore_tip` before the refusal returns — for a failing check, a
 /// failing integrity pass, and a staging that refuses alike — re-creating the
 /// undone attempt from the replaced commit's own tree object with the subject
@@ -1263,10 +1269,10 @@ pub struct LidRsReworksIsOneMoreThanTheReplacedCommitsValueAndZeroWhenNothingIsR
 pub struct ARefusedStopRestoresTheUndoneAttemptFromTheReplacedCommitsTree;
 
 /// When `tally::from_trailers` reads a commit body holding a trailer line
-/// [`tally::trailers`](crate::phase::tally::trailers) could not have written,
-/// it shall fail naming that line — an absent `Lid-Rs-Agent` or count line, a
-/// count that is not a number — and never read it as zero, so the replaced
-/// commit's work is never filed under counts nobody kept.
+/// [`tally::trailers`](fn@crate::phase::tally::trailers) could not have
+/// written, it shall fail naming that line — an absent `Lid-Rs-Agent` or
+/// count line, a count that is not a number — and never read it as zero, so
+/// the replaced commit's work is never filed under counts nobody kept.
 #[derive(Spec)]
 pub struct ATrailerLineTheRendererCouldNotHaveWrittenFailsNamingTheLine;
 
@@ -1292,35 +1298,35 @@ pub struct ATrailerLineTheRendererCouldNotHaveWrittenFailsNamingTheLine;
 // collision the key does not close, and a result file the code the check
 // executes could write for itself.
 
-/// When [`gate_commit`](crate::phase::gate_commit) reaches the check at a
-/// Phase 7 stop, the answer it acts on shall be `gate_job::poll`'s over the
-/// whole plan — asked before `after_undo` is ever called — while at every
-/// other phase it goes on to `after_undo` and the inline `checked` call
-/// unchanged.
+/// When [`gate_commit`](fn@crate::phase::gate_commit) reaches the check at
+/// a Phase 7 stop, the answer it acts on shall be `gate_job::poll`'s over
+/// the whole plan — asked before `after_undo` is ever called — while at
+/// every other phase it goes on to `after_undo` and the inline `checked`
+/// call unchanged.
 #[derive(Spec)]
 pub struct APhaseSevenStopActsOnThePollsAnswerWhileEveryOtherPhaseChecksInline;
 
-/// When [`gate_commit`](crate::phase::gate_commit) reads a settled `Done` from
-/// the poll at a Phase 7 stop, the tally that stop leaves shall carry one
+/// When [`gate_commit`](fn@crate::phase::gate_commit) reads a settled `Done`
+/// from the poll at a Phase 7 stop, the tally that stop leaves shall carry one
 /// `Event::StopCheck` for the verdict it read and none for a stop whose poll
 /// answered `Started` or `Running`, so `Lid-Rs-Checks` names how many times a
 /// phase's check ran to a finished verdict.
 #[derive(Spec)]
 pub struct TheStopCheckEventIsTalliedAtThePollThatSettlesAndAtNoOther;
 
-/// When [`poll`](crate::phase::gate_job::poll) answers `Started` or `Running`
-/// at a Phase 7 stop, [`gate_commit`](crate::phase::gate_commit) shall end
-/// with `GateCommit::Pending` carrying that key — the tip it undid put back,
-/// nothing staged and nothing committed — so a job still running leaves the
-/// branch as the stop found it.
+/// When [`poll`](fn@crate::phase::gate_job::poll) answers `Started` or
+/// `Running` at a Phase 7 stop, [`gate_commit`](fn@crate::phase::gate_commit)
+/// shall end with `GateCommit::Pending` carrying that key — the tip it undid
+/// put back, nothing staged and nothing committed — so a job still running
+/// leaves the branch as the stop found it.
 #[derive(Spec)]
 pub struct AStartedOrRunningPollEndsTheStopPendingWithTheTipPutBack;
 
-/// When [`commit_phase`](crate::phase::commit_phase) is handed a `Pending`
-/// ending, the verdict it answers with shall be `HookVerdict::Allow` — the
-/// value a `Committed` ending produces — with no numbered decisions, no
-/// proposed message, no refusal reason, and neither `Event::StopCheck` nor
-/// `Event::StopRefusal` tallied for it.
+/// When [`commit_phase`](fn@crate::phase::commit_phase) is handed a
+/// `Pending` ending, the verdict it answers with shall be
+/// `HookVerdict::Allow` — the value a `Committed` ending produces — with
+/// no numbered decisions, no proposed message, no refusal reason, and
+/// neither `Event::StopCheck` nor `Event::StopRefusal` tallied for it.
 #[derive(Spec)]
 pub struct APendingEndingIsAllowedAndTalliedAsNeitherACheckNorARefusal;
 
@@ -1339,23 +1345,23 @@ pub struct APendingEndingIsAllowedAndTalliedAsNeitherACheckNorARefusal;
 // commit already stands by the time it runs, and the stop has no channel left
 // to refuse over.
 
-/// When [`gate_commit`](crate::phase::gate_commit) has committed a Phase 7 stop
-/// that a settled `Done(Ok(()))` let through, the result that settled it shall
-/// be deleted at the key `detached_gate` computed before the undo — spent once
-/// `commit_now` has returned that commit and at no earlier moment — so a later
-/// stop computing the identical key finds nothing written and runs a gate of
-/// its own.
+/// When [`gate_commit`](fn@crate::phase::gate_commit) has committed a Phase 7
+/// stop that a settled `Done(Ok(()))` let through, the result that settled it
+/// shall be deleted at the key `detached_gate` computed before the undo — spent
+/// once `commit_now` has returned that commit and at no earlier moment — so a
+/// later stop computing the identical key finds nothing written and runs a gate
+/// of its own.
 #[derive(Spec)]
 pub struct ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded;
 
-/// When [`key`](crate::phase::gate_job::key) computes the key a poll holds a
-/// record to, the value it answers with shall carry the checkout's canonical
+/// When [`key`](fn@crate::phase::gate_job::key) computes the key a poll holds
+/// a record to, the value it answers with shall carry the checkout's canonical
 /// path, the branch tip's hash, `mutation_base`'s answer, the slice's name and
 /// `fingerprint`'s answer, so one attempt's result is told from another's.
 #[derive(Spec)]
 pub struct TheKeyCarriesTheCheckoutTheTipTheBaseTheSliceAndTheFingerprint;
 
-/// When [`act`](crate::phase::gate_job::act) is handed a record whose key
+/// When [`act`](fn@crate::phase::gate_job::act) is handed a record whose key
 /// differs from the fresh key in any one part — the checkout, the tip, the
 /// base, the slice or the fingerprint — the outcome written under that other
 /// key shall be no `Done` of this poll's, so an edit made after a job started
@@ -1363,41 +1369,42 @@ pub struct TheKeyCarriesTheCheckoutTheTipTheBaseTheSliceAndTheFingerprint;
 #[derive(Spec)]
 pub struct AKeyDifferingInAnyOnePartIsNeverThisPollsDone;
 
-/// When [`key`](crate::phase::gate_job::key) fingerprints the phase's editing
-/// set, the entries it hands `fingerprint` shall be
+/// When [`key`](fn@crate::phase::gate_job::key) fingerprints the phase's
+/// editing set, the entries it hands `fingerprint` shall be
 /// `policy::workspace_paths(project, phase, crates)`'s answer — which is why
 /// `key` takes the phase and the crates beside the project and the slice — so
 /// two phases whose editing sets differ hold one tree to two keys.
 #[derive(Spec)]
 pub struct TheKeyFingerprintsThePhasesOwnEditingSetTakingThePhaseAndTheCrates;
 
-/// When [`fingerprint`](crate::phase::gate_job::fingerprint) walks the entries
-/// `policy::workspace_paths` admits, the value it answers with shall be a hash
-/// of every regular file's path relative to the project root and that file's
-/// bytes — a directory walked recursively and a file read once — sorted by
-/// path and concatenated.
+/// When [`fingerprint`](fn@crate::phase::gate_job::fingerprint) walks the
+/// entries `policy::workspace_paths` admits, the value it answers with shall
+/// be a hash of every regular file's path relative to the project root and
+/// that file's bytes — a directory walked recursively and a file read once —
+/// sorted by path and concatenated.
 #[derive(Spec)]
 pub struct TheFingerprintHashesEveryFileUnderTheAdmittedEntriesSortedByPath;
 
 /// When a file git does not track is written under a directory
-/// [`fingerprint`](crate::phase::gate_job::fingerprint) admits, the value it
-/// answers with shall be other than the one it answered before that file
+/// [`fingerprint`](fn@crate::phase::gate_job::fingerprint) admits, the value
+/// it answers with shall be other than the one it answered before that file
 /// existed, so a leaf the phase wrote and has not staged is part of the key.
 #[derive(Spec)]
 pub struct AnUntrackedFileUnderAnAdmittedDirectoryChangesTheFingerprint;
 
-/// When [`record_path`](crate::phase::gate_job::record_path) is asked where a
-/// checkout keeps the running record for a slice, the path it answers with
-/// shall be `<target>/lid-rs/gate/<the checkout's canonicalised path,
+/// When [`record_path`](fn@crate::phase::gate_job::record_path) is asked
+/// where a checkout keeps the running record for a slice, the path it answers
+/// with shall be `<target>/lid-rs/gate/<the checkout's canonicalised path,
 /// hashed>/<slice>.json` — nested by checkout as the tally's own
 /// `<target>/lid-rs/agents/` is nested by agent.
 #[derive(Spec)]
 pub struct TheRunningRecordIsNestedUnderTheCheckoutAndNamedForTheSlice;
 
-/// When two checkouts of one slice ask [`poll`](crate::phase::gate_job::poll)
-/// at the same time, the record each of them reads and writes shall be its own
-/// checkout's alone, neither overwriting the other's `Running` entry and
-/// neither left unable to read back the result its own job wrote.
+/// When two checkouts of one slice ask
+/// [`poll`](fn@crate::phase::gate_job::poll) at the same time, the record each
+/// of them reads and writes shall be its own checkout's alone, neither
+/// overwriting the other's `Running` entry and neither left unable to read
+/// back the result its own job wrote.
 #[derive(Spec)]
 pub struct TwoCheckoutsOfOneSliceReadAndWriteOnlyTheirOwnRecord;
 
@@ -1411,9 +1418,9 @@ pub struct TwoCheckoutsOfOneSliceReadAndWriteOnlyTheirOwnRecord;
 // the rule the earlier seven follow. No mark: the one validator citing it is
 // named for the claim beside it, which check 14 admits.
 
-/// When [`running_record`](crate::phase::gate_job::running_record) is asked
-/// for the record a key and a pid make, the `Running` value it answers with
-/// shall carry that key and that pid unchanged, and
+/// When [`running_record`](fn@crate::phase::gate_job::running_record) is
+/// asked for the record a key and a pid make, the `Running` value it
+/// answers with shall carry that key and that pid unchanged, and
 /// `integrity::contents_of`'s answer for `Cargo.toml` and `Cargo.lock` — in
 /// that call's own order — as its `version_files`, read back after the bump
 /// with nothing spawned.
@@ -1430,8 +1437,8 @@ pub struct TheRunningRecordCarriesTheKeyThePidAndTheBumpsBytesInReadOrder;
 pub type TheRunningRecordCarriesTheBytesTheBumpWrote =
     TheRunningRecordCarriesTheKeyThePidAndTheBumpsBytesInReadOrder;
 
-/// When [`start`](crate::phase::gate_job::start) begins a job under a key, it
-/// shall run `bump_workspace_version` once for that job — never for a key
+/// When [`start`](fn@crate::phase::gate_job::start) begins a job under a key,
+/// it shall run `bump_workspace_version` once for that job — never for a key
 /// whose job is already running or already read as `Done` — then spawn the
 /// whole plan as an unwaited child and write, through `write_record`, the
 /// record `running_record` built for it, before returning.
@@ -1446,16 +1453,16 @@ pub struct AJobBeginsWithOneBumpAnUnwaitedChildAndTheRunningRecord;
 // child's streams are the job's own log, beside `result.json` under the key's
 // directory. Written in the controlled language and carrying no mark.
 
-/// When [`start`](crate::phase::gate_job::start) spawns a job's child, that
-/// child's stdout and stderr shall be the one file
-/// [`job_log_path`](crate::phase::gate_job::job_log_path) answers for the
+/// When [`start`](fn@crate::phase::gate_job::start) spawns a job's child,
+/// that child's stdout and stderr shall be the one file
+/// [`job_log_path`](fn@crate::phase::gate_job::job_log_path) answers for the
 /// job's key, created fresh for that spawn, and never the hook process's own
 /// streams.
 #[derive(Spec)]
 pub struct AJobsChildWritesItsOutputToTheJobsLogAndNeverToTheHooksStreams;
 
-/// When [`child_command`](crate::phase::gate_job::child_command) is asked for
-/// a phase, a slice and a key, the command it answers with shall carry
+/// When [`child_command`](fn@crate::phase::gate_job::child_command) is asked
+/// for a phase, a slice and a key, the command it answers with shall carry
 /// `phase-check`, the phase's number, `--slice`, the slice, `--job-key` and
 /// the key's hash as the last six arguments of its line — appended to whatever
 /// `self_command()` already carries, whose program and leading arguments this
@@ -1463,25 +1470,25 @@ pub struct AJobsChildWritesItsOutputToTheJobsLogAndNeverToTheHooksStreams;
 #[derive(Spec)]
 pub struct TheChildsLineEndsWithPhaseCheckTheSliceAndTheJobKey;
 
-/// When [`paths_for`](crate::phase::gate_job::paths_for) and `result_path` are
-/// asked for a key, the paths they answer with shall be derived from that key
-/// alone — the diff file, the output root, and `result.json`, under
+/// When [`paths_for`](fn@crate::phase::gate_job::paths_for) and `result_path`
+/// are asked for a key, the paths they answer with shall be derived from that
+/// key alone — the diff file, the output root, and `result.json`, under
 /// `<target>/lid-rs/gate/<the key's hash>/` — so a record and the job it names
 /// agree without either of them storing a path.
 #[derive(Spec)]
 pub struct TheJobsScratchPathsAndItsResultPathAreDerivedFromTheKeyAlone;
 
-/// When [`prepared_paths`](crate::phase::gate_job::prepared_paths) is asked
-/// for the mutation step's keyed diff file and output root, the key's own
-/// directory shall be on disk by the time the pair
-/// [`paths_for`](crate::phase::gate_job::paths_for) derives is answered, so
-/// `keyed_mutants` hands `mutants::run_at` a home that already exists rather
-/// than one whose absence only `write_diff_file`'s own plain write, under
-/// `Scope::Diff`, would otherwise discover as a failure.
+/// When [`prepared_paths`](fn@crate::phase::gate_job::prepared_paths) is
+/// asked for the mutation step's keyed diff file and output root, the key's
+/// own directory shall be on disk by the time the pair
+/// [`paths_for`](fn@crate::phase::gate_job::paths_for) derives is answered,
+/// so `keyed_mutants` hands `mutants::run_at` a home that already exists
+/// rather than one whose absence only `write_diff_file`'s own plain write,
+/// under `Scope::Diff`, would otherwise discover as a failure.
 #[derive(Spec)]
 pub struct TheMutationStepsKeyedHomeExistsBeforeItWritesThere;
 
-/// When [`run_job`](crate::phase::gate_job::run_job) runs the plan for a
+/// When [`run_job`](fn@crate::phase::gate_job::run_job) runs the plan for a
 /// `--job-key` hash, the key it runs under shall be one it recomputed itself
 /// through `gate_job::key` from `project`, `phase`, `slice` and the `crates`
 /// any other invocation resolves the same way, its own hash held to the flag's
@@ -1489,7 +1496,7 @@ pub struct TheMutationStepsKeyedHomeExistsBeforeItWritesThere;
 #[derive(Spec)]
 pub struct TheJobRunsUnderAKeyItRecomputedAndHeldToTheFlagsHash;
 
-/// When the hash [`run_job`](crate::phase::gate_job::run_job) recomputes
+/// When the hash [`run_job`](fn@crate::phase::gate_job::run_job) recomputes
 /// differs from the one `--job-key` carried, it shall run no step of `plan`
 /// and write to neither the given hash's own directory nor the fresh key's,
 /// leaving the recorded pid to answer dead and the next poll to start a fresh
@@ -1497,7 +1504,7 @@ pub struct TheJobRunsUnderAKeyItRecomputedAndHeldToTheFlagsHash;
 #[derive(Spec)]
 pub struct AKeyMismatchInTheChildRunsNoStepAndWritesNoResult;
 
-/// When [`run_job`](crate::phase::gate_job::run_job) runs the plan for a key,
+/// When [`run_job`](fn@crate::phase::gate_job::run_job) runs the plan for a key,
 /// the runner it hands `execute_with` shall run every step but `Step::Mutants`
 /// through `run_step` unchanged and `Step::Mutants` through `mutants::run_at`
 /// with `prepared_paths`'s diff and output-root paths, so the keyed paths are the
@@ -1505,43 +1512,43 @@ pub struct AKeyMismatchInTheChildRunsNoStepAndWritesNoResult;
 #[derive(Spec)]
 pub struct TheJobsRunnerDivertsTheMutationStepAloneToTheKeyedPaths;
 
-/// When [`alive`](crate::phase::gate_job::alive) cannot ask the host whether a
-/// pid is running, the poll shall fail naming the question it could not ask,
-/// never reading a host that cannot answer as a job that is dead, since dead
-/// is the answer that starts the whole gate again.
+/// When [`alive`](fn@crate::phase::gate_job::alive) cannot ask the host
+/// whether a pid is running, the poll shall fail naming the question it could
+/// not ask, never reading a host that cannot answer as a job that is dead,
+/// since dead is the answer that starts the whole gate again.
 #[derive(Spec)]
 pub struct AlivesOwnFailureFailsThePollAndNeverRestartsTheJob;
 
-/// When [`settle`](crate::phase::gate_job::settle) is handed a record under
+/// When [`settle`](fn@crate::phase::gate_job::settle) is handed a record under
 /// this key, it shall run `finished` first — a written outcome answering
 /// `Done` before anything asks whether the pid is alive — and leave that pid's
 /// liveness to `restart_or_running` only when no outcome is written.
 #[derive(Spec)]
 pub struct SettleReadsTheWrittenResultBeforeItAsksWhetherThePidIsAlive;
 
-/// When [`restart_or_running`](crate::phase::gate_job::restart_or_running) is
-/// reached for a record under this key whose result `settle` found unwritten,
-/// the answer it gives shall be `Running` while that pid is alive and
-/// `Started` once it is dead — the attempt having died before finishing, a
-/// fresh job runs under that same key.
+/// When [`restart_or_running`](fn@crate::phase::gate_job::restart_or_running)
+/// is reached for a record under this key whose result `settle` found
+/// unwritten, the answer it gives shall be `Running` while that pid is alive
+/// and `Started` once it is dead — the attempt having died before finishing,
+/// a fresh job runs under that same key.
 #[derive(Spec)]
 pub struct RestartOrRunningAnswersRunningForALivePidAndRestartsUnderTheSameKeyForADeadOne;
 
-/// When [`contest`](crate::phase::gate_job::contest) finds the pid of a record
-/// under another key alive, it shall refuse the start outright naming that
-/// other key, neither waiting for that job to finish nor restarting it under
-/// the current key, since two gate runs at once on one machine is a cost
+/// When [`contest`](fn@crate::phase::gate_job::contest) finds the pid of a
+/// record under another key alive, it shall refuse the start outright naming
+/// that other key, neither waiting for that job to finish nor restarting it
+/// under the current key, since two gate runs at once on one machine is a cost
 /// nobody asked for.
 #[derive(Spec)]
 pub struct ALiveForeignRecordRefusesTheStartNamingTheOtherKey;
 
-/// When [`contest`](crate::phase::gate_job::contest) finds the pid of a record
-/// under another key dead, it shall run a fresh job under the current key and
-/// answer `Started`, a stale record blocking nothing.
+/// When [`contest`](fn@crate::phase::gate_job::contest) finds the pid of a
+/// record under another key dead, it shall run a fresh job under the current
+/// key and answer `Started`, a stale record blocking nothing.
 #[derive(Spec)]
 pub struct ADeadForeignRecordStartsAFreshJobUnderTheCurrentKey;
 
-/// When [`status`](crate::phase::gate_job::status) answers over a live job
+/// When [`status`](fn@crate::phase::gate_job::status) answers over a live job
 /// recorded under another key, the answer it gives shall carry that other key
 /// — `GateStatus::Foreign`, a fourth variant beside `NoJob`, `Running` and
 /// `Done` — so a reader learns which attempt it waits on rather than that
@@ -1549,46 +1556,46 @@ pub struct ADeadForeignRecordStartsAFreshJobUnderTheCurrentKey;
 #[derive(Spec)]
 pub struct AStatusOverALiveForeignJobCarriesTheOtherKey;
 
-/// When [`status`](crate::phase::gate_job::status) classifies what the record
-/// and the fresh key say, it shall run the three-way split `act` runs — no
-/// record, a matching key, a foreign key — and reach `start` on no branch of
-/// it, spawning nothing and writing nothing.
+/// When [`status`](fn@crate::phase::gate_job::status) classifies what the
+/// record and the fresh key say, it shall run the three-way split `act` runs
+/// — no record, a matching key, a foreign key — and reach `start` on no
+/// branch of it, spawning nothing and writing nothing.
 #[derive(Spec)]
 pub struct TheStatusDoorSharesActsThreeWaySplitAndReachesStartOnNoBranch;
 
-/// When [`matching_status`](crate::phase::gate_job::matching_status) is handed
-/// a record under this key, the answer it gives shall be `Done` for an outcome
-/// already written, `Running` for a pid still alive with none written, and
-/// `NoJob` where `restart_or_running` would start a fresh job.
+/// When [`matching_status`](fn@crate::phase::gate_job::matching_status) is
+/// handed a record under this key, the answer it gives shall be `Done` for an
+/// outcome already written, `Running` for a pid still alive with none written,
+/// and `NoJob` where `restart_or_running` would start a fresh job.
 #[derive(Spec)]
 pub struct MatchingStatusAnswersNoJobWhereAPollWouldRestart;
 
-/// When [`foreign_status`](crate::phase::gate_job::foreign_status) is handed a
-/// record under another key, the answer it gives shall be `Foreign` naming
-/// that key while the pid is alive and `NoJob` once it is dead, a stale record
-/// being nothing for a caller to wait on.
+/// When [`foreign_status`](fn@crate::phase::gate_job::foreign_status) is
+/// handed a record under another key, the answer it gives shall be `Foreign`
+/// naming that key while the pid is alive and `NoJob` once it is dead, a stale
+/// record being nothing for a caller to wait on.
 #[derive(Spec)]
 pub struct ForeignStatusAnswersForeignWhileThatPidLivesAndNoJobOnceItIsDead;
 
-/// When [`status_line`](crate::phase::status_line) is handed a `GateStatus`,
-/// the answer it gives shall be that variant's own line — one apiece for
-/// `NoJob`, `Running`, `Foreign(other)` naming that other key, and
+/// When [`status_line`](fn@crate::phase::status_line) is handed a
+/// `GateStatus`, the answer it gives shall be that variant's own line — one
+/// apiece for `NoJob`, `Running`, `Foreign(other)` naming that other key, and
 /// `Done(Ok(()))`, no two of the four alike — and, for `Done(Err(output))`,
 /// this call's own `Err` carrying `output` unchanged, so a finished failure is
 /// the one status this door cannot report as a pass.
 #[derive(Spec)]
 pub struct StatusLineAnswersEveryGateStatusItsOwnLineAndOnlyADoneFailureExitsNonZero;
 
-/// When [`run_job`](crate::phase::gate_job::run_job) reaches the end of the
-/// plan, the outcome it writes once to `result_path` shall be
+/// When [`run_job`](fn@crate::phase::gate_job::run_job) reaches the end of
+/// the plan, the outcome it writes once to `result_path` shall be
 /// `Done(Result<(), String>)` as structured data — the pass, or the first
 /// failing step's captured output — and no marker a reader must find in
 /// captured text.
 #[derive(Spec)]
 pub struct TheDetachedChildWritesItsOutcomeAsStructuredDataNotAMarkerInText;
 
-/// When [`bounded_output`](crate::phase::gate_job::bounded_output) stands in
-/// for a failing step's whole capture, the text it answers with shall carry
+/// When [`bounded_output`](fn@crate::phase::gate_job::bounded_output) stands
+/// in for a failing step's whole capture, the text it answers with shall carry
 /// that step's own header up to and including `" failed: "`, the last 8 KiB of
 /// the output after it, and a closing line naming `result_path`'s path for
 /// what the bound cut off.
@@ -1596,14 +1603,14 @@ pub struct TheDetachedChildWritesItsOutcomeAsStructuredDataNotAMarkerInText;
 pub struct TheBoundedStandInCarriesTheFailingHeaderTheLastTailAndThePath;
 
 /// When a Phase 7 stop reads `Done(Err(output))` from
-/// [`poll`](crate::phase::gate_job::poll), the text it hands `refusal_for`
-/// shall be `bounded_output`'s stand-in and never the raw capture, so the
-/// refusal a poll produces is bounded however large the failing step's own
-/// output is.
+/// [`poll`](fn@crate::phase::gate_job::poll), the text it hands
+/// `refusal_for` shall be `bounded_output`'s stand-in and never the raw
+/// capture, so the refusal a poll produces is bounded however large the
+/// failing step's own output is.
 #[derive(Spec)]
 pub struct ADoneErrReachesRefusalForThroughTheBoundedStandIn;
 
-/// When [`refusal_for`](crate::phase::ending::refusal_for) runs
+/// When [`refusal_for`](fn@crate::phase::ending::refusal_for) runs
 /// `check_of_output` over that bounded stand-in, the refusal it composes shall
 /// name the check that fired — a clippy lint name, or the red-run and check-12
 /// markers the kept tail holds — rather than falling through to its
@@ -1611,9 +1618,9 @@ pub struct ADoneErrReachesRefusalForThroughTheBoundedStandIn;
 #[derive(Spec)]
 pub struct TheBoundedStandInStillNamesTheCheckThatFired;
 
-/// When [`run`](crate::phase::run) parses a `phase-check` invocation, the
-/// branch it takes shall be `check` called in-process and blocked on while
-/// `--job-key` is absent — a human's or CI's own call — and
+/// When [`run`](fn@crate::phase::run) parses a `phase-check` invocation,
+/// the branch it takes shall be `check` called in-process and blocked on
+/// while `--job-key` is absent — a human's or CI's own call — and
 /// `gate_job::run_job` for the key given while it is present, a flag only
 /// `gate_job::start` sets.
 #[derive(Spec)]
@@ -1677,7 +1684,7 @@ pub struct SyncMirrorsEveryArtifactTheDependencyShips;
 // compiles under any name at all, so a rename there is checked by neither this
 // rule nor the compiler.
 
-/// When [`forced_edit_scope`](crate::phase::policy::forced_edit_scope) is
+/// When [`forced_edit_scope`](fn@crate::phase::policy::forced_edit_scope) is
 /// asked whether a changed crate-relative path is judged by this rule at all,
 /// the answer it gives shall be `matches_any` against Phase 2's widened row
 /// and not `matches_any` against `spec_files(claims)` — two clauses and no
@@ -1686,17 +1693,18 @@ pub struct SyncMirrorsEveryArtifactTheDependencyShips;
 #[derive(Spec)]
 pub struct ForcedEditScopeIsTheStagedWidenedRowLessTheSpecFiles;
 
-/// When [`forced_declaration_file`](crate::phase::policy::forced_declaration_file)
-/// is asked which file a seat's forced declaration belongs in, the path it
-/// answers with shall be `src/lib.rs` for a crate-root seat, else
+/// When
+/// [`forced_declaration_file`](fn@crate::phase::policy::forced_declaration_file)
+/// is asked which file a seat's forced declaration belongs in, the path it answers
+/// with shall be `src/lib.rs` for a crate-root seat, else
 /// `code.dir.join("mod.rs")` where that file exists on disk, else
-/// `code.dir.with_extension("rs")` — resolved by existence in that order,
-/// never by `SliceCode::module_file`'s formula alone, which names a file zero
-/// of this crate's eight module slices have.
+/// `code.dir.with_extension("rs")` — resolved by existence in that order, never by
+/// `SliceCode::module_file`'s formula alone, which names a file zero of this
+/// crate's eight module slices have.
 #[derive(Spec)]
 pub struct TheForcedDeclarationFileIsResolvedByExistenceInThatOrder;
 
-/// When [`seat_forced_edits`](crate::phase::policy::seat_forced_edits)
+/// When [`seat_forced_edits`](fn@crate::phase::policy::seat_forced_edits)
 /// resolves the declaration file every call of `judge_changed_entry` is
 /// handed, the path it passes shall be `forced_declaration_file`'s
 /// crate-relative answer joined onto this seat's `crate_prefix` — converted
@@ -1720,17 +1728,18 @@ pub struct TheSeatConvertsTheDeclarationFileIntoTheEntriesOwnDomain;
 // question this claim no longer makes, and move to the two new claims' own
 // validators, where being red between Phases 3 and 6 is expected.
 
-/// When [`insertion_positions`](crate::phase::policy::insertion_positions) is
-/// asked which of a declaration file's `after` lines the forced insertion may
-/// be, the candidates it shall name are every index whose line reads
-/// `pub mod spec;` byte for byte at column zero — no leading whitespace, which
+/// When [`insertion_positions`](fn@crate::phase::policy::insertion_positions)
+/// is asked which of a declaration file's `after` lines the forced insertion
+/// may be, the candidates it shall name are every index whose line reads `pub
+/// mod spec;` byte for byte at column zero — no leading whitespace, which
 /// would name a different, private item nested inside an inner `mod` block —
 /// and nothing about the remainder removing one of them leaves, which is
 /// another claim's question entirely.
 #[derive(Spec)]
 pub struct OnlyAnExactPubModSpecAtColumnZeroIsTheAdmittedInsertion;
 
-/// When [`is_forced_rename_line`](crate::phase::policy::is_forced_rename_line)
+/// When
+/// [`is_forced_rename_line`](fn@crate::phase::policy::is_forced_rename_line)
 /// reads a changed line pair, the lines it admits shall carry `fn` as the
 /// first token of each, modulo leading whitespace and the modifiers `pub`,
 /// `pub(...)`, `async`, `unsafe`, `const` and `extern "..."`, so a template's
@@ -1740,7 +1749,8 @@ pub struct OnlyAnExactPubModSpecAtColumnZeroIsTheAdmittedInsertion;
 #[derive(Spec)]
 pub struct AForcedRenameLineCarriesFnAsItsFirstToken;
 
-/// When [`is_forced_rename_line`](crate::phase::policy::is_forced_rename_line)
+/// When
+/// [`is_forced_rename_line`](fn@crate::phase::policy::is_forced_rename_line)
 /// reads the name token following `fn` on each side, the two names it admits
 /// shall be plain Rust identifiers — a letter or underscore, then letters,
 /// digits or underscores, ending at the first byte that is none of those — so
@@ -1748,7 +1758,8 @@ pub struct AForcedRenameLineCarriesFnAsItsFirstToken;
 #[derive(Spec)]
 pub struct AForcedRenameLinesTwoNamesAreBothPlainRustIdentifiers;
 
-/// When [`is_forced_rename_line`](crate::phase::policy::is_forced_rename_line)
+/// When
+/// [`is_forced_rename_line`](fn@crate::phase::policy::is_forced_rename_line)
 /// compares the bytes of the two lines it has admitted as function
 /// declarations, every byte they differ by shall be inside the name token
 /// itself, so a generic list, an argument list, or anything else following the
@@ -1770,14 +1781,11 @@ pub struct EveryByteAForcedRenameDiffersByLiesInsideTheNameToken;
 // retired name warns with its replacement — the later phases' work list, not
 // this phase's.
 
-/// When [`admits_forced_edit`](crate::phase::policy::admits_forced_edit) has
-/// split both sides into raw lines and finds their counts unequal in a file
-/// that is not the declaration file, it shall refuse naming the two raw line
-/// counts — equal raw counts being the rename arm's, tested first, and the
-/// declaration file whose raw counts are unequal being
-/// [`a_declaration_inserted_and_the_rest_admitted`](crate::phase::policy::a_declaration_inserted_and_the_rest_admitted)'s
-/// own question, three arms and no fourth, so no file but the declaration file
-/// may ever gain or lose a line at all.
+/// When [`admits_forced_edit`](fn@crate::phase::policy::admits_forced_edit) has split both sides into raw lines and finds
+/// their counts unequal in a file that is not the declaration file, it shall refuse naming the two raw line counts —
+/// equal raw counts being the rename arm's, tested first, and the declaration file whose raw counts are unequal being
+/// [`a_declaration_inserted_and_the_rest_admitted`](fn@crate::phase::policy::a_declaration_inserted_and_the_rest_admitted)'s
+/// own question, three arms and no fourth, so no file but the declaration file may ever gain or lose a line at all.
 #[derive(Spec)]
 pub struct UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts;
 
@@ -1791,38 +1799,39 @@ pub struct UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts;
 pub type ALineCountNeitherArmCoversRefusesNamingBothCounts =
     UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts;
 
-/// When [`ChangeKind::of`](crate::phase::policy::ChangeKind::of) classifies an
-/// entry's status as `Created` or `Deleted` — `?` or `A` in either column, `D`
-/// in either column, or `R` or `C` in the index column — `judge_changed_entry`
-/// shall refuse that entry by name before any line of it is read, a renamed-
-/// or copied-in file having no `before` under its new name to read.
+/// When [`ChangeKind::of`](fn@crate::phase::policy::ChangeKind::of) classifies
+/// an entry's status as `Created` or `Deleted` — `?` or `A` in either column,
+/// `D` in either column, or `R` or `C` in the index column —
+/// `judge_changed_entry` shall refuse that entry by name before any line of it
+/// is read, a renamed- or copied-in file having no `before` under its new name
+/// to read.
 #[derive(Spec)]
 pub struct ACreatedOrDeletedEntryIsRefusedBeforeAnyLineIsRead;
 
-/// When [`changed_under`](crate::phase::policy::changed_under) names no entry
-/// for a seat, the answer `seat_forced_edits` gives shall be that seat's pass,
-/// reached with no file read at all — every changed path having lain outside
-/// this crate's prefix or been refused by `forced_edit_scope` as the claims
-/// file itself is, which is the ordinary Phase 2 run.
+/// When [`changed_under`](fn@crate::phase::policy::changed_under) names no
+/// entry for a seat, the answer `seat_forced_edits` gives shall be that seat's
+/// pass, reached with no file read at all — every changed path having lain
+/// outside this crate's prefix or been refused by `forced_edit_scope` as the
+/// claims file itself is, which is the ordinary Phase 2 run.
 #[derive(Spec)]
 pub struct ASeatNothingInScopeNamesPassesWithNoFileRead;
 
 /// When a Phase 2 agent's edit reaches
-/// [`hook_pre_tool`](crate::phase::hook_pre_tool) naming a path inside the
+/// [`hook_pre_tool`](fn@crate::phase::hook_pre_tool) naming a path inside the
 /// widened row, the verdict it answers with shall be the row's own, with no
 /// reading of the file's content, since a tool input is not the file it would
 /// produce and the content rule is the check's to run.
 #[derive(Spec)]
 pub struct ThePreToolPolicyAdmitsTheWidenedRowWithoutJudgingContent;
 
-/// When [`check`](crate::phase::check) runs phase 2 over a tree holding an
+/// When [`check`](fn@crate::phase::check) runs phase 2 over a tree holding an
 /// in-scope changed entry neither forced form admits, the check shall fail
 /// naming that entry, so what the commit will carry is judged once against the
 /// content rule the widened row was admitted under.
 #[derive(Spec)]
 pub struct PhaseTwosCheckFailsOnAnInScopeEntryNeitherFormAdmits;
 
-/// When [`forced_edit_refusal`](crate::phase::policy::forced_edit_refusal)
+/// When [`forced_edit_refusal`](fn@crate::phase::policy::forced_edit_refusal)
 /// builds the refusal a leaf's failure earns, the text it answers with shall
 /// carry that leaf's own detail — the first line pair it could not admit, the
 /// two line counts, or the one line a declaration may add — in
@@ -1831,14 +1840,14 @@ pub struct PhaseTwosCheckFailsOnAnInScopeEntryNeitherFormAdmits;
 #[derive(Spec)]
 pub struct AForcedEditRefusalCarriesTheLeafsDetailInRefusalReasonsShape;
 
-/// When [`run_step`](crate::phase::run_step) reaches a step that needs a slice
-/// and has none, the failure `NO_SLICE` carries shall name the branch
+/// When [`run_step`](fn@crate::phase::run_step) reaches a step that needs a
+/// slice and has none, the failure `NO_SLICE` carries shall name the branch
 /// convention alone and no phase in particular, one message serving
 /// `Step::ForcedEdits` at phase 2 and `Step::Red` at phase 5 alike.
 #[derive(Spec)]
 pub struct TheMissingSliceFailureNamesTheConventionAndNoPhase;
 
-/// When [`plan`](crate::phase::plan) is asked for phase 2, the vector it
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 2, the vector it
 /// answers with shall be `Step::Check` then `Step::ForcedEdits` in that order,
 /// so a tree that will not compile stops at the first and the agent reads the
 /// compiler's own check-14 message, which names the identifier it expects,
@@ -1847,10 +1856,11 @@ pub struct TheMissingSliceFailureNamesTheConventionAndNoPhase;
 #[derive(Spec)]
 pub struct PhaseTwosPlanIsTheCheckThenTheForcedEditsStep;
 
-/// When [`run_step`](crate::phase::run_step) reaches `Step::ForcedEdits`, it
-/// shall run `policy::forced_edits_account_for` for the slice the step took,
-/// the variant carrying no data of its own and this arm resolving neither
-/// `SliceCrates` nor `SliceCode`, which are that call's own work at run time.
+/// When [`run_step`](fn@crate::phase::run_step) reaches `Step::ForcedEdits`,
+/// it shall run `policy::forced_edits_account_for` for the slice the step
+/// took, the variant carrying no data of its own and this arm resolving
+/// neither `SliceCrates` nor `SliceCode`, which are that call's own work at
+/// run time.
 #[derive(Spec)]
 pub struct TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor;
 
@@ -1861,31 +1871,32 @@ pub struct TheForcedEditsStepTakesTheSliceAndCallsForcedEditsAccountFor;
 // step's does; it invokes no cargo. Written in the controlled language and
 // carrying no mark.
 
-/// When [`run_step`](crate::phase::run_step) reaches
+/// When [`run_step`](fn@crate::phase::run_step) reaches
 /// [`Step::Shape`](crate::phase::Step::Shape) for a project, the step's answer
-/// shall be [`shape_report::report`](crate::shape_report::report)'s own result
-/// for that project — every library member's `docs/intent/shape.md` written
-/// afresh on the way, as that pass writes them.
+/// shall be [`shape_report::report`](fn@crate::shape_report::report)'s own
+/// result for that project — every library member's `docs/intent/shape.md`
+/// written afresh on the way, as that pass writes them.
 #[derive(Spec)]
 pub struct TheShapeStepRunsTheShapeReportOverTheProject;
 
-/// When [`forced_edits_account_for`](crate::phase::policy::forced_edits_account_for)
-/// resolves what one seat is judged by, the pair that reaches
-/// `judge_changed_entry` shall be `seat_code`'s answer for that seat, resolved
-/// by this caller and passed down as `seat_forced_edits`' own `code`
-/// parameter, beside the `claims` `seat_forced_edits` resolves for itself
-/// through `seat_claims` — the division `workspace_paths` and
-/// `seat_workspace_paths` already keep, and never the own seat's answers
-/// reused for the companion, which would judge a proc-macro slice's scope
-/// against the wrong directory and fail open.
+/// When
+/// [`forced_edits_account_for`](fn@crate::phase::policy::forced_edits_account_for)
+/// resolves what one seat is judged by, the pair that reaches `judge_changed_entry`
+/// shall be `seat_code`'s answer for that seat, resolved by this caller and passed
+/// down as `seat_forced_edits`' own `code` parameter, beside the `claims`
+/// `seat_forced_edits` resolves for itself through `seat_claims` — the division
+/// `workspace_paths` and `seat_workspace_paths` already keep, and never the own
+/// seat's answers reused for the companion, which would judge a proc-macro slice's
+/// scope against the wrong directory and fail open.
 #[derive(Spec)]
 pub struct ASeatsCodeComesFromTheCallerAndItsClaimsFromTheSeatBody;
 
-/// When [`forced_edits_account_for`](crate::phase::policy::forced_edits_account_for)
-/// finds `project.root()` and the git repository's top level disagreeing once
-/// both are canonicalised, it shall refuse naming both canonical paths before
-/// any seat is resolved, a check that reports success having judged nothing
-/// being worse than one that will not run.
+/// When
+/// [`forced_edits_account_for`](fn@crate::phase::policy::forced_edits_account_for)
+/// finds `project.root()` and the git repository's top level disagreeing once both
+/// are canonicalised, it shall refuse naming both canonical paths before any seat is
+/// resolved, a check that reports success having judged nothing being worse than one
+/// that will not run.
 #[derive(Spec)]
 pub struct ADivergedGitRootRefusesThePhaseBeforeAnySeat;
 
@@ -1918,35 +1929,33 @@ pub struct ADivergedGitRootRefusesThePhaseBeforeAnySeat;
 // half deleted outright. Each new claim gets its own validator, named for it,
 // so none needs check 14's exemption.
 
-/// When [`a_remainders_gaps_and_content_admit_it`](crate::phase::policy::a_remainders_gaps_and_content_admit_it)
+/// When
+/// [`a_remainders_gaps_and_content_admit_it`](fn@crate::phase::policy::a_remainders_gaps_and_content_admit_it)
 /// weighs one candidate's remainder against the raw `before`, the two vectors
-/// [`blank_run_lengths`](crate::phase::policy::blank_run_lengths) answers for
-/// them shall be equal in length and index-wise non-decreasing from `before`
-/// to the remainder — the equal length being the content-parity test itself
-/// and no formality, a list of `n` non-blank lines having exactly `n + 1`
-/// gaps — refusing an unequal length by naming the two gap counts and a fallen
-/// gap by naming that gap's index and its two counts, so a blank line may be
-/// added at any gap and removed at none.
+/// [`blank_run_lengths`](fn@crate::phase::policy::blank_run_lengths) answers for them shall be equal in length
+/// and index-wise non-decreasing from `before` to the remainder — the equal length being the content-parity test
+/// itself and no formality, a list of `n` non-blank lines having exactly `n + 1` gaps — refusing an unequal
+/// length by naming the two gap counts and a fallen gap by naming that gap's index and its two counts, so a
+/// blank line may be added at any gap and removed at none.
 #[derive(Spec)]
 pub struct ARemaindersGapsMatchBeforesCountAndNeverFall;
 
-/// When [`a_remainders_gaps_and_content_admit_it`](crate::phase::policy::a_remainders_gaps_and_content_admit_it)
-/// has found the two gap vectors equal in length and never falling, the answer
-/// it gives shall be
-/// [`every_differing_pair_is_a_rename`](crate::phase::policy::every_differing_pair_is_a_rename)'s
-/// over [`non_blank_lines`](crate::phase::policy::non_blank_lines) of `before`
-/// and of the remainder, so a non-blank line differing by more than its own
-/// name token refuses though no gap fell, and that walk — whose `zip` passes
-/// silently over a longer slice's tail — is reached only with the equal-length
-/// inputs the gap test has already established.
+/// When
+/// [`a_remainders_gaps_and_content_admit_it`](fn@crate::phase::policy::a_remainders_gaps_and_content_admit_it)
+/// has found the two gap vectors equal in length and never falling, the answer it gives shall be
+/// [`every_differing_pair_is_a_rename`](fn@crate::phase::policy::every_differing_pair_is_a_rename)'s over
+/// [`non_blank_lines`](fn@crate::phase::policy::non_blank_lines) of `before` and of the remainder, so a
+/// non-blank line differing by more than its own name token refuses though no gap fell, and that walk — whose
+/// `zip` passes silently over a longer slice's tail — is reached only with the equal-length inputs the gap test
+/// has already established.
 #[derive(Spec)]
 pub struct ARemaindersNonBlankLinesMustStillEachBeAnAdmittedRename;
 
-/// When [`is_blank_line`](crate::phase::policy::is_blank_line) reads a line,
-/// the lines it calls blank shall be the empty one and the one carrying only
-/// whitespace — `line.trim().is_empty()`, the single definition of blank this
-/// slice has — and no line holding any other byte, however little of it there
-/// is.
+/// When [`is_blank_line`](fn@crate::phase::policy::is_blank_line) reads a
+/// line, the lines it calls blank shall be the empty one and the one carrying
+/// only whitespace — `line.trim().is_empty()`, the single definition of blank
+/// this slice has — and no line holding any other byte, however little of it
+/// there is.
 #[derive(Spec)]
 pub struct ABlankLineIsEmptyOrWhitespaceOnly;
 
@@ -1985,23 +1994,23 @@ pub struct ABlankLineIsEmptyOrWhitespaceOnly;
 // Each of the four gets its own validator, named for it, so none needs check
 // 14's exemption and none carries a mark.
 
-/// When [`bounded_text`](crate::phase::gate_job::bounded_text) is handed text
-/// longer than `TAIL_BYTES`, the string it answers with shall carry
+/// When [`bounded_text`](fn@crate::phase::gate_job::bounded_text) is handed
+/// text longer than `TAIL_BYTES`, the string it answers with shall carry
 /// `first_bytes(text, HEAD_BYTES)`, then a marker naming how many bytes it
 /// elided, then `last_bytes(text, TAIL_BYTES - HEAD_BYTES)` — the capture's two
 /// ends with a count of what stood between them in place of the middle.
 #[derive(Spec)]
 pub struct TextOverTheBudgetKeepsItsFirstBytesItsLastBytesAndAnElidedByteCount;
 
-/// When [`bounded_text`](crate::phase::gate_job::bounded_text) is handed text no
-/// longer than `TAIL_BYTES`, the string it answers with shall be that text
+/// When [`bounded_text`](fn@crate::phase::gate_job::bounded_text) is handed text
+/// no longer than `TAIL_BYTES`, the string it answers with shall be that text
 /// unchanged — no marker, and neither end sliced from a text short enough for
 /// the two ends to overlap.
 #[derive(Spec)]
 pub struct TextAtOrUnderTheBudgetPassesThroughBoundedTextUnchanged;
 
 /// When a failing synchronous `phase-check` reaches
-/// [`refusal_for`](crate::phase::ending::refusal_for) through
+/// [`refusal_for`](fn@crate::phase::ending::refusal_for) through
 /// `synchronous_refusal`, the text that call is handed shall be
 /// `gate_job::bounded_text`'s answer for the check's own captured output and
 /// never that capture whole, so the refusal an inline check produces is bounded
@@ -2009,7 +2018,7 @@ pub struct TextAtOrUnderTheBudgetPassesThroughBoundedTextUnchanged;
 #[derive(Spec)]
 pub struct ASynchronousChecksFailureReachesRefusalForThroughTheKeylessBound;
 
-/// When [`hook_post_edit`](crate::phase::hook_post_edit) hands the agent the
+/// When [`hook_post_edit`](fn@crate::phase::hook_post_edit) hands the agent the
 /// verdict of a failing clippy run, the diagnostics `clippy_verdict` returns
 /// shall be `gate_job::bounded_text`'s answer for the filtered output and never
 /// that output whole, so a break re-reported on every edit of the cascade
@@ -2052,24 +2061,24 @@ pub struct ClippyVerdictsFailureIsBoundedTheSameWayOnEveryEdit;
 // its own validator, named for it.
 
 /// When `policy::runtime_table_of` is handed
-/// [`setting_node`](crate::project::Project::setting_node)'s answer for a
-/// manifest carrying no `runtime` table, the table it answers with shall be the
-/// empty table, so a workspace that configures none reads every runtime key as
-/// absent rather than failing the gate.
+/// [`setting_node`](method@crate::project::Project::setting_node)'s answer for
+/// a manifest carrying no `runtime` table, the table it answers with shall be
+/// the empty table, so a workspace that configures none reads every runtime key
+/// as absent rather than failing the gate.
 #[derive(Spec)]
 pub struct AnAbsentRuntimeTableIsEmpty;
 
 /// When `policy::runtime_table_of` is handed
-/// [`setting_node`](crate::project::Project::setting_node)'s answer for a
-/// `runtime` node that is not a table — a string, a list, a number, a boolean —
-/// it shall refuse, naming `runtime` and the value as written.
+/// [`setting_node`](method@crate::project::Project::setting_node)'s answer for
+/// a `runtime` node that is not a table — a string, a list, a number, a boolean
+/// — it shall refuse, naming `runtime` and the value as written.
 #[derive(Spec)]
 pub struct ARuntimeNodeThatIsNotATableIsRefused;
 
 /// When `policy::runtime_table_of` is handed
-/// [`setting_node`](crate::project::Project::setting_node)'s answer for a
-/// `runtime` table, the table it answers with shall be that table as written,
-/// every key and value carried unchanged.
+/// [`setting_node`](method@crate::project::Project::setting_node)'s answer
+/// for a `runtime` table, the table it answers with shall be that table as
+/// written, every key and value carried unchanged.
 #[derive(Spec)]
 pub struct AWellFormedRuntimeTableIsCarriedAsWritten;
 
@@ -2118,7 +2127,7 @@ pub struct AnEnvironmentEntryWithAValueSetsTheVariable;
 #[derive(Spec)]
 pub struct AnEnvironmentEntryWithNoValueRemovesTheVariable;
 
-/// When [`run_step`](crate::phase::run_step) runs
+/// When [`run_step`](fn@crate::phase::run_step) runs
 /// [`Step::Regen`](crate::phase::Step::Regen) or
 /// [`Step::LibTests`](crate::phase::Step::LibTests) for a project, the cargo
 /// child it spawns shall carry `LID_RS_MIN_INPUTS` as `policy::min_inputs_env`
@@ -2260,8 +2269,8 @@ pub struct AFileAbsentAtHeadCountsAsNoCommittedTraceDocument;
 #[derive(Spec)]
 pub struct HeadItselfFailingToResolveRefusesRatherThanAnsweringZero;
 
-/// When [`run_step`](crate::phase::run_step) reaches `Step::FreeMarks` for a
-/// [`Project`](crate::project::Project), the step's answer shall be
+/// When [`run_step`](fn@crate::phase::run_step) reaches `Step::FreeMarks` for
+/// a [`Project`](crate::project::Project), the step's answer shall be
 /// `free_marks_refusal`'s own result over every library member's rises, sorted
 /// by crate name, each crate's `docs/intent/trace.md` as committed at `HEAD`
 /// compared per slice against its working copy, and an absent copy on either
@@ -2269,7 +2278,7 @@ pub struct HeadItselfFailingToResolveRefusesRatherThanAnsweringZero;
 #[derive(Spec)]
 pub struct TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember;
 
-/// When [`plan`](crate::phase::plan) is asked for phase 7, the vector it
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
 /// answers with shall carry `Step::FreeMarks` immediately after
 /// [`Step::LibTests`](crate::phase::Step::LibTests), ahead of the package,
 /// `sync --check` and mutation steps, so a rise refuses the gate before the
@@ -2339,18 +2348,17 @@ pub struct AWellFormedShapeTableRowAnswersItsSlicesFindingsCount;
 #[derive(Spec)]
 pub struct AMalformedShapeTableRowRefusesNamingTheFileAndSlice;
 
-/// When [`run_step`](crate::phase::run_step) reaches `Step::ShapeCounts` for a
-/// [`Project`](crate::project::Project), the step's answer shall be
+/// When [`run_step`](fn@crate::phase::run_step) reaches `Step::ShapeCounts` for
+/// a [`Project`](crate::project::Project), the step's answer shall be
 /// `free_marks_refusal`'s own result over every library member's rises, sorted
 /// by crate name, each crate's `docs/intent/shape.md` as committed at `HEAD`
-/// compared per slice against its working copy on its
-/// `Slice`/`Level`/`Findings` table alone, an absent copy on either side read as
-/// the empty document, and every rise named as shape findings, never as free
-/// marks.
+/// compared per slice against its working copy on its `Slice`/`Level`/`Findings`
+/// table alone, an absent copy on either side read as the empty document, and
+/// every rise named as shape findings, never as free marks.
 #[derive(Spec)]
 pub struct TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument;
 
-/// When [`plan`](crate::phase::plan) is asked for phase 7, the vector it
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
 /// answers with shall carry `Step::ShapeCounts` immediately after
 /// [`Step::FreeMarks`](crate::phase::Step::FreeMarks), ahead of the package,
 /// `sync --check` and mutation steps, so a rise refuses the gate before the

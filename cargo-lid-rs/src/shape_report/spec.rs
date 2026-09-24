@@ -97,29 +97,29 @@ use lid_rs::Spec;
 
 // ---- The subcommand takes no argument -----------------------------------------
 
-/// When [`run`](crate::shape_report::run) is given an argument list that is not
-/// empty, it shall refuse, naming the first argument of that list.
+/// When [`run`](fn@crate::shape_report::run) is given an argument list that is
+/// not empty, it shall refuse, naming the first argument of that list.
 #[derive(Spec)]
 pub struct AnyArgumentIsRejectedByName;
 
 // ---- Configuration: `level` ---------------------------------------------------
 
-/// When [`config_of`](crate::shape_report::config_of) reads a `shape` table
-/// whose `level` is the string `"warn"`, the
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a `shape`
+/// table whose `level` is the string `"warn"`, the
 /// [`Config`](crate::shape_report::Config) it answers shall carry
 /// [`Level::Warn`](crate::shape_report::Level::Warn).
 #[derive(Spec)]
 pub struct TheLevelWarnIsReadAsWarn;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a `shape` table
-/// whose `level` is the string `"deny"`, the
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a `shape`
+/// table whose `level` is the string `"deny"`, the
 /// [`Config`](crate::shape_report::Config) it answers shall carry
 /// [`Level::Deny`](crate::shape_report::Level::Deny).
 #[derive(Spec)]
 pub struct TheLevelDenyIsReadAsDeny;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a project whose
-/// `shape` configuration names no `level`, the
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a project
+/// whose `shape` configuration names no `level`, the
 /// [`Config`](crate::shape_report::Config) it answers shall carry
 /// [`Level::Warn`](crate::shape_report::Level::Warn).
 #[derive(Spec)]
@@ -127,21 +127,21 @@ pub struct AnAbsentLevelIsWarn;
 
 // ---- Configuration: the other three keys' defaults ----------------------------
 
-/// When [`config_of`](crate::shape_report::config_of) reads a project whose
-/// `shape` configuration names no `allow_macros`, the
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a project
+/// whose `shape` configuration names no `allow_macros`, the
 /// [`Config`](crate::shape_report::Config) it answers shall carry `todo` and
 /// `unimplemented`, in that order, as its `allow_macros`.
 #[derive(Spec)]
 pub struct AnAbsentAllowMacrosIsTodoAndUnimplemented;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a project whose
-/// `shape` configuration names no `dispatch_arms`, the
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a project
+/// whose `shape` configuration names no `dispatch_arms`, the
 /// [`Config`](crate::shape_report::Config) it answers shall carry `3` as its
 /// `dispatch_arms`.
 #[derive(Spec)]
 pub struct AnAbsentDispatchArmsIsThree;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a project whose
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a project whose
 /// `shape` configuration names no `wrappers`, the
 /// [`Config`](crate::shape_report::Config) it answers shall carry `&`, `&mut`,
 /// `Option`, `Result`, `Vec`, `Box` and `Arc`, in that order, as its
@@ -149,8 +149,8 @@ pub struct AnAbsentDispatchArmsIsThree;
 #[derive(Spec)]
 pub struct AnAbsentWrappersIsReadmesUnwrapSet;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a `shape` table in
-/// which `allow_macros`, `dispatch_arms` or `wrappers` is present and
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a `shape` table
+/// in which `allow_macros`, `dispatch_arms` or `wrappers` is present and
 /// well-formed, the [`Config`](crate::shape_report::Config) it answers shall
 /// carry that key's value as written, whichever of the other keys the table
 /// omits.
@@ -159,39 +159,39 @@ pub struct APresentWellFormedSettingIsCarriedAsWritten;
 
 // ---- Configuration: a value of the wrong shape --------------------------------
 
-/// When [`config_of`](crate::shape_report::config_of) reads a `level` that is
-/// neither the string `"warn"` nor the string `"deny"`, it shall refuse,
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a `level` that
+/// is neither the string `"warn"` nor the string `"deny"`, it shall refuse,
 /// naming `level` and the value as written.
 #[derive(Spec)]
 pub struct AMalformedLevelIsRefusedNamingItsValue;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a `dispatch_arms`
-/// that is not a non-negative integer, it shall refuse, naming `dispatch_arms`
-/// and the value as written.
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a
+/// `dispatch_arms` that is not a non-negative integer, it shall refuse, naming
+/// `dispatch_arms` and the value as written.
 #[derive(Spec)]
 pub struct AMalformedDispatchArmsIsRefusedNamingItsValue;
 
-/// When [`config_of`](crate::shape_report::config_of) reads an `allow_macros`
-/// or a `wrappers` that is not an array whose every element is a string, it
-/// shall refuse, naming that key and the value as written.
+/// When [`config_of`](fn@crate::shape_report::config_of) reads an
+/// `allow_macros` or a `wrappers` that is not an array whose every element is
+/// a string, it shall refuse, naming that key and the value as written.
 #[derive(Spec)]
 pub struct AListSettingThatIsNotAnArrayOfStringsIsRefusedNamingItsValue;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a `shape` node that
-/// is not a table, it shall refuse, naming `shape`.
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a `shape` node
+/// that is not a table, it shall refuse, naming `shape`.
 #[derive(Spec)]
 pub struct AShapeNodeThatIsNotATableIsRefused;
 
 // ---- Configuration: `slices`, a slice's own level -----------------------------
 
-/// When [`config_of`](crate::shape_report::config_of) reads a project whose
-/// `shape` configuration names no `slices`, the
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a project
+/// whose `shape` configuration names no `slices`, the
 /// [`Config`](crate::shape_report::Config) it answers shall carry an empty
 /// `slices`.
 #[derive(Spec)]
 pub struct AnAbsentSlicesTableIsEmpty;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a `slices` entry
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a `slices` entry
 /// whose key names a slice of the workspace, the
 /// [`Config`](crate::shape_report::Config) it answers shall carry, under that
 /// key in its `slices`, the [`Level`](crate::shape_report::Level) the entry's
@@ -200,87 +200,93 @@ pub struct AnAbsentSlicesTableIsEmpty;
 #[derive(Spec)]
 pub struct ASlicesEntryIsReadAsTheLevelItSpells;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a `slices` node
-/// that is not a table, it shall refuse, naming `slices`.
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a `slices`
+/// node that is not a table, it shall refuse, naming `slices`.
 #[derive(Spec)]
 pub struct ASlicesNodeThatIsNotATableIsRefused;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a `slices` entry
-/// whose key names a slice of the workspace and whose value is neither the
-/// string `"warn"` nor the string `"deny"`, it shall refuse, naming that key
-/// and the value as written.
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a `slices`
+/// entry whose key names a slice of the workspace and whose value is neither
+/// the string `"warn"` nor the string `"deny"`, it shall refuse, naming that
+/// key and the value as written.
 #[derive(Spec)]
 pub struct AMalformedSliceLevelIsRefusedNamingTheSliceAndItsValue;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a `slices` key that
-/// [`workspace_slice_names`](crate::shape_report::workspace_slice_names) does
-/// not hold, it shall refuse, naming that key.
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a `slices` key
+/// that
+/// [`workspace_slice_names`](fn@crate::shape_report::workspace_slice_names)
+/// does not hold, it shall refuse, naming that key.
 #[derive(Spec)]
 pub struct AnUnknownSliceNameIsRefusedNamingIt;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a `slices` key that
-/// spells a slice by the one of its hyphenated and underscored spellings that
-/// [`workspace_slice_names`](crate::shape_report::workspace_slice_names) does
-/// not hold, it shall refuse, naming that key as an unknown slice.
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a `slices` key
+/// that spells a slice by the one of its hyphenated and underscored spellings
+/// that
+/// [`workspace_slice_names`](fn@crate::shape_report::workspace_slice_names)
+/// does not hold, it shall refuse, naming that key as an unknown slice.
 #[derive(Spec)]
 pub struct ASliceNamedByItsOtherSpellingIsRefusedAsUnknown;
 
-/// When [`config_of`](crate::shape_report::config_of) reads a `slices` entry
-/// whose key names no slice of the workspace and whose value is malformed, it
-/// shall refuse naming that key as an unknown slice, and not naming the value.
+/// When [`config_of`](fn@crate::shape_report::config_of) reads a `slices`
+/// entry whose key names no slice of the workspace and whose value is
+/// malformed, it shall refuse naming that key as an unknown slice, and not
+/// naming the value.
 #[derive(Spec)]
 pub struct AnUnknownSliceNameIsRefusedBeforeItsValueIsRead;
 
-/// When [`workspace_slice_names`](crate::shape_report::workspace_slice_names)
+/// When
+/// [`workspace_slice_names`](fn@crate::shape_report::workspace_slice_names)
 /// reads a project, the set it answers shall be the union of
-/// [`layout::slices_of`](crate::layout::slices_of)'s answers for every crate
-/// [`crates_of`](crate::shape_report::crates_of) answers.
+/// [`layout::slices_of`](fn@crate::layout::slices_of)'s answers for every
+/// crate [`crates_of`](fn@crate::shape_report::crates_of) answers.
 #[derive(Spec)]
 pub struct TheWorkspacesSliceNamesAreEveryCratesSlices;
 
 // ---- Population ---------------------------------------------------------------
 
-/// When [`crates_of`](crate::shape_report::crates_of) reads a project, the
-/// [`Crate`](crate::shape_report::Crate) values it answers shall be the
+/// When [`crates_of`](fn@crate::shape_report::crates_of) reads a project,
+/// the [`Crate`](crate::shape_report::Crate) values it answers shall be the
 /// project's library members in the order
-/// [`Project::library_members`](crate::project::Project::library_members)
+/// [`Project::library_members`](method@crate::project::Project::library_members)
 /// answers them, each carrying that member's manifest directory as its root.
 #[derive(Spec)]
 pub struct ThePopulationIsEveryLibraryMemberAtItsManifestDirectory;
 
 // ---- One crate's outcome ------------------------------------------------------
 
-/// When [`outcome_of`](crate::shape_report::outcome_of) runs the pass over a
-/// crate, the [`Outcome`](crate::shape_report::Outcome) it answers shall carry
-/// every finding [`lid_rs_shape::check`] answers for that crate, given the
-/// crate's classification under the [`Config`](crate::shape_report::Config)'s
-/// `allow_macros`, its slice `mod.rs` files, and that config's `dispatch_arms`
-/// and `wrappers`.
+/// When [`outcome_of`](fn@crate::shape_report::outcome_of) runs the pass over
+/// a crate, the [`Outcome`](crate::shape_report::Outcome) it answers shall
+/// carry every finding [`lid_rs_shape::check`](fn@lid_rs_shape::check) answers
+/// for that crate, given the crate's classification under the
+/// [`Config`](crate::shape_report::Config)'s `allow_macros`, its slice
+/// `mod.rs` files, and that config's `dispatch_arms` and `wrappers`.
 #[derive(Spec)]
 pub struct AnOutcomeCarriesEveryRuleFindingOfTheCrate;
 
-/// When [`outcome_of`](crate::shape_report::outcome_of) runs the pass over a
+/// When [`outcome_of`](fn@crate::shape_report::outcome_of) runs the pass over a
 /// crate holding a source file the pass cannot parse, the
 /// [`Outcome`](crate::shape_report::Outcome) it answers shall carry that file's
 /// [`Finding::Unparsable`](lid_rs_shape::Finding::Unparsable).
 #[derive(Spec)]
 pub struct AnOutcomeCarriesAnUnparsableFile;
 
-/// When [`outcome_of`](crate::shape_report::outcome_of) runs the pass over a
-/// crate holding a module declaration whose `#[path]` names no string literal,
-/// the [`Outcome`](crate::shape_report::Outcome) it answers shall carry that
-/// declaration's [`Finding::Unreachable`](lid_rs_shape::Finding::Unreachable).
+/// When [`outcome_of`](fn@crate::shape_report::outcome_of) runs the pass over
+/// a crate holding a module declaration whose `#[path]` names no string
+/// literal, the [`Outcome`](crate::shape_report::Outcome) it answers shall
+/// carry that declaration's
+/// [`Finding::Unreachable`](lid_rs_shape::Finding::Unreachable).
 #[derive(Spec)]
 pub struct AnOutcomeCarriesAnUnreachableModule;
 
-/// When [`outcome_of`](crate::shape_report::outcome_of) is given a root that a
-/// finding's file lies under, the [`Outcome`](crate::shape_report::Outcome) it
-/// answers shall carry that file as a path relative to the root.
+/// When [`outcome_of`](fn@crate::shape_report::outcome_of) is given a root
+/// that a finding's file lies under, the
+/// [`Outcome`](crate::shape_report::Outcome) it answers shall carry that file
+/// as a path relative to the root.
 #[derive(Spec)]
 pub struct AFindingsFileIsCarriedRelativeToTheRoot;
 
-/// When [`outcome_of`](crate::shape_report::outcome_of) is given a root that a
-/// finding's file does not lie under, the
+/// When [`outcome_of`](fn@crate::shape_report::outcome_of) is given a root that
+/// a finding's file does not lie under, the
 /// [`Outcome`](crate::shape_report::Outcome) it answers shall carry that file's
 /// path unchanged, as the pass gave it.
 #[derive(Spec)]
@@ -288,7 +294,7 @@ pub struct AFileOutsideTheRootIsCarriedUnchanged;
 
 // ---- Counts -------------------------------------------------------------------
 
-/// When [`counts_of`](crate::shape_report::counts_of) tallies an
+/// When [`counts_of`](fn@crate::shape_report::counts_of) tallies an
 /// [`Outcome`](crate::shape_report::Outcome), each field of the
 /// [`Counts`](crate::shape_report::Counts) it answers shall be the number of
 /// that outcome's findings under the field's own rule, an `Unreachable` finding
@@ -298,13 +304,13 @@ pub struct EachCountIsTheNumberOfFindingsUnderItsRule;
 
 // ---- The order: four keys, no ties --------------------------------------------
 
-/// When [`sorted`](crate::shape_report::sorted) is given an
+/// When [`sorted`](fn@crate::shape_report::sorted) is given an
 /// [`Outcome`](crate::shape_report::Outcome), the outcome it answers shall carry
 /// the same findings, none dropped and none repeated.
 #[derive(Spec)]
 pub struct SortingKeepsEveryFinding;
 
-/// When [`sorted`](crate::shape_report::sorted) orders two findings of
+/// When [`sorted`](fn@crate::shape_report::sorted) orders two findings of
 /// different rules, the one whose rule comes earlier in the order `A`, `B`,
 /// `P`, `V`, `unparsable`, `unreachable` shall be first, so a `P` finding
 /// sorts after a `B` finding and before a `V` finding.
@@ -319,30 +325,29 @@ pub struct FindingsSortFirstByRuleIncludingRuleP;
 #[deprecated = "replaced by FindingsSortFirstByRuleIncludingRuleP"]
 pub type FindingsSortFirstByRule = FindingsSortFirstByRuleIncludingRuleP;
 
-/// When [`sorted`](crate::shape_report::sorted) orders two findings of one rule
-/// whose files differ, the one whose workspace-relative file sorts first as its
-/// `/`-joined string shall be first.
+/// When [`sorted`](fn@crate::shape_report::sorted) orders two findings of one
+/// rule whose files differ, the one whose workspace-relative file sorts first
+/// as its `/`-joined string shall be first.
 #[derive(Spec)]
 pub struct FindingsOfOneRuleSortByTheirFilesSlashJoinedString;
 
-/// When [`sorted`](crate::shape_report::sorted) orders two findings agreeing on
-/// rule and file, the one whose function or module name sorts first shall be
+/// When [`sorted`](fn@crate::shape_report::sorted) orders two findings agreeing
+/// on rule and file, the one whose function or module name sorts first shall be
 /// first.
 #[derive(Spec)]
 pub struct FindingsAgreeingOnRuleAndFileSortByItem;
 
-/// When [`sorted`](crate::shape_report::sorted) orders two findings agreeing on
-/// rule, file and item, the one whose `saw` sorts first shall be first.
+/// When [`sorted`](fn@crate::shape_report::sorted) orders two findings agreeing
+/// on rule, file and item, the one whose `saw` sorts first shall be first.
 #[derive(Spec)]
 pub struct FindingsAgreeingOnRuleFileAndItemSortBySaw;
 
 // ---- One finding, one line ----------------------------------------------------
 
-/// When [`line_for`](crate::shape_report::line_for) renders a finding that
-/// names a function or module, the line it answers shall be
-/// `` <rule> `<file>` `<item>` — <saw> `` with no leading `- `, its `<rule>`
-/// being `A`, `B`, `P`, `V` or `unreachable` by the finding's variant, `P` for
-/// a `Finding::RuleP`.
+/// When [`line_for`](fn@crate::shape_report::line_for) renders a finding that
+/// names a function or module, the line it answers shall be `` <rule> `<file>`
+/// `<item>` — <saw> `` with no leading `- `, its `<rule>` being `A`, `B`, `P`,
+/// `V` or `unreachable` by the finding's variant, `P` for a `Finding::RuleP`.
 #[derive(Spec)]
 pub struct AFindingsLineIsItsRuleFileItemAndSawIncludingRuleP;
 
@@ -355,7 +360,7 @@ pub struct AFindingsLineIsItsRuleFileItemAndSawIncludingRuleP;
 #[deprecated = "replaced by AFindingsLineIsItsRuleFileItemAndSawIncludingRuleP"]
 pub type AFindingsLineIsItsRuleFileItemAndSaw = AFindingsLineIsItsRuleFileItemAndSawIncludingRuleP;
 
-/// When [`line_for`](crate::shape_report::line_for) renders a
+/// When [`line_for`](fn@crate::shape_report::line_for) renders a
 /// [`Finding::Unparsable`](lid_rs_shape::Finding::Unparsable), the line it
 /// answers shall be `` unparsable `<file>` - — <saw> ``, a bare `-` standing
 /// where another finding's quoted name stands.
@@ -364,37 +369,39 @@ pub struct AnUnparsableFindingsLineCarriesADashForItsItem;
 
 // ---- The document: where it goes ----------------------------------------------
 
-/// When [`document_path`](crate::shape_report::document_path) is given a crate
-/// root, the path it answers shall be `docs/intent/shape.md` under that root.
+/// When [`document_path`](fn@crate::shape_report::document_path) is given a
+/// crate root, the path it answers shall be `docs/intent/shape.md` under that
+/// root.
 #[derive(Spec)]
 pub struct TheDocumentIsDocsIntentShapeMdUnderTheCrateRoot;
 
-/// When [`write_document`](crate::shape_report::write_document) is given a
-/// crate root and a document's text, the file at that root's
+/// When [`write_document`](fn@crate::shape_report::write_document) is
+/// given a crate root and a document's text, the file at that root's
 /// `docs/intent/shape.md` shall be that text, its `docs/intent` directory
 /// created where it does not exist.
 #[derive(Spec)]
 pub struct WritingTheDocumentCreatesItsDirectoryOnDemand;
 
-/// When [`write_document`](crate::shape_report::write_document) cannot write a
-/// crate's document, it shall refuse, naming the path it could not write.
+/// When [`write_document`](fn@crate::shape_report::write_document) cannot
+/// write a crate's document, it shall refuse, naming the path it could not
+/// write.
 #[derive(Spec)]
 pub struct AFailedWriteIsRefusedNamingThePath;
 
 // ---- The document: its bytes --------------------------------------------------
 
-/// When [`document_for`](crate::shape_report::document_for) renders the
-/// document for a crate named `<crate name>`, its first line shall be
-/// `# Shape findings — <crate name>`, followed by a blank line, then the line
+/// When [`document_for`](fn@crate::shape_report::document_for) renders the
+/// document for a crate named `<crate name>`, its first line shall be `#
+/// Shape findings — <crate name>`, followed by a blank line, then the line
 /// ```Generated by `cargo lid-rs shape`; do not edit.``` and a second blank
 /// line.
 #[derive(Spec)]
 pub struct TheDocumentOpensWithTheCratesHeaderAndTheGeneratedNotice;
 
-/// When [`document_for`](crate::shape_report::document_for) renders a crate's
-/// [`Counts`](crate::shape_report::Counts), the table after the preamble shall
-/// be the rows `| Rule | Findings |` and `|---|---|`, then one row
-/// `| <rule> | <n> |` for each of `A`, `B`, `P`, `V`, `unparsable` and
+/// When [`document_for`](fn@crate::shape_report::document_for) renders a
+/// crate's [`Counts`](crate::shape_report::Counts), the table after the
+/// preamble shall be the rows `| Rule | Findings |` and `|---|---|`, then one
+/// row `| <rule> | <n> |` for each of `A`, `B`, `P`, `V`, `unparsable` and
 /// `unreachable` in that order, `<n>` being that rule's count, so the `P` row
 /// stands after the `B` row and before the `V` row.
 #[derive(Spec)]
@@ -410,20 +417,20 @@ pub struct TheCountTableHasOneRowPerRuleInAFixedOrderIncludingRuleP;
 pub type TheCountTableHasOneRowPerRuleInAFixedOrder =
     TheCountTableHasOneRowPerRuleInAFixedOrderIncludingRuleP;
 
-/// When [`document_for`](crate::shape_report::document_for) renders an
+/// When [`document_for`](fn@crate::shape_report::document_for) renders an
 /// [`Outcome`](crate::shape_report::Outcome) holding a finding, the table
 /// shall be followed by one blank line and then one line per finding in
 /// sorted order, each being that finding's line prefixed with `- `.
 #[derive(Spec)]
 pub struct FindingLinesFollowTheTableInSortedOrder;
 
-/// When [`document_for`](crate::shape_report::document_for) renders an
+/// When [`document_for`](fn@crate::shape_report::document_for) renders an
 /// [`Outcome`](crate::shape_report::Outcome) holding no finding, the table's
 /// `| unreachable | <n> |` row shall be the document's last line.
 #[derive(Spec)]
 pub struct ADocumentWithNoFindingEndsAtItsTable;
 
-/// When [`document_for`](crate::shape_report::document_for) renders a
+/// When [`document_for`](fn@crate::shape_report::document_for) renders a
 /// document, the text it answers shall end in exactly one newline, with no
 /// blank line after its last line.
 #[derive(Spec)]
@@ -431,79 +438,80 @@ pub struct TheDocumentEndsInExactlyOneNewline;
 
 // ---- Attribution: the slice a finding is counted against ----------------------
 
-/// When [`slice_of`](crate::shape_report::slice_of) is given a finding whose
+/// When [`slice_of`](fn@crate::shape_report::slice_of) is given a finding whose
 /// file an [`Outcome`](crate::shape_report::Outcome) carries relative to the
 /// root, the answer it gives shall be
-/// [`layout::slice_owning`](crate::layout::slice_owning)'s answer for that file
-/// joined onto the root.
+/// [`layout::slice_owning`](fn@crate::layout::slice_owning)'s answer for that
+/// file joined onto the root.
 #[derive(Spec)]
 pub struct AFindingUnderTheRootIsAttributedByItsFileJoinedOntoTheRoot;
 
-/// When [`slice_of`](crate::shape_report::slice_of) is given a finding whose
-/// file an [`Outcome`](crate::shape_report::Outcome) carries unchanged because
-/// it lies outside the root, the answer it gives shall be
-/// [`layout::slice_owning`](crate::layout::slice_owning)'s answer for that
+/// When [`slice_of`](fn@crate::shape_report::slice_of) is given a finding
+/// whose file an [`Outcome`](crate::shape_report::Outcome) carries unchanged
+/// because it lies outside the root, the answer it gives shall be
+/// [`layout::slice_owning`](fn@crate::layout::slice_owning)'s answer for that
 /// unchanged file.
 #[derive(Spec)]
 pub struct AFindingOutsideTheRootIsAttributedByItsUnchangedFile;
 
-/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the rows
-/// for an [`Outcome`](crate::shape_report::Outcome), the `count` of each
+/// When [`slice_table_of`](fn@crate::shape_report::slice_table_of) builds the
+/// rows for an [`Outcome`](crate::shape_report::Outcome), the `count` of each
 /// [`SliceRow`](crate::shape_report::SliceRow) it answers shall be the number
-/// of that outcome's findings [`slice_of`](crate::shape_report::slice_of)
+/// of that outcome's findings [`slice_of`](fn@crate::shape_report::slice_of)
 /// attributes to the row's slice.
 #[derive(Spec)]
 pub struct ASlicesCountIsTheNumberOfFindingsAttributedToIt;
 
-/// When [`unattributed_count`](crate::shape_report::unattributed_count) tallies
-/// an [`Outcome`](crate::shape_report::Outcome), the count it answers shall be
-/// the number of that outcome's findings for which
-/// [`slice_of`](crate::shape_report::slice_of) answers no slice.
+/// When [`unattributed_count`](fn@crate::shape_report::unattributed_count)
+/// tallies an [`Outcome`](crate::shape_report::Outcome), the count it answers
+/// shall be the number of that outcome's findings for which
+/// [`slice_of`](fn@crate::shape_report::slice_of) answers no slice.
 #[derive(Spec)]
 pub struct TheUnattributedCountIsTheNumberOfFindingsInNoSlice;
 
 // ---- The per-slice table: its rows --------------------------------------------
 
-/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the rows
-/// for a crate, they shall carry a row for every slice
-/// [`layout::slices_of`](crate::layout::slices_of) answers for that crate, a
+/// When [`slice_table_of`](fn@crate::shape_report::slice_table_of) builds the
+/// rows for a crate, they shall carry a row for every slice
+/// [`layout::slices_of`](fn@crate::layout::slices_of) answers for that crate, a
 /// slice holding no finding included at count `0`.
 #[derive(Spec)]
 pub struct EverySliceOfTheCrateHasARow;
 
-/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the rows
-/// for an [`Outcome`](crate::shape_report::Outcome) holding a finding
-/// attributed to a slice that [`layout::slices_of`](crate::layout::slices_of)
-/// does not answer for the crate, they shall carry a row for that slice.
+/// When [`slice_table_of`](fn@crate::shape_report::slice_table_of) builds the
+/// rows for an [`Outcome`](crate::shape_report::Outcome) holding a finding
+/// attributed to a slice that
+/// [`layout::slices_of`](fn@crate::layout::slices_of) does not answer for the
+/// crate, they shall carry a row for that slice.
 #[derive(Spec)]
 pub struct ASliceOfAnotherCrateAFindingIsAttributedToHasARow;
 
-/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the rows
-/// for a crate, each slice among them shall be carried by exactly one row.
+/// When [`slice_table_of`](fn@crate::shape_report::slice_table_of) builds the
+/// rows for a crate, each slice among them shall be carried by exactly one row.
 #[derive(Spec)]
 pub struct EachSliceHasExactlyOneRow;
 
-/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the rows
-/// for a crate, they shall be in the lexical order of their slice names.
+/// When [`slice_table_of`](fn@crate::shape_report::slice_table_of) builds the
+/// rows for a crate, they shall be in the lexical order of their slice names.
 #[derive(Spec)]
 pub struct SliceRowsSortBySliceName;
 
-/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the row
-/// of a slice the [`Config`](crate::shape_report::Config)'s `slices` names, that
-/// row's `level` shall be the [`Level`](crate::shape_report::Level) `slices`
-/// carries for it.
+/// When [`slice_table_of`](fn@crate::shape_report::slice_table_of) builds the
+/// row of a slice the [`Config`](crate::shape_report::Config)'s `slices` names,
+/// that row's `level` shall be the [`Level`](crate::shape_report::Level)
+/// `slices` carries for it.
 #[derive(Spec)]
 pub struct ANamedSliceTakesItsConfiguredLevel;
 
-/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the row
-/// of a slice the [`Config`](crate::shape_report::Config)'s `slices` does not
-/// name, that row's `level` shall be the config's own `level`.
+/// When [`slice_table_of`](fn@crate::shape_report::slice_table_of) builds the
+/// row of a slice the [`Config`](crate::shape_report::Config)'s `slices` does
+/// not name, that row's `level` shall be the config's own `level`.
 #[derive(Spec)]
 pub struct AnUnnamedSliceTakesTheWorkspaceLevel;
 
 // ---- The per-slice table: its bytes and its place ------------------------------
 
-/// When [`slice_table_text`](crate::shape_report::slice_table_text) renders
+/// When [`slice_table_text`](fn@crate::shape_report::slice_table_text) renders
 /// rows, its text shall be the rows `| Slice | Level | Findings |` and
 /// `|---|---|---|`, then one row `| <slice> | <level> | <n> |` for each
 /// [`SliceRow`](crate::shape_report::SliceRow) in the order given, `<n>` being
@@ -511,39 +519,40 @@ pub struct AnUnnamedSliceTakesTheWorkspaceLevel;
 #[derive(Spec)]
 pub struct TheSliceTableHasOneRowPerSliceRowInTheOrderGiven;
 
-/// When [`slice_table_text`](crate::shape_report::slice_table_text) renders a
-/// [`Level`](crate::shape_report::Level) in its `Level` column, the word it
+/// When [`slice_table_text`](fn@crate::shape_report::slice_table_text) renders
+/// a [`Level`](crate::shape_report::Level) in its `Level` column, the word it
 /// writes shall be `warn` for [`Level::Warn`](crate::shape_report::Level::Warn)
 /// and `deny` for [`Level::Deny`](crate::shape_report::Level::Deny), as the
 /// configuration spells them.
 #[derive(Spec)]
 pub struct TheLevelColumnIsSpelledAsConfigured;
 
-/// When [`slice_table_text`](crate::shape_report::slice_table_text) is given an
-/// unattributed count above zero, its last row shall be
-/// `| (no slice) | <workspace level> | <n> |`, `<workspace level>` spelled as
-/// the `Level` column spells it and `<n>` being that count.
+/// When [`slice_table_text`](fn@crate::shape_report::slice_table_text) is given
+/// an unattributed count above zero, its last row shall be `| (no slice) |
+/// <workspace level> | <n> |`, `<workspace level>` spelled as the `Level`
+/// column spells it and `<n>` being that count.
 #[derive(Spec)]
 pub struct UnattributedFindingsEndTheTableWithANoSliceRow;
 
-/// When [`slice_table_text`](crate::shape_report::slice_table_text) is given an
-/// unattributed count of zero, its text shall carry no `(no slice)` row.
+/// When [`slice_table_text`](fn@crate::shape_report::slice_table_text) is given
+/// an unattributed count of zero, its text shall carry no `(no slice)` row.
 #[derive(Spec)]
 pub struct NoUnattributedFindingMeansNoNoSliceRow;
 
-/// When [`slice_table_text`](crate::shape_report::slice_table_text) renders a
-/// table, the text it answers shall end in exactly one newline, with no blank
-/// line after its last row.
+/// When [`slice_table_text`](fn@crate::shape_report::slice_table_text)
+/// renders a table, the text it answers shall end in exactly one newline,
+/// with no blank line after its last row.
 #[derive(Spec)]
 pub struct TheSliceTableEndsInExactlyOneNewline;
 
-/// When [`document_text`](crate::shape_report::document_text) renders a
-/// crate's document, its text shall be
-/// [`document_for`](crate::shape_report::document_for)'s text for that
+/// When [`document_text`](fn@crate::shape_report::document_text) renders
+/// a crate's document, its text shall be
+/// [`document_for`](fn@crate::shape_report::document_for)'s text for that
 /// crate's name, counts and outcome, then one blank line, then
-/// [`slice_table_text`](crate::shape_report::slice_table_text)'s text for
-/// the rows, workspace level and unattributed count it is given, then one
-/// more blank line, then `pinned_table_text`'s text for those same rows.
+/// [`slice_table_text`](fn@crate::shape_report::slice_table_text)'s text
+/// for the rows, workspace level and unattributed count it is given, then
+/// one more blank line, then `pinned_table_text`'s text for those same
+/// rows.
 #[derive(Spec)]
 pub struct ThePinnedTableFollowsTheSliceTableAfterABlankLine;
 
@@ -559,7 +568,7 @@ pub type TheSliceTableFollowsTheFindingDocumentAfterABlankLine =
 
 // ---- The exit status, per slice: `shape_status` -------------------------------
 
-/// When [`shape_status`](crate::shape_report::shape_status) is given
+/// When [`shape_status`](fn@crate::shape_report::shape_status) is given
 /// [`Level::Warn`](crate::shape_report::Level::Warn) and rows every one of
 /// which carries [`Level::Warn`](crate::shape_report::Level::Warn), the answer
 /// it gives shall be `Ok(())` whatever counts the rows and the unattributed
@@ -567,7 +576,7 @@ pub type TheSliceTableFollowsTheFindingDocumentAfterABlankLine =
 #[derive(Spec)]
 pub struct WarnEverywhereNeverFails;
 
-/// When [`shape_status`](crate::shape_report::shape_status) is given no row
+/// When [`shape_status`](fn@crate::shape_report::shape_status) is given no row
 /// carrying both [`Level::Deny`](crate::shape_report::Level::Deny) and a count
 /// above zero, and no unattributed finding under a workspace level of
 /// [`Level::Deny`](crate::shape_report::Level::Deny), the answer it gives shall
@@ -575,27 +584,27 @@ pub struct WarnEverywhereNeverFails;
 #[derive(Spec)]
 pub struct NoDenyingFindingPassesTheRun;
 
-/// When [`shape_status`](crate::shape_report::shape_status) is given a row
+/// When [`shape_status`](fn@crate::shape_report::shape_status) is given a row
 /// carrying [`Level::Deny`](crate::shape_report::Level::Deny) and a count above
 /// zero, it shall refuse.
 #[derive(Spec)]
 pub struct ADenyingSliceWithAFindingFailsTheRun;
 
-/// When [`shape_status`](crate::shape_report::shape_status) is given a
+/// When [`shape_status`](fn@crate::shape_report::shape_status) is given a
 /// workspace level of [`Level::Deny`](crate::shape_report::Level::Deny) and an
 /// unattributed total above zero, it shall refuse, naming `(no slice)`.
 #[derive(Spec)]
 pub struct UnattributedFindingsUnderAWorkspaceDenyFailTheRun;
 
-/// When [`shape_status`](crate::shape_report::shape_status) refuses, its
-/// message shall name the total of every
+/// When [`shape_status`](fn@crate::shape_report::shape_status) refuses,
+/// its message shall name the total of every
 /// [`Level::Deny`](crate::shape_report::Level::Deny) row's count, plus the
 /// unattributed total where the workspace level is
 /// [`Level::Deny`](crate::shape_report::Level::Deny).
 #[derive(Spec)]
 pub struct ADenyRefusalNamesTheTotalOfDenyingFindings;
 
-/// When [`shape_status`](crate::shape_report::shape_status) refuses, its
+/// When [`shape_status`](fn@crate::shape_report::shape_status) refuses, its
 /// message shall name each slice whose
 /// [`Level::Deny`](crate::shape_report::Level::Deny) rows carry a finding once,
 /// in sorted order, however many rows across crates name that slice.
@@ -604,104 +613,105 @@ pub struct ADenyRefusalNamesEachDenyingSliceOnceInSortedOrder;
 
 // ---- The run over a project ---------------------------------------------------
 
-/// When [`report`](crate::shape_report::report) is given a project whose
-/// [`Project::root`](crate::project::Project::root) answers an error, it shall
-/// refuse with that error, writing no document.
+/// When [`report`](fn@crate::shape_report::report) is given a project whose
+/// [`Project::root`](method@crate::project::Project::root) answers an error,
+/// it shall refuse with that error, writing no document.
 #[derive(Spec)]
 pub struct AnUnresolvableRootIsRefusedBeforeAnyCrate;
 
-/// When [`report`](crate::shape_report::report) is given a project whose
-/// `shape` configuration [`config_of`](crate::shape_report::config_of)
-/// refuses, it shall refuse with that refusal's message.
+/// When [`report`](fn@crate::shape_report::report) is given a project
+/// whose `shape` configuration
+/// [`config_of`](fn@crate::shape_report::config_of) refuses, it shall
+/// refuse with that refusal's message.
 #[derive(Spec)]
 pub struct AMalformedConfigurationRefusesTheRun;
 
-/// When [`report`](crate::shape_report::report) runs over a project, the
-/// document of every crate [`crates_of`](crate::shape_report::crates_of)
+/// When [`report`](fn@crate::shape_report::report) runs over a project, the
+/// document of every crate [`crates_of`](fn@crate::shape_report::crates_of)
 /// answers shall be written at that crate's
-/// [`document_path`](crate::shape_report::document_path), a crate holding no
-/// finding included.
+/// [`document_path`](fn@crate::shape_report::document_path), a crate holding
+/// no finding included.
 #[derive(Spec)]
 pub struct EveryCrateGetsItsDocument;
 
-/// When [`report`](crate::shape_report::report) runs under
+/// When [`report`](fn@crate::shape_report::report) runs under
 /// [`Level::Deny`](crate::shape_report::Level::Deny) over a project holding a
 /// finding, every crate's document shall be written by the time the run
 /// refuses.
 #[derive(Spec)]
 pub struct DocumentsAreWrittenBeforeADenyRefusal;
 
-/// When [`report`](crate::shape_report::report) writes a crate's document, the
-/// text written shall be
-/// [`document_text`](crate::shape_report::document_text)'s for that crate's
+/// When [`report`](fn@crate::shape_report::report) writes a crate's document,
+/// the text written shall be
+/// [`document_text`](fn@crate::shape_report::document_text)'s for that crate's
 /// name, counts and outcome, its
-/// [`slice_table_of`](crate::shape_report::slice_table_of) rows, the configured
-/// workspace level, and its
-/// [`unattributed_count`](crate::shape_report::unattributed_count).
+/// [`slice_table_of`](fn@crate::shape_report::slice_table_of) rows, the
+/// configured workspace level, and its
+/// [`unattributed_count`](fn@crate::shape_report::unattributed_count).
 #[derive(Spec)]
 pub struct EachCratesDocumentIsItsDocumentText;
 
-/// When [`report`](crate::shape_report::report) has written every crate's
+/// When [`report`](fn@crate::shape_report::report) has written every crate's
 /// document, the answer it gives shall be
-/// [`shape_status`](crate::shape_report::shape_status)'s for the configured
-/// workspace level, every crate's
-/// [`slice_table_of`](crate::shape_report::slice_table_of) rows together, and
-/// the sum of every crate's
-/// [`unattributed_count`](crate::shape_report::unattributed_count).
+/// [`shape_status`](fn@crate::shape_report::shape_status)'s for the
+/// configured workspace level, every crate's
+/// [`slice_table_of`](fn@crate::shape_report::slice_table_of) rows together,
+/// and the sum of every crate's
+/// [`unattributed_count`](fn@crate::shape_report::unattributed_count).
 #[derive(Spec)]
 pub struct TheRunAnswersTheShapeStatusOfEveryCratesSliceRows;
 
 // ---- Burn-down: shape.md counts and reports a pinned leaf ---------------------
 
-/// When [`is_pinned`](crate::shape_report::is_pinned) is given a
+/// When [`is_pinned`](fn@crate::shape_report::is_pinned) is given a
 /// [`Shape`](lid_rs_shape::Shape) that is public, not flow, and marked
 /// `#[leaf]`, whose file is one of `slice_mods`, the answer it gives shall
 /// be `true`.
 #[derive(Spec)]
 pub struct APublicNonFlowMarkedLeafWhoseFileIsASliceModIsPinned;
 
-/// When [`is_pinned`](crate::shape_report::is_pinned) is given a
+/// When [`is_pinned`](fn@crate::shape_report::is_pinned) is given a
 /// [`Shape`](lid_rs_shape::Shape) that is flow, the answer it gives shall be
 /// `false`, whatever its other fields carry.
 #[derive(Spec)]
 pub struct AFlowFunctionIsNotPinned;
 
-/// When [`is_pinned`](crate::shape_report::is_pinned) is given a
+/// When [`is_pinned`](fn@crate::shape_report::is_pinned) is given a
 /// [`Shape`](lid_rs_shape::Shape) that is not public, the answer it gives
 /// shall be `false`, whatever its other fields carry.
 #[derive(Spec)]
 pub struct APrivateFunctionIsNotPinned;
 
-/// When [`is_pinned`](crate::shape_report::is_pinned) is given a
+/// When [`is_pinned`](fn@crate::shape_report::is_pinned) is given a
 /// [`Shape`](lid_rs_shape::Shape) that is public, not flow, and not marked
 /// `#[leaf]`, whose file is one of `slice_mods`, the answer it gives shall
 /// be `false`.
 #[derive(Spec)]
 pub struct AnUnmarkedPublicNonFlowLeafInASliceModIsNotPinned;
 
-/// When [`is_pinned`](crate::shape_report::is_pinned) is given a
+/// When [`is_pinned`](fn@crate::shape_report::is_pinned) is given a
 /// [`Shape`](lid_rs_shape::Shape) that is public, not flow, and marked
 /// `#[leaf]`, whose file is not one of `slice_mods`, the answer it gives
 /// shall be `false`.
 #[derive(Spec)]
 pub struct AMarkedLeafOutsideSliceModsIsNotPinned;
 
-/// When [`outcome_of`](crate::shape_report::outcome_of) is given a root
-/// that a pinned leaf's file lies under, the
+/// When [`outcome_of`](fn@crate::shape_report::outcome_of) is given a
+/// root that a pinned leaf's file lies under, the
 /// [`Outcome`](crate::shape_report::Outcome) it answers shall carry that
 /// file, in `pinned`, as a path relative to the root.
 #[derive(Spec)]
 pub struct APinnedLeafsFileIsCarriedRelativeToTheRoot;
 
-/// When [`slice_table_of`](crate::shape_report::slice_table_of) builds the
-/// rows for an [`Outcome`](crate::shape_report::Outcome), the `pinned` of
-/// each [`SliceRow`](crate::shape_report::SliceRow) it answers shall be the
-/// number of that outcome's pinned leaves `slice_of_file` attributes to the
-/// row's slice.
+/// When [`slice_table_of`](fn@crate::shape_report::slice_table_of) builds
+/// the rows for an [`Outcome`](crate::shape_report::Outcome), the `pinned`
+/// of each [`SliceRow`](crate::shape_report::SliceRow) it answers shall be
+/// the number of that outcome's pinned leaves `slice_of_file` attributes to
+/// the row's slice.
 #[derive(Spec)]
 pub struct ASlicesPinnedCountIsTheNumberOfPinnedLeavesAttributedToIt;
 
-/// When [`pinned_table_text`](crate::shape_report::pinned_table_text)
+/// When [`pinned_table_text`](fn@crate::shape_report::pinned_table_text)
 /// renders rows, its text shall be the rows `| Slice | Pinned |` and
 /// `|---|---|`, then one row `| <slice> | <p> |` for each
 /// [`SliceRow`](crate::shape_report::SliceRow) in the order given, `<p>`
@@ -709,7 +719,7 @@ pub struct ASlicesPinnedCountIsTheNumberOfPinnedLeavesAttributedToIt;
 #[derive(Spec)]
 pub struct ThePinnedTableHasOneRowPerSliceRowInTheOrderGiven;
 
-/// When [`report`](crate::shape_report::report) runs over a crate whose
+/// When [`report`](fn@crate::shape_report::report) runs over a crate whose
 /// slice `mod.rs` holds one public, non-flow function marked `#[leaf]`, the
 /// `shape.md` it writes for that crate shall carry `1` in that slice's
 /// Pinned row.

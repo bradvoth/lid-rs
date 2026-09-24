@@ -88,15 +88,15 @@ use lid_rs::Spec;
 
 // ---- `noun_of`: the recorded name, and what a primitive records --------------
 
-/// When [`noun_of`](crate::vocab::noun_of) is given a type carrying
-/// [`Traceable`](crate::vocab::Traceable), it shall carry that type's
-/// [`NOUN`](crate::vocab::Traceable::NOUN).
+/// When [`noun_of`](fn@crate::vocab::noun_of) is given a type
+/// carrying [`Traceable`](crate::vocab::Traceable), it shall carry
+/// that type's [`NOUN`](crate::vocab::Traceable::NOUN).
 #[derive(Spec)]
 pub struct NounOfCarriesTheNameItsTypeRecords;
 
-/// When [`noun_of`](crate::vocab::noun_of) is given `String` or `&str` or `bool`
-/// or `char` or one of Rust's integer or floating-point types, it shall carry
-/// the spelling of that type.
+/// When [`noun_of`](fn@crate::vocab::noun_of) is given `String` or `&str` or
+/// `bool` or `char` or one of Rust's integer or floating-point types, it shall
+/// carry the spelling of that type.
 #[derive(Spec)]
 pub struct APrimitiveRecordsTheSpellingOfItsOwnType;
 
