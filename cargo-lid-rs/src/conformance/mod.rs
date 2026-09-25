@@ -1,12 +1,14 @@
 #![doc = include_str!("lld.md")]
 pub mod spec;
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
-use lid_rs::{Traceable, implements};
+use lid_rs::{Traceable, implements, leaf};
 use lid_rs_shape::Signature;
 use serde_json::{Map, Value};
 
+use crate::layout;
 use crate::project::{Project, capture};
 use crate::shape_report;
 
@@ -141,8 +143,9 @@ struct PerClaimLines {
     unmatchable: Vec<String>,
 }
 
-/// One crate's S1 and S2 findings, unjoinable lines and unmatchable lines.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// One crate's S1 and S2 findings, unjoinable lines and unmatchable lines, and
+/// its findings counted per slice.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Traceable)]
 struct Outcome {
     /// Every S1 finding line: at most one per citing edge of each claim.
     s1: Vec<String>,
@@ -157,6 +160,11 @@ struct Outcome {
     /// nothing-to-bind line, and an implementer's return type that could not
     /// be compared.
     unmatchable: Vec<String>,
+    /// Each slice's S1 and S2 findings together: every slice
+    /// [`layout::slices_of`](crate::layout::slices_of) answers for the crate,
+    /// from `0`, each other slice a claim is attributed to, and `(no slice)`
+    /// for a claim attributed to none.
+    slice_counts: BTreeMap<String, usize>,
 }
 
 /// Reads the project's `conformance` configuration through
@@ -1145,31 +1153,193 @@ fn claim_lines(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], p
 }
 
 /// One crate's S1 and S2 findings, unjoinable lines and unmatchable lines,
-/// over its own claims and edges.
+/// over its own claims and edges: each claim's lines paired with the claim
+/// they are for, and handed to [`outcome_from`].
 fn outcome_of(project: &Project, crate_: &shape_report::Crate) -> Result<Outcome, String> {
     let root = project.root()?;
     let prefix = crate_module_prefix(&crate_.name);
     let (impls, claims) = parse_dump_lines(&dump(project, &crate_.name)?);
     let signatures = lid_rs_shape::signatures(&crate_.root);
     let edges: Vec<ImplEdge> = impls.into_iter().filter(|edge| owned_by_crate(&edge.spec, &prefix)).collect();
-    let per_claim: Vec<PerClaimLines> = claims
+    let per_claim: Vec<(ClaimRow, PerClaimLines)> = claims
         .iter()
         .filter(|claim| owned_by_crate(&claim.name, &prefix))
-        .map(|claim| claim_lines(claim, &edges, &signatures, &prefix, &root))
+        .map(|claim| (claim.clone(), claim_lines(claim, &edges, &signatures, &prefix, &root)))
         .collect();
-    Ok(Outcome {
-        s1: per_claim.iter().flat_map(|lines| &lines.s1).cloned().collect(),
-        s2: per_claim.iter().flat_map(|lines| &lines.s2).cloned().collect(),
-        unjoinable: per_claim.iter().flat_map(|lines| &lines.unjoinable).cloned().collect(),
-        unmatchable: per_claim.into_iter().flat_map(|lines| lines.unmatchable).collect(),
+    Ok(outcome_from(project, &crate_.root, &per_claim))
+}
+
+/// Where a crate's conformance document sits: `docs/intent/conformance.md`
+/// under its root.
+#[implements(spec::TheDocumentIsDocsIntentConformanceMdUnderTheCrateRoot)]
+#[leaf]
+pub fn document_path(crate_root: &Path) -> PathBuf {
+    crate_root.join("docs").join("intent").join("conformance.md")
+}
+
+/// Writes a crate's conformance document text at [`document_path`], creating
+/// `docs/intent` on demand; a failure is a refusal naming the path.
+#[implements(
+    spec::WritingTheConformanceDocumentCreatesItsDirectoryOnDemand,
+    spec::AFailedConformanceWriteIsRefusedNamingThePath
+)]
+fn write_document(crate_root: &Path, text: &str) -> Result<(), String> {
+    let path = document_path(crate_root);
+    // `document_path` joins onto `crate_root`, so the parent always exists as a
+    // value; the fallback is `crate_root` rather than an error arm no input can
+    // reach.
+    let parent = path.parent().unwrap_or(crate_root);
+    std::fs::create_dir_all(parent).map_err(|e| format!("creating the directory for {}: {e}", path.display()))?;
+    std::fs::write(&path, text).map_err(|e| format!("writing {}: {e}", path.display()))
+}
+
+/// The slice a claim is attributed to:
+/// [`layout::slice_owning`](crate::layout::slice_owning)'s answer for
+/// `src/<segment>` under `crate_root`, the segment being the second
+/// `::`-separated component of the claim's name; `None` where the name has no
+/// second component, or where no slice owns that directory.
+#[implements(spec::TheClaimsModuleSegmentDeterminesItsSlice)]
+fn claim_slice(project: &Project, crate_root: &Path, claim: &ClaimRow) -> Option<String> {
+    let segment = claim.name.split("::").nth(1)?;
+    layout::slice_owning(project, crate_root, &crate_root.join("src").join(segment))
+}
+
+/// A level as the configuration spells it: `warn` or `deny`, never `Level`'s
+/// `Debug` output.
+#[implements(spec::TheConformanceLevelColumnIsSpelledAsConfigured)]
+fn spelled(level: Level) -> &'static str {
+    match level {
+        Level::Warn => "warn",
+        Level::Deny => "deny",
+    }
+}
+
+/// A crate's findings per slice: every slice
+/// [`layout::slices_of`](crate::layout::slices_of) answers for the crate at
+/// `0`, then each claim's S1 and S2 findings added to the slice
+/// [`claim_slice`] answers for it, or to `(no slice)` where it answers none.
+#[implements(
+    spec::EveryLayoutSliceHasAConformanceCountStartingAtZero,
+    spec::ASlicesConformanceCountIsItsClaimsS1AndS2FindingsTogether,
+    spec::AClaimNamingASliceTheCrateHoldsNoDocumentForStillGetsACount,
+    spec::AClaimAttributedToNoSliceFoldsIntoTheNoSliceCount
+)]
+fn slice_counts_from(project: &Project, crate_root: &Path, per_claim: &[(ClaimRow, PerClaimLines)]) -> BTreeMap<String, usize> {
+    let own: BTreeMap<String, usize> =
+        layout::slices_of(project, crate_root).into_iter().map(|slice| (slice, 0)).collect();
+    per_claim.iter().fold(own, |mut counts, (claim, lines)| {
+        let slice = claim_slice(project, crate_root, claim).unwrap_or_else(|| "(no slice)".to_string());
+        *counts.entry(slice).or_default() += lines.s1.len() + lines.s2.len();
+        counts
     })
 }
 
-/// Runs S1 and S2 over every library member, prints every line, and answers
-/// [`conform_status`] on [`combined_total`]'s count of their findings.
+/// The count table's bytes: its header and separator, one [`row_line`] per
+/// entry of `counts` other than `(no slice)`, each at `level`, and
+/// [`no_slice_row`]'s answer after every one of them.
+#[implements(
+    spec::TheConformanceCountTableHasOneRowPerSliceAtTheGivenLevel,
+    spec::TheNoSliceRowComesLastInTheCountTable
+)]
+fn slice_counts_table(counts: &BTreeMap<String, usize>, level: Level) -> String {
+    let lines: String = counts
+        .iter()
+        .filter(|(slice, _)| slice.as_str() != "(no slice)")
+        .map(|(slice, count)| row_line(slice, level, *count))
+        .collect();
+    format!("| Slice | Level | Findings |\n|---|---|---|\n{lines}{}", no_slice_row(counts, level))
+}
+
+/// One row of the count table: the slice, its level spelled by [`spelled`],
+/// and its count, ending in a newline.
+fn row_line(slice: &str, level: Level, count: usize) -> String {
+    format!("| {slice} | {} | {count} |\n", spelled(level))
+}
+
+/// The closing `(no slice)` row at `level` where `counts` holds that entry
+/// above zero, and nothing where it holds none or holds it at `0`.
+#[implements(spec::TheNoSliceRowCarriesItsCountAboveZero, spec::NoUnattributedClaimMeansNoNoSliceRow)]
+fn no_slice_row(counts: &BTreeMap<String, usize>, level: Level) -> String {
+    let unattributed = counts.get("(no slice)").copied().unwrap_or(0);
+    if unattributed > 0 { row_line("(no slice)", level, unattributed) } else { String::new() }
+}
+
+/// A crate's S1 and S2 finding lines as the document carries them: nothing
+/// where there are none, and otherwise a blank line, then each line in sorted
+/// order, prefixed with `- `.
+#[implements(
+    spec::TheFindingLinesSectionIsABlankLineThenEachSortedLineDashPrefixed,
+    spec::ADocumentWithNoCountedFindingHasNoFindingSection
+)]
+fn finding_lines_section(mut lines: Vec<String>) -> String {
+    lines.sort();
+    if lines.is_empty() {
+        String::new()
+    } else {
+        format!("\n{}", lines.iter().map(|line| format!("- {line}\n")).collect::<String>())
+    }
+}
+
+/// A crate's unjoinable and unmatchable lines as the document carries them:
+/// nothing where there are none, and otherwise a blank line, the heading
+/// `## Not counted`, a blank line, then each line in sorted order, prefixed
+/// with `- `.
+#[implements(spec::UncountedLinesFollowUnderTheirOwnHeadingSorted, spec::NoUncountedLineMeansNoUncountedHeading)]
+fn uncounted_lines_section(mut lines: Vec<String>) -> String {
+    lines.sort();
+    if lines.is_empty() {
+        String::new()
+    } else {
+        format!("\n## Not counted\n\n{}", lines.iter().map(|line| format!("- {line}\n")).collect::<String>())
+    }
+}
+
+/// The whole of a crate's `conformance.md`: its header and generated notice,
+/// [`slice_counts_table`] over the outcome's `slice_counts`,
+/// [`finding_lines_section`] over its S1 and S2 lines, then
+/// [`uncounted_lines_section`] over its unjoinable and unmatchable lines,
+/// ending in exactly one newline.
+#[implements(
+    spec::TheConformanceDocumentOpensWithTheCratesHeaderAndTheGeneratedNotice,
+    spec::TheFullDocumentOrderIsHeaderTableCountedThenUncounted,
+    spec::S1AndS2LinesAreCountedUnjoinableAndUnmatchableAreNot,
+    spec::TheConformanceDocumentEndsInExactlyOneNewline
+)]
+fn document_text(name: &str, level: Level, outcome: &Outcome) -> String {
+    format!(
+        "# Conformance findings — {name}\n\
+         \n\
+         Generated by `cargo lid-rs conform`; do not edit.\n\
+         \n\
+         {}{}{}",
+        slice_counts_table(&outcome.slice_counts, level),
+        finding_lines_section(outcome.s1.iter().chain(&outcome.s2).cloned().collect()),
+        uncounted_lines_section(outcome.unjoinable.iter().chain(&outcome.unmatchable).cloned().collect()),
+    )
+}
+
+/// One crate's [`Outcome`]: every claim's S1 findings, S2 findings, unjoinable
+/// lines and unmatchable lines, each flattened in claim order, and
+/// [`slice_counts_from`]'s answer over the same claims as its `slice_counts`.
+#[implements(spec::TheOutcomeIsThePerClaimLinesFlattenedAcrossEveryClaim)]
+fn outcome_from(project: &Project, crate_root: &Path, per_claim: &[(ClaimRow, PerClaimLines)]) -> Outcome {
+    Outcome {
+        s1: per_claim.iter().flat_map(|(_, lines)| &lines.s1).cloned().collect(),
+        s2: per_claim.iter().flat_map(|(_, lines)| &lines.s2).cloned().collect(),
+        unjoinable: per_claim.iter().flat_map(|(_, lines)| &lines.unjoinable).cloned().collect(),
+        unmatchable: per_claim.iter().flat_map(|(_, lines)| &lines.unmatchable).cloned().collect(),
+        slice_counts: slice_counts_from(project, crate_root, per_claim),
+    }
+}
+
+/// Runs S1 and S2 over every library member, prints every line, writes each
+/// member's [`document_text`] through [`write_document`] before any refusal,
+/// and answers [`conform_status`] on [`combined_total`]'s count of their
+/// findings.
 fn report(project: &Project) -> Result<(), String> {
     let config = config_of(project)?;
-    let outcomes = shape_report::crates_of(project)
+    let members = shape_report::crates_of(project);
+    let outcomes = members
         .iter()
         .map(|member| outcome_of(project, member))
         .collect::<Result<Vec<Outcome>, String>>()?;
@@ -1177,6 +1347,10 @@ fn report(project: &Project) -> Result<(), String> {
         .iter()
         .flat_map(|outcome| outcome.s1.iter().chain(&outcome.s2).chain(&outcome.unjoinable).chain(&outcome.unmatchable))
         .for_each(|line| println!("{line}"));
+    members
+        .iter()
+        .zip(&outcomes)
+        .try_for_each(|(member, outcome)| write_document(&member.root, &document_text(&member.name, config.level, outcome)))?;
     let s1_total: usize = outcomes.iter().map(|outcome| outcome.s1.len()).sum();
     let s2_total: usize = outcomes.iter().map(|outcome| outcome.s2.len()).sum();
     conform_status(config.level, combined_total(s1_total, s2_total))
@@ -1227,12 +1401,23 @@ pub fn run(args: &[String]) -> Result<(), String> {
 mod tests {
     //! One validation per claim of `spec.rs`.
     //!
-    //! Nothing here spawns a process or touches the filesystem: every edge,
-    //! claim row and signature is written by hand, every dump is a literal
-    //! string, and every signature's file lies under the synthetic root
-    //! `/ws`, so the join is exercised on rebasing alone.
+    //! Nothing here spawns a process. Nothing touches the filesystem either,
+    //! save the validations of `write_document`, `claim_slice`,
+    //! `slice_counts_from` and `outcome_from`, each under a scratch directory
+    //! of its own: `write_document`'s write a crate's document there, and are
+    //! refused under a crate root that is a file; the other three read real
+    //! layout through a `Project` parsed from a `cargo metadata` document
+    //! written here, over the scratch workspace `companion_fixture` builds — a
+    //! library, `host`, holding the module slices `zeta` and `mid` and the
+    //! presence of a proc-macro crate, `host-macros`, whose manifest names
+    //! `host` as its companion. Everywhere else every edge, claim row and
+    //! signature is written by hand, every dump is a literal string, and every
+    //! signature's file lies under the synthetic root `/ws`, so the join is
+    //! exercised on rebasing alone.
     //!
-    //! Every expectation is a literal, and each fixture varies the dimension
+    //! Every expectation is a literal, save the `slice_counts` of
+    //! `outcome_from`'s answer, which its claim states as `slice_counts_from`'s
+    //! own answer over the same claims; and each fixture varies the dimension
     //! its claim is about: an edge citing another claim beside one citing the
     //! claim, a signature matching on the file but not the name and on the name
     //! but not the file, a type token that holds the noun only as a substring,
@@ -1264,6 +1449,16 @@ mod tests {
     //! one that does beside one that does not, one citing another claim, one
     //! joining no single signature, and the actor's own unjoinable edge, which
     //! S2-noun reports too.
+    //!
+    //! For the count document: a claim in a companion's presence, one in a
+    //! module slice, a crate-root claim whose segment no slice of its crate
+    //! claims, one whose segment no slice owns, and one whose name has no
+    //! second segment at all; a slice's unjoinable and unmatchable lines beside
+    //! its findings; a `(no slice)` entry above zero, at zero and absent,
+    //! beside an ordinary entry it sorts before; a level other than the
+    //! default; lines handed out of their sorted order; and an outcome holding
+    //! a line of each of its four kinds, from two claims whose own order is not
+    //! their lines' sorted order.
 
     use std::path::PathBuf;
 
@@ -1271,6 +1466,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::phase::fixture;
 
     // ---- Fixtures ----------------------------------------------------------------
 
@@ -1420,6 +1616,104 @@ mod tests {
             returning(signature(FILE, "check", &["u32"]), "Option<Session>"),
             returning(signature(FILE, "restore", &[]), "Option<"),
         ]
+    }
+
+    /// One claim, named `name` and naming no role, paired with those S1
+    /// findings, S2 findings, unjoinable lines and unmatchable lines.
+    fn claimed(
+        name: &str,
+        s1: &[&str],
+        s2: &[&str],
+        unjoinable: &[&str],
+        unmatchable: &[&str],
+    ) -> (ClaimRow, PerClaimLines) {
+        let lines =
+            PerClaimLines { s1: strings(s1), s2: strings(s2), unjoinable: strings(unjoinable), unmatchable: strings(unmatchable) };
+        (claim(name, "", ""), lines)
+    }
+
+    /// Per-slice counts, written as `(slice, count)` pairs.
+    fn counts(entries: &[(&str, usize)]) -> BTreeMap<String, usize> {
+        entries.iter().map(|(slice, count)| ((*slice).to_string(), *count)).collect()
+    }
+
+    /// Where `text` stands in `document`, which holds it exactly once.
+    fn once_at(document: &str, text: &str) -> usize {
+        assert_eq!(document.matches(text).count(), 1, "{text:?} stands exactly once in {document}");
+        document.find(text).expect("a text standing once is found")
+    }
+
+    // ---- Fixtures: a scratch workspace, read through its own layout ---------------
+
+    /// A fresh, canonical scratch directory.
+    fn scratch(name: &str) -> PathBuf {
+        fixture::scratch(name).canonicalize().expect("the scratch root")
+    }
+
+    /// Writes one file under `root`, creating the directories above it.
+    fn write_at(root: &Path, relative: &str, content: &str) {
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().expect("the path has a parent")).expect("create the directories");
+        std::fs::write(path, content).expect("write the file");
+    }
+
+    /// One member's package node: its manifest directory `dir`, its one
+    /// target's kind, and the `[package.metadata.lid_rs] companion` it names,
+    /// where it names one.
+    fn package_node(name: &str, dir: &Path, kind: &str, companion: Option<&str>) -> String {
+        let package_metadata = companion
+            .map_or_else(|| "null".to_string(), |companion| format!(r#"{{"lid_rs":{{"companion":"{companion}"}}}}"#));
+        format!(
+            r#"{{"name":"{name}","manifest_path":"{}","metadata":{package_metadata},"targets":[{{"kind":["{kind}"],"name":"{name}"}}]}}"#,
+            dir.join("Cargo.toml").display()
+        )
+    }
+
+    /// The `cargo metadata` document for a workspace at `root` holding those
+    /// package nodes, with that `shape` node.
+    fn metadata_of(root: &Path, packages: &[String], shape: Option<&str>) -> String {
+        let workspace_metadata =
+            shape.map_or_else(|| "null".to_string(), |shape| format!(r#"{{"lid_rs":{{"shape":{shape}}}}}"#));
+        format!(
+            r#"{{"workspace_root":"{}","target_directory":"{}","metadata":{workspace_metadata},"packages":[{}]}}"#,
+            root.display(),
+            root.join("target").display(),
+            packages.join(",")
+        )
+    }
+
+    /// The project at `root` holding those package nodes, naming no `shape`.
+    fn project_of(root: &Path, packages: &[String]) -> Project {
+        Project::from_json(&metadata_of(root, packages, None)).expect("the metadata document parses")
+    }
+
+    /// A scratch workspace of two members: `host`, a library that is itself no
+    /// slice and holds the module slices `zeta` and `mid`; and `host-macros`,
+    /// a proc-macro crate that is a crate-root slice and whose manifest names
+    /// `host` as its companion, so that `host/src/host_macros` is its presence
+    /// in `host` — the shape `lid-rs-macros` has in `lid-rs`.
+    fn companion_fixture(name: &str) -> (PathBuf, Project) {
+        let root = scratch(name);
+        for (relative, content) in [
+            ("host-macros/src/lld.md", "# host-macros\n"),
+            ("host-macros/src/lib.rs", "//! The host-macros crate.\n"),
+            ("host/src/lib.rs", "pub mod zeta;\npub mod mid;\nmod host_macros;\n"),
+            ("host/src/zeta/lld.md", "# zeta\n"),
+            ("host/src/mid/lld.md", "# mid\n"),
+            ("host/src/host_macros/mod.rs", "//! Host-macros' presence in host.\n"),
+            ("host/src/host_macros/spec.rs", "//! Claims of host-macros.\n"),
+            ("host/src/host_macros/expand.rs", "//! A leaf citing host-macros' claims.\n"),
+        ] {
+            write_at(&root, relative, content);
+        }
+        let project = project_of(
+            &root,
+            &[
+                package_node("host", &root.join("host"), "lib", None),
+                package_node("host-macros", &root.join("host-macros"), "proc-macro", Some("host")),
+            ],
+        );
+        (root, project)
     }
 
     // ---- The subcommand takes no argument -----------------------------------------
@@ -3193,6 +3487,328 @@ mod tests {
                 Err("3 S1+S2 findings at conformance level deny".to_string()),
                 Err("12 S1+S2 findings at conformance level deny".to_string()),
             ],
+        );
+    }
+
+    // ---- The committed count document: where it is, and writing it ---------------
+
+    #[test]
+    #[validates(spec::TheDocumentIsDocsIntentConformanceMdUnderTheCrateRoot)]
+    fn the_document_is_docs_intent_conformance_md_under_the_crate_root() {
+        assert_eq!(
+            document_path(Path::new("/ws/lid-rs-shape")),
+            PathBuf::from("/ws/lid-rs-shape/docs/intent/conformance.md"),
+        );
+    }
+
+    #[test]
+    #[validates(spec::WritingTheConformanceDocumentCreatesItsDirectoryOnDemand)]
+    fn writing_the_conformance_document_creates_its_directory_on_demand() {
+        // The scratch crate root is fresh: it holds no `docs` at all.
+        let crate_root = scratch("conformance-write-document");
+        let written = crate_root.join("docs").join("intent").join("conformance.md");
+        assert_eq!(write_document(&crate_root, "first\n"), Ok(()), "`docs/intent` is created");
+        assert_eq!(std::fs::read_to_string(&written).expect("the document is written"), "first\n");
+        assert_eq!(write_document(&crate_root, "second\n"), Ok(()), "an existing document is rewritten");
+        assert_eq!(std::fs::read_to_string(&written).expect("the document is rewritten"), "second\n");
+    }
+
+    #[test]
+    #[validates(spec::AFailedConformanceWriteIsRefusedNamingThePath)]
+    fn a_failed_conformance_write_is_refused_naming_the_path() {
+        // The crate root is a file, so no `docs/intent` can be created under it.
+        let root = scratch("conformance-failed-write");
+        write_at(&root, "blocked", "a file where the crate root would be\n");
+        let crate_root = root.join("blocked");
+        let refused = write_document(&crate_root, "text\n").expect_err("nothing can be written under a file");
+        let path = crate_root.join("docs").join("intent").join("conformance.md").display().to_string();
+        assert!(refused.contains(&path), "the refusal names {path}: {refused}");
+    }
+
+    // ---- The committed count document: attribution --------------------------------
+
+    #[test]
+    #[validates(spec::TheClaimsModuleSegmentDeterminesItsSlice)]
+    fn the_claims_module_segment_determines_its_slice() {
+        // A companion's presence, a module slice, and a crate-root claim whose
+        // segment, `spec`, names a directory no slice of `host-macros` claims.
+        let (root, project) = companion_fixture("conformance-claim-slice");
+        let (host, host_macros) = (root.join("host"), root.join("host-macros"));
+        assert_eq!(
+            [
+                claim_slice(&project, &host, &claim("host::host_macros::spec::Foo", "", "")),
+                claim_slice(&project, &host, &claim("host::zeta::spec::Bar", "", "")),
+                claim_slice(&project, &host_macros, &claim("host_macros::spec::Baz", "", "")),
+            ],
+            [Some("host-macros".to_string()), Some("zeta".to_string()), Some("host-macros".to_string())],
+        );
+    }
+
+    #[test]
+    #[validates(spec::EveryLayoutSliceHasAConformanceCountStartingAtZero)]
+    fn every_layout_slice_has_a_conformance_count_starting_at_zero() {
+        let (root, project) = companion_fixture("conformance-slices-at-zero");
+        assert_eq!(slice_counts_from(&project, &root.join("host"), &[]), counts(&[("mid", 0), ("zeta", 0)]));
+    }
+
+    #[test]
+    #[validates(spec::ASlicesConformanceCountIsItsClaimsS1AndS2FindingsTogether)]
+    fn a_slices_conformance_count_is_its_claims_s1_and_s2_findings_together() {
+        // Two claims in `zeta`: one S1 finding and two S2 findings between them,
+        // beside one unjoinable and one unmatchable line; and one claim in
+        // `mid` holding a single S1 finding. A fold of S1 alone answers zeta 1;
+        // of S2 alone, or of S2 with either uncounted list, mid 0; of all four
+        // lists zeta 5; and one that sets a slice's count rather than adding to
+        // it answers a single claim's for zeta.
+        let (root, project) = companion_fixture("conformance-s1-and-s2-count");
+        let per_claim = [
+            claimed("host::zeta::spec::First", &["s1"], &["s2-op"], &["unjoinable"], &[]),
+            claimed("host::zeta::spec::Second", &[], &["s2-noun"], &[], &["unmatchable"]),
+            claimed("host::mid::spec::Third", &["s1"], &[], &[], &[]),
+        ];
+        assert_eq!(slice_counts_from(&project, &root.join("host"), &per_claim), counts(&[("mid", 1), ("zeta", 3)]));
+    }
+
+    #[test]
+    #[validates(spec::AClaimNamingASliceTheCrateHoldsNoDocumentForStillGetsACount)]
+    fn a_claim_naming_a_slice_the_crate_holds_no_document_for_still_gets_a_count() {
+        // `host-macros` is a slice of another crate, present in `host` only as
+        // its companion directory.
+        let (root, project) = companion_fixture("conformance-companion-count");
+        let per_claim = [claimed("host::host_macros::spec::Expanded", &["s1"], &["s2"], &[], &[])];
+        assert_eq!(
+            slice_counts_from(&project, &root.join("host"), &per_claim),
+            counts(&[("host-macros", 2), ("mid", 0), ("zeta", 0)]),
+        );
+    }
+
+    #[test]
+    #[validates(spec::AClaimAttributedToNoSliceFoldsIntoTheNoSliceCount)]
+    fn a_claim_attributed_to_no_slice_folds_into_the_no_slice_count() {
+        // `spec` is no slice of `host`, which is itself no slice, so the first
+        // claim's segment resolves to none. The second's name has no second
+        // segment at all, and is counted under `host-macros`, a crate-root
+        // slice: taken whole as a segment, its name would resolve there, to
+        // `host-macros` itself. Each counts differently, so neither can stand
+        // for the other.
+        let (root, project) = companion_fixture("conformance-no-slice-count");
+        let (host, host_macros) = (root.join("host"), root.join("host-macros"));
+        let unplaced = [claimed("host::spec::Foo", &["s1"], &["s2"], &[], &[])];
+        let unnamed = [claimed("onlyoneword", &["s1"], &[], &[], &[])];
+        assert_eq!(
+            [slice_counts_from(&project, &host, &unplaced), slice_counts_from(&project, &host_macros, &unnamed)],
+            [counts(&[("(no slice)", 2), ("mid", 0), ("zeta", 0)]), counts(&[("(no slice)", 1), ("host-macros", 0)])],
+        );
+    }
+
+    // ---- The committed count document: the count table -----------------------------
+
+    #[test]
+    #[validates(spec::TheConformanceLevelColumnIsSpelledAsConfigured)]
+    fn the_conformance_level_column_is_spelled_as_configured() {
+        assert_eq!([spelled(Level::Warn), spelled(Level::Deny)], ["warn", "deny"]);
+    }
+
+    #[test]
+    #[validates(spec::TheConformanceCountTableHasOneRowPerSliceAtTheGivenLevel)]
+    fn the_conformance_count_table_has_one_row_per_slice_at_the_given_level() {
+        assert_eq!(
+            slice_counts_table(&counts(&[("catalog", 2), ("phase", 0)]), Level::Deny),
+            "| Slice | Level | Findings |\n\
+             |---|---|---|\n\
+             | catalog | deny | 2 |\n\
+             | phase | deny | 0 |\n",
+        );
+    }
+
+    #[test]
+    #[validates(spec::TheNoSliceRowComesLastInTheCountTable)]
+    fn the_no_slice_row_comes_last_in_the_count_table() {
+        // `(no slice)` sorts before every ordinary slice, so a table that took
+        // it for an ordinary entry would name it first as well as last. The
+        // table renders at deny, so a closing row asked of `no_slice_row` at
+        // any other level than the table's own is seen.
+        let above_zero = slice_counts_table(&counts(&[("(no slice)", 3), ("catalog", 2), ("phase", 0)]), Level::Deny);
+        assert_eq!(above_zero.matches("(no slice)").count(), 1, "{above_zero}");
+        assert_eq!(above_zero.lines().last(), Some("| (no slice) | deny | 3 |"), "{above_zero}");
+        let at_zero = slice_counts_table(&counts(&[("(no slice)", 0), ("catalog", 2)]), Level::Warn);
+        assert!(!at_zero.contains("(no slice)"), "{at_zero}");
+    }
+
+    #[test]
+    #[validates(spec::TheNoSliceRowCarriesItsCountAboveZero)]
+    fn the_no_slice_row_carries_its_count_above_zero() {
+        // An ordinary entry beside it, and a level other than the default, so a
+        // row summing every entry or ignoring the level is seen.
+        let row = no_slice_row(&counts(&[("catalog", 2), ("(no slice)", 3)]), Level::Deny);
+        assert_eq!(row, "| (no slice) | deny | 3 |\n");
+    }
+
+    #[test]
+    #[validates(spec::NoUnattributedClaimMeansNoNoSliceRow)]
+    fn no_unattributed_claim_means_no_no_slice_row() {
+        // The first holds only an ordinary entry, which a row read from the
+        // counts' first entry would render.
+        assert_eq!(
+            [
+                no_slice_row(&counts(&[("catalog", 2)]), Level::Warn),
+                no_slice_row(&counts(&[("(no slice)", 0)]), Level::Warn),
+            ],
+            [String::new(), String::new()],
+        );
+    }
+
+    // ---- The committed count document: its sections --------------------------------
+
+    #[test]
+    #[validates(spec::TheFindingLinesSectionIsABlankLineThenEachSortedLineDashPrefixed)]
+    fn the_finding_lines_section_is_a_blank_line_then_each_sorted_line_dash_prefixed() {
+        // Handed neither sorted nor reverse-sorted, so a body that keeps the
+        // order given, or reverses it, is seen.
+        assert_eq!(
+            finding_lines_section(strings(&["b: S2-op: …", "c: S2-noun: …", "a: S1: …"])),
+            "\n- a: S1: …\n- b: S2-op: …\n- c: S2-noun: …\n",
+        );
+    }
+
+    #[test]
+    #[validates(spec::ADocumentWithNoCountedFindingHasNoFindingSection)]
+    fn a_document_with_no_counted_finding_has_no_finding_section() {
+        assert_eq!(finding_lines_section(Vec::new()), "");
+    }
+
+    #[test]
+    #[validates(spec::UncountedLinesFollowUnderTheirOwnHeadingSorted)]
+    fn uncounted_lines_follow_under_their_own_heading_sorted() {
+        // Handed neither sorted nor reverse-sorted, so a body that keeps the
+        // order given, or reverses it, is seen.
+        assert_eq!(
+            uncounted_lines_section(strings(&["b: S2-op: …", "c: S2-noun: …", "a: S1: …"])),
+            "\n## Not counted\n\n- a: S1: …\n- b: S2-op: …\n- c: S2-noun: …\n",
+        );
+    }
+
+    #[test]
+    #[validates(spec::NoUncountedLineMeansNoUncountedHeading)]
+    fn no_uncounted_line_means_no_uncounted_heading() {
+        assert_eq!(uncounted_lines_section(Vec::new()), "");
+    }
+
+    // ---- The committed count document: the whole of it -----------------------------
+
+    #[test]
+    #[validates(spec::TheConformanceDocumentOpensWithTheCratesHeaderAndTheGeneratedNotice)]
+    fn the_conformance_document_opens_with_the_crates_header_and_the_generated_notice() {
+        let document = document_text("demo", Level::Warn, &Outcome::default());
+        assert_eq!(
+            document.lines().take(4).collect::<Vec<_>>(),
+            ["# Conformance findings — demo", "", "Generated by `cargo lid-rs conform`; do not edit.", ""],
+            "{document}",
+        );
+    }
+
+    #[test]
+    #[validates(spec::TheConformanceDocumentEndsInExactlyOneNewline)]
+    fn the_conformance_document_ends_in_exactly_one_newline() {
+        // Three documents, each ending on a different part: the empty outcome
+        // on the table's separator row; a `(no slice)` entry beside an ordinary
+        // one, and no line, on the closing `(no slice)` row, whose `|` must
+        // stand right before the one newline, as the separator's must; and a
+        // line of every kind beside the same counts on the last line of
+        // `## Not counted`, after which no blank line may follow.
+        let unattributed_counts = counts(&[("(no slice)", 1), ("catalog", 2)]);
+        let empty = document_text("demo", Level::Warn, &Outcome::default());
+        let unattributed =
+            document_text("demo", Level::Warn, &Outcome { slice_counts: unattributed_counts.clone(), ..Outcome::default() });
+        let full = document_text(
+            "demo",
+            Level::Warn,
+            &Outcome {
+                s1: strings(&["x: S1: counted"]),
+                s2: strings(&["y: S2-op: counted"]),
+                unjoinable: strings(&["a: joins no signature"]),
+                unmatchable: strings(&["b: S1: could not be compared"]),
+                slice_counts: unattributed_counts,
+            },
+        );
+        assert!(empty.ends_with("|\n"), "{empty:?}");
+        assert!(unattributed.ends_with("|\n"), "{unattributed:?}");
+        assert!(full.ends_with('\n') && !full.ends_with("\n\n"), "{full:?}");
+    }
+
+    #[test]
+    #[validates(
+        spec::TheFullDocumentOrderIsHeaderTableCountedThenUncounted,
+        spec::S1AndS2LinesAreCountedUnjoinableAndUnmatchableAreNot
+    )]
+    fn the_full_document_order_is_header_table_counted_then_uncounted() {
+        // One line of each of the four kinds, and one slice counted, so every
+        // part of the document is present; each part must stand exactly once.
+        let [s1_line, s2_line, unjoinable_line, unmatchable_line] =
+            ["x: S1: counted", "y: S2-op: counted", "a: joins no signature", "b: S1: could not be compared"];
+        let outcome = Outcome {
+            s1: strings(&[s1_line]),
+            s2: strings(&[s2_line]),
+            unjoinable: strings(&[unjoinable_line]),
+            unmatchable: strings(&[unmatchable_line]),
+            slice_counts: counts(&[("catalog", 1)]),
+        };
+        let document = document_text("demo", Level::Warn, &outcome);
+        let [header, notice, table, row, s1, s2, heading, unjoinable, unmatchable] = [
+            "# Conformance findings — demo".to_string(),
+            "Generated by `cargo lid-rs conform`; do not edit.".to_string(),
+            "| Slice | Level | Findings |".to_string(),
+            "| catalog | warn | 1 |".to_string(),
+            format!("- {s1_line}"),
+            format!("- {s2_line}"),
+            "## Not counted".to_string(),
+            format!("- {unjoinable_line}"),
+            format!("- {unmatchable_line}"),
+        ]
+        .map(|text| once_at(&document, &text));
+        assert!(header < notice && notice < table && table < row, "the header, its notice, then the table: {document}");
+        assert!(row < s1.min(s2) && s1.max(s2) < heading, "S1 and S2 after the table, before `## Not counted`: {document}");
+        assert!(heading < unjoinable.min(unmatchable), "unjoinable and unmatchable under `## Not counted`: {document}");
+    }
+
+    // ---- The committed count document: the outcome it is rendered from -------------
+
+    #[test]
+    #[validates(spec::TheOutcomeIsThePerClaimLinesFlattenedAcrossEveryClaim)]
+    fn the_outcome_is_the_per_claim_lines_flattened_across_every_claim() {
+        // Two claims in two slices, each kind of line at a count of its own in
+        // each claim — `zeta`'s 1, 2, 3 and 0, `mid`'s 2, 0, 1 and 3 — so no
+        // fold of any other kinds than S1 and S2 answers the counts
+        // `slice_counts_from` does. The first claim's lines sort after the
+        // second's, so a sort in place of claim order is seen, as is a line
+        // read into another kind's list.
+        let (root, project) = companion_fixture("conformance-outcome-from");
+        let host = root.join("host");
+        let per_claim = [
+            claimed(
+                "host::zeta::spec::Zulu",
+                &["z: S1"],
+                &["z: S2 1", "z: S2 2"],
+                &["z: unjoinable 1", "z: unjoinable 2", "z: unjoinable 3"],
+                &[],
+            ),
+            claimed(
+                "host::mid::spec::Alpha",
+                &["a: S1 1", "a: S1 2"],
+                &[],
+                &["a: unjoinable"],
+                &["a: unmatchable 1", "a: unmatchable 2", "a: unmatchable 3"],
+            ),
+        ];
+        assert_eq!(
+            outcome_from(&project, &host, &per_claim),
+            Outcome {
+                s1: strings(&["z: S1", "a: S1 1", "a: S1 2"]),
+                s2: strings(&["z: S2 1", "z: S2 2"]),
+                unjoinable: strings(&["z: unjoinable 1", "z: unjoinable 2", "z: unjoinable 3", "a: unjoinable"]),
+                unmatchable: strings(&["a: unmatchable 1", "a: unmatchable 2", "a: unmatchable 3"]),
+                slice_counts: slice_counts_from(&project, &host, &per_claim),
+            },
         );
     }
 }

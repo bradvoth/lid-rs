@@ -15,7 +15,8 @@
 //! contributes to a claim's lines, whether S1 applies to a claim at all, how a
 //! template is bound, the return type an implementer is read as, the
 //! structural match and its verdict, S1's lines and their wording, how one
-//! claim's S1 and S2 lines combine, and the exit status.
+//! claim's S1 and S2 lines combine, the exit status, and the committed
+//! per-slice count document.
 //!
 //! **One claim, one deciding leaf.** Each claim is stated of the leaf or the
 //! flow dispatcher that decides it, never restated on a function composing
@@ -1061,3 +1062,166 @@ pub struct FindingsAtDenyFailNamingTheCombinedTotal;
 /// those citations are the later phases' work list.
 #[deprecated = "replaced by FindingsAtDenyFailNamingTheCombinedTotal"]
 pub type FindingsAtDenyFailNamingTheTotal = FindingsAtDenyFailNamingTheCombinedTotal;
+
+// ---- The committed per-slice count document -----------------------------------
+
+/// When [`document_path`](fn@crate::conformance::document_path) is given a
+/// crate root, the path it answers shall be `docs/intent/conformance.md`
+/// under that root.
+#[derive(Spec)]
+pub struct TheDocumentIsDocsIntentConformanceMdUnderTheCrateRoot;
+
+/// When [`write_document`](fn@crate::conformance::write_document) is given a
+/// crate root and a document's text, the file at that root's
+/// `docs/intent/conformance.md` shall be that text, its `docs/intent`
+/// directory created where it does not exist.
+#[derive(Spec)]
+pub struct WritingTheConformanceDocumentCreatesItsDirectoryOnDemand;
+
+/// When [`write_document`](fn@crate::conformance::write_document) cannot
+/// write a crate's document, it shall refuse, naming the path it could not
+/// write.
+#[derive(Spec)]
+pub struct AFailedConformanceWriteIsRefusedNamingThePath;
+
+/// When [`claim_slice`](fn@crate::conformance::claim_slice) is given a
+/// claim, the slice name it answers shall be
+/// [`layout::slice_owning`](fn@crate::layout::slice_owning)'s own answer for
+/// the crate-root-relative `src/<segment>` directory named by the claim's
+/// own name's second `::`-separated segment — the segment right after the
+/// crate name, present whether or not it names an intermediate module
+/// (`spec` itself is one such segment, for a crate-root claim).
+#[derive(Spec)]
+pub struct TheClaimsModuleSegmentDeterminesItsSlice;
+
+/// When [`spelled`](fn@crate::conformance::spelled) renders a
+/// [`Level`](crate::conformance::Level) for the count table's `Level`
+/// column, the word it writes shall be `warn` for
+/// [`Level::Warn`](crate::conformance::Level::Warn) and `deny` for
+/// [`Level::Deny`](crate::conformance::Level::Deny), as the configuration
+/// spells them.
+#[derive(Spec)]
+pub struct TheConformanceLevelColumnIsSpelledAsConfigured;
+
+/// When [`slice_counts_from`](fn@crate::conformance::slice_counts_from)
+/// builds a crate's counts, they shall carry an entry at `0` for every slice
+/// [`layout::slices_of`](fn@crate::layout::slices_of) answers for that
+/// crate, a slice holding no claim included.
+#[derive(Spec)]
+pub struct EveryLayoutSliceHasAConformanceCountStartingAtZero;
+
+/// When [`slice_counts_from`](fn@crate::conformance::slice_counts_from)
+/// folds one claim's own lines into its slice's count, the amount it adds
+/// shall be that claim's S1 findings and its S2 findings, together.
+#[derive(Spec)]
+pub struct ASlicesConformanceCountIsItsClaimsS1AndS2FindingsTogether;
+
+/// When [`slice_counts_from`](fn@crate::conformance::slice_counts_from) is
+/// given a claim whose own [`claim_slice`](fn@crate::conformance::claim_slice)
+/// answer names a slice [`layout::slices_of`](fn@crate::layout::slices_of)
+/// does not answer for the crate, the counts it builds shall carry an entry
+/// for that slice too.
+#[derive(Spec)]
+pub struct AClaimNamingASliceTheCrateHoldsNoDocumentForStillGetsACount;
+
+/// When [`slice_counts_from`](fn@crate::conformance::slice_counts_from) is
+/// given a claim whose own name yields no second `::`-separated segment, or
+/// whose own [`claim_slice`](fn@crate::conformance::claim_slice) answer is
+/// `None`, the counts it builds shall carry that claim's own S1 and S2
+/// findings under the key `(no slice)`.
+#[derive(Spec)]
+pub struct AClaimAttributedToNoSliceFoldsIntoTheNoSliceCount;
+
+/// When [`slice_counts_table`](fn@crate::conformance::slice_counts_table)
+/// renders counts, the text it returns shall carry the rows
+/// `| Slice | Level | Findings |` and `|---|---|---|`, then one row
+/// `| <slice> | <level> | <n> |` per entry of the given counts other than
+/// `(no slice)`, every row naming the same given level, before anything
+/// [`no_slice_row`](fn@crate::conformance::no_slice_row) may add.
+#[derive(Spec)]
+pub struct TheConformanceCountTableHasOneRowPerSliceAtTheGivenLevel;
+
+/// When [`slice_counts_table`](fn@crate::conformance::slice_counts_table)
+/// renders counts, [`no_slice_row`](fn@crate::conformance::no_slice_row)'s
+/// own answer, wherever it is not empty, shall end the text it returns,
+/// after every ordinary row.
+#[derive(Spec)]
+pub struct TheNoSliceRowComesLastInTheCountTable;
+
+/// When [`no_slice_row`](fn@crate::conformance::no_slice_row) is given
+/// counts whose `(no slice)` entry is above zero, the row it answers shall
+/// carry that count, naming `(no slice)` at the given level.
+#[derive(Spec)]
+pub struct TheNoSliceRowCarriesItsCountAboveZero;
+
+/// When [`no_slice_row`](fn@crate::conformance::no_slice_row) is given
+/// counts holding no `(no slice)` entry, or one at `0`, the text it answers
+/// shall be empty.
+#[derive(Spec)]
+pub struct NoUnattributedClaimMeansNoNoSliceRow;
+
+/// When [`finding_lines_section`](fn@crate::conformance::finding_lines_section)
+/// is given a crate's own S1 and S2 finding lines, the text it answers shall
+/// be one blank line followed by one line per finding in sorted order, each
+/// unchanged and prefixed with `- `.
+#[derive(Spec)]
+pub struct TheFindingLinesSectionIsABlankLineThenEachSortedLineDashPrefixed;
+
+/// When [`finding_lines_section`](fn@crate::conformance::finding_lines_section)
+/// is given no finding line, the text it answers shall be empty.
+#[derive(Spec)]
+pub struct ADocumentWithNoCountedFindingHasNoFindingSection;
+
+/// When [`uncounted_lines_section`](fn@crate::conformance::uncounted_lines_section)
+/// is given a crate's own unjoinable and unmatchable lines, the text it
+/// answers shall be a blank line, the heading `## Not counted`, a blank
+/// line, then one line per given line in sorted order, each unchanged and
+/// prefixed with `- `.
+#[derive(Spec)]
+pub struct UncountedLinesFollowUnderTheirOwnHeadingSorted;
+
+/// When [`uncounted_lines_section`](fn@crate::conformance::uncounted_lines_section)
+/// is given no unjoinable or unmatchable line, the text it answers shall be
+/// empty.
+#[derive(Spec)]
+pub struct NoUncountedLineMeansNoUncountedHeading;
+
+/// When [`document_text`](fn@crate::conformance::document_text) renders the
+/// document for a crate named `<crate name>`, its first line shall be `#
+/// Conformance findings — <crate name>`, followed by a blank line, then the
+/// line ```Generated by `cargo lid-rs conform`; do not edit.``` and a second
+/// blank line.
+#[derive(Spec)]
+pub struct TheConformanceDocumentOpensWithTheCratesHeaderAndTheGeneratedNotice;
+
+/// When [`document_text`](fn@crate::conformance::document_text) renders a
+/// document, the text it answers shall carry, in order: the header and
+/// generated notice; the count table; the counted finding lines, where
+/// there are any; and, only where an unjoinable or unmatchable line exists,
+/// the `## Not counted` heading and its own lines — never interleaved, and
+/// never out of this order.
+#[derive(Spec)]
+pub struct TheFullDocumentOrderIsHeaderTableCountedThenUncounted;
+
+/// When [`document_text`](fn@crate::conformance::document_text) renders an
+/// [`Outcome`](crate::conformance::Outcome), it shall carry each of its four
+/// kinds of line in exactly one of its two sections: S1 and S2 in the
+/// counted section, unjoinable and unmatchable in `## Not counted`.
+#[derive(Spec)]
+pub struct S1AndS2LinesAreCountedUnjoinableAndUnmatchableAreNot;
+
+/// When [`document_text`](fn@crate::conformance::document_text) renders a
+/// document, the text it answers shall end in exactly one newline, with no
+/// blank line after its last line.
+#[derive(Spec)]
+pub struct TheConformanceDocumentEndsInExactlyOneNewline;
+
+/// When [`outcome_from`](fn@crate::conformance::outcome_from) is given a
+/// crate's own claims paired with their lines, the
+/// [`Outcome`](crate::conformance::Outcome) it answers shall carry every
+/// claim's own S1 findings, S2 findings, unjoinable lines and unmatchable
+/// lines, flattened across all of them, each in claim order, and its own
+/// [`slice_counts_from`](fn@crate::conformance::slice_counts_from) answer
+/// as its own `slice_counts`.
+#[derive(Spec)]
+pub struct TheOutcomeIsThePerClaimLinesFlattenedAcrossEveryClaim;

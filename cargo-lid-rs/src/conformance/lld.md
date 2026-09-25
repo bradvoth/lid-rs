@@ -353,7 +353,10 @@ the combined total of denying findings (`combined_total`, below — S1 plus
 S2). **S1 now runs and its own lines are labelled `S1:`** — this document's
 own change (Decision "SPLIT," discharged, above; `run`'s own signature is
 unchanged, only its body's own walk gains S1's own calls). Wired up at
-Phase 3 — "What lands by hand," below.
+Phase 3 — "What lands by hand," below. **Amended 2026-09-25 (counts-doc):**
+`conform` now also writes six tracked files as a side effect, one committed
+`docs/intent/conformance.md` per library member (Amendment 2026-09-25,
+"counts-doc," below) — stdout's own printed lines are unchanged.
 
 ### Configuration: `[workspace.metadata.lid_rs.conformance]`
 
@@ -3096,11 +3099,16 @@ each in isolation.
 | The crate-prefix filter is its own pure leaf (`owned_by_crate`), tested on synthetic names | A named function with its own claim, called from both `ClaimRow.name` and `ImplEdge.spec` filtering | Leave the `.starts_with(&format!(...))` check inline at each call site | An inline check has no name a claim can cite and no unit a validator can call without a real dump; a synthetic-name test is cheap and exact, and the boundary bug it guards (a differently-named crate sharing a prefix) is exactly the kind a real dump may never happen to exercise. |
 | The crate-prefix heuristic, not the metadata field | `crate_module_prefix` replaces `-` with `_` | Expose the lib target's real `cargo metadata` name (confirmed present: `"cargo_lid_rs"`) through a new `Project`/`Crate` door | The field exists in `cargo metadata`'s JSON but no door this slice can reach without widening `project.rs`, outside this slice's path policy. Correct today; wrong under an explicit `[lib] name` — Deferred. |
 | `aliases` is deferred, not read | `Config` carries `level` alone | Read and apply `aliases` now | Applying an alias means re-running the structural match against the alias's own written text — a second matching pass this document has not designed. README calls the false positive "loud, not silent" and acceptable at `warn`. |
-| Per-slice levels are deferred | One workspace-wide `level` | Build `.conformance.slices` now | `shape.slices` needed a committed per-crate document with real counts first; this slice ships no committed document, so there is no ramp to narrow yet. |
-| The committed ratchet document is out of scope | `conform` prints and exits; no `conformance.md` is written | Ship it now, mirroring `shape.md` | A real, known cost: README says a `warn` level is only a ramp if a count is committed. `shape_report` staged the identical choice across two changes; combining a rendering/writing subsystem with the S1/S2 matching logic risks "is this one slice?" |
-| No stable sort order, yet | Crate-walk, then per-claim order | Reuse `shape_report::key_of`'s total order | That sort exists to make a printed report and a written document agree; with no document, a claimed order asserts nothing this slice checks. |
+| Per-slice levels are deferred | One workspace-wide `level` | Build `.conformance.slices` now | `shape.slices` needed a committed per-crate document with real counts first. **Amended 2026-09-25 (counts-doc):** this slice now ships that committed document (Amendment 2026-09-25, below) — what remains deferred is narrowing the *level column itself* to vary per slice; every row still carries the one workspace-wide level (Design, "The count table," counts-doc, below), so there is still no ramp to narrow, only a document now committed for the later `phase`-slice change (Deferred item 9) to ratchet against. |
+| The committed ratchet document is out of scope | `conform` prints and exits; no `conformance.md` is written | Ship it now, mirroring `shape.md` | A real, known cost: README says a `warn` level is only a ramp if a count is committed. `shape_report` staged the identical choice across two changes; combining a rendering/writing subsystem with the S1/S2 matching logic risks "is this one slice?" **Superseded 2026-09-25 (counts-doc):** the staging this row chose is exactly `shape_report`'s own two-change split, followed to its second half now — `conform` writes `conformance.md` (Amendment 2026-09-25, below), the ratchet gate step that reads it back stays a separate, later `phase`-slice change (Owner decision 2026-09-24, Q4 = A), so the "is this one slice?" risk this row named is answered the same way `shape_report`'s own was: no. |
+| No stable sort order, yet | Crate-walk, then per-claim order | Reuse `shape_report::key_of`'s total order | **Superseded 2026-09-25 (counts-doc):** a document now exists, and its finding lines must be byte-stable across builds — this row's own reason for deferring a sort no longer holds. `finding_lines_section`/`uncounted_lines_section` each sort the `Vec<String>` of already-formatted lines directly (Design, "Determinism," counts-doc, above), not a decomposed `key_of`-style key: a conform line is fully formatted text by the time either function sees it, so sorting the text is a total order in one line, and reuses no field set `Outcome`'s own flat `Vec<String>` does not already carry. |
+| The conformance count table has one Findings column, not separate S1/S2 columns | Findings is S1's findings plus S2's, together, per slice — exactly `combined_total`'s own sum, folded per slice rather than only crate-wide | A four-column table, Slice, Level, S1 and S2 counted separately, as Deferred item 15 (pre-counts-doc) sketched | A combined column lets the later `phase`-slice change reuse `shape_counts_by_slice`/`shape_slice_rows`/`shape_finding_count` and the comparator `free_mark_rises` (`cargo-lid-rs/src/phase/mod.rs` ~1886-2007) unchanged — those functions read a three-cell row (slice, level, count) and know nothing of S1/S2 as separate counts. A second column would need a second parser and a comparator that refuses a rise in either column independently, for a distinction this ratchet does not need: a slice's own S1 finding and its own S2 finding are both regressions the same way (PO ruling 1). |
+| `claim_slice` reads a claim's own module segment from its **name** directly, with no `prefix` parameter and no separate helper beside it, then resolves that segment through `layout::slice_owning`, never through a second, `SPEC`-line-based join | `claim_slice(project: &Project, crate_root: &Path, claim: &ClaimRow) -> Option<String>` reads `claim.name.split("::").nth(1)` for the segment right after the crate name, then asks `layout::slice_owning(project, crate_root, &crate_root.join("src").join(segment))` what slice owns that candidate directory — `lid_rs::lid_rs_macros::spec::…` resolves, through the companion key `candidate_directory`/`owner_of_candidate` already read, to `lid-rs-macros`; `lid_rs::claim::spec::…` to `claim`; `lid_rs_shape::spec::…` (segment `spec`, no slice of that name) falls back to the crate-root slice `lid-rs-shape`. **No `prefix` re-check (R-A5, review round 4):** every claim reaching attribution has already passed `owned_by_crate(&claim.name, &prefix)` (`mod.rs:1157`) before `outcome_of` ever builds its own `per_claim`; a crate's own module prefix (`crate_module_prefix`) holds no `::`, so the module segment is reliably the name's own *second* `::`-separated component regardless — re-deriving or re-checking the prefix inside `claim_slice` would be a second copy of `owned_by_crate`'s own rule, a second place it can go stale. That redundancy, not anything about classification, is why the parameter is dropped. | (1) Read the claim's own `SPEC`-line file, widening `parse_dump_lines`/`ClaimRow` (this document's own second draft, B2, review round 2); (2) use the module segment's own literal spelling directly as the slice name, with no `layout` resolution at all (this document's own first draft); (3) a two-function split, `claim_module_segment(name: &str, prefix: &str) -> Option<&str>` beside `claim_slice`, each taking a `prefix: &str` parameter (this document's own round-3 text, superseded by R-A5); within that split, a raw `?`-chain, `name.strip_prefix(prefix)?.strip_prefix("::")?.split("::").next()`, and that chain's own `.map_or` form (round-3's text; a `let rest = name.strip_prefix(prefix)?.strip_prefix("::")?;` binding, then `Some` of `rest.split_once("::")` mapped, on the present case, to its own first element, and on the absent case, to `rest` itself) | **Superseded 2026-09-25 (B2′, review round 3, replacing B2; folded and re-superseded by R-A5, review round 4, dropping the `prefix` parameter and the two-function split).** The `SPEC`-line join (round-3's rejected (1)) widens `parse_dump_lines`, which is precisely what makes the gated claim `ALineOfNeitherKindIsIgnored` false and breaks its validator `a_line_of_neither_kind_is_ignored` (review N1a — its own fixture already carries a `SPEC` line as one of the "ignored" kinds); dropping that citation to fix it would leave an unmatched S2-op finding inside `conformance` itself instead (N1c). The literal-spelling form (round-3's rejected (2)) is rejected for the reason B2 itself gave: it named the companion case `lid_rs_macros` (underscored), not `lid-rs-macros`. Neither touches `parse_dump_lines`/`claim_row_of`/`ClaimRow` — `ALineOfNeitherKindIsIgnored` and its validator stay untouched and true throughout. **R-A5's own two rejected forms (round-3's split, above) are withdrawn — round 5, advisory 4: redundancy is the reason, not the rule-V measurement below, which is recorded as an observation beside it, not as the cause.** The two-function split, taking its own `prefix` parameter, is withdrawn because every claim reaching attribution has already passed `owned_by_crate(&claim.name, &prefix)`; re-deriving or re-checking that same prefix inside attribution is a second copy of `owned_by_crate`'s own rule, a second place it can go stale (R-A5, "The design," above). **Observed, not the reason:** the raw `?`-chain form of that split also classified as **flow**, with a denied `&str` parameter (rule V) — `lid-rs-shape/src/rule.rs:120-127`'s own `fails_f3`, via `statement_calls`/`arguments_of`, reads only a call's own `.args`, documented never to descend into a method call's own receiver expression (`arguments_of`'s own doc comment, `rule.rs:183-187`: "The receiver a method call is written on is no argument of it"); the two `"::"` literals inside `.strip_prefix("::")`'s own receiver chain are invisible to F3's admission check on the outermost call, so the chain **satisfies F1-F6 by accident**, classified flow by a classifier gap rather than by anything the chain genuinely does (Deferred item 20, below, routes this observation to the shape slice: a classifier reading this slice does not work around it and does not fix it). The `.map_or` form was this document's own round-3 answer to that measurement, but it was adopted *after*, and *because of*, it — exactly the reasoning the standing "No classifier-steering" ruling forbids, regardless of the idiom's own precedent elsewhere in this document (`last_segment`'s identical `.map_or` shape). Both are withdrawn along with their own `prefix` parameter and the two-function split itself, for redundancy first. **The plain, prefix-free, single-function form was measured first, on its own, and needed no construct-picking at all:** `dispatch_arity: 0`, `first_failed: Some(3)` — a reference to `layout::slice_owning`'s own nested `.join().join()` call chain, its third argument, is no admitted F3 form, the same `resolved_actor`/`crate_rooted_actor` shape this document already established — leaf, zero shape findings, skeleton and real body alike (Shape, "Phases (counts-doc)," below). The one remaining exit this function can never reach for an owned claim — a name with no second `::`-segment at all — is not left unclaimed: claim 9 (`AClaimAttributedToNoSliceFoldsIntoTheNoSliceCount`, Phase 2, below) is widened to cover it, folding into `(no slice)` the same as a segment `layout::slice_owning` cannot resolve. |
+| The document lists unjoinable and unmatchable lines too, under their own `## Not counted` heading | `conform`'s own stdout already prints all four kinds of line; a document a reader trusts to explain a slice's own count should not be a strictly smaller source of truth than the run that generated it | List only the counted S1/S2 lines, leaving unjoinable/unmatchable to stdout alone | Owner ruling 5 leaves this open. A reader auditing a low or zero count for a slice needs to see whether an unjoinable or unmatchable claim explains it without re-running `conform` by hand; the heading keeps the two kinds visibly apart from what the ratchet actually counts, so a future reader is never tempted to add an uncounted line into the count. |
+| `outcome_of` keeps its own name, its own signature and its own `.cargo/mutants.toml` exemption, unchanged; only its pure flatten is extracted, as `outcome_from` | `outcome_of`'s own local `per_claim` **widens in body only**, from today's `Vec<PerClaimLines>` (`cargo-lid-rs/src/conformance/mod.rs:1155`, the lines alone, no claim beside them) to `Vec<(ClaimRow, PerClaimLines)>` (each claim paired with its own lines, so attribution can read its name) — a change to `outcome_of`'s own **body**, not its signature — `ShapeAgrees` audits a row's first cell against the function's *current declared source*, never its body (round 5, advisory 6: this citation corrected to the row that actually states that rule — Decision, "`conform_status`'s own signature is never widened," below). Its own trailing struct literal is replaced by one call, `outcome_from(project, &crate_.root, &per_claim)` (R-A5: no `prefix` argument), which builds the widened `Outcome` (Amendment 2026-09-25, "N2," below — round 6, item 7: was "above") and, inside itself, calls the new `slice_counts_from` to fill `Outcome`'s own fifth field — `outcome_of` itself never calls `slice_counts_from` directly, and it hands `per_claim` to exactly one callee, `outcome_from`, never to a second one alongside it | Rename `outcome_of` to `per_claim_of`, adding a new `outcome_of` beside it (this document's own first draft); add a second, parallel `dump`/`parse_dump_lines`/`claim_lines` pass just for attribution, leaving the old `outcome_of` untouched; widen `outcome_of`'s own return type to a pair (this document's own round-3 text, superseded by N2) | **Superseded 2026-09-25 (B5, then N2, review round 3).** `outcome_of` already carries a `.cargo/mutants.toml` exemption keyed on its own literal name (`'conformance/mod\.rs.*\boutcome_of\b'`, matching any mutant inside a function still named `outcome_of`, regardless of its body); renaming it to `per_claim_of` would move every mutant inside it out from under that exemption, unclaimed and unexempted, a check 12 regression B5 forbids trading for a cleaner name. A second, parallel dump pass would shell out to `dump` twice per crate for one `cargo lid-rs conform` run, doubling its own subprocess cost, to avoid touching a function that carries no claim of its own (Decision, "One claim, one deciding leaf") and so cannot be made "wrong" by the refactor in any sense check 12 or a `#[validates]` test could observe. Widening `outcome_of`'s own return type (this row's own round-3 text) is rejected by N2 (below): `ShapeAgrees` matches a `## Shape` row's first cell against the function's *current* declared source, and a Phase-1 row stating a widened `outcome_of` was measured to fail `lld-check` outright. `outcome_from` (and `slice_counts_from`, its own callee) were measured shape-clean (Shape, "Phases (counts-doc)," below) before being adopted; `outcome_of`'s own signature is unchanged, and nothing calls it `per_claim_of` anywhere in this document. |
+| `document_path`/`write_document`/`spelled` are this slice's own copies, not `shape_report`'s reused | Each is two to six lines, `shape_report::document_path`/`write_document`/`spelled` already exist and do the identical thing for a different filename | Make `shape_report`'s three `pub(crate)` and call them from `conformance` with the conformance path/level passed in | `Level`/`Config`/`table_of`/`level_of` are already independently duplicated between `shape_report` and `conformance` (this slice's own `Level` row, Shape, above, already reads "Not `shape_report::Level`") — the two slices are gated independently, and importing a cross-slice dependency for two lines of `std::fs` each couples their own Phase 7s together for no behaviour either would otherwise share differently. |
 | Crate scope (walk and filter fields) | Every library member via `shape_report::crates_of`, reused unchanged; `ClaimRow.name` and `ImplEdge.spec` filtered by `owned_by_crate` | Reimplement the walk; filter `.item` instead of `.spec` | `crates_of` already carries `ThePopulationIsEveryLibraryMemberAtItsManifestDirectory` — reused, no new claim. `.item` is the *citing* function's own path, not the cited claim's `NAME`; filtering it would scope by the wrong crate on every cross-crate implementation. |
-| Visibility: everything private except `run` | `run` is `pub` and flow (see the crux); every other item is private | Mark every public leaf `#[leaf]`, mirroring `shape_report`'s wide `pub` surface | `shape_report`'s `pub` surface exists because other modules call into it (`phase::mod.rs` calls `shape_report::document_path`); nothing outside this module calls anything but `run`. Private costs nothing a claim needs — `cargo doc --document-private-items` (already in the gate) resolves a claim's doc-link to a private item, and `#[cfg(test)]` validators live inside the module regardless. |
+| Visibility: everything private except `run`, and, **added 2026-09-25 (counts-doc, N4)**, `document_path` | `run` is `pub` and flow (see the crux); `document_path` is `pub` and `#[leaf]` (Design, "Where," counts-doc, below); every other item is private | Mark every public leaf `#[leaf]`, mirroring `shape_report`'s wide `pub` surface; keep `document_path` private too, since nothing in this crate calls it outside `write_document` | `shape_report`'s `pub` surface exists because other modules call into it (`phase::mod.rs` calls `shape_report::document_path`); nothing outside this module calls anything but `run` today. `document_path` is the one exception: the later `phase`-slice change passes it to `policy::library_member_documents` (A8) the identical way `shape_report::document_path` is already passed there — a real cross-slice caller this document can name in advance, not a speculative widening. Private costs nothing a claim needs otherwise — `cargo doc --document-private-items` (already in the gate) resolves a claim's doc-link to a private item, and `#[cfg(test)]` validators live inside the module regardless. |
 | No classifier-steering | A construct is chosen for what the code naturally does; a genuinely-flow function whose signature carries a denied primitive is fixed by a domain type, by taking the value it was extracted from, or by naming the decision out as its own flow dispatcher — never by an atypical construct (manual slicing over `strip_prefix`, an unneeded guard, a bare-path arm in place of a real call) picked because of how the shape pass would read it | An earlier draft's `stripped_arrow` (hand-sliced instead of `strip_prefix`, to force a non-call arm) and its framing of a since-removed `template_matches`/`verdict_of` as "deliberately" left as leaves | Choosing a construct because of its effect on classification is evading rule V, not satisfying it — the same class as suppressing a lint (PO ruling). `join_outcome`, `outcome_satisfies`, `s2_noun_finding_line` (**amended 2026-09-24, step 5, change B** — was `s2_finding_line`), above, are this slice's own corrected shapes; S1's own change (Deferred item 1) inherits the same rule for `type_matches`/`parsed_verdict`. |
 | One claim, one deciding leaf; a pure composition cites none | `config_of`, `dump`, `outcome_of`, `report` carry no claim of their own — the leaf→claims list simply has no entry for them | Let a composing function restate or summarize the claims of the leaves it calls | A restated claim is a second place the same fact can go stale, and `UnvalidatedSpecsFailTheGraphCheck` (Phase 7) refuses a claim with no possible validator outright — a subprocess call or a pure composition over already-claimed leaves has neither a unit to validate it nor a fact of its own to state. |
 | Measuring the subprocess composition | `dump`, `outcome_of` and `report` are exempted from check 12 in `.cargo/mutants.toml`'s `exclude_re` | Cite them anyway, accepting they have no possible validator; mock the subprocess to unit-test `dump`; rely on check 12's module/full-suite fallback for a mutant inside them, same as any untraced code (`mapping.rs::plan_for_mutant`'s own fallback) | A claim `UnvalidatedSpecsFailTheGraphCheck` (Phase 7) refuses outright is worse than no claim, and a real `cargo test` subprocess in a unit test is slow and fragile — the same tradeoff `mutants::dump_registry` already makes uncontested in this codebase. The fallback was expected to cover a mutant inside them the way it covers other untraced code, but the gate disproved it: job `6029f0a` left four survivors across the three functions — `dump` runs a real subprocess no in-process test reaches, and `outcome_of`/`report` compose only over `dump` and over leaves already claimed and validated elsewhere, so neither holds a branch a module or full-suite run exercises differently. The exemption is written as an `exclude_re`, not `#[mutants::skip]`, for the same reason `coach::read_line`'s is (`cargo-lid-rs/src/coach/lld.md` § Decisions & Alternatives, "Measuring the terminal read"): the attribute needs the `mutants` crate in `[dependencies]`, which tenet 3 refuses while a constrained option works. |
@@ -3272,8 +3280,15 @@ each in isolation.
    citation moves to `s2_noun_finding_line`/`subject_satisfied_by`.
 2. **The committed `<crate>/docs/intent/conformance.md` ratchet document**
    and the ramp language it needs — `shape_report`'s own staged precedent.
-3. **Per-slice `[workspace.metadata.lid_rs.conformance.slices]`** — waits on
-   item 2.
+   **Discharged 2026-09-25 (counts-doc):** `cargo lid-rs conform` now writes
+   the document ("Amendment 2026-09-25 (counts-doc)," below); the ramp
+   language itself — the gate step that reads the document back and refuses
+   a rise — is the later `phase`-slice change Deferred item 9 now names.
+3. **Per-slice `[workspace.metadata.lid_rs.conformance.slices]`** — item 2's
+   own document exists now (counts-doc), but a per-slice level still has
+   nowhere to be read into `Config`; `slice_counts_table`'s own `level`
+   parameter is the workspace's single level on every row until this lands
+   (Owner ruling 2).
 4. **A `Step::Conform` in `phase-check 3`** (Part D) — the `phase` slice's
    own later change.
 5. **A `Project`/`Crate` door exposing a package's real lib-target name**,
@@ -3294,7 +3309,19 @@ each in isolation.
 8. **A `gates.md` row and a `catalog` route for checks 19/20**, mirroring
    `shape_report`'s Deferred 6 — undecided until a `conform` finding has a
    `fix` sentence.
-9. **Adding `conform` to the gate floor** — waits on item 2's counts.
+9. **Adding `conform` to the gate floor** — item 2's counts now exist
+   (counts-doc); the ratchet step that reads them back at `HEAD` and refuses
+   a rise, mirroring `Step::Shape`/`Step::ShapeCounts` plus a `Step::Conform`
+   in `phase-check 3` (item 4), is a later `phase`-slice change, not this
+   one (Owner decision 2026-09-24, Q4 = A). **That later change owns adding
+   `docs/intent/conformance.md` to `policy::tolerated_document_paths` and
+   `policy::library_member_documents` too** (round 5, advisory 6:
+   `policy::`, not `integrity::` — `library_member_documents` lives at
+   `cargo-lid-rs/src/phase/policy.rs:832`) — this document's own hand
+   `conform` run (Amendment 2026-09-25, "Phases," Phase 7) writes a path
+   neither admits yet, and the ratchet step cannot exist before the path
+   itself is tolerated (N11, Amendment 2026-09-25, "Landing obligations,"
+   below, names the operational hazard this leaves open in the meantime).
 10. **`&[String]`/slice element types are invisible to rule V's `DENIED`
     check** — a real gap in `unwrapped_once`'s angle-bracket-only wrapper
     recognition (`violations.rs:139-146`), not a deliberate exemption; noted
@@ -3345,7 +3372,12 @@ each in isolation.
     `subject` and the templates).
 15. **(step 6b) The committed `<crate>/docs/intent/conformance.md` ratchet
     document** (item 2, above) would need a fourth column once S1 lands —
-    not designed here, waiting on item 2 itself.
+    not designed here, waiting on item 2 itself. **Discharged 2026-09-25
+    (counts-doc), and its own premise corrected:** the document needs no
+    fourth column — Findings is S1's findings plus S2's, together, already
+    (Owner ruling 1; Decision, "The conformance count table has one Findings
+    column, not separate S1/S2 columns," above) — S1 lands inside the same
+    combined count this document already writes, not a column beside it.
 16. **(step 6b) A `gates.md` row and a `catalog` route for check 19** —
     folded into item 8, above, which already covers check 20; undecided on
     the same terms.
@@ -3374,6 +3406,18 @@ each in isolation.
     path (claim, citation, `todo!()`, a red validator) was rejected. The Phase
     8 edit claims it, either as "compared as written" or as Unmatchable,
     whichever the owner wants for a consumer lexicon.
+20. **(counts-doc, R-A5, round 5 advisory 4: lead sentence reworded)
+    `arguments_of`'s own receiver-chain blindness is a shape-classifier gap
+    this slice neither works around nor fixes.** `lid-rs-shape/src/rule.rs:183-187`'s
+    own `arguments_of` reads only a call's own `.args`, by its own doc
+    comment never descending into a method call's own receiver expression; a
+    `?`-chain such as `name.strip_prefix(prefix)?.strip_prefix("::")?.split("::").next()`
+    hides its two `"::"` literals inside `.strip_prefix("::")`'s own
+    receiver, invisible to F3's admission check on the outermost call — the
+    chain satisfies F1-F6 by accident, regardless of what it does
+    (Decisions, "`claim_slice` reads a claim's own module segment," above,
+    the rejected alternative this observation is about). Fixing it is
+    `lid-rs-shape`'s own slice.
 
 ## Change C of the three-role decision: the CLAIM line is read without a trigger
 
@@ -3706,12 +3750,1106 @@ positions this branch changes and are annotated in place, dated, rather
 than rewritten. The Shape table's own `claim_row_in`/`claim_row_of` rows,
 below, are updated to the seven-field guard and the new indices.
 
+## Amendment 2026-09-25 (counts-doc): the committed conformance ratchet document
+
+**Rulings, cited by number below.** The owner's own decision, 2026-09-24,
+Q4 = A ("ratchet, then gate"): the first step is a committed conformance
+count per slice that may never rise, this change; a later `phase`-slice
+change adds the gate steps that read the document back and refuse a rise.
+The product owner then ruled, at this document's first draft:
+
+1. Document location and table format mirror `shape.md` exactly — every
+   library member gets `<crate>/docs/intent/conformance.md`; the count table
+   uses `| Slice | Level | Findings |` / `|---|---|---|`; Findings is a
+   slice's S1 findings plus its S2 findings, excluding unjoinable and
+   unmatchable lines.
+2. The Level column carries the workspace's single `conformance.level`;
+   per-slice levels are deferred.
+3. Attribution names every `conform` line by the claim's own crate/slice, so
+   the later change can ratchet per slice.
+4. The finding lines are sorted for byte-stable determinism.
+5. The document's body is the count table, then the counted finding lines;
+   unjoinable/unmatchable lines are listed under their own heading, uncounted;
+   `conform_status` is unchanged.
+6. Seeding: the product owner runs the branch build's `conform` and commits
+   the generated documents at landing, so `HEAD` holds real counts before the
+   later change ratchets against them.
+
+**Round 6, item 5: five reviews so far, renumbered to agree with the
+inline "review round N" tags below** (the summary previously grouped N2
+under "a second review," though it is tagged review round 3 throughout,
+and miscounted N3-N12 as eleven items where they are ten). A first review
+(review round 1) found six blocking issues, ruled on as B1-B6. A second
+review (review round 2) confirmed B1, B3 and B4 resolved and rejected the
+second draft's own B2 fix, finding one new blocking issue, **N1** (parts
+a-c: the SPEC-line join widens `parse_dump_lines`, breaking
+`ALineOfNeitherKindIsIgnored`'s own validator); B2 was withdrawn and
+replaced by **B2′**. A third review (review round 3) confirmed N1 closed,
+B5 resolved and the B2′ walk correct for all three cases the design names
+below, and found one new blocking issue, **N2** (widening `outcome_of`'s
+own return type, rejected by `ShapeAgrees`'s row-vs-body distinction),
+plus ten advisory items (N3-N12). A fourth review (review round 4)
+confirmed every validator name passing check 14 and nothing on the dump
+path reset, and found two new blocking issues, **B-1** and **B-2**, one
+standing-ruling violation in `claim_module_segment`'s own adopted form
+(**R-A5**, which replaces B2′'s own two-function design with one), and
+eight advisories (A-1 through A-8). A fifth review confirmed B-1, B-2 and
+R-A5 closed and the counts correct (12 functions, 21 claims), and found
+three blocking issues and ten advisories — tagged directly by round from
+here on (**round 5, blocking 1-3** / **round 5, advisory 1-10**), not by a
+further letter. Every design paragraph that changed cites the ruling that
+changed it:
+
+- **B1.** `report` gains no claim. `EveryLibraryMemberGetsItsConformanceDocument`
+  and `ConformanceDocumentsAreWrittenBeforeADenyRefusal`, the first draft's
+  own two claims on `report`, are dropped outright: `report` calls `dump`
+  (a subprocess), so no `#[validates]` test can drive it, and Phase 5's own
+  `red_verdict` (`cargo-lid-rs/src/phase/mod.rs:2189-2199`) refuses a claim
+  with none, exactly as check 11 would refuse it at Phase 7. The population
+  fact is already `crates_of`'s own `ThePopulationIsEveryLibraryMemberAtItsManifestDirectory`;
+  the ordering fact becomes design prose, not a claim; the file-writing fact
+  moves to a leaf a fixture can drive directly. `report` stays exactly the
+  claimless composition the Decisions row "One claim, one deciding leaf"
+  (above — round 6, item 7: was "below") already lists it as.
+- **B2′ (replaces B2, review round 3; its own mechanism narrowed by R-A5,
+  review round 4).** Attribution reads the claim's own module segment,
+  already present in `claim.name`, and resolves it through
+  `layout::slice_owning` — never a `SPEC`-line join. Design, "Attribution,"
+  below, states the mechanism as R-A5 leaves it: one function, `claim_slice`,
+  no separate `claim_module_segment` and no `prefix` parameter. Decisions,
+  "`claim_slice` reads a claim's own module segment," records the two
+  rejected alternatives R-A5 names.
+- **B3.** The exact test is re-measured, not hand-typed. (a) There are six
+  library members, not five — `xtask` has a `src/lib.rs` and so a library
+  target (`Project::library_members`, `cargo-lid-rs/src/project.rs:116`),
+  and gets its own `xtask/docs/intent/conformance.md`. (b) Findings counts
+  only S1 and S2 *finding* lines; the first draft's own seed table counted
+  every printed line, including unjoinable ones — `claim`'s own 61 lines,
+  measured again, are all S2-op unjoinable (`lid-rs/src/lib.rs:163`'s own
+  companion-edge gap, Deferred item 12), zero of them findings. (c) is
+  dropped with B1's own two claims. The landing check is a recomputation
+  rule, not a fixed table (below).
+- **B4.** The seed documents are not part of the Phase 7 commit.
+  `integrity::outside_policy_clean` (`cargo-lid-rs/src/phase/integrity.rs:40-49`)
+  admits only each phase's own `staged_paths` plus `policy::tolerated_document_paths`
+  — every library member's `trace.md` and `shape.md`, and nothing else; a
+  freshly-written `conformance.md` is neither, and the stop would refuse
+  naming it. The five (now six) documents land as a separate product-owner
+  hand commit, `docs: seed conformance.md …`, after the Phase 7 commit and
+  before landing, generated and gated by hand with the branch build. This
+  change does not touch phase policy: admitting `conformance.md` into
+  `tolerated_document_paths`/`library_member_documents` is routed to the
+  later `phase`-slice change, in Deferred item 9 itself (above), not only
+  in this ruling's own restatement of it. N11 (Amendment 2026-09-25,
+  "Landing obligations," below) names the operational hazard this leaves
+  open in the meantime.
+- **B5.** `outcome_of` keeps its name and its own shape, so its existing
+  `.cargo/mutants.toml` exemption (`'conformance/mod\.rs.*\boutcome_of\b'`,
+  matching any mutant inside a function still named `outcome_of` regardless
+  of its body) still applies, and `report`'s own (`'conformance/mod\.rs.*\breport\b'`)
+  likewise. Only the pure flatten `outcome_of` already did inline —
+  `Outcome`'s four fields, built from a crate's own per-claim lines — is
+  extracted as a new, claimed, unit-testable `outcome_from`, which alone
+  calls the new `slice_counts_from` — `outcome_of` itself never calls
+  `slice_counts_from`. **N2 further constrains this: `outcome_of`'s own
+  signature does not change at all** (below).
+- **B6.** Two README sentences become false and are landing obligations
+  (below), not edited by this document itself. N10/A-1 make the replacement
+  text line-neutral, fully verbatim, column-aligned with its own table, and
+  free of a second false claim (that a gate step writes the document).
+
+**N2 (blocking, review round 3).** `outcome_of` already exists; widening its
+own return type is exactly the shape Decision "`conform_status`'s own
+signature is never widened; `combined_total` carries the sum instead"
+(above — round 6, item 7: cited by its real title, not "the earlier plan's
+own Shape row," and "above," not "below, history") already names as
+unsafe: `ShapeAgrees` matches a `## Shape` row's
+first cell against the function's **current** declared source, which
+nothing has touched before Phase 3, and a Phase-1 row stating a widened
+`outcome_of` signature was measured to fail `lld-check` outright. **Ruling:
+no existing function's signature changes.** `Outcome` itself gains a fifth
+field, `slice_counts: BTreeMap<String, usize>`, and the new `outcome_from`
+(never existed before, so no row conflicts with it) builds the whole
+widened struct, including the fold, by calling `slice_counts_from` itself.
+`outcome_of`'s own row and signature are **completely unchanged** by this
+amendment — `-> Result<Outcome, String>`, exactly as declared today; its
+own **body** does change (Behaviour, "`cargo lid-rs conform`," above, and
+Design, "Writing," below — round 6, item 7: the first was also marked
+"below," but it is at line 347, well above this point — state exactly how
+— a struct signature is not a function
+signature `ShapeAgrees` audits, and a changed function *body* is not a
+changed function *signature* either). `report` reads the count through
+`outcome.slice_counts`, no second return value.
+
+**B-1 (blocking, review round 4).** `Outcome` cannot gain
+`#[derive(Traceable)]` at Phase 2. Phase 2's own phase-check runs
+`[Check, ForcedEdits]` (`cargo-lid-rs/src/phase/mod.rs:1451`); `ForcedEdits`
+(`cargo-lid-rs/src/phase/policy.rs:1437-1484,1664`) admits only a fn rename
+and the one `pub mod spec;` insertion into `mod.rs` — a changed derive list
+on an existing struct is refused as "not a rename." Nothing needs the
+derive before Phase 3 either: `derive(Spec)` emits no compile-time subject
+reference for a `*`-signature verb (`lid-rs-macros/src/expand.rs:44-75`)
+— a claim naming `Outcome` as its subject compiles and registers whether or
+not `Outcome` is `Traceable` yet; only the derive macro's own subject
+*resolution*, which check 14/S2-noun read from the registry later, needs
+it, and that resolution happens at `cargo test`/`conform` time, well after
+Phase 3. **Ruling: `#[derive(Traceable)]` lands in the Phase 3 skeleton**,
+the same moment `TemplateVerdict`/`S1Gate`/`ActorJoin`/`Join` each gained it
+in the step-5/S1 amendments (Decisions, "`TemplateVerdict`/`S1Gate` derive
+`Traceable`," above) — Phase 2 writes the claim naming `Outcome` as its
+subject; Phase 3 makes `Outcome` a `Traceable` type for that claim to link.
+Fixed at Design, "Attribution" (an unrelated citation is corrected there
+too), and the Shape row for `Outcome` (below).
+
+**B-2 (blocking, review round 4).** The Decisions row "`outcome_of` keeps
+its own name…" (above — round 6, item 7: was "below") is rewritten to the N2 design — it previously said
+`outcome_of`'s signature changes and that `per_claim` is handed to both
+`outcome_from` and `slice_counts_from`, contradicting N2's own ruling
+(above), the Writing paragraph (below) and the Shape row for `report`
+(below). Every other Decisions/Shape row was re-grepped for "signature
+changes," "both," "widen" and `per_claim`; none but the ones this document
+itself corrects below said anything stale.
+
+**R-A5 (standing-ruling violation, review round 4; resolves what this
+document's own round-3 text called A-5).** `claim_module_segment`'s own
+`.map_or` form was adopted *because* the plainer `?`-chain measured flow —
+the standing ruling ("No classifier-steering," Decisions, above) forbids
+exactly that, "choosing a construct because of its effect on
+classification," whatever precedent the idiom otherwise has. **Ruling: drop
+the `prefix` parameter and the prefix re-check entirely, and fold the
+segment extraction into `claim_slice` itself — one function, not two.**
+Every claim `claim_slice` is ever called for has already passed
+`owned_by_crate(&claim.name, &prefix)` (`cargo-lid-rs/src/conformance/mod.rs:1157`)
+inside `outcome_of`; a crate's own module prefix holds no `::` of its own
+(`crate_module_prefix` replaces `-` with `_` and appends nothing), so the
+module segment is simply the name's own second `::`-separated component —
+`claim.name.split("::").nth(1)`. Re-checking the prefix inside attribution
+too would be a second copy of `owned_by_crate`'s own rule, a second place it
+can go stale — that redundancy, not a classification concern, is why the
+parameter is dropped. Design, "Attribution," below, states the folded
+function; Decisions, "`claim_slice` reads a claim's own module segment,"
+above (round 6, item 7: was "below"), records both rejected alternatives, with the real mechanical reason
+each is wrong, not merely "it measured flow" — **round 5, advisory 4:
+redundancy is the reason the `?`-chain-with-prefix form is withdrawn; the
+rule-V measurement below is an observation beside that reason, not the
+reason itself.** The form is redundant on the grounds above, and,
+independently, its own `&str` parameters also measured a rule-V finding,
+because `fails_f3` (`lid-rs-shape/src/rule.rs:120-127`) walks only
+`statement_calls`/`arguments_of` — the literal arguments passed to
+`.strip_prefix("::")` *inside* a chained method call's own receiver are
+never visited, only a call's own `.args` are (`arguments_of`'s own doc
+comment, `rule.rs:183-187`: "The receiver a method call is written on is no
+argument of it"), so nothing in that receiver chain ever disqualifies the
+call under F3, and the whole function satisfies F1-F6 by accident, not
+because it genuinely does no work. Deferred item 20 (above — round 6, item
+7: was "below") routes this as
+an observation to the shape slice: correctly classifying a chain whose
+receiver hides a string literal is `lid-rs-shape`'s own gap to close or
+accept, not this slice's to work around. The `.map_or` closure form is
+rejected on the ruling's own terms:
+it was adopted *after*, and *because of*, that measurement — exactly the
+reasoning the standing ruling forbids, however well the idiom otherwise
+matches `last_segment`'s own precedent. Every "not a construct picked for
+its classification" sentence that had defended the `.map_or` form is
+removed (Design, "Attribution;" the Shape row for `claim_slice`; the
+measurement history in "Phases (counts-doc)"; all below).
+
+The one remaining exit from `claim.name.split("::").nth(1)` — a name with
+no second `::`-separated segment at all — is unreachable for any claim this
+workspace's own registry emits today (every `CLAIM` line's own `name` is a
+fully-qualified path of at least three segments), but it is not left
+unclaimed: claim 9 (Phase 2, below) widens to cover it, folding such a
+claim into `(no slice)` the same way an unresolved segment already does,
+with its own validator constructing a `ClaimRow` named with no `::` at all
+directly (in-memory, the identical fixture style every other in-memory
+validator already uses).
+
+**The need.** Without a committed count there is nothing for the later
+`phase`-slice change (Deferred item 9) to compare against; this change
+exists to produce one (ruling Q4=A).
+
+**The design.**
+
+*Where.* Every library member gets `<crate>/docs/intent/conformance.md`
+(ruling 1). `document_path` mirrors `shape_report::document_path` exactly —
+`crate_root.join("docs").join("intent").join("conformance.md")` — and is
+`pub`, like `shape_report`'s own (A8): the later `phase`-slice change passes
+it to `policy::library_member_documents` (`cargo-lid-rs/src/phase/policy.rs:832`)
+the same way it already passes `shape_report::document_path`
+(`policy.rs:867`). Being `pub` and a leaf, it is marked `#[leaf]` — the one
+exception to "everything private except `run`" (Decision, "Visibility,"
+above, amended N4). `write_document` mirrors `shape_report::write_document`
+exactly, private, `Result<(), String>`, refusing by path. Neither is shared
+with `shape_report`'s own code (Decision, "`document_path`/`write_document`/
+`spelled` are this slice's own copies," above).
+
+*The count table.* `slice_counts_table` renders the header ruling 1 names,
+one row per slice. Findings is S1's findings plus S2's, folded per slice —
+the same sum `combined_total` already takes crate-wide (ruling 1). The Level
+column carries the workspace's single `conformance.level` on every row,
+never a level per slice (ruling 2; Deferred item 3): `spelled` mirrors
+`shape_report::spelled`'s own private match — `warn`/`deny`, never `Level`'s
+`Debug` output.
+
+*Attribution (B2′, its mechanism narrowed to one function by R-A5).* Every
+`CLAIM` line's own `name` field already carries the claim's full module
+path (`lid_rs::lid_rs_macros::spec::…`, `lid_rs_shape::spec::…`) — no
+widening of the dump or `ClaimRow` at all. `claim_slice(project, crate_root, claim)` reads `claim.name.split("::").nth(1)` — the name's own second
+`::`-separated component, the module segment a claim's registered path
+always carries right after its crate name, whether or not that segment
+names an intermediate module (`lid_rs_shape::spec::…`'s own segment is
+`spec` itself, a crate-root claim naming none) — then asks
+`layout::slice_owning(project, crate_root, &crate_root.join("src").join(segment))`
+what slice owns that candidate directory — the identical door
+`shape_report::slice_of_file` already opens for a finding's file, here fed
+a directory built from the segment rather than a file read from disk.
+`candidate_directory` (`cargo-lid-rs/src/layout/mod.rs:686-691`) takes the
+first path component under `src` (extension stripped), and
+`owner_of_candidate` resolves a companion directory to the slice it is the
+presence of, falling back to the crate's own crate-root slice where no
+slice claims the segment's name: `lid_rs::lid_rs_macros::spec::…` resolves
+to `lid-rs-macros` through the companion key; `lid_rs::claim::spec::…` to
+`claim`; `lid_rs_shape::spec::…` (segment `spec`, claimed by no slice)
+falls back to the crate-root slice `lid-rs-shape` — all three confirmed by
+the third review's own re-walk. There is no `prefix` parameter and no
+separate `claim_module_segment` function (R-A5, above): the crate-scope
+filter `owned_by_crate(&claim.name, &prefix)` (`outcome_of`'s own existing
+call, Behaviour, "The crate-scope filter," above) already guarantees every
+claim `claim_slice` sees carries that crate's own prefix as its name's
+first segment, so `claim_slice` itself never re-derives or re-checks it —
+it reads only the segment that follows. This reads a field the registry
+already emits in every `CLAIM` line and resolves it through `layout`'s own,
+single door — never a second implementation of name resolution, and no
+widening of `parse_dump_lines`/`ClaimRow` at all (N1: the `SPEC`-line join
+B2 proposed widened `parse_dump_lines`, which is exactly what made the
+gated claim `ALineOfNeitherKindIsIgnored` false and broke its validator
+`a_line_of_neither_kind_is_ignored` — its own fixture,
+`cargo-lid-rs/src/conformance/mod.rs:1558-1574`, already carries a `SPEC`
+line among the lines it asserts are ignored; B2′ leaves
+`parse_dump_lines`/`claim_row_of`/`ClaimRow` untouched, so that claim and
+its validator need no change at all).
+
+*Zero-seeding and `(no slice)` (N7, widened by R-A5).* `slice_counts_from`
+starts every slice `layout::slices_of(project, crate_root)` names for the
+crate at `0` (mirrors `shape_report::slice_table_of`'s own `own` map), then
+folds each claim's own `s1.len() + s2.len()` into `claim_slice`'s answer. A
+claim naming a slice the crate holds no document for — a companion,
+`claim`/`noun_assertion` in `lid-rs`'s own tree — still gets a row
+(`BTreeMap::entry` inserts it, the way `shape_report`'s own fold already
+does for a companion-owned finding). **A claim `claim_slice` answers `None`
+for is not dropped** (N7; R-A5 widens the case to two: a segment
+`layout::slice_owning` cannot place, or a name with no second segment at
+all): its own count folds into a reserved key, `"(no slice)"`, in the same
+map every ordinary slice's own count lives in — **not an exact mirror of
+`shape_report` (round 5, blocking 2):** `shape_report::slice_table_text`
+takes its own unattributed count as a plain, separate `usize` parameter,
+alongside the slice-rows list, never mixed into that list at all
+(`shape_report/spec.rs:530-535`, `UnattributedFindingsEndTheTableWithANoSliceRow`,
+and `:537-540`, `NoUnattributedFindingMeansNoNoSliceRow` — round 6, item 7:
+the second claim's own range corrected, it is not also 530-535); here, `(no slice)` is a key of
+the same `BTreeMap` every other slice's own count occupies, so
+`slice_counts_table` must filter it back out before rendering the ordinary
+rows — a filtering step `shape_report` never needs, since its own
+unattributed count was never in the collection to begin with. `no_slice_row`
+(A-8: its own extracted function, beside `row_line`) reads that one key out
+of the given counts by reference and renders it as a closing row, at the
+workspace level, only when it is above zero, never mutating the map
+`slice_counts_table` itself iterates for the ordinary rows — only the
+*closing-row* asymmetry (rendered last, only above zero) mirrors
+`shape_report::slice_table_text`'s own `(no slice)` row; the map-key
+representation and the filter it requires do not.
+
+*Determinism.* `conform`'s own print order is build-dependent — the same
+212 lines came out in a different order across two runs measured for this
+document (Decision, "No stable sort order, yet," amended above — round 6,
+item 7: was "below"; ruling 4).
+`finding_lines_section` and `uncounted_lines_section` each sort the
+already-formatted `Vec<String>` they are given before rendering, so two
+builds of the same tree write byte-identical documents.
+
+*Body (ruling 5; A-7 adds a routing claim beside the ordering one).*
+`document_text` renders, in order: the crate's header and generated notice;
+the count table; the counted finding lines — S1's and S2's, sorted, `- `-
+prefixed, the section empty where there are none; and, only where either
+exists, a blank line, a `## Not counted` heading, and the sorted, `- `-
+prefixed unjoinable and unmatchable lines. Two claims state this, not one
+(A-7): `S1AndS2LinesAreCountedUnjoinableAndUnmatchableAreNot` (routing —
+which of `Outcome`'s own four fields feed which of the document's two
+sections) and `TheFullDocumentOrderIsHeaderTableCountedThenUncounted`
+(the whole order, header through `## Not counted`, superseding this
+document's own narrower round-3 claim, "the uncounted section follows the
+counted findings after the count table," which named only two of the four
+sections). Both are cited on `document_text` (check 14 permits a
+validator naming either).
+
+*Writing (B1/B5/N2, and B-1 for `Outcome`'s own derive).* `outcome_of`
+keeps its name and its signature (N2): `-> Result<Outcome, String>`,
+unchanged. Its own **body** does change — the local `per_claim` it builds
+widens from today's real `Vec<PerClaimLines>` (`conformance/mod.rs:1155`,
+A-8: not `Vec<(ClaimRow, PerClaimLines)>`, which this document's own
+round-3 text wrongly called "exactly as before") to
+`Vec<(ClaimRow, PerClaimLines)>` — attribution needs the claim beside its
+own lines, so `outcome_of`'s own `.map()` closure now keeps the `ClaimRow`
+it already has in hand rather than discarding it — and its own trailing
+struct literal is replaced by one call, `outcome_from(project, &crate_.root, &per_claim)`. `outcome_from` alone builds the widened
+five-field `Outcome` — the same four `Vec<String>` fields `outcome_of`
+used to build inline, plus `slice_counts`, by calling `slice_counts_from`
+itself; `outcome_of` never calls `slice_counts_from` directly (B-2). As an
+existing function whose body text changes, `outcome_of` resets to
+`todo!()` at Phase 3 exactly like `report` (Phases, below; A-8: not
+"`report` alone"). `report`'s own per-crate loop prints exactly the four
+kinds of line it always has, passes its own `outcome` straight to
+`document_text` (round 5, advisory 10: `document_text` reads
+`outcome.slice_counts` itself now, so `report` never needs to extract it
+first — no second return value, and no second parameter naming the
+identical data), writes that answer for every crate through
+`write_document` before `conform_status` can refuse, then answers
+`conform_status` on `combined_total` as today. Neither `outcome_of`
+nor `report` gains a claim (B1/B5); both stay the claimless compositions
+"One claim, one deciding leaf" already lists.
+
+### The exact test
+
+The landing check (ruling 6) is a recomputation rule, not a fixed table
+(B3): a document's own Findings total, for a slice, equals `conform`'s own
+count of S1 and S2 *finding* lines for that slice — excluding every
+unjoinable and unmatchable line — and every row name is **a name
+`layout::slice_owning` can answer for a file under this crate's own `src`**,
+or the literal string `(no slice)` (N7, widened by R-A5 to cover a name
+with no second module segment too). Running `cargo run -p cargo-lid-rs -- conform` twice over the same tree must write byte-identical documents
+(determinism, above).
+
+**Measured by hand on `a2b053b`, with `claim_slice`/`slice_counts_from`/
+`outcome_from` built exactly as R-A5 designs them and reverted after
+measuring** (this section's own numbers, not asserted): 212 lines total,
+six library members (B3a), split counted (S1+S2 findings) and uncounted
+(S2-op unjoinable, and the shared S1/S2-noun `JoinOutcome::Unjoinable`
+wording) per slice — **numerically identical to every earlier round's own
+seed table**, since the name's own second segment and the slice
+`layout::slice_owning` resolves for it agree for every claim in this
+workspace today; no row differs, and no `(no slice)` row appears anywhere
+(every claim resolves) —
+
+`lid-rs/docs/intent/conformance.md` (nine slices; `claim`, `lid-rs-macros`
+and `noun_assertion` are companion rows, canonically named — B2′ — every one
+of their lines uncounted, the companion-edge gap, Deferred item 12):
+
+| Slice | Level | Findings |
+|---|---|---|
+| claim | warn | 0 |
+| graph | warn | 4 |
+| lid-rs-macros | warn | 0 |
+| noun_assertion | warn | 0 |
+| outcome | warn | 1 |
+| registry | warn | 2 |
+| trace | warn | 5 |
+| validate | warn | 9 |
+| vocab | warn | 3 |
+
+(89 further lines, all uncounted — 61 `claim`, 10 `lid-rs-macros`, 3
+`noun_assertion`, 8 `outcome`, 1 `registry`, 3 `validate`, 3 `vocab` — listed
+under `## Not counted`, not in this table.)
+
+`cargo-lid-rs/docs/intent/conformance.md` (eleven slices; five zero-seeded,
+including `conformance` itself — this change's own claims measured clean,
+below):
+
+| Slice | Level | Findings |
+|---|---|---|
+| cargo-lid-rs | warn | 0 |
+| catalog | warn | 12 |
+| coach | warn | 0 |
+| conformance | warn | 0 |
+| headless_canopy_agent | warn | 0 |
+| init | warn | 1 |
+| layout | warn | 1 |
+| lld_review | warn | 7 |
+| phase | warn | 32 |
+| shape_report | warn | 3 |
+| sync | warn | 0 |
+
+(6 further lines, all `layout`, uncounted — a `2 signatures, ambiguous` join
+— under `## Not counted`.)
+
+`lid-rs-shape/docs/intent/conformance.md` (crate-root only, nothing
+uncounted):
+
+| Slice | Level | Findings |
+|---|---|---|
+| lid-rs-shape | warn | 26 |
+
+`lid-rs-pipeline/docs/intent/conformance.md` (crate-root only):
+
+| Slice | Level | Findings |
+|---|---|---|
+| lid-rs-pipeline | warn | 10 |
+
+(1 further line, uncounted, under `## Not counted`.)
+
+`lid-rs-macros/docs/intent/conformance.md` (its dump is empty, so every
+slice it holds — including its own crate-root slice — is zero; demonstrates
+a wholly zero document is the ordinary case, not a fault):
+
+| Slice | Level | Findings |
+|---|---|---|
+| claim | warn | 0 |
+| lid-rs-macros | warn | 0 |
+| noun_assertion | warn | 0 |
+
+`xtask/docs/intent/conformance.md` (**B3a: `xtask` is the sixth library
+member**; its one claim, `EveryGateFixtureFailsItsGate`, is free — no actor,
+no subject, no template — so neither S1 nor S2 produces a line for it at
+all):
+
+| Slice | Level | Findings |
+|---|---|---|
+| xtask | warn | 0 |
+
+Findings totals, summed across all six crates above: 116 counted (24 lid-rs,
+56 cargo-lid-rs, 26 lid-rs-shape, 10 lid-rs-pipeline, 0 lid-rs-macros, 0
+xtask) and 96 uncounted (89 lid-rs, 6 cargo-lid-rs, 0 lid-rs-shape, 1
+lid-rs-pipeline, 0 lid-rs-macros, 0 xtask); 212 total, `conform`'s own
+current stdout total, over the same six crates `shape_report::crates_of`
+already names.
+
+**Every new claim measured conform-clean.** Twenty of the twenty-two
+claims below (Phase 2 — A-7 adds one to round 3's own twenty, and round 5's
+BLOCKING 2 adds a twenty-second, `TheNoSliceRowComesLastInTheCountTable`)
+link no `Traceable` subject at all (plain prose in the When-clause), so
+S2-noun's own empty-subject guard makes it a no-op for all twenty. **Two do
+have a real, linked subject:** `TheConformanceLevelColumnIsSpelledAsConfigured`
+links `Level` (`spelled`'s own parameter — already `Traceable`), and
+`S1AndS2LinesAreCountedUnjoinableAndUnmatchableAreNot` (A-7, rewritten
+round 5, BLOCKING 1, to a single `shall carry`) links `Outcome`
+(`document_text`'s own parameter — gains `#[derive(Traceable)]` at Phase 3,
+B-1, not Phase 2). Both subjects are among their own actor's parameter
+types, so S2-noun is **satisfied, not skipped** — a finding requires the
+subject to be **absent** from the actor's own parameters, which is not the
+case for either. Every claim below uses a verb whose lexicon signature is
+`*` — `be`, `carry`, `refuse` or `end` — never `return`/`reject`/`emit`/`log`,
+so S1 does not apply to any of them regardless of what its own implementer
+returns. Each names its own implementer as its `fn@` actor, and that
+implementer's own `#[implements]` cites it (Phase 3, below), so S2-op is
+satisfied for all twenty-two, once Phase 3 lands each citation.
+
+This is reasoning about the lexicon, not a measurement against a landed
+tree — Phase 3 has not run, so no `#[implements]` exists yet. Round 5's
+process check (round 6, item 5: this document records only its outcome,
+not a transcript — there is no "below the claim list" section for it; the
+check itself is a `cargo check`/`cargo run -- conform` pass, run each
+round against a throwaway `spec.rs` and reported to the product owner)
+makes it a real measurement instead of an inference: with all twenty-two
+claims written into a throwaway
+`spec.rs` and nothing else changed, `cargo check` compiles them cleanly
+(the double-`shall` in the old `S1AndS2LinesAreCountedUnjoinableAndUnmatchableAreNot`,
+BLOCKING 1's compile bug, is gone), and `cargo run -- conform` names every
+one of them individually, each with exactly one S2-op line reading that its
+actor cannot be joined against any in-crate implementer — expected, since
+`#[implements]` only lands at Phase 3. No per-claim line names an
+unrecognized claim, so the lexicon and lid-rs-macros accept every claim's
+wording as written below. What is *not* yet measured, and cannot be until
+Phase 3 actually lands each `#[implements]`, is `conformance`'s own row in
+the table above staying `0`; the S1/S2/S2-noun analysis above is the
+argument for why it will, not a report that it already does.
+
+### Claim disposition
+
+`report`/`outcome_of` carry no claim before this change and none after
+(B1/B5/N2) — both stay the claimless compositions Decision "One claim, one
+deciding leaf" already lists. Every existing claim about `run`'s argument
+rejection, `conform_status`'s three outcomes and `combined_total`'s sum
+stays true unchanged: `AnyArgumentIsRejectedByName`,
+`TheDenyThresholdCountsS1AndS2FindingsTogether`, `FindingsAtWarnNeverFailTheRun`,
+`FindingsAtDenyWithZeroTotalAnswerOk` and `FindingsAtDenyFailNamingTheCombinedTotal`
+all describe those three functions exactly as they stand. `parse_dump_lines`,
+`claim_row_in`, `claim_row_of`, `ClaimRow` and every claim already cited on
+them (`AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb`,
+`AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored`,
+`ALineOfNeitherKindIsIgnored`) are **completely untouched by this amendment**
+(B2′/N1) — no widened guard, no new field, nothing reworded. `claim_lines`/
+`s2_lines_for`/`s1_lines_for` and every claim already cited on them are
+likewise unchanged; `PerClaimLines`' own four fields are read by
+`outcome_from`/`slice_counts_from` exactly as `outcome_of` already read them
+inline.
+
+### Fixtures
+
+Every new function below is pure — parsing, resolving, and rendering
+already-parsed or already-read data, none of them calling `dump` (B5) — so
+each is driven by a fixture, never a mock. Two kinds:
+
+- **In-memory fixtures** (`spelled`, `slice_counts_table`, `row_line`,
+  `no_slice_row`, `finding_lines_section`, `uncounted_lines_section`,
+  `document_text`): literal strings, `ClaimRow`/`PerClaimLines` values built
+  by the test module's own `claim`/`s1_claim` helpers
+  (`cargo-lid-rs/src/conformance/mod.rs:1337`, unchanged by this amendment —
+  B2′/R-A5 add no field to `ClaimRow`), and `BTreeMap` literals — the
+  existing test module's own style, no filesystem, no process.
+- **Scratch-directory fixtures** (`write_document` — round 6, item 9: added
+  here, its own two tests write and refuse to write real files —
+  `claim_slice`, `slice_counts_from` and `outcome_from` — **A-3:
+  `outcome_from` moves here**, since it now calls `slice_counts_from`,
+  which calls `claim_slice`, which calls
+  `layout::slice_owning`/`layout::slices_of`, real directory reads through
+  a real `Project`): `layout::slice_owning`/`layout::slices_of` read a
+  companion crate's own key through the `Project`'s own metadata
+  (`project.metadata_of(name)`, reading `[package.metadata.lid_rs] companion`) — a `Project` built by hand with no metadata behind it cannot
+  answer a companion question at all; there is no `Project::load_graph_at`
+  in these fixtures at all, and no real `cargo metadata` subprocess either.
+  The model is `shape_report`'s own test module's `metadata`/`package_node`/
+  `project`/`project_of` helpers (`cargo-lid-rs/src/shape_report/mod.rs:830-870`)
+  together with `companion_workspace` (`:1158-1180`): `Project::from_json`
+  parses a **hand-written `cargo metadata`-shaped JSON string** — no
+  subprocess — naming each member's manifest directory, target kind and
+  `[package.metadata.lid_rs] companion`, while `write_at`
+  (`shape_report/mod.rs:916-919`) writes the **real files**
+  `layout::slice_owning` reads from disk (`lld.md`, `mod.rs`, a companion's
+  own presence file) under `scratch(name)`. **Round 5, advisory 9: every
+  one of these helpers is private to `shape_report`'s own `#[cfg(test)]`
+  test module (`cargo-lid-rs/src/shape_report/mod.rs:836-920, 1158-1180`) —
+  none is `pub`, so none is visible from `conformance`'s own test module,
+  and all are copied, not called in place.** This document adds six small
+  local helpers beside the test module's existing `claim`/`s1_claim`, each
+  copied verbatim from its own `shape_report` original, renamed only where
+  `conformance` already owns the name (no shared code between the two
+  slices' test modules, the same Decision as the production code above):
+  `scratch(name) -> PathBuf` (`shape_report/mod.rs:911-913`, itself a thin
+  wrapper on `crate::phase::fixture::scratch`, canonicalized),
+  `write_at(root, relative, content)` (`:916-920`),
+  `package_node(name, dir, kind, companion) -> String` (`:845-852`),
+  `metadata_of(root, packages, shape) -> String` (`:856-865`, always called
+  here with `shape: None` — this slice reads no
+  `[workspace.metadata.lid_rs] shape` node),
+  `project_of(root, packages) -> Project` (`:873-875`), and
+  `companion_fixture(name) -> (PathBuf, Project)` mirroring
+  `companion_workspace` (`:1158-1180`) exactly — a two-member scratch
+  workspace, one library crate (`host`) holding two module slices (`zeta`,
+  `mid`) and a companion presence directory, one proc-macro crate
+  (`host-macros`) naming `host` as its companion. `metadata`/`project`
+  (`shape_report/mod.rs:836-840, 868-870`), `shape_report`'s own two
+  shape-node-carrying wrappers, are not copied — this slice never needs a
+  `shape` node. There is no `tempfile` dependency anywhere in this design.
+  **Round 6, item 9: `write_document`'s own two tests (Phase 5, below) also
+  touch the filesystem and belong in this bullet, not the in-memory one
+  above — they need no seventh helper:** both drive `write_document`
+  through `scratch(name)` alone, one writing an ordinary root and reading
+  the file back through `write_at`'s own sibling read, the other pointing
+  `crate_root` at a path `write_at` has already written a *file* onto, so
+  `fs::create_dir_all("docs/intent")` underneath it fails for a real,
+  reproducible reason, not a fabricated one.
+
+The test module's own doc comment
+(`cargo-lid-rs/src/conformance/mod.rs:1230-1233`, "Nothing here spawns a
+process or touches the filesystem") becomes false the moment `claim_slice`/
+`slice_counts_from`/`outcome_from`'s own validators land (A-3: three
+functions, not two); Phase 5 rewords it to name all three scratch-directory
+fixtures as the exception, the same edit that lands their own tests.
+
+### Phase 2: exact text
+
+Every item below is `pub`, so `missing_docs` (denied, `Cargo.toml:30`) needs
+a doc comment on each. `Outcome` does **not** gain `#[derive(Traceable)]`
+here (B-1): Phase 2 may only add `#[derive(Spec)]` structs to `spec.rs` and
+the one forced `pub mod spec;` edit to `mod.rs` — a changed derive list on
+an existing struct is refused by `ForcedEdits` as "not a rename." The
+derive lands in the Phase 3 skeleton instead (Phases, below).
+
+```rust,ignore
+// cargo-lid-rs/src/conformance/spec.rs, appended by Phase 2:
+
+/// When [`document_path`](fn@crate::conformance::document_path) is given a
+/// crate root, the path it answers shall be `docs/intent/conformance.md`
+/// under that root.
+#[derive(Spec)]
+pub struct TheDocumentIsDocsIntentConformanceMdUnderTheCrateRoot;
+
+/// When [`write_document`](fn@crate::conformance::write_document) is given a
+/// crate root and a document's text, the file at that root's
+/// `docs/intent/conformance.md` shall be that text, its `docs/intent`
+/// directory created where it does not exist.
+#[derive(Spec)]
+pub struct WritingTheConformanceDocumentCreatesItsDirectoryOnDemand;
+
+/// When [`write_document`](fn@crate::conformance::write_document) cannot
+/// write a crate's document, it shall refuse, naming the path it could not
+/// write.
+#[derive(Spec)]
+pub struct AFailedConformanceWriteIsRefusedNamingThePath;
+
+/// When [`claim_slice`](fn@crate::conformance::claim_slice) is given a
+/// claim, the slice name it answers shall be
+/// [`layout::slice_owning`](fn@crate::layout::slice_owning)'s own answer for
+/// the crate-root-relative `src/<segment>` directory named by the claim's
+/// own name's second `::`-separated segment — the segment right after the
+/// crate name, present whether or not it names an intermediate module
+/// (`spec` itself is one such segment, for a crate-root claim).
+#[derive(Spec)]
+pub struct TheClaimsModuleSegmentDeterminesItsSlice;
+
+/// When [`spelled`](fn@crate::conformance::spelled) renders a
+/// [`Level`](crate::conformance::Level) for the count table's `Level`
+/// column, the word it writes shall be `warn` for
+/// [`Level::Warn`](crate::conformance::Level::Warn) and `deny` for
+/// [`Level::Deny`](crate::conformance::Level::Deny), as the configuration
+/// spells them.
+#[derive(Spec)]
+pub struct TheConformanceLevelColumnIsSpelledAsConfigured;
+
+/// When [`slice_counts_from`](fn@crate::conformance::slice_counts_from)
+/// builds a crate's counts, they shall carry an entry at `0` for every slice
+/// [`layout::slices_of`](fn@crate::layout::slices_of) answers for that
+/// crate, a slice holding no claim included.
+#[derive(Spec)]
+pub struct EveryLayoutSliceHasAConformanceCountStartingAtZero;
+
+/// When [`slice_counts_from`](fn@crate::conformance::slice_counts_from)
+/// folds one claim's own lines into its slice's count, the amount it adds
+/// shall be that claim's S1 findings and its S2 findings, together.
+#[derive(Spec)]
+pub struct ASlicesConformanceCountIsItsClaimsS1AndS2FindingsTogether;
+
+/// When [`slice_counts_from`](fn@crate::conformance::slice_counts_from) is
+/// given a claim whose own [`claim_slice`](fn@crate::conformance::claim_slice)
+/// answer names a slice [`layout::slices_of`](fn@crate::layout::slices_of)
+/// does not answer for the crate, the counts it builds shall carry an entry
+/// for that slice too.
+#[derive(Spec)]
+pub struct AClaimNamingASliceTheCrateHoldsNoDocumentForStillGetsACount;
+
+/// When [`slice_counts_from`](fn@crate::conformance::slice_counts_from) is
+/// given a claim whose own name yields no second `::`-separated segment, or
+/// whose own [`claim_slice`](fn@crate::conformance::claim_slice) answer is
+/// `None`, the counts it builds shall carry that claim's own S1 and S2
+/// findings under the key `(no slice)`.
+#[derive(Spec)]
+pub struct AClaimAttributedToNoSliceFoldsIntoTheNoSliceCount;
+
+/// When [`slice_counts_table`](fn@crate::conformance::slice_counts_table)
+/// renders counts, the text it returns shall carry the rows
+/// `| Slice | Level | Findings |` and `|---|---|---|`, then one row
+/// `| <slice> | <level> | <n> |` per entry of the given counts other than
+/// `(no slice)`, every row naming the same given level, before anything
+/// [`no_slice_row`](fn@crate::conformance::no_slice_row) may add.
+#[derive(Spec)]
+pub struct TheConformanceCountTableHasOneRowPerSliceAtTheGivenLevel;
+
+/// When [`slice_counts_table`](fn@crate::conformance::slice_counts_table)
+/// renders counts, [`no_slice_row`](fn@crate::conformance::no_slice_row)'s
+/// own answer, wherever it is not empty, shall end the text it returns,
+/// after every ordinary row.
+#[derive(Spec)]
+pub struct TheNoSliceRowComesLastInTheCountTable;
+
+/// When [`no_slice_row`](fn@crate::conformance::no_slice_row) is given
+/// counts whose `(no slice)` entry is above zero, the row it answers shall
+/// carry that count, naming `(no slice)` at the given level.
+#[derive(Spec)]
+pub struct TheNoSliceRowCarriesItsCountAboveZero;
+
+/// When [`no_slice_row`](fn@crate::conformance::no_slice_row) is given
+/// counts holding no `(no slice)` entry, or one at `0`, the text it answers
+/// shall be empty.
+#[derive(Spec)]
+pub struct NoUnattributedClaimMeansNoNoSliceRow;
+
+/// When [`finding_lines_section`](fn@crate::conformance::finding_lines_section)
+/// is given a crate's own S1 and S2 finding lines, the text it answers shall
+/// be one blank line followed by one line per finding in sorted order, each
+/// unchanged and prefixed with `- `.
+#[derive(Spec)]
+pub struct TheFindingLinesSectionIsABlankLineThenEachSortedLineDashPrefixed;
+
+/// When [`finding_lines_section`](fn@crate::conformance::finding_lines_section)
+/// is given no finding line, the text it answers shall be empty.
+#[derive(Spec)]
+pub struct ADocumentWithNoCountedFindingHasNoFindingSection;
+
+/// When [`uncounted_lines_section`](fn@crate::conformance::uncounted_lines_section)
+/// is given a crate's own unjoinable and unmatchable lines, the text it
+/// answers shall be a blank line, the heading `## Not counted`, a blank
+/// line, then one line per given line in sorted order, each unchanged and
+/// prefixed with `- `.
+#[derive(Spec)]
+pub struct UncountedLinesFollowUnderTheirOwnHeadingSorted;
+
+/// When [`uncounted_lines_section`](fn@crate::conformance::uncounted_lines_section)
+/// is given no unjoinable or unmatchable line, the text it answers shall be
+/// empty.
+#[derive(Spec)]
+pub struct NoUncountedLineMeansNoUncountedHeading;
+
+/// When [`document_text`](fn@crate::conformance::document_text) renders the
+/// document for a crate named `<crate name>`, its first line shall be `#
+/// Conformance findings — <crate name>`, followed by a blank line, then the
+/// line ```Generated by `cargo lid-rs conform`; do not edit.``` and a second
+/// blank line.
+#[derive(Spec)]
+pub struct TheConformanceDocumentOpensWithTheCratesHeaderAndTheGeneratedNotice;
+
+/// When [`document_text`](fn@crate::conformance::document_text) renders a
+/// document, the text it answers shall carry, in order: the header and
+/// generated notice; the count table; the counted finding lines, where
+/// there are any; and, only where an unjoinable or unmatchable line exists,
+/// the `## Not counted` heading and its own lines — never interleaved, and
+/// never out of this order.
+#[derive(Spec)]
+pub struct TheFullDocumentOrderIsHeaderTableCountedThenUncounted;
+
+/// When [`document_text`](fn@crate::conformance::document_text) renders an
+/// [`Outcome`](crate::conformance::Outcome), it shall carry each of its four
+/// kinds of line in exactly one of its two sections: S1 and S2 in the
+/// counted section, unjoinable and unmatchable in `## Not counted`.
+#[derive(Spec)]
+pub struct S1AndS2LinesAreCountedUnjoinableAndUnmatchableAreNot;
+
+/// When [`document_text`](fn@crate::conformance::document_text) renders a
+/// document, the text it answers shall end in exactly one newline, with no
+/// blank line after its last line.
+#[derive(Spec)]
+pub struct TheConformanceDocumentEndsInExactlyOneNewline;
+
+/// When [`outcome_from`](fn@crate::conformance::outcome_from) is given a
+/// crate's own claims paired with their lines, the
+/// [`Outcome`](crate::conformance::Outcome) it answers shall carry every
+/// claim's own S1 findings, S2 findings, unjoinable lines and unmatchable
+/// lines, flattened across all of them, each in claim order, and its own
+/// [`slice_counts_from`](fn@crate::conformance::slice_counts_from) answer
+/// as its own `slice_counts`.
+#[derive(Spec)]
+pub struct TheOutcomeIsThePerClaimLinesFlattenedAcrossEveryClaim;
+```
+
+### Phases
+
+`conform` carries no `#[implements]`/`#[validates]` on any phase-check's own
+path — `grep -rn conform cargo-lid-rs/src/phase/` matches only this LLD's
+own three references to it and no `.rs` file (confirmed, review round 3
+and 4) — so nothing here can redden a check the gate already runs.
+
+**1 (this amendment) → 2 (derive claims) → 3 (layer-0 skeleton) → 5
+(failing-first tests) → 7 (gate, commit). No Phase 4:** every function this
+amendment touches is either brand new (nothing existed to descend into a
+second time) or, for `outcome_of` and `report` (A2, below — **A-8: both,
+never "`report` alone"**), reset uniformly with everything else.
+
+1. **Phase 1.** This section.
+2. **Phase 2.** The twenty-two claims above, in
+   `cargo-lid-rs/src/conformance/spec.rs`. The module's own `//!` doc
+   comment (lines 1-27) gains one sentence: "and the committed per-slice
+   count document." `ClaimRow` is untouched (B2′/N1/R-A5): no new field, no
+   new parameter threaded through it.
+3. **Phase 3. Layer-0 skeleton, one commit.**
+   - `Outcome` gains its fifth field,
+     `slice_counts: BTreeMap<String, usize>` (round 5, advisory 5:
+     scheduled explicitly, beside the derive below, not left implicit),
+     and `#[derive(Traceable)]` here (B-1) — not at Phase 2 — since one
+     claim above links it as a subject and Phase 3, unlike Phase 2, is not
+     restricted to `ForcedEdits`.
+   - New: `document_path` (`#[leaf]`, `pub`), `write_document`,
+     `claim_slice` (R-A5: one function, no `claim_module_segment`, no
+     `prefix` parameter), `spelled`, `slice_counts_from`,
+     `slice_counts_table`, `row_line`, `no_slice_row` (A-8: both extracted,
+     mirroring `shape_report::row_line`/`no_slice_row` exactly),
+     `finding_lines_section`, `uncounted_lines_section`, `document_text`,
+     `outcome_from` — twelve new functions (A-8, recounted: round 3's own
+     eleven, less one for folding `claim_module_segment` into `claim_slice`,
+     plus two for extracting both `row_line` and `no_slice_row` out of
+     `slice_counts_table`). Each gets a `todo!()` body
+     naming its own parameters in the panic message, in the step-6b form
+     (`let _ = (params, …); todo!("…")`), measured shape-clean in both that
+     form and its real body (Shape, below) — including `document_path`
+     itself, whose `#[leaf]` mark and step-6b body were measured together,
+     not assumed; and `claim_slice`, whose real body was written in its
+     single, plainest form — `let segment = claim.name.split("::").nth(1)?; layout::slice_owning(project, crate_root, &crate_root.join("src").join(segment))`
+     — never reshaped for its own classification (R-A5, above; Decisions,
+     "`claim_slice` reads a claim's own module segment," above — round 6,
+     item 7: was "below").
+   - **N5/R-A5: `parse_dump_lines`, `claim_row_in`, `claim_row_of` and
+     `ClaimRow` are untouched by this amendment and are not reset to
+     `todo!()` at all** — A2's own "no exception" rule (below) covers every
+     **changed** body, and none of these four is changed by this amendment.
+   - **A2: no exception for `outcome_of`/`report`; both reset (A-8).**
+     `outcome_of`'s own body changes (Design, "Writing," above: its local
+     `per_claim` widens from `Vec<PerClaimLines>` to
+     `Vec<(ClaimRow, PerClaimLines)>`, and its trailing struct literal
+     becomes one call to `outcome_from`) and resets to `todo!()` at Phase 3
+     like `report`, the uniform convention this document's own S1 amendment
+     already established (Decisions, "S1, supersedes R5/V3," above).
+     `outcome_of`'s own signature is **unchanged** (N2): `-> Result<Outcome, String>`, exactly as declared today; `report`'s is unchanged too.
+   - `cargo check --all-targets` and `cargo lid-rs shape` both pass at this
+     phase's own exit (the Phase 3 exit check "Phase plan," above).
+4. **No Phase 4.**
+5. **Phase 5. Failing-first tests.** Every one of the twenty-two claims is
+   red through its own `todo!()`, on its own path. **Round 5, advisory 3:**
+   the count of new `#[cfg(test)] mod tests` fns is not the claim count —
+   one fn below validates two claims (the order claim and the routing
+   claim; check 14 lets a test cite several, named for either) — so
+   twenty-two claims are validated by exactly **twenty-one** new fns,
+   listed below in full:
+   - `the_document_is_docs_intent_conformance_md_under_the_crate_root` —
+     `document_path(Path::new("/ws/lid-rs-shape"))` equals
+     `/ws/lid-rs-shape/docs/intent/conformance.md`.
+   - `writing_the_conformance_document_creates_its_directory_on_demand` /
+     `a_failed_conformance_write_is_refused_naming_the_path` — a
+     `scratch(name)`-based fixture (round 6, item 9: named the real helper,
+     not the nonexistent `scratch_crate`): the first writes into a crate
+     root whose `docs/intent` does not yet exist and reads the file back;
+     the second points `crate_root` at a path that cannot hold a directory
+     and asserts the refusal names it.
+   - `the_claims_module_segment_determines_its_slice` — **A-6: states each
+     case's own `crate_root`, matching the `companion_fixture` (Fixtures,
+     above) it runs against:** a claim named `"host::host_macros::spec::Foo"`,
+     called with `crate_root = <root>/host`, resolves to `"host-macros"`
+     through the companion key; one named `"host::zeta::spec::Bar"`, same
+     `crate_root`, resolves to `"zeta"`; one named `"host_macros::spec::Baz"`
+     (a crate-root claim — its own second segment, `spec`, names no
+     intermediate module, A-6's own correction), called with
+     `crate_root = <root>/host-macros`, resolves to `"host-macros"` through
+     the fallback (`owner_of_candidate`'s own crate-root answer for a
+     segment no slice of `host-macros` itself claims). Kills a mutant that
+     reads the wrong segment or skips the `layout` resolution.
+   - `the_conformance_level_column_is_spelled_as_configured` —
+     `[spelled(Level::Warn), spelled(Level::Deny)]` equals `["warn", "deny"]`.
+   - `every_layout_slice_has_a_conformance_count_starting_at_zero` /
+     `a_claim_naming_a_slice_the_crate_holds_no_document_for_still_gets_a_count`
+     — the `companion_fixture`: `slice_counts_from` with an empty
+     `per_claim` answers `zeta`/`mid` (its two module slices) at `0`; one
+     claim naming `host_macros`'s own companion module gains a third row
+     at its own count, `zeta`/`mid` still `0`.
+   - `a_slices_conformance_count_is_its_claims_s1_and_s2_findings_together`
+     — **A-2: the same slice also carries one unjoinable and one unmatchable
+     line, and the assertion stays `3`** — a fold that counted all four
+     `PerClaimLines` fields, not only `s1`/`s2`, would answer `5` and fail
+     this fixture, where the round-3 fixture (two fields only) could not
+     have caught it.
+   - `a_claim_attributed_to_no_slice_folds_into_the_no_slice_count` —
+     **R-A5 widens this to two cases:** a claim named outside any module
+     `layout::slice_owning` can resolve (e.g. `"host::spec::Foo"` in a
+     fixture with no crate-root slice of that name) folds its own count
+     under `"(no slice)"`; and a `ClaimRow` named with no `::` at all
+     (`"onlyoneword"`, directly constructed) does too — **round 5, advisory
+     9: this test still runs inside the `companion_fixture` scratch
+     `Project`**, since `slice_counts_from` itself unconditionally calls
+     `layout::slices_of` to zero-seed the map before folding any claim in;
+     only this one row's own `claim_slice` call never reaches
+     `layout::slice_owning`, not the fixture as a whole. Neither case is
+     dropped.
+   - `the_conformance_count_table_has_one_row_per_slice_at_the_given_level`
+     — `slice_counts_table` over `{"catalog": 2, "phase": 0}` at
+     `Level::Deny` equals the literal **four**-line table (header, separator,
+     one row each — round 5, blocking 2: this fixture's own table is four
+     lines, not three) with both data rows at `deny`. (Round 6, item 2:
+     this fixture holds no `(no slice)` key, so it can assert nothing
+     about a `(no slice)` row — dropped the vacuous "neither named
+     `(no slice)`" clause. That fact is `the_no_slice_row_comes_last_in_the_count_table`'s
+     own fixture (b), below: `{"(no slice)": 0, "catalog": 2}` answers no
+     row naming `(no slice)` at all.)
+   - `the_no_slice_row_comes_last_in_the_count_table` (round 5, blocking 2:
+     new, cited on `slice_counts_table`) — two fixtures: over
+     `{"(no slice)": 3, "catalog": 2, "phase": 0}` at any level,
+     `slice_counts_table`'s own answer names `(no slice)` exactly once, as
+     its last row, with `3`; over `{"(no slice)": 0, "catalog": 2}`, no row
+     names `(no slice)` at all.
+   - `the_no_slice_row_carries_its_count_above_zero` (round 5, blocking 2:
+     renamed from `the_no_slice_row_ends_the_table_above_zero` — the claim
+     it validates no longer states a table position, only the row's own
+     content; round 6, item 8: renamed again, from
+     `the_no_slice_row_carries_its_count_only_above_zero` — its sentence
+     states only the above-zero case, and "only" is
+     `no_unattributed_claim_means_no_no_slice_row`'s own fact, not this
+     one's) — **its own fixture holds an ordinary entry beside `(no
+     slice)`, at `Level::Deny`:** `no_slice_row` over `{"catalog": 2,
+     "(no slice)": 3}` at `Level::Deny` answers one row naming `(no
+     slice)` with `3`, spelling `deny` in it (round 6, item 1: run at
+     `Deny`, not `Warn`, so a body that hard-codes `warn` or otherwise
+     ignores its own `level` parameter fails). A body that summed the map
+     (`2 + 3 = 5`) fails this fixture too, but **a body that read the
+     map's first entry would not** (round 6, item 1: the stated reason
+     above was false) — `BTreeMap` sorts `"(no slice)"` (`0x28`) before
+     every ordinary slice name, so `.iter().next()` already answers
+     `("(no slice)", 3)` here, passing by coincidence, not because it read
+     the reserved key. That bug is instead caught by
+     `no_unattributed_claim_means_no_no_slice_row`'s own `{"catalog": 2}`
+     fixture below, where `"(no slice)"` is absent and the correct answer
+     is `""`: a first-entry body answers a `catalog` row instead, and
+     fails there.
+   - `no_unattributed_claim_means_no_no_slice_row` — **its own fixture holds
+     an ordinary entry too:** `no_slice_row` over `{"catalog": 2}` answers
+     `""`; over `{"(no slice)": 0}` (no ordinary entry) also answers `""`.
+   - `the_finding_lines_section_is_a_blank_line_then_each_sorted_line_dash_prefixed` /
+     `a_document_with_no_counted_finding_has_no_finding_section` —
+     `finding_lines_section(vec!["b: S2-op: …".into(), "a: S1: …".into()])`
+     equals `"\n- a: S1: …\n- b: S2-op: …\n"` (sorted, not input order); the
+     empty vector answers `""`.
+   - `uncounted_lines_follow_under_their_own_heading_sorted` /
+     `no_uncounted_line_means_no_uncounted_heading` — the same two fixtures
+     through `uncounted_lines_section`.
+   - `the_conformance_document_opens_with_the_crates_header_and_the_generated_notice`
+     / `the_conformance_document_ends_in_exactly_one_newline` —
+     `document_text("demo", Level::Warn, &Outcome::default())`'s first four lines equal the header/blank/
+     notice/blank sequence; the whole answer's last two characters are
+     `"|\n"`, never `"|\n\n"`.
+   - `the_full_document_order_is_header_table_counted_then_uncounted` —
+     **A-7, round 5 advisory 3: one fn, carrying this one name, validates
+     both `TheFullDocumentOrderIsHeaderTableCountedThenUncounted` (the order
+     claim) and `S1AndS2LinesAreCountedUnjoinableAndUnmatchableAreNot` (the
+     routing claim)** (check 14: a test may cite several, named for
+     either — this one is named for the order claim, not a second,
+     `s1_and_s2_lines_are_counted_unjoinable_and_unmatchable_are_not` fn),
+     an `Outcome` with one line in each of its four `Vec<String>` fields
+     and, for its fifth field (round 6, item 6: stated explicitly —
+     `Outcome` has five fields, and the other four alone leave
+     `slice_counts` unstated), `slice_counts` holding one entry,
+     `{"catalog": 1}`, so `slice_counts_table`'s own row in the answer is
+     real, not an empty table: `document_text`'s answer has the header and
+     count table first; both the `s1` and the `s2` line's own `- ` text next, strictly
+     before `## Not counted`; both the `unjoinable` and the `unmatchable`
+     line's own text strictly after it, and nothing of either kind on the
+     wrong side. `TheFindingLinesSectionIsABlankLineThenEachSortedLineDashPrefixed`
+     (round 5, advisory 2: renamed) stays about `finding_lines_section`'s own
+     sort alone (A-7): `finding_lines_section` never itself sees the count
+     table, so it cannot state anything about ordering relative to it.
+   - `the_outcome_is_the_per_claim_lines_flattened_across_every_claim` —
+     **the fold fixture carries all four fields per claim**, not only
+     `s1`/`s2`: two claims, each with one line in each of `s1`, `s2`,
+     `unjoinable` and `unmatchable`, in the `companion_fixture` (**A-3: a
+     real, named `Project`, not an in-memory value** — `outcome_from` now
+     calls `slice_counts_from`): `outcome_from`'s answer carries both
+     claims' own lines in each of `Outcome`'s four `Vec<String>` fields, in
+     claim order, none dropped or duplicated, **and its own `slice_counts`
+     equal to `slice_counts_from`'s own answer over the identical input**
+     (A-3: the validator asserts `slice_counts` too, not only the four
+     `Vec<String>` fields).
+6. **Phase 6.** The phase-7 agent's own seat (no separate hand commit — "No
+   Phase 6 under the agents," workspace memory).
+7. **Phase 7.** Implement every leaf and dispatcher above the two-fixture
+   way its own Phase 5 validator already specifies. The seat ends its
+   implement turn with a `READY:` line, not the commit line: **B4** — the
+   Phase 7 stop hook's own `integrity::outside_policy_clean` admits only
+   each phase's own staged paths plus every library member's `trace.md` and
+   `shape.md`; a freshly-written `conformance.md` is neither, and would be
+   refused as changed outside the staged set. The PO does **not** run
+   `conform` before this commit. **N3: the PO also runs `cargo run -p cargo-lid-rs -- shape` once at this phase's own exit (already required,
+   Phase 3 exit check) and again immediately before resuming the seat for
+   its commit turn** — `document_path`'s own `#[leaf]`/`pub` mark moves
+   `cargo-lid-rs`'s own Pinned-table row (**A-8: `| conformance | 0 |`
+   already exists at `cargo-lid-rs/docs/intent/shape.md:427`, so this is
+   `0`→`1`, not absent→`1`**); nothing ratchets the Pinned table
+   (`shape_slice_rows`/`free_mark_rises` read only the Findings table,
+   `phase/mod.rs` ~1886-2007), but a stale `shape.md` left over from before
+   Phase 3's own skeleton would still make the gate's own `Step::Shape`
+   regenerate it mid-gate and **rekey the job** ("Gate rewriting shape.md
+   rekeys the job," workspace memory) — running `shape` by hand first keeps
+   the committed `shape.md` current going into the gate, so `Step::Shape`
+   finds nothing to rewrite. The seat's own gate runs and commits Phases
+   2-7's code alone. Only *after* that commit does the PO run `cargo run -p cargo-lid-rs -- conform` over the worktree — **A-8/Behaviour, below: this
+   writes six tracked files** — `git add`s the six new
+   `docs/intent/conformance.md` files, diffs the written tables against
+   this section's own exact-test tables above (Owner ruling 6: this is the
+   seeding, not merely a smoke check), then makes a **separate** hand
+   commit, `docs: seed conformance.md with the branch build's own counts (Owner ruling 6)` — gated by hand (`cargo lid-rs phase-check 7` a second
+   time confirms nothing else moved). This change does not touch
+   `phase::policy`/`phase::integrity` to admit `conformance.md` into the
+   staged or tolerated set — that is the later `phase`-slice change's own
+   concern (Deferred item 9, above; N11, Landing obligations, below, adds
+   the operational hazard this leaves in the meantime).
+
+### Landing obligations (counts-doc)
+
+**B6/N10/A-1.** Three README hunks describe a state this change ends; each
+is a PO `docs:` commit at landing, line-neutral per hunk — the same
+physical line count before and after, so nothing else in the file shifts.
+Every hunk below keeps the identical `([§11.x](url))` bracketed links the
+original text already carries — plain inline markdown links with an
+explicit URL, never a bare `[Name]` rustdoc would try to resolve as an
+intra-doc link; confirmed by running `RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc -q --no-deps --document-private-items -p cargo-lid-rs` after drafting them here (N12,
+exit code reported with this document's own finish checks). Every code span
+below stays on one line, save one: README's own `cargo`/`test` span (the
+**second** hunk's own last line, not the third — round 5, blocking 3
+corrects this document's own earlier mislabel) is left split exactly where
+the real, untouched `README.md:1905` already splits it — an attempt to
+rejoin it inside the hunk (this document's own round-4 text) left a
+duplicated, stray `` test`'s `` where the untouched line 1905 begins, since
+that hunk's own declared range stops at 1904 and never touches 1905 at all;
+a markdown code span may legitimately carry a line break within it, so
+nothing here needed rejoining in the first place.
+
+`README.md:1270-1276` (7 lines), replace with:
+
+```text
+**`[workspace.metadata.lid_rs]`** — LID-rs's own knobs, read by the tool. The
+`level` knobs are ramps: a brownfield crate starts at `warn` and flips to
+`deny` when a slice's count has been zero for a while
+([§3.7](https://bradvoth.github.io/lid-rs/spec/mapping.html)). The shape
+ramp's counts are committed in each crate's own `docs/intent/shape.md`, a
+sibling of `trace.md` ([§11.2](https://bradvoth.github.io/lid-rs/spec/layout.html)).
+Conformance's own counts are committed the same way, at `docs/intent/conformance.md`; runtime has no committed ledger yet.
+```
+
+`README.md:1897-1904` (8 lines; round 5, blocking 3: read against the real
+`README.md:1895-1906` — real line 1904 ends mid-span, `` `cargo ``, and the
+untouched real line 1905 begins `` test`'s output is… ``, closing it; this
+hunk leaves 1905 untouched, so its own last line must end at the identical
+point, or the closing `` test`'s `` on 1905 duplicates what this hunk
+already closed — the round-4 text closed the span early, on this hunk's own
+last line, and so left a stray, duplicated `` test`'s `` where 1905 begins;
+fixed by ending this hunk's own last line exactly where 1904 does), replace
+with:
+
+```text
+row as its validators. There is no shape section and no conformance section
+inside `trace.md` itself. Shape's counts are committed instead, one document
+per crate at `docs/intent/shape.md` ([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)),
+written by `cargo lid-rs shape` because `lid-rs` cannot depend on
+`lid-rs-shape` without a cyclic package edge through `intent_graph!()`'s own
+emission. Conformance's own counts are committed the same way, one document
+per crate at `docs/intent/conformance.md`, written by `cargo lid-rs conform`;
+it still has no ratchet step reading that document back. And `cargo
+```
+
+`README.md:1802` (1 line — N10's "extend an existing entry": the layout
+tree already has one row for `shape.md`; widen its own first column rather
+than add a second row; **round 5, advisory 7: aligned to column 32, counted
+directly off the real, untouched rows at `README.md:1799-1801` (`hld.md`/
+`lexicon.toml`/`trace.md`, each with its own description starting at that
+column) — round 4's own "column 31" was uncounted. Kept true for `shape.md`
+and not claimed for `conformance.md`: `shape.md` really is regenerated by
+the Phase 7 gate's own `Step::Shape`; no gate step runs `conform` (Deferred
+item 9), so `conformance.md` is only ever written by hand, by
+`cargo lid-rs conform`**), replace with:
+
+```text
+    shape.md, conformance.md   generated per crate, committed; shape.md regenerated by the Phase 7 gate, conformance.md written by `cargo lid-rs conform` (§11.2)
+```
+
+All three hunks are PO `docs:` commits, not part of this change's own
+Phase 7 (B4) — the phase agent's own path policy has no reason to touch
+`README.md`.
+
+**N11 (operational hazard).** Until the later `phase`-slice change adds
+`docs/intent/conformance.md` to `policy::tolerated_document_paths`, a hand
+`cargo lid-rs conform` run — the one this section's own Phase 7 item
+prescribes — leaves six tracked files changed in the working tree. If that
+run is left in place, **another branch's own next Phase 7 stop is refused**
+the identical way a freshly-written `conformance.md` would be refused
+inside this change's own Phase 7 (`integrity::outside_policy_clean`,
+above) — the hazard is not unique to this branch, it is live in any
+worktree the moment one hand `conform` run's own output is left
+uncommitted and un-reverted. The PO reverts them with `git checkout -- '*/docs/intent/conformance.md'` immediately after every hand run that is
+not itself the seeding commit — a diagnostic `conform` run (checking the
+exact test's own numbers, say) must never be left in the tree. Deferred
+item 9 (above) already routes the `tolerated_document_paths`/
+`library_member_documents` addition itself to the later `phase`-slice
+change, alongside the ratchet step it names (A-4).
+
 ## Shape
 
 **Visibility and classification.** Every item is private except `run`
-(`pub`, flow). A private item may still carry `#[implements]` and be a
-claim's intra-doc-link target — `cargo doc --document-private-items`
-(already in the gate) resolves it. Each row below names **flow** or
+(`pub`, flow) and, **added 2026-09-25 (counts-doc, N4)**, `document_path`
+(`pub`, leaf, `#[leaf]` — Decision, "Visibility," above). A private item may
+still carry `#[implements]` and be a claim's intra-doc-link target —
+`cargo doc --document-private-items` (already in the gate) resolves it.
+Each row below names **flow** or
 **leaf**; a **flow** row's parameter/return types are audited against rule
 V in the prose above wherever the row is a 3+-arm dispatcher (rule A's
 reason for existing at all). Rows whose real signature carries an explicit
@@ -3737,7 +4875,7 @@ count and return the row states are unaffected by the omission.
 | `level_of(value: Option<&Value>) -> Result<Level, String>` | **flow**, 2-arm | Audited: `Option<&Value>` unwraps to `&Value`, not denied; Ok-type `Level`, not denied. |
 | `level_spelled(spelled: &Value) -> Result<Level, String>` | **flow**, 3-arm dispatcher over string-literal *patterns* (invisible to F5) | Audited: `&Value` param, `Level` Ok-type, neither denied. |
 | `malformed_level(spelled: &Value) -> Result<Level, String>` | leaf | Needs `format!`; arity 0. |
-| `ClaimRow` | — | `name`, `actor`, `subject`, `object`, `owner`: `String`; `negated`: `bool`; `templates`: `Vec<String>` (**amended 2026-09-24, step 6b** — was `name`, `actor`, `subject` alone; PO ruling 1). `verb` is still not stored — nothing in either check reads it (S1 dispatches on the verb's own *templates*, already resolved by the derive, never re-reading the verb string itself). |
+| `ClaimRow` | — | `name`, `actor`, `subject`, `object`, `owner`: `String`; `negated`: `bool`; `templates`: `Vec<String>` (**amended 2026-09-24, step 6b** — was `name`, `actor`, `subject` alone; PO ruling 1). **Untouched by counts-doc (B2′, replacing B2 and its round-2 `file` field — review round 3, N1):** attribution reads the module segment already present in `name`, never a new field. `verb` is still not stored — nothing in either check reads it (S1 dispatches on the verb's own *templates*, already resolved by the derive, never re-reading the verb string itself). |
 | `ImplEdge` | — | `spec`, `item`, `file`: `String` — owned here, not `mapping::EdgeRecord`. |
 | `dump(project: &Project, package: &str) -> Result<String, String>` | leaf (literal argument array) | The one subprocess call; carries no claim, exempted from check 12 (Decision, "Measuring the subprocess composition"). |
 | `parse_dump_lines(output: &str) -> (Vec<ImplEdge>, Vec<ClaimRow>)` | leaf (tuple tail) | Two independent `filter_map`s, each closure invisible to F3 (not the chain's final call); arity 0. |
@@ -3789,11 +4927,12 @@ count and return the row states are unaffected by the omission.
 | `s2_noun_finding_text(claim: &ClaimRow, actor: Option<&str>) -> String` | leaf, F6 (verified: `dispatch_arity: 2`, `first_failed: Some(6)`) — `format!` in both arms | Own claim, fixing each of the two exact wordings (with an actor, and the fallback's own). Arity 0 (2 arms). |
 | `s2_noun_lines(claim: &ClaimRow, op: Option<ActorJoin>, edges: &[ImplEdge], signatures: &[Signature], root: &Path) -> (Option<String>, Vec<String>)` | leaf, F1 (verified: `dispatch_arity: 2`, `first_failed: Some(1)`) — two `if`s with no `else` | Empty-subject guard, then: no actor falls back, an actor matching no edge emits nothing (own claim), an actor matching one edge reads it. Arity ≤2. |
 | `s2_lines_for(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], prefix: &str, root: &Path) -> (Vec<String>, Vec<String>)` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) | **Own claims (R4, split — S2; renamed at the p5 review, R-p5-1 — Decisions below):** `S2LinesForCarriesEachHalfsFinding`/`S2LinesForCarriesEachHalfsUnjoinableLines` — composes `s2_op_join`/`s2_op_finding`/`s2_op_unjoinable`/`s2_noun_lines`, including each half's own line where present; no order between the two halves is claimed, since S2-noun never emits alongside S2-op (`S2NounSkipsWhereS2OpMatchedNoEdge`, above) and no claim can ever observe one. Arity 0. |
-| `Outcome` | — | `s1`, `s2`, `unjoinable`, `unmatchable`: `Vec<String>` — **amended 2026-09-24 (step 6b):** `s1` and `unmatchable` are new, their first real writer (Behaviour, "Output and exit status"); `s2`/`unjoinable` unchanged in shape from change B. `s2`'s own doc comment (reworded at change B's own Phase 3, above) is unaffected — S1 contributes to `s1`/`unmatchable`, never to `s2`. |
+| `Outcome` | — | `s1`, `s2`, `unjoinable`, `unmatchable`: `Vec<String>` — **amended 2026-09-24 (step 6b):** `s1` and `unmatchable` are new, their first real writer (Behaviour, "Output and exit status"); `s2`/`unjoinable` unchanged in shape from change B. `s2`'s own doc comment (reworded at change B's own Phase 3, above) is unaffected — S1 contributes to `s1`/`unmatchable`, never to `s2`. **Amended again 2026-09-25 (counts-doc, N2):** gains a fifth field, `slice_counts: BTreeMap<String, usize>`. Gains `#[derive(Traceable)]` too, but **at Phase 3, not Phase 2 (B-1, review round 4)** — Phase 2's own `ForcedEdits` policy (`phase/mod.rs:1451`; `phase/policy.rs:1437-1484,1664`) admits only function/type renames and the one forced `pub mod spec;` insertion, and a changed derive list on an existing struct is refused as "not a rename"; `derive(Spec)`'s own expansion (`lid-rs-macros/src/expand.rs:44-75`) emits no compile-time reference to a claim's subject type for a `*`-signature verb, so nothing needs the derive to exist before Phase 3 either. `S1AndS2LinesAreCountedUnjoinableAndUnmatchableAreNot` (below) links it as a subject once the derive lands — nothing links it today. A struct's own field list is not a function signature `ShapeAgrees` audits, so this widening needs no Phase-1-through-Phase-3 straddle the way a function's own return type would (N2's own point, generalised). |
 | `PerClaimLines` | — | `s1`, `s2`, `unjoinable`, `unmatchable`: `Vec<String>` — **new, step 6b.** One claim's own contribution to all four `Outcome` fields, plain data like `ClaimRow`/`ImplEdge`/`Config`; no claim of its own. |
 | `claim_lines(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], prefix: &str, root: &Path) -> PerClaimLines` | leaf (struct-literal tail) | **New, step 6b; simplified R-S1-1** (no longer calls `s2_op_join` — `s1_lines_for` reads only `claim`/`edges`/`signatures`/`root`). **Own claim (R-S1-4):** `PerClaimLinesComposesS1AndS2FindingsWithTheirDedupedUnjoinableLines` — composes `s2_lines_for` and `s1_lines_for`, dedupes the two unjoinable lists via `combine_unjoinable`. Arity 0. |
-| `outcome_of(project: &Project, crate_: &shape_report::Crate) -> Result<Outcome, String>` | leaf (composition) | `dump` + `parse_dump_lines`, `owned_by_crate`-scoped, folds `claim_lines` (**amended 2026-09-24, step 6b** — was `s2_lines_for` directly), flattens all four fields. Carries no claim (Decision, "One claim, one deciding leaf" — it only flattens what `claim_lines` already assembled). Arity 0. |
-| `report(project: &Project) -> Result<(), String>` | leaf (composition) | `config_of`, `shape_report::crates_of` (reused — carries `ThePopulationIsEveryLibraryMemberAtItsManifestDirectory` already, cited there, not restated here), `outcome_of` per crate, prints all four `Outcome` fields, `combined_total(outcome.s1.len(), outcome.s2.len())` into `conform_status` (**amended 2026-09-24, step 6b** — was `conform_status(level, s2_total)` directly). Carries no claim of its own (Decision). Arity 0. |
+| `outcome_of(project: &Project, crate_: &shape_report::Crate) -> Result<Outcome, String>` | leaf (composition) | **Signature completely unchanged by this amendment (N2, review round 3, reversing the round-2 text's own widening).** `ShapeAgrees` matches this row's first cell against the function's *current* declared source (the `conform_status` constraint, Decision "`conform_status`'s own signature is never widened," above — round 6, item 7: was the stale self-reference "Decision-3144"); `outcome_of` keeps `-> Result<Outcome, String>` exactly. Body **does** change (Decision, "`outcome_of` keeps its own name," above, B-2/A-8): `dump` + `parse_dump_lines`, `owned_by_crate`-scoped, `claim_lines` per claim, paired locally with its own `ClaimRow` into a widened `per_claim: Vec<(ClaimRow, PerClaimLines)>` — today's real local variable (`mod.rs:1155`) is `Vec<PerClaimLines>` alone, the lines with no claim beside them; this amendment pairs each claim's own row in, so attribution can read its name. Its own trailing struct literal is replaced by one call, `outcome_from(project, &crate_.root, &per_claim)` (R-A5: no `prefix` argument) — `Outcome` itself, not `outcome_of`'s signature, is what widens (below). Keeps its own name and its own `.cargo/mutants.toml` exemption (Decision, "`outcome_of` keeps its own name," above). As an existing function whose body text changes, it resets to `todo!()` at Phase 3 like `report` (Phases, counts-doc, below). Carries no claim (Decision, "One claim, one deciding leaf"), same as before this amendment. Arity 0. |
+| `outcome_from(project: &Project, crate_root: &Path, per_claim: &[(ClaimRow, PerClaimLines)]) -> Outcome` | leaf (struct-literal tail, four `flat_map`s plus one call to `slice_counts_from`) | **New (counts-doc, N2: never existed before this amendment, so no row conflicts with a widened signature; R-A5: no `prefix` parameter — the same redundancy `claim_slice` drops, above).** Own claim, `TheOutcomeIsThePerClaimLinesFlattenedAcrossEveryClaim` — `outcome_of`'s own former inline flatten, extracted verbatim, over its own local `per_claim`, plus `slice_counts_from`'s own answer folded into the fifth field. Arity 0. |
+| `report(project: &Project) -> Result<(), String>` | leaf (composition) | `config_of`, `shape_report::crates_of` (reused), `outcome_of` per crate (**unchanged in name and signature, B5/N2**), prints all four `Outcome` fields, `document_text(&member.name, config.level, &outcome)` written through `write_document` per crate before any refusal (**new, counts-doc; B1: no claim of its own** — the writing-before-refusal order is design prose, Design "Writing," counts-doc, above, not a claim; `crates_of`'s own `ThePopulationIsEveryLibraryMemberAtItsManifestDirectory` already claims the population; round 5, advisory 10: `report` passes `outcome` whole, never extracting `slice_counts` itself, since `document_text` no longer takes it as a separate parameter), `combined_total(outcome.s1.len(), outcome.s2.len())` into `conform_status` (**amended 2026-09-24, step 6b** — was `conform_status(level, s2_total)` directly). Carries no claim (Decision, "One claim, one deciding leaf"), unchanged. Resets to `todo!()` at Phase 3 (A2, "no exception"). Arity 0. |
 | `combined_total(s1_total: usize, s2_total: usize) -> usize` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — a bare `+` expression, not a call | **Own claim (R-S1-6), `TheDenyThresholdCountsS1AndS2FindingsTogether`** — re-cited here from `conform_status`, whose own signature this amendment does *not* touch (below). Arity 0. |
 | `conform_status(level: Level, total: usize) -> Result<(), String>` | leaf (`format!` in the refusal arm) | **Signature unchanged by this amendment (R-S1-6 reverses the fourth review's own widening; R-S1-12 corrects a second over-application).** Today's real, already-landed signature, untouched — but the **body is reset to `todo!()` at Phase 3 like every other new-or-changed body** (S1, supersedes R5/V3, above), not left kept, because `FindingsAtDenyFailNamingTheTotal`'s own observable output genuinely changes (below) and its validator must be provably red for that reason, the same discipline every other renamed claim in this document gets. Restored at Phase 7 with `Err(format!("{total} S1+S2 findings at conformance level deny"))` — the refusal's own new exact wording (R-S1-6/R-S1-12). `FindingsAtWarnNeverFailTheRun` and `FindingsAtDenyWithZeroTotalAnswerOk` are **not renamed** (R-S1-12): `conform_status` sees only an opaque `total` and never observes whether it is "combined," so both sentences stay word-for-word true once `total` is `combined_total`'s own answer — only `FindingsAtDenyFailNamingTheTotal` names what changes (the refusal's own wording). Takes no `unjoinable`/`unmatchable` count at all — a signature fact, not a claim (Decision). Arity 0 (a single `if`). |
 | `no_arguments(args: &[String]) -> Result<(), String>` | leaf (`Err(format!(...))`) | Two arms, safely under `dispatch_arms`. |
@@ -3852,6 +4991,17 @@ separator pair; a second one would itself read as two headerless rows.)
 | `s1_applies_lines(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], root: &Path) -> (Vec<String>, Vec<String>, Vec<String>)` | leaf, F3 (verified: `dispatch_arity: 0`, `first_failed: Some(3)`) — `.filter(..).map(..).fold(empty_s1_lines(), merge_s1_lines)`, `.fold`'s own two arguments neither admitted (a nested call, and a bare function item) | **New (R-S1-1), replacing `s1_via_actor`/`s1_fallback`/`s1_fallback_verdict`/`s1_matched_lines` outright — none of the ten fallback-only claims survive (Per-claim disposition, above).** **Own claims, all three (R-S1-13, closing README `:876`'s own previously unclaimed guarantee — check 12's own mutant plan needs a validator to kill "first edge only," "no `cites_claim` filter" and "dedupe findings" wrong bodies, none of which any existing claim's own validator happened to disprove):** `EachCitingEdgesNoMatchVerdictBecomesItsOwnS1Finding`, `ANonCitingEdgeContributesNoS1Line`, `EveryCitingEdgeIsCheckedNotOnlyTheFirst` — each also re-cited on `s1_lines_for` (R-S1-14b) so check 12 finds a validator against a mutant in *either* function. Arity 0. |
 | `s1_lines_for(claim: &ClaimRow, edges: &[ImplEdge], signatures: &[Signature], root: &Path) -> (Vec<String>, Vec<String>, Vec<String>)` | **flow**, 3-arm dispatcher (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 3`) | **No longer takes `Option<ActorJoin>` (R-S1-1)** — the top-level per-claim entry. **Own claims on all three of its arms:** `ASkippedClaimProducesNoS1Lines` (`Skip`) and `ANothingToBindGateProducesExactlyOneUnmatchableLine` (`NothingToBind`), the same pattern `s1_lines_for_verdict` already uses for its own three arms — its callees (`empty_s1_lines`, `nothing_to_bind_lines`) stay claimless; the third arm, `Applies`, is now also covered (R-S1-13/14b) by `s1_applies_lines`'s own three claims, re-cited here rather than restated a third time. |
 | `combine_unjoinable(s1: &[String], s2_noun: &[String]) -> Vec<String>` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — a bare `combined` tail, not a call | Own claim, `CombiningKeepsEachDistinctUnjoinableLineOnce` (finding 1). `&[String]` params, the `run`-precedented slice shape — never owned `Vec<String>`, which would unwrap to the denied `String`. Arity 0. |
+| `document_path(crate_root: &Path) -> PathBuf` | leaf, `#[leaf]`, `pub` (A8) | **New (counts-doc).** Own claim, `TheDocumentIsDocsIntentConformanceMdUnderTheCrateRoot`; mirrors `shape_report::document_path` exactly, a different crate's copy (Decision, "`document_path`/`write_document`/`spelled` are this slice's own copies," above). **Measured, not argued, and re-measured N3, review round 3:** `pub` with no `#[leaf]` mark is a genuine new Rule B finding AND a genuine rise in `cargo-lid-rs`'s own Findings table (`conformance`'s own row, 0→1) — `#[leaf]` clears both, confirmed by a real `cargo lid-rs shape` run, before-and-after. **`#[leaf]`+`pub` still moves the *Pinned* table's own `conformance` row from `0` to `1`** — the conformance row of the Pinned table already reads `0` at `cargo-lid-rs/docs/intent/shape.md:427`, so this is a rise on an existing row, not a row appearing from absent (A-8, review round 4, correcting this row's own earlier wording; round 5, advisory 1: reworded again to hold no literal pipe character inside this cell at all, since a naive cell-splitting reader — `lld_review::cells`, this document's own gate — counts every one of them, escaped or not) — `shape_report::is_pinned` counts any `pub`, non-flow, `#[leaf]`-marked item in a slice module (`shape_report/mod.rs:345-349`); this row is **not** the Findings table `Step::ShapeCounts` ratchets, and nothing ratchets it (Phases, counts-doc, below); the Findings row itself, re-measured, stays `0`. Skeleton and real-body forms are shape-clean on the Findings table; the Pinned-table row is the one genuine, harmless difference from `HEAD`'s `shape.md` (correcting this document's own round-2 "byte-identical" overclaim, N3). `pub` because the next `phase`-slice change passes it to `policy::library_member_documents` (A8), the identical reason `shape_report::document_path` is `pub` already. Arity 0. |
+| `write_document(crate_root: &Path, text: &str) -> Result<(), String>` | leaf (`?`-chained, no branch of its own) | **New (counts-doc).** Own claims, `WritingTheConformanceDocumentCreatesItsDirectoryOnDemand`/`AFailedConformanceWriteIsRefusedNamingThePath`; mirrors `shape_report::write_document` exactly, including its own "no input reaches the fallback" `path.parent().unwrap_or(crate_root)`. `&str` costs nothing once leaf (the `?`/`.map_err` idiom this whole file already uses without a branch). Verified no shape finding. Arity 0. |
+| `claim_slice(project: &Project, crate_root: &Path, claim: &ClaimRow) -> Option<String>` | leaf, F3 (verified against the real classifier, scratch-crate probe: `flow: false`, `dispatch_arity: 0`, `first_failed: Some(3)`) — `layout::slice_owning`'s own third argument, `&crate_root.join("src").join(segment)`, is a reference to a nested method-call chain's own result, no admitted F3 form, the same `resolved_actor`/`crate_rooted_actor` shape this document already established | **New (counts-doc, B2′, replacing `spec_file_in`/`with_spec_file`, B2, review round 3; folded into one function and its `prefix` parameter dropped, R-A5, review round 4, replacing the round-3 `claim_module_segment`/`claim_slice` split).** Own claim, `TheClaimsModuleSegmentDeterminesItsSlice`. `&Project`/`&Path`/`&ClaimRow` domain-typed params, none denied regardless of classification. Measured leaf, zero shape findings, on the plain form's very first attempt — no construct-picking needed (Decisions, "`claim_slice` reads a claim's own module segment," above), skeleton and real-body, scratch-directory fixture (Fixtures, counts-doc, below). Arity 0. |
+| `spelled(level: Level) -> &'static str` | — bare string-literal arms, safe under rule A regardless of classification, the `s2_noun_finding_line`/shape_report's own `spelled` precedent | **New (counts-doc).** Own claim, `TheConformanceLevelColumnIsSpelledAsConfigured` — **links `Level` as its own subject (N9): satisfied, not skipped, since `Level` is `spelled`'s own parameter type** (`Level` already derives `Traceable`). Mirrors `shape_report::spelled` exactly, a different, private, per-slice copy of the same two-arm match (never `Level`'s `Debug` output, the same reason shape's own row gives). `Level` param, not denied regardless. Verified no shape finding. Arity 0. |
+| `slice_counts_from(project: &Project, crate_root: &Path, per_claim: &[(ClaimRow, PerClaimLines)]) -> BTreeMap<String, usize>` | leaf (`layout::slices_of` seeds a `BTreeMap`, then a `.fold()` over `per_claim` — a leaf by construction, the `Deferred item 1`/`s1_verdict` precedent for loops) | **New (counts-doc, B2′: no `root: &Path` parameter — `claim_slice` no longer needs a workspace-root rebasing, only the crate root; R-A5: no `prefix` parameter either, the same redundancy `claim_slice` itself drops, above).** Own claims, `EveryLayoutSliceHasAConformanceCountStartingAtZero`/`ASlicesConformanceCountIsItsClaimsS1AndS2FindingsTogether`/`AClaimNamingASliceTheCrateHoldsNoDocumentForStillGetsACount`/`AClaimAttributedToNoSliceFoldsIntoTheNoSliceCount` (N7, widened by R-A5 to cover a name with no second segment too). `&Project`/`&Path`/`&[(ClaimRow, PerClaimLines)]` domain-typed params, none denied regardless of classification. Verified no shape finding, scratch-directory fixture (Fixtures, counts-doc, below). Arity 0. |
+| `slice_counts_table(counts: &BTreeMap<String, usize>, level: Level) -> String` | leaf (`.iter().filter().map().collect()` over every entry but `(no slice)`, then `no_slice_row`'s own answer appended last) | **New (counts-doc).** Own claims, `TheConformanceCountTableHasOneRowPerSliceAtTheGivenLevel` (the ordinary rows, before anything `no_slice_row` may add) and `TheNoSliceRowComesLastInTheCountTable` (round 5, blocking 2: `slice_counts_table` itself is what decides to place `no_slice_row`'s own answer last — a placement fact `no_slice_row` cannot state of itself, since it never sees the table it is appended to). Verified no shape finding. Arity 0. |
+| `row_line(slice: &str, level: Level, count: usize) -> String` | leaf (`format!`, mirroring `shape_report::row_line` exactly, a different, private, per-slice copy) | **New (counts-doc, A-8: its own row, shared by `slice_counts_table` and `no_slice_row`).** No claim of its own — one row's own text is not itself a decision (Decision, "One claim, one deciding leaf"). Verified no shape finding. Arity 0. |
+| `no_slice_row(counts: &BTreeMap<String, usize>, level: Level) -> String` | leaf, 2-arm (`if unattributed > 0 { row_line(...) } else { String::new() }`, the `shape_report::no_slice_row` precedent), safe under rule A regardless of classification | **New (counts-doc, A-8: its own row, and its own place in Phase 3's function list, below).** Own claims, `TheNoSliceRowCarriesItsCountAboveZero`/`NoUnattributedClaimMeansNoNoSliceRow` (N7, round 5: renamed from `TheNoSliceRowEndsTheTableAboveZero` — `no_slice_row` never sees the table it is appended to, so "ends the table" is not a fact it can state of itself; it states only its own row's own content and the condition under which it is empty) — the `(no slice) > 0` branch itself lives here, not in `slice_counts_table`. Verified no shape finding. Arity 0. |
+| `finding_lines_section(lines: Vec<String>) -> String` | leaf (a `.sort()` statement, then an if/else — two statements, never a bare flow expression, the `shape_report::findings_section` precedent for a `String`/`Vec<String>` parameter) | **New (counts-doc).** Own claims, `TheFindingLinesSectionIsABlankLineThenEachSortedLineDashPrefixed` (round 5, advisory 2: renamed from `CountedFindingLinesFollowTheTableInSortedOrder`, which claimed a position relative to the count table this function never sees)/`ADocumentWithNoCountedFindingHasNoFindingSection`. `Vec<String>` costs nothing once leaf. Verified no shape finding. Arity 0. |
+| `uncounted_lines_section(lines: Vec<String>) -> String` | leaf, same shape as `finding_lines_section` | **New (counts-doc).** Own claims, `UncountedLinesFollowUnderTheirOwnHeadingSorted`/`NoUncountedLineMeansNoUncountedHeading`. Verified no shape finding. Arity 0. |
+| `document_text(name: &str, level: Level, outcome: &Outcome) -> String` | leaf (composition, the `shape_report::document_text`/`document_for` precedent) | **New (counts-doc; round 5, advisory 10: no separate `counts` parameter — `outcome` already carries `slice_counts`, and a second parameter naming the identical data is one source of truth stated twice; `slice_counts_table(&outcome.slice_counts, level)` reads it from `outcome` directly).** Own claims, `TheConformanceDocumentOpensWithTheCratesHeaderAndTheGeneratedNotice`/`TheFullDocumentOrderIsHeaderTableCountedThenUncounted` (A-7: widened from the round-3 `TheUncountedSectionFollowsTheCountedFindingsAfterTheCountTable` to state the whole order, header through `## Not counted`)/`TheConformanceDocumentEndsInExactlyOneNewline`, plus a second, new claim, `S1AndS2LinesAreCountedUnjoinableAndUnmatchableAreNot` (A-7: the routing fact no claim stated before — S1/S2 lines feed the counted section, unjoinable/unmatchable feed `## Not counted`) — **this second claim links `Outcome` as its own subject (N9): satisfied, not skipped, since `Outcome` is `document_text`'s own parameter type** (`Outcome` gains `#[derive(Traceable)]` at Phase 3, above, B-1/N2). Composes `slice_counts_table`/`finding_lines_section`/`uncounted_lines_section`, citing none of their own claims again (Decision, "One claim, one deciding leaf"). Verified no shape finding. Arity 0. |
 
 **Which claim each leaf carries** is stated once, in the Per-claim
 disposition tables above (Claims: unchanged/renamed/new) and their own
@@ -4357,6 +5507,115 @@ existing layer to descend into a second time.
 - **Phase 8.** Change = this LLD's own next edit; the two docs commits (Shape,
   "What lands by hand," items 3 and 5, above) follow the gate, by the main
   session, not by a phase agent.
+
+### Phases (counts-doc)
+
+**For counts-doc: a Phase 3 exit check alone**, the identical reasoning
+"Phases (step 5, change B)" already gives — this change's own sequence is
+1 → 2 → 3 → 5 → 7, no Phase 4, so there is one exit to run
+`cargo lid-rs shape` and `cargo lid-rs lld-check` at, over the whole tree
+widened by the
+twelve new functions above (A-8, recounted review round 4: twelve, not
+eleven — round 3's own eleven, less one for folding `claim_module_segment`
+into `claim_slice` (R-A5), plus two for extracting `row_line` and
+`no_slice_row` out of `slice_counts_table` (A-8)).
+
+**Measured ahead of Phase 1, three times** (this document's own precondition,
+the same kind of check "Phase plan," above, describes for S1's own
+scratch-crate pass, done here directly against this branch's own tree
+rather than a scratch crate, since the twelve new functions need no
+dependency this crate does not already have): every function above was
+written into `cargo-lid-rs/src/conformance/mod.rs`, as a throwaway edit
+reverted exactly before this document was finished, and
+`cargo run -p cargo-lid-rs -- shape` run after each —
+
+1. **Skeleton form**, each new function's real signature with a step-6b
+   `let _ = (params, …); todo!("…")` body (the Layer-0 skeleton constraint,
+   Measure section above): `docs/intent/shape.md`'s own **Findings table**
+   came back byte-identical to `HEAD` for all six library members —
+   `conformance`'s own row stayed `0`.
+2. **Real bodies, round 4/5 forms** (superseded below): `claim_slice`
+   written in its single, plainest, prefix-free form
+   (`let segment = claim.name.split("::").nth(1)?; layout::slice_owning(project, crate_root, &crate_root.join("src").join(segment))`,
+   R-A5, above), first tried partially (`document_path`+`claim_slice`
+   alone) and then complete: both runs produced `docs/intent/shape.md`'s
+   Findings table byte-identical to `HEAD` — no new finding, on the first
+   natural attempt, in either run — a genuinely different outcome from
+   round 3's own `claim_module_segment`, which needed a second, reshaped
+   attempt after its raw `?`-chain measured flow with a rule-V finding
+   (Decisions, "`claim_slice` reads a claim's own module segment," above,
+   records that history as a rejected alternative now that the redundant
+   `prefix` parameter, the thing that made the chain reach for a receiver
+   an F3 read could not see into, is gone).
+3. **Round 6, item 3 (2026-09-25): re-measured with the round-5 forms**,
+   since this run's own build predates `document_text(name, level,
+   outcome)`'s signature (advisory 10 dropped the separate `counts`
+   parameter) and `report`'s new per-crate `document_text`/`write_document`
+   call — a stale build cannot stand as this document's own measurement of
+   the design it now states. Built as one throwaway, all twelve functions
+   with real bodies together, `Outcome`'s fifth field
+   (`slice_counts: BTreeMap<String, usize>`, deriving `Traceable`), and
+   `outcome_of`/`report`'s own updated bodies exactly as the Writing
+   design and this document's own Shape rows state them today (`report`
+   passing `outcome` whole to `document_text(&member.name, config.level,
+   &outcome)`, never a separate `counts` argument): `cargo check -q -p
+   cargo-lid-rs` compiled it clean, then `cargo run -p cargo-lid-rs --
+   shape` was run twice. The **first** run found two real Rule B findings
+   inside this throwaway build itself — `document_path`/`write_document`
+   each "a leaf under F3" — because the throwaway's own first draft marked
+   both `pub` with neither `#[leaf]`ed; this is a bug in the draft, not in
+   the design, which the Shape rows below already state correctly
+   (`document_path` alone `#[leaf]`+`pub`; `write_document` private,
+   Decision "Visibility," above). Marking `document_path` `#[leaf]` and
+   dropping `write_document`'s own `pub` and re-running produced
+   `docs/intent/shape.md`'s **Findings table byte-identical to `HEAD`** —
+   `conformance`'s own row stays `0` — and **no finding anywhere inside
+   `cargo-lid-rs/src/conformance/mod.rs`** at all, confirmed by grepping
+   the run's own output for the file's own path and finding nothing.
+   `finding_lines_section`/`uncounted_lines_section`'s own
+   `.sort()`-then-`if`/`else` bodies, `String`/`Vec<String>`-typed
+   throughout, and `row_line`/`no_slice_row`'s own extraction out of
+   `slice_counts_table`, produced no finding either, the
+   `shape_report::findings_section`/`row_line`/`no_slice_row` precedents
+   confirmed again under the round-5 forms. **`document_path`'s own
+   `#[leaf]`+`pub` mark changes nothing in the Findings table but does move
+   the *Pinned* table's own `conformance` row from `0` to `1`** (already
+   present at `cargo-lid-rs/docs/intent/shape.md:427`, A-8) —
+   `shape_report::is_pinned` counts it — the one genuine, byte-level
+   difference from `HEAD`'s `shape.md` this amendment leaves, confirmed by
+   `git diff -- cargo-lid-rs/docs/intent/shape.md` against the real,
+   regenerated file, not assumed. No Findings row rose in either run;
+   nothing here needed reporting ahead of a fix, per the standing
+   "classifier-steering is still forbidden" rule. Reverted exactly
+   (`git checkout -- cargo-lid-rs/src/conformance/mod.rs
+   cargo-lid-rs/src/conformance/spec.rs cargo-lid-rs/docs/intent/shape.md`),
+   confirmed by `git status --short` showing only this document modified.
+
+Every "no shape finding measured"/"Verified no shape finding" statement
+among the twelve rows above was checked against the round-6 run (item 3,
+immediately above), not the stale round-4/5 one it superseded. None of
+these runs reached `lid_rs_shape::classify`/
+`check` directly against the *real* crate — `claim_slice`'s own exact
+`dispatch_arity`/`first_failed` numbers cited in its Shape row (above) come
+from a separate scratch-crate probe calling `lid_rs_shape::classify` on a
+throwaway crate holding the identical candidate body (the `s1verify`-style
+introspection "Shape rows verified against the real classifier" describes),
+kept only in a scratch directory outside this worktree, never landed; every
+other row without a measured `first_failed`/`dispatch_arity` states only the
+measured **absence** of a Findings-table finding against the real crate,
+never an unmeasured "fails F3." **Nothing ratchets the Pinned table** —
+`shape_slice_rows`/`free_mark_rises` (`cargo-lid-rs/src/phase/mod.rs`
+~1886-2007) read only the `| Slice | Level | Findings |` table, stopping at
+the first blank line, before the separate `| Slice | Pinned |` table begins
+— so the Pinned-table row's own rise is real, on the record here, and
+carries no gate consequence. Separately,
+`cargo run -p cargo-lid-rs -- conform` was run for real (not skeletoned),
+with `claim_slice`/
+`slice_counts_from`/`outcome_from` built exactly as designed, to produce
+"The exact test," above — its own six generated `docs/intent/conformance.md`
+files and the regenerated `cargo-lid-rs/docs/intent/shape.md` were reverted
+(`git checkout --`/`git clean -f`) immediately after transcribing their
+tables, leaving `git status --short` showing only this document modified.
 
 ## References
 
