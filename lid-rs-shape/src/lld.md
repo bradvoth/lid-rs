@@ -30,9 +30,11 @@ forbids. It is not, and the constraint says so itself:
 Those two permitted operations are this slice's two operations. README §3.7
 names it again: "The shape pass is a `syn` pass over the source of one crate —
 permitted by constraint 2 because it resolves nothing." Two boundaries follow
-and bind every decision below: the pass reads **one crate's** source, not a
-workspace graph; and rule V compares **written type tokens**, never resolved
-paths. A V that chased `String` through a `use` alias would cross the line.
+and bind every decision below: the pass reads **one crate's** source — the
+module tree rustc compiles for it, not merely the files beneath its directory
+— not a workspace graph; and rule V compares **written type tokens**, never
+resolved paths. A V that chased `String` through a `use` alias would cross the
+line.
 
 `CLAUDE.md` states the carve-out and names this slice as what it is for
 (`CLAUDE.md:93-98`), so this workspace's agents are not misdirected. The file
@@ -441,14 +443,42 @@ stop:
   tokens in the source; F6 governs the macro *invocation* in the enclosing
   body, which is the only thing the pass can see.
 - **A `mod.rs` reached by `#[path]`** — followed as a file path when the
-  attribute is a literal, and otherwise reported as unreachable; the pass walks
-  files, and a `#[path]` it cannot read is coverage it must not claim.
+  attribute is a literal, with no bound on where that path leads, and
+  otherwise reported as unreachable; the pass walks files, and a `#[path]` it
+  cannot read is coverage it must not claim.
+- **A `#[path]` cycle** — never reached: the gate runs `cargo check` before it
+  runs the walk, and rustc refuses a module cycle before the walk could see
+  one.
+
+**The literal's bound, and the cycle precondition.** A literal `#[path]` is
+followed wherever it points, inside the crate's directory or outside it:
+`declared_file` joins it to the searched directory with no bound
+(`source.rs:147`), and rustc compiles that file into the crate regardless of
+where on disk it sits. "One crate's source," through this document, names the
+module tree rustc builds for the crate, not the directory tree beneath its
+`src/`. A module cycle is the one shape the walk does not defend against, and
+it does not need to: rustc refuses it first. Two files reproduce it: a
+`src/main.rs` holding `#[path = "main.rs"] mod a; #[path = "b.rs"] mod b;`,
+and a `b.rs` naming `main.rs` back the same way. Building that crate fails:
+
+```console
+error: circular modules: src/main.rs -> src/b.rs -> src/main.rs
+```
+
+The gate runs `Step::Check` before `Step::Shape`
+(`cargo-lid-rs/src/phase/mod.rs:1486`, `:1490`) and stops at the first failing
+step (`execute_with`, `:1512-1513`, a `try_for_each`), so a walk running under
+the gate never reaches a crate rustc has refused. Only `cargo lid-rs shape`
+run directly against a crate that does not compile could reach one, and that
+is outside this pass's contract. The walk keeps no record of the files it has
+already read (`read` → `read_parsed` → `read_all` → `read`, `source.rs:41-57`)
+on that precondition.
 
 ## Decisions & Alternatives
 
 | Decision | Chosen | Alternatives Considered | Rationale |
 |---|---|---|---|
-| The pass is a new plain library, `lid-rs-shape` | A workspace member depending on `syn`, reading one crate's source | Put it in `cargo-lid-rs`; make it a proc-macro crate | README's layout and the pipeline both name the crate. It is the workspace's first non-proc-macro `syn` dependency, which tenet 3 admits — `syn` is named core. |
+| The pass is a new plain library, `lid-rs-shape` | A workspace member depending on `syn`, reading one crate's source (the module tree rustc compiles for it, not its directory) | Put it in `cargo-lid-rs`; make it a proc-macro crate | README's layout and the pipeline both name the crate. It is the workspace's first non-proc-macro `syn` dependency, which tenet 3 admits — `syn` is named core. |
 | One entry point: `cargo lid-rs shape`, not `intent_graph!()` | `cargo-lid-rs` → `lid-rs-shape` → `lid-rs`, acyclic | (a) `lid-rs` takes `lid-rs-shape` as a **dev**-dependency — cargo permits dev cycles, but `$crate::` cannot reach it, so `intent_graph!` must emit an absolute `::lid_rs_shape::` path, making it **every consumer's** dev-dependency and requiring a line in `cargo-lid-rs/templates/manifest_tables.toml`. (b) `lid-rs-shape` carries no citations, so `lid-rs` may depend on it normally — rejected: a slice with no citations fails checks 10 and 11 and is outside the methodology. | Any crate with citations depends on `lid-rs` (`expand.rs:35`), and `intent_graph!`'s emitted test would make `lid-rs` depend back: a package cycle that fails at manifest resolution. The chosen direction adds no edge to any consumer and needs no absolute-path emission. The checks still gate at every phase through the pipeline's command tables. The cost is a README §3.7 narrowing, Deferred 7. |
 | Rule V is narrowed to README's **deny clause** | Primitive names and README's wrappers, as injected constants | Implement README's allow-list now; wait for slice 17 | README §3.6 states V as an **allow-list** (README.md:513-516), and an allow-list needs the set of vocabulary names, which nothing in the tree holds — slice 17 chose not to build a `TRACEABLES` registry. Constraint 2 forbids resolving a type token, so the deny clause is what a token pass can decide today. The narrowing is named in the claim and owed a README amendment (Deferred 6). |
 | The crate reads no workspace metadata; the caller injects it | `check` takes the three knobs and the set of slice `mod.rs` paths as arguments | Read the metadata in `lid-rs-shape`; hard-code README's defaults | `setting_in`, `workspace_setting` and `root_package_setting` are private and live in `cargo-lid-rs` (`project.rs:232`, `:238`, `:261`), which `lid-rs-shape` cannot depend on (HLD `SHAPE --> CARGO`). Injection is the only direction available, and it also gives rule B the layout knowledge the pass cannot derive. |
@@ -459,6 +489,8 @@ stop:
 | The threshold is measured, not changed | This slice reports the warnings-at-1 join in its Phase 7 commit | Lower it to 1 here; leave it unmeasured | Six hundred warnings at 1 is what made the number a measurement. Applying a conclusion in the commit that produces the evidence leaves no step at which the evidence could have said otherwise. |
 | The owner travels on the signature, rather than being worked out by the consumer | `signatures` records the block's written self type beside the parameter and return tokens, as one more written thing | (a) the consumer works out `Self` for itself — it is handed `Signature` values and no tokens, so it would have to read the crate's source a second time; (b) the consumer treats a written `Self` as a wildcard matching whatever a document claims — measured and dropped | The reading holds the tokens at the moment it knows the item kind, and carrying them on costs one field; a consumer may not resolve a name at all (constraint 2), so a `Self` it cannot expand is a comparison it cannot make, and a second reading of the same source would be a second implementation of the same pass. The wildcard was dropped because it goes silent exactly where a written return is most likely wrong: `-> Self` on `impl Report` and on `impl Finding` would both accept a document naming either, so a return that drifted from the block it was written in is the one case a wildcard cannot see. |
 | **This crate has no `level`.** Every rule reports; nothing here gates | `check` returns `Finding`s and takes no level | Inject `level` into `check`; a third state for unregistered rules | This is the row that makes Phase 2 possible, and an earlier draft had it the other way. If a rule's claim reads "shall fail" under one measurement and "shall report" under another, Phase 2 cannot write the claim, Phase 5 cannot write its validator, and check 14's one-validator-per-claim binding makes the choice unrecoverable without a rename cascade — so **every claim of this slice is written level-agnostically, as `Finding` production**. That is what the row above already required: a crate that reads no workspace metadata and writes no files has no business knowing whether a finding is fatal. `shape.level` is applied by `cargo lid-rs shape`, in `cargo-lid-rs`, which owns the exit status. The measurement then decides only that caller's default, which is a metadata value and not a claim, and so can wait for the pass that measures it. |
+| Whether the walk defends against a `#[path]` cycle | It does not: the precondition is that rustc has already accepted the crate, and rustc refuses a module cycle before the walk could see one | (a) a set of visited files, threading a fourth argument through `read`, `read_all`, `read_parsed` and `submodule_files` — rejected: a file two `#[path]` attributes each name once would then be classified once, where rustc compiles it twice, trading correctness for a case the gate never delivers. (b) an ancestor chain with a new `Finding::CircularPath` kind, changing the same three signatures to carry it — rejected for the same signature cost, and for a finding kind whose input the gate never delivers | The gate runs `Step::Check` before `Step::Shape` (`cargo-lid-rs/src/phase/mod.rs:1486`, `:1490`) and stops at the first failing step (`execute_with`, `:1512-1513`), so a walk under the gate never reaches a crate rustc has refused; measured directly, rustc's own refusal reads `error: circular modules: src/main.rs -> src/b.rs -> src/main.rs`. Only running `cargo lid-rs shape` against a crate that does not compile could reach one, and that is outside this pass's contract. |
+| Whether a literal `#[path]` naming a file outside the crate's directory is followed | Followed, with no bound: `declared_file` already joins the literal to the searched directory unconditionally (`source.rs:147`) | Report it `Unreachable`, the finding a non-literal `#[path]` already raises | rustc compiles that file into the crate wherever on disk it sits, so a bound here would cover less than rustc does. "One crate's source" names the module tree rustc builds for the crate, not the directory tree beneath its `src/`. |
 
 ## Open Questions & Future Decisions
 
@@ -611,7 +643,7 @@ or verified against the source.
 
 | Item | Role |
 |---|---|
-| `lid_rs_shape` | The crate: a `syn` pass over one crate's source, resolving nothing, reading no workspace metadata. |
+| `lid_rs_shape` | The crate: a `syn` pass over one crate's source (the module tree rustc compiles for it, not its directory), resolving nothing, reading no workspace metadata. |
 | `lid_rs_shape::classify` | Every function of a crate to flow or leaf, with the F-number a leaf failed first, and the arm count and kind that rule A reads. |
 | `lid_rs_shape::Shape` | One function's verdict: its name, whether it is flow, why not, and its dispatch arity. |
 | `lid_rs_shape::check` | Rules A, B, P and V over a classification, with the knobs and the slice `mod.rs` set as arguments, answering every violation as a `Finding`. **No `level`:** whether a finding is fatal is the caller's, and this crate returns data. Rule P needs no knob of its own — its predicate reads only the `Shape` it is given (see "Rule P, mechanically", above). |
