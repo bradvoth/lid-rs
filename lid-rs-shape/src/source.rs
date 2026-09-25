@@ -128,13 +128,13 @@ fn declared_modules(parsed: &syn::File) -> Vec<(PathBuf, &syn::ItemMod)> {
 /// finding, against `from`, that the declaration names a file the pass cannot
 /// know.
 ///
-/// **The bound on a literal `#[path]` is undecided and is not decided here.**
-/// The design says a `#[path]` module is followed as a file path when the
-/// attribute is a literal and states no bound on that path, while the same
-/// document binds the pass to one crate's source. A literal naming a file
-/// outside the crate the walk was given satisfies the first and breaks the
-/// second, and a pair of literals naming each other has no end. This is the
-/// item a bound would be written in; it holds none.
+/// A literal is followed with no bound on where it leads, including outside
+/// the crate's directory: rustc compiles that file into the crate wherever it
+/// sits, and "one crate's source" names the module tree rustc builds, not the
+/// directory beneath `src/`. A cycle of literals naming each other is a
+/// precondition this function does not defend against: rustc refuses a
+/// module cycle before this pass runs. See "What the pass does when it
+/// cannot answer" in the LLD.
 #[implements(spec::APathAttributeThatIsNoLiteralIsReportedUnreachable)]
 fn declared_file(dir: &Path, from: &Path, module: &syn::ItemMod) -> Result<PathBuf, Finding> {
     let Some(attribute) = module.attrs.iter().find(|attribute| attribute.path().is_ident("path")) else {
