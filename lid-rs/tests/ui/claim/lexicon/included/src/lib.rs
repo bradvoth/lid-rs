@@ -9,3 +9,6 @@
 /// When the [`Turn`] ends, the run shall gather.
 #[derive(lid_rs::Spec)]
 pub struct AClaimWhoseLexiconIsIncluded;
+
+#[derive(lid_rs::Traceable)]
+pub struct Turn;

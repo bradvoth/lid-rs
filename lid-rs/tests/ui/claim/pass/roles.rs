@@ -26,9 +26,11 @@ impl Step {
 }
 
 /// A noun this fixture's `struct@` and unmarked subject links name.
+#[derive(lid_rs::Traceable)]
 struct Log;
 
 /// A noun this fixture's bracket-inside-backticks claim names.
+#[derive(lid_rs::Traceable)]
 struct Session;
 
 macro_rules! m {
@@ -64,17 +66,21 @@ struct AStructSubjectLink;
 #[derive(Spec)]
 struct AnUnmarkedLinkAfterAnActor;
 
-/// When the [`f()`] runs, the run shall stop.
+/// When the [`crate::Log()`] runs, the run shall stop.
 #[derive(Spec)]
 struct AnEmptyActorFromCallSyntax;
 
-/// When the [`step`](crate::f()) runs, the run shall stop.
+/// When the [`step`](fn@crate::f()) runs, the run shall stop.
 #[derive(Spec)]
 struct AParenCallSuffixStripped;
 
-/// When the [`m!`] runs, the run shall stop.
+/// When the [`macro@m!`] runs, the run shall stop.
 #[derive(Spec)]
 struct AMacroSuffixStripped;
+
+/// When the [`Log`](crate::Log) closes, the [`m!`] shall stop.
+#[derive(Spec)]
+struct AnUnmarkedBangMakesNoActor;
 
 /// When a `[note]` marks the [`Session`], the run shall stop.
 #[derive(Spec)]
@@ -120,15 +126,19 @@ fn main() {
 
     let empty_actor = claim(<AnEmptyActorFromCallSyntax as Spec>::NAME);
     assert_eq!(empty_actor.actor, "", "`()` is not an operation prefix");
-    assert_eq!(empty_actor.subject, "f");
+    assert_eq!(empty_actor.subject, "crate::Log");
 
     let paren_call = claim(<AParenCallSuffixStripped as Spec>::NAME);
-    assert_eq!(paren_call.actor, "");
-    assert_eq!(paren_call.subject, "crate::f");
+    assert_eq!(paren_call.actor, "crate::f");
+    assert_eq!(paren_call.subject, "");
 
     let macro_suffix = claim(<AMacroSuffixStripped as Spec>::NAME);
-    assert_eq!(macro_suffix.actor, "");
-    assert_eq!(macro_suffix.subject, "m");
+    assert_eq!(macro_suffix.actor, "m");
+    assert_eq!(macro_suffix.subject, "");
+
+    let unmarked_bang = claim(<AnUnmarkedBangMakesNoActor as Spec>::NAME);
+    assert_eq!(unmarked_bang.actor, "");
+    assert_eq!(unmarked_bang.subject, "crate::Log");
 
     let bracket_in_backticks = claim(<ABracketInsideBackticksBeforeALink as Spec>::NAME);
     assert_eq!(bracket_in_backticks.actor, "");

@@ -14,7 +14,7 @@ pub enum PaymentError {
     Declined,
 }
 
-/// If the [`Card`] is rejected, then the run shall reject with
+/// If the [`Card`](crate::Card) is rejected, then the run shall reject with
 /// [`PaymentError::Declined`].
 #[derive(Spec)]
 struct AnUnwantedClaimWhoseOwnerDerivesNoOutcome;
@@ -22,3 +22,6 @@ struct AnUnwantedClaimWhoseOwnerDerivesNoOutcome;
 fn main() {
     let _ = <AnUnwantedClaimWhoseOwnerDerivesNoOutcome as Spec>::NAME;
 }
+
+#[derive(lid_rs::Traceable)]
+struct Card;

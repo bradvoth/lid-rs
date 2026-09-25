@@ -24,13 +24,22 @@ mod spec {
     #[derive(lid_rs::Spec)]
     pub struct TheTurnEnds;
 
+    #[derive(lid_rs::Traceable)]
+    pub struct Turn;
+
     /// When the [`Log`] closes, the run shall stop.
     #[derive(lid_rs::Spec)]
     pub struct TheLogCloses;
 
+    #[derive(lid_rs::Traceable)]
+    pub struct Log;
+
     /// When the [`Gate`] passes, the run shall end.
     #[derive(lid_rs::Spec)]
     pub struct TheGatePasses;
+
+    #[derive(lid_rs::Traceable)]
+    pub struct Gate;
 }
 
 #[lid_rs::validates(spec::TheTurnEnds)]

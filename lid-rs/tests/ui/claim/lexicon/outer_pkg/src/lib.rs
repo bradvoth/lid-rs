@@ -8,3 +8,6 @@
 /// When the [`Turn`] ends, the run shall orbit.
 #[derive(lid_rs::Spec)]
 pub struct AClaimUnderThisCratesOwnLexicon;
+
+#[derive(lid_rs::Traceable)]
+pub struct Turn;

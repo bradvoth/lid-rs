@@ -16,19 +16,19 @@
 //! fn, not about `#[test]`.
 
 mod spec {
-    /// When the [`Turn`] ends, the run shall stop.
+    /// When the [`Turn`](crate::Turn) ends, the run shall stop.
     #[derive(lid_rs::Spec)]
     pub struct FixtureClaim;
 
-    /// When the [`Library`] is opened, the reader shall carry a [`Card`].
+    /// When the [`Library`](crate::Library) is opened, the reader shall carry a [`Card`].
     #[derive(lid_rs::Spec)]
     pub struct GainALibrary;
 
-    /// When the [`Request`] arrives, the server shall return a [`Response`].
+    /// When the [`Request`](crate::Request) arrives, the server shall return a [`Response`].
     #[derive(lid_rs::Spec)]
     pub struct HTTPServer;
 
-    /// When the [`Phase`] is approved, the run shall run the [`Gate`].
+    /// When the [`Phase`](crate::Phase) is approved, the run shall run the [`Gate`].
     #[derive(lid_rs::Spec)]
     pub struct Phase7Runs;
 }
@@ -49,3 +49,15 @@ fn phases() {}
 fn neither_cited_name() {}
 
 fn main() {}
+
+#[derive(lid_rs::Traceable)]
+struct Turn;
+
+#[derive(lid_rs::Traceable)]
+struct Library;
+
+#[derive(lid_rs::Traceable)]
+struct Request;
+
+#[derive(lid_rs::Traceable)]
+struct Phase;

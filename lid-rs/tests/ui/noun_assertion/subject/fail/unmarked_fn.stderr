@@ -1,0 +1,15 @@
+error[E0573]: expected type, found function `f`
+  --> tests/ui/noun_assertion/subject/fail/unmarked_fn.rs:25:10
+   |
+25 | #[derive(Spec)]
+   |          ^^^^ not a type
+   |
+   = note: this error originates in the derive macro `Spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0573]: expected type, found function `crate::inner::g`
+  --> tests/ui/noun_assertion/subject/fail/unmarked_fn.rs:29:10
+   |
+29 | #[derive(Spec)]
+   |          ^^^^ not a type
+   |
+   = note: this error originates in the derive macro `Spec` (in Nightly builds, run with -Z macro-backtrace for more info)

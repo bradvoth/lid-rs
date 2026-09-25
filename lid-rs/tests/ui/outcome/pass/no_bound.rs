@@ -48,3 +48,12 @@ fn main() {
     let _ = <AStateDrivenClaimNamingAType as Spec>::NAME;
     let _ = <AnUnwantedClaimWhoseObjectHasNoVariant as Spec>::NAME;
 }
+
+#[derive(lid_rs::Traceable)]
+struct Turn;
+
+#[derive(lid_rs::Traceable)]
+struct Session;
+
+#[derive(lid_rs::Traceable)]
+struct Store;

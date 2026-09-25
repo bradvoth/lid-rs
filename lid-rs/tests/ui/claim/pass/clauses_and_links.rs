@@ -26,7 +26,7 @@ struct ALinkWithAPath;
 #[derive(Spec)]
 struct ABareLink;
 
-/// When a turn [ends](crate::turn::end), the run shall stop.
+/// When a turn [ends](fn@crate::turn::end), the run shall stop.
 #[derive(Spec)]
 struct ATextLink;
 
@@ -44,5 +44,16 @@ fn main() {
     assert_eq!(claim(<AnIfClauseBeyondAComma as Spec>::NAME).subject, "Retry");
     assert_eq!(claim(<ALinkWithAPath as Spec>::NAME).subject, "crate::turn::Turn");
     assert_eq!(claim(<ABareLink as Spec>::NAME).subject, "Turn");
-    assert_eq!(claim(<ATextLink as Spec>::NAME).subject, "crate::turn::end");
+    assert_eq!(claim(<ATextLink as Spec>::NAME).actor, "crate::turn::end");
+}
+
+#[derive(lid_rs::Traceable)]
+struct Turn;
+
+#[derive(lid_rs::Traceable)]
+struct Retry;
+
+mod turn {
+    #[derive(lid_rs::Traceable)]
+    pub struct Turn;
 }

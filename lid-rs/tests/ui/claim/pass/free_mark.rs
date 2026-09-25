@@ -52,3 +52,6 @@ fn main() {
          not a constant"
     );
 }
+
+#[derive(lid_rs::Traceable)]
+struct Turn;

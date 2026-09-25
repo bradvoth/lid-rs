@@ -92,3 +92,12 @@ fn main() {
     assert_eq!(behaviour.owner, "");
     assert_eq!(behaviour.templates, ["*"].as_slice());
 }
+
+#[derive(lid_rs::Traceable)]
+struct Turn;
+
+#[derive(lid_rs::Traceable)]
+struct Store;
+
+#[derive(lid_rs::Traceable)]
+struct Mark;

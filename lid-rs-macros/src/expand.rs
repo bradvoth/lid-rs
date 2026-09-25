@@ -49,6 +49,7 @@ pub fn derive_spec(input: TokenStream) -> syn::Result<TokenStream> {
     let claim = expanded.claim;
     let free = expanded.free;
     let outcome = outcome_emission(ident, expanded.unwanted.as_ref());
+    let subject = crate::noun_assertion::subject_emission(ident, &expanded.subject)?;
     Ok(quote! {
         // The derive's own emissions reference the struct they sit on; when a
         // spec is retired with #[deprecated], only *citation* sites should
@@ -71,6 +72,7 @@ pub fn derive_spec(input: TokenStream) -> syn::Result<TokenStream> {
             };
         };
         #outcome
+        #subject
     })
 }
 

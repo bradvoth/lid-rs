@@ -24,3 +24,6 @@ struct AnUnwantedReportNamingAnUnderivedVariant;
 fn main() {
     let _ = <AnUnwantedReportNamingAnUnderivedVariant as Spec>::NAME;
 }
+
+#[derive(lid_rs::Traceable)]
+struct Parcel;

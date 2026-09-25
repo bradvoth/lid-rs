@@ -17,7 +17,7 @@ pub enum AuthError {
     Refused,
 }
 
-/// If the [`Store`] is unreachable, then the run shall reject with
+/// If the [`Store`](crate::Store) is unreachable, then the run shall reject with
 /// [`AuthError::Expired`].
 #[derive(Spec)]
 struct AnUnwantedClaimNamingAVariantTheOwnerDoesNotDeclare;
@@ -25,3 +25,6 @@ struct AnUnwantedClaimNamingAVariantTheOwnerDoesNotDeclare;
 fn main() {
     let _ = <AnUnwantedClaimNamingAVariantTheOwnerDoesNotDeclare as Spec>::NAME;
 }
+
+#[derive(lid_rs::Traceable)]
+struct Store;

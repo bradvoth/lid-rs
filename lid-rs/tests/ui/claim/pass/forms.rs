@@ -76,3 +76,9 @@ fn main() {
          owner whatever the pattern"
     );
 }
+
+#[derive(lid_rs::Traceable)]
+struct Turn;
+
+#[derive(lid_rs::Traceable)]
+struct Store;

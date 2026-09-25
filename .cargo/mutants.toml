@@ -52,4 +52,11 @@ exclude_re = [
     'conformance/mod\.rs.*\bdump\b',
     'conformance/mod\.rs.*\boutcome_of\b',
     'conformance/mod\.rs.*\breport\b',
+    # `noun_assertion::unbound`: its only mutant, `Ok(Default::default())`,
+    # is equivalent — proc-macro2's `TokenStream::default()` is
+    # `TokenStream::new()` — so no test can ever distinguish the two and the
+    # survivor names nothing a claim could state.
+    # See `lid-rs-macros/src/noun_assertion/lld.md` § Decisions & Alternatives,
+    # "`unbound`'s equivalent mutant".
+    'noun_assertion/mod\.rs.*\bunbound\b',
 ]

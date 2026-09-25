@@ -58,3 +58,15 @@ fn main() {
     assert_eq!(ubiquitous.pattern, Pattern::Ubiquitous);
     assert_eq!(ubiquitous.subject, "Canary");
 }
+
+#[derive(lid_rs::Traceable)]
+struct Turn;
+
+#[derive(lid_rs::Traceable)]
+struct Store;
+
+#[derive(lid_rs::Traceable)]
+struct Feature;
+
+#[derive(lid_rs::Traceable)]
+struct Canary;

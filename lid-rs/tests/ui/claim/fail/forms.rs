@@ -30,7 +30,7 @@ pub enum PaymentError {
     Declined,
 }
 
-/// When the [`Card`] is rejected, the run shall reject with
+/// When the [`Card`](crate::Card) is rejected, the run shall reject with
 /// [`PaymentError::Declined`].
 #[derive(lid_rs::Spec)]
 struct AnEventDrivenRejectOfAnUnderivedEnum;
@@ -46,7 +46,13 @@ pub enum ShippingError {
     Lost,
 }
 
-/// If the [`Parcel`] is delayed, then the run shall reject with
+/// If the [`Parcel`](crate::Parcel) is delayed, then the run shall reject with
 /// [`Lost`](variant@crate::ShippingError::Lost).
 #[derive(lid_rs::Spec)]
 struct AVariantMarkedObjectOfAnUnderivedEnum;
+
+#[derive(lid_rs::Traceable)]
+struct Card;
+
+#[derive(lid_rs::Traceable)]
+struct Parcel;

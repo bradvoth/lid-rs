@@ -63,6 +63,13 @@ struct Parts {
     /// The target of the first link in the clause that no operation mark
     /// marks, its marks stripped, or empty.
     subject: String,
+    /// The subject link's own disambiguator, its `@` stripped, or empty when
+    /// the subject carries none or there is no subject at all.
+    subject_mark: String,
+    /// The subject's owner, as [`Link::owner`] reads it — the subject's path
+    /// less its last segment where it names a variant — or empty where it
+    /// does not, or where there is no subject at all.
+    subject_owner: String,
     /// The first word after the modal, lower-cased.
     verb: String,
     /// `not` stood between the modal and the verb.
@@ -128,7 +135,7 @@ const VAGUE: [&str; 21] = [
 /// and the offending text.
 pub(crate) fn expansion(item: &DeriveInput) -> syn::Result<Expansion> {
     if free_mark(&item.attrs).map_err(|m| error(item, &m))? {
-        return Ok(Expansion { claim: free_claim(), free: true, unwanted: None });
+        return Ok(Expansion { claim: free_claim(), free: true, unwanted: None, subject: crate::noun_assertion::Subject::default() });
     }
     let claim = sentence(&item.attrs).map_err(|m| error(item, &m))?;
     let lexicon = lexicon::read(&manifest_dir()).map_err(|m| error(item, &m))?;
@@ -136,7 +143,12 @@ pub(crate) fn expansion(item: &DeriveInput) -> syn::Result<Expansion> {
     let include = lexicon_include(lexicon.project());
     let meta = claim_meta(&parts);
     let unwanted = unwanted(&parts);
-    Ok(Expansion { claim: quote!({ #include #meta }), free: false, unwanted })
+    let subject = crate::noun_assertion::Subject {
+        mark: parts.subject_mark.clone(),
+        path: parts.subject.clone(),
+        owner: parts.subject_owner.clone(),
+    };
+    Ok(Expansion { claim: quote!({ #include #meta }), free: false, unwanted, subject })
 }
 
 /// What the derive emits for one claim: what the registration carries, and the
@@ -157,6 +169,10 @@ pub struct Expansion {
     /// The parts E1's emission is made of, for a failure claim, whatever its
     /// pattern; `None` for every other claim.
     pub unwanted: Option<Unwanted>,
+    /// The subject noun_assertion's own emitter asserts — every field empty
+    /// for a free claim or a claim with no subject (`Subject`'s own "empty
+    /// for none" convention, matching `Parts.subject`'s own).
+    pub subject: crate::noun_assertion::Subject,
 }
 
 /// What E1's emission needs of a claim: the owner and the object, each as the
@@ -398,7 +414,9 @@ fn parse(claim: &str, lexicon: &Lexicon) -> Result<Parts, String> {
     Ok(Parts {
         pattern: opened,
         actor: read.actor.map_or("", |link| link.path).to_string(),
-        subject: read.subject.map_or("", |link| link.path).to_string(),
+        subject: read.subject.as_ref().map_or("", |link| link.path).to_string(),
+        subject_mark: read.subject.as_ref().map_or("", |link| link.mark).to_string(),
+        subject_owner: read.subject.as_ref().map_or("", Link::owner).to_string(),
         verb: word,
         negated,
         object: object.target,
@@ -710,6 +728,10 @@ fn unbackticked(text: &str) -> &str {
 struct Link<'a> {
     /// The target, its disambiguator and its `()` or `!` stripped.
     path: &'a str,
+    /// The disambiguator itself, lower-case and its `@` stripped — `fn`,
+    /// `trait`, `static`, and the rest — or empty when the target carried
+    /// none.
+    mark: &'a str,
     /// A `fn@`, `derive@`, `macro@` or `method@` disambiguator marked it.
     operation: bool,
     /// The text after the link, where the next one is sought.
@@ -745,6 +767,7 @@ impl<'a> Link<'a> {
             .unwrap_or(("", target));
         Link {
             path: path.strip_suffix("()").or_else(|| path.strip_suffix('!')).unwrap_or(path),
+            mark,
             operation: matches!(mark, "fn" | "derive" | "macro" | "method"),
             rest,
         }

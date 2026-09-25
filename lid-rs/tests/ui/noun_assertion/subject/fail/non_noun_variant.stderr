@@ -1,0 +1,26 @@
+error[E0277]: `Store` is not a vocabulary noun: a claim may name only a type carrying `derive(Traceable)`
+  --> tests/ui/noun_assertion/subject/fail/non_noun_variant.rs:21:8
+   |
+21 | struct AVariantSubjectOfAnEnumThatIsNoNoun;
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `Noun` is not implemented for `Store`
+  --> tests/ui/noun_assertion/subject/fail/non_noun_variant.rs:13:1
+   |
+13 | pub enum Store {
+   | ^^^^^^^^^^^^^^
+   = help: the following other types implement trait `Noun`:
+             CanaryOutcome
+             Capture
+             Edge
+             EdgeKind
+             Language
+             OutcomeMeta
+             Returned<'a>
+             Section<'a>
+           and $N others
+note: required by a bound in `__lid_noun`
+  --> tests/ui/noun_assertion/subject/fail/non_noun_variant.rs:21:8
+   |
+21 | struct AVariantSubjectOfAnEnumThatIsNoNoun;
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `__lid_noun`

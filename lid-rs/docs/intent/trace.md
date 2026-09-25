@@ -8,7 +8,7 @@ sentence. For a claim marked free the registry holds none of its parts, so a cha
 to a free claim's wording changes no row here; for a claim held to the controlled
 language it changes the row that claim stands in.
 
-Claims: 198 controlled, 0 free, 198 total.
+Claims: 203 controlled, 0 free, 203 total.
 
 ## claim
 
@@ -118,13 +118,18 @@ Claims: 10 controlled, 0 free, 10 total.
 
 ## noun_assertion
 
-Claims: 3 controlled, 0 free, 3 total.
+Claims: 8 controlled, 0 free, 8 total.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
-| `lid_rs::noun_assertion::spec::AUnionOrATypeOrConstParameterFailsToCompile` | EventDriven | held | lid_rs_macros::noun_assertion::noun_target (lid-rs/src/lib.rs:298) | lid_rs::noun_assertion::tests::a_union_or_a_type_or_const_parameter_fails_to_compile (lid-rs/src/noun_assertion/mod.rs:43) |
-| `lid_rs::noun_assertion::spec::TheDeriveImplementsTraceableTheSealAndNoun` | EventDriven | held | lid_rs_macros::noun_assertion::noun_impls (lid-rs/src/lib.rs:296) | lid_rs::noun_assertion::tests::the_derive_implements_traceable_the_seal_and_noun (lid-rs/src/noun_assertion/mod.rs:61) |
-| `lid_rs::noun_assertion::spec::TheNounOfADerivedTypeIsItsBareIdentifier` | EventDriven | held | lid_rs_macros::noun_assertion::noun_impls (lid-rs/src/lib.rs:297) | lid_rs::noun_assertion::tests::the_derive_implements_traceable_the_seal_and_noun (lid-rs/src/noun_assertion/mod.rs:61) |
+| `lid_rs::noun_assertion::spec::AClaimWithNoSubjectCarriesNoBound` | EventDriven | held | lid_rs_macros::noun_assertion::subject_emission (lid-rs/src/lib.rs:304), lid_rs_macros::noun_assertion::unbound (lid-rs/src/lib.rs:309) | lid_rs::noun_assertion::tests::the_asserted_subject_is_bound_on_noun (lid-rs/src/noun_assertion/mod.rs:97) |
+| `lid_rs::noun_assertion::spec::ATraitOrStaticSubjectCarriesNoBound` | EventDriven | held | lid_rs_macros::noun_assertion::subject_emission (lid-rs/src/lib.rs:305), lid_rs_macros::noun_assertion::unbound (lid-rs/src/lib.rs:310) | lid_rs::noun_assertion::tests::the_asserted_subject_is_bound_on_noun (lid-rs/src/noun_assertion/mod.rs:97) |
+| `lid_rs::noun_assertion::spec::AUnionOrATypeOrConstParameterFailsToCompile` | EventDriven | held | lid_rs_macros::noun_assertion::noun_target (lid-rs/src/lib.rs:298) | lid_rs::noun_assertion::tests::a_union_or_a_type_or_const_parameter_fails_to_compile (lid-rs/src/noun_assertion/mod.rs:65) |
+| `lid_rs::noun_assertion::spec::AVariantShapedSubjectCarriesItsOwningEnumsBound` | EventDriven | held | lid_rs_macros::noun_assertion::asserted_noun (lid-rs/src/lib.rs:311), lid_rs_macros::noun_assertion::subject_emission (lid-rs/src/lib.rs:306) | lid_rs::noun_assertion::tests::the_asserted_subject_is_bound_on_noun (lid-rs/src/noun_assertion/mod.rs:97) |
+| `lid_rs::noun_assertion::spec::AnAssertedTargetThatIsNotARustPathFailsToCompile` | EventDriven | held | lid_rs_macros::noun_assertion::asserted_noun (lid-rs/src/lib.rs:313), lid_rs_macros::noun_assertion::subject_emission (lid-rs/src/lib.rs:308) | lid_rs::noun_assertion::tests::the_asserted_subject_is_bound_on_noun (lid-rs/src/noun_assertion/mod.rs:97) |
+| `lid_rs::noun_assertion::spec::TheAssertedSubjectIsBoundOnNoun` | EventDriven | held | lid_rs_macros::noun_assertion::asserted_noun (lid-rs/src/lib.rs:312), lid_rs_macros::noun_assertion::subject_emission (lid-rs/src/lib.rs:307) | lid_rs::noun_assertion::tests::the_asserted_subject_is_bound_on_noun (lid-rs/src/noun_assertion/mod.rs:97) |
+| `lid_rs::noun_assertion::spec::TheDeriveImplementsTraceableTheSealAndNoun` | EventDriven | held | lid_rs_macros::noun_assertion::noun_impls (lid-rs/src/lib.rs:296) | lid_rs::noun_assertion::tests::the_derive_implements_traceable_the_seal_and_noun (lid-rs/src/noun_assertion/mod.rs:83) |
+| `lid_rs::noun_assertion::spec::TheNounOfADerivedTypeIsItsBareIdentifier` | EventDriven | held | lid_rs_macros::noun_assertion::noun_impls (lid-rs/src/lib.rs:297) | lid_rs::noun_assertion::tests::the_derive_implements_traceable_the_seal_and_noun (lid-rs/src/noun_assertion/mod.rs:83) |
 
 ## outcome
 

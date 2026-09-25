@@ -296,6 +296,21 @@ const _: () = {
     noun_edge!(crate::noun_assertion::spec::TheDeriveImplementsTraceableTheSealAndNoun, "lid_rs_macros::noun_assertion::noun_impls");
     noun_edge!(crate::noun_assertion::spec::TheNounOfADerivedTypeIsItsBareIdentifier, "lid_rs_macros::noun_assertion::noun_impls");
     noun_edge!(crate::noun_assertion::spec::AUnionOrATypeOrConstParameterFailsToCompile, "lid_rs_macros::noun_assertion::noun_target");
+
+    // The subject assertion `derive(Spec)`'s expansion carries: the dispatch,
+    // `subject_emission`, keeps all five, since it routes every claim to the
+    // leaf that decides it; `unbound` keeps the two that assert nothing, and
+    // `asserted_noun` the three that bind a target on `Noun` or refuse it.
+    noun_edge!(crate::noun_assertion::spec::AClaimWithNoSubjectCarriesNoBound, "lid_rs_macros::noun_assertion::subject_emission");
+    noun_edge!(crate::noun_assertion::spec::ATraitOrStaticSubjectCarriesNoBound, "lid_rs_macros::noun_assertion::subject_emission");
+    noun_edge!(crate::noun_assertion::spec::AVariantShapedSubjectCarriesItsOwningEnumsBound, "lid_rs_macros::noun_assertion::subject_emission");
+    noun_edge!(crate::noun_assertion::spec::TheAssertedSubjectIsBoundOnNoun, "lid_rs_macros::noun_assertion::subject_emission");
+    noun_edge!(crate::noun_assertion::spec::AnAssertedTargetThatIsNotARustPathFailsToCompile, "lid_rs_macros::noun_assertion::subject_emission");
+    noun_edge!(crate::noun_assertion::spec::AClaimWithNoSubjectCarriesNoBound, "lid_rs_macros::noun_assertion::unbound");
+    noun_edge!(crate::noun_assertion::spec::ATraitOrStaticSubjectCarriesNoBound, "lid_rs_macros::noun_assertion::unbound");
+    noun_edge!(crate::noun_assertion::spec::AVariantShapedSubjectCarriesItsOwningEnumsBound, "lid_rs_macros::noun_assertion::asserted_noun");
+    noun_edge!(crate::noun_assertion::spec::TheAssertedSubjectIsBoundOnNoun, "lid_rs_macros::noun_assertion::asserted_noun");
+    noun_edge!(crate::noun_assertion::spec::AnAssertedTargetThatIsNotARustPathFailsToCompile, "lid_rs_macros::noun_assertion::asserted_noun");
 };
 
 /// Trait implemented by every claim item, via `derive(Spec)`.

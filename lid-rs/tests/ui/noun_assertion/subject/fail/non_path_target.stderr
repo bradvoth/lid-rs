@@ -1,0 +1,5 @@
+error: lid-rs: a claim's subject is a Rust path: the store
+  --> tests/ui/noun_assertion/subject/fail/non_path_target.rs:20:8
+   |
+20 | struct AProseSubjectWithNoPathTarget;
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

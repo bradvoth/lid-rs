@@ -1,28 +1,50 @@
-//! Atomic claims for `derive(Traceable)` — the `noun_assertion` slice's
-//! companion. The derive itself lives in `lid-rs-macros/src/noun_assertion/`;
-//! nothing here has runtime behaviour.
+//! Atomic claims for `derive(Traceable)` and for the bound `derive(Spec)`'s
+//! expansion carries on a claim's subject — the `noun_assertion` slice's
+//! companion. Both are written in `lid-rs-macros/src/noun_assertion/`; nothing
+//! here has runtime behaviour.
 //!
-//! The claims' validations are two trybuild harnesses in this module's test
+//! The claims' validations are three trybuild harnesses in this module's test
 //! module, over the fixtures under `tests/ui/noun_assertion/`.
 
 pub mod spec;
 
 #[cfg(test)]
 mod tests {
-    //! Two trybuild harnesses, one per kind of evidence the derive leaves.
+    //! Three trybuild harnesses: two for `derive(Traceable)`, one per kind of
+    //! evidence the derive leaves, and a third for the subject assertion
+    //! `derive(Spec)`'s expansion carries.
     //!
     //! `lid-rs-macros` links into no binary and has no test of its own, and a
     //! derive applied to a type in this module would expand inside this crate's
     //! own build — so an expansion that panicked or emitted the wrong impls
-    //! would break `lid-rs` itself rather than fail one test. Every validation
-    //! is therefore a fixture under `tests/ui/noun_assertion/`, which trybuild
-    //! compiles as a package of its own.
+    //! would break `lid-rs` itself rather than fail one test, and a claim here
+    //! whose subject the assertion refuses would stop this crate compiling.
+    //! Every validation is therefore a fixture under `tests/ui/noun_assertion/`,
+    //! which trybuild compiles as a package of its own.
     //!
-    //! Two harnesses and not one: the refusal and the emission are independent
-    //! outcomes of the derive, and one harness over both directories would
-    //! report a regression in either as the same failure. Check 14 is a naming
-    //! rule, so the emission's harness cites both claims its one fixture
-    //! demonstrates and is named for the first.
+    //! Two harnesses for `derive(Traceable)` and not one: the refusal and the
+    //! emission are independent outcomes of the derive, and one harness over
+    //! both directories would report a regression in either as the same
+    //! failure. Check 14 is a naming rule, so the emission's harness cites both
+    //! claims its one fixture demonstrates and is named for the first.
+    //!
+    //! One harness for the subject assertion, over
+    //! `tests/ui/noun_assertion/subject/`, citing all five of its claims and
+    //! named for [`spec::TheAssertedSubjectIsBoundOnNoun`]. Two of the five are
+    //! absences — no bound for a claim with no subject, none for a `trait@` or
+    //! `static@` one — and their pass fixtures compile whether or not the
+    //! assertion is wired, so they can be red only through a harness that
+    //! shares the fail fixtures beside them, as the outcome slice's own harness
+    //! does for its claims that carry no bound. The pass side is what compiles
+    //! only because the right thing, or nothing, was bound: a claim with an
+    //! actor and no subject, a `trait@` subject and a `static@` one, and the
+    //! variant of an enum that derives `Traceable` — each asserting in
+    //! `fn main` the subject the derive recorded, so a fixture cannot pass by
+    //! reaching a different arm than the one it stands for. The fail side is
+    //! what the assertion refuses: the variant of an enum that derives nothing,
+    //! a type that derives nothing, a single-segment and a multi-segment
+    //! unmarked link to a function, and, in a file of its own, a bracketed
+    //! prose link whose text is not a Rust path.
 
     use super::spec;
     use lid_rs::validates;
@@ -65,5 +87,23 @@ mod tests {
     fn the_derive_implements_traceable_the_seal_and_noun() {
         let t = trybuild::TestCases::new();
         t.pass("tests/ui/noun_assertion/pass/parts.rs");
+    }
+
+    /// The subject assertion `derive(Spec)`'s expansion carries: nothing for a
+    /// claim with no subject or a `trait@`/`static@` one; the owning enum's own
+    /// bound for a variant; the target's own bound otherwise; a refusal for a
+    /// target that is not a Rust path.
+    #[test]
+    #[validates(
+        spec::AClaimWithNoSubjectCarriesNoBound,
+        spec::ATraitOrStaticSubjectCarriesNoBound,
+        spec::AVariantShapedSubjectCarriesItsOwningEnumsBound,
+        spec::TheAssertedSubjectIsBoundOnNoun,
+        spec::AnAssertedTargetThatIsNotARustPathFailsToCompile,
+    )]
+    fn the_asserted_subject_is_bound_on_noun() {
+        let t = trybuild::TestCases::new();
+        t.pass("tests/ui/noun_assertion/subject/pass/*.rs");
+        t.compile_fail("tests/ui/noun_assertion/subject/fail/*.rs");
     }
 }

@@ -83,3 +83,12 @@ fn main() {
     assert_eq!(longer.language, Language::Controlled);
     assert_eq!(longer.verb, "report");
 }
+
+#[derive(lid_rs::Traceable)]
+struct Turn;
+
+#[derive(lid_rs::Traceable)]
+struct Modal;
+
+#[derive(lid_rs::Traceable)]
+struct Store;
