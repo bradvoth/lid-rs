@@ -623,8 +623,8 @@ reach zero.
 
 **Rejected: making the linked ones private.** Not available for any of the
 six: each is cited by a doc link from a `spec.rs`, this slice's own or (for
-`render`) another slice's, and a private item behind a public doc link is a
-`rustdoc::private_intra_doc_links` warning this workspace does not suppress.
+`render`) another slice's, and a private item behind a public doc link would
+fail `lid-rs`'s own `#![deny(rustdoc::private_intra_doc_links)]` (`lib.rs:3`).
 There is no function among the six for which this alternative was live.
 
 **The trace LLD's own Shape table states no visibility, so no row breaks.**
@@ -722,9 +722,9 @@ note's earlier draft worried about were pinned.
 An earlier draft of this note promised the public surface would be "kept
 flow-shaped where it is public". **It is not, and it cannot be.** All eleven
 items are `pub`, seven of them work leaves, because the thirty claims link to
-them from the public `spec` module and a public doc linking a private item is a
-`private_intra_doc_links` warning — which this workspace does not suppress. The
-same is already true of the graph and outcome slices. `#[leaf]` is what the
+them from the public `spec` module and a public doc linking a private item
+would fail `lid-rs`'s own `#![deny(rustdoc::private_intra_doc_links)]`
+(`lib.rs:3`). The same is already true of the graph and outcome slices. `#[leaf]` is what the
 options below settled on, not a still-open choice.
 
 **A note on doc links in this document.** The one intra-doc link above,

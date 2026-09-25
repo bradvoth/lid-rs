@@ -295,10 +295,10 @@ bare `#[leaf]` attribute path, nothing about its expansion.
 **PO ruling: pin it, don't hide it, don't exempt it.** `noun_of` must stay
 `pub`: `NounOfCarriesTheNameItsTypeRecords` and
 `APrimitiveRecordsTheSpellingOfItsOwnType` are cited on it
-(`#[implements(...)]` above), and a public doc link to a private item is a
-`rustdoc::private_intra_doc_links` warning this workspace does not suppress —
-the same reason the registry burn-down above rejected linking a private
-function. Making `noun_of` private is rejected for exactly that: it breaks the
+(`#[implements(...)]` above), and a public doc link to a private item would
+fail this crate's own `#![deny(rustdoc::private_intra_doc_links)]`
+(`lib.rs:3`) — the same reason the registry burn-down above rejected linking a
+private function. Making `noun_of` private is rejected for exactly that: it breaks the
 claim links, not the finding. Restating rule B to exempt a cited item is also
 rejected: the shape slice's own document states rule B with no such carve-out,
 and now that `#[leaf]` exists there is nothing left to build to avoid it —
@@ -356,8 +356,8 @@ is left for a docs cleanup rather than folded into this amendment.
 | The negative facts are pinned by `trybuild` fixtures that write the bound by hand | `lid-rs/tests/ui/vocab/fail/` — a primitive failing `T: Noun`, and a type with `Traceable` but no seal failing `impl Noun` | Assert the negative at runtime; defer every negative claim to the `noun-assertion` half; a `static_assertions`-style const trick | "No primitive is a `Noun`" cannot be observed from a passing program; only a compile failure states it. Deferring it leaves the trait's `#[diagnostic::on_unimplemented]` message — this slice's item — unpinned by this slice, and check 13's contract is that a rule is one compile error naming the rule. A hand-written bound is the *wrong* test for the emission and the *right* one for the trait, which is what this half owns. A new dependency is refused under tenet 3. |
 | The message is shaped, not left to a bare `E0277` | `#[diagnostic::on_unimplemented]` on `Noun`, reading *"`{Self}` is not a vocabulary noun: a claim may name only a type carrying `derive(Traceable)`"* | Accept the raw trait error; put the message on `Declared` instead | Spiked today: the attribute on `Noun` produces exactly one error with that message for a `Traceable` non-noun (`String`), for a type implementing neither (`Plain`), and for a primitive (`u32`). Putting it on `Declared` would leave the common case — a claim naming an ordinary type — reporting a `#[doc(hidden)]` trait the author has never heard of. The attribute is stable since 1.78 and this workspace pins `rust-version = "1.97"` (`Cargo.toml:8`). |
 | The re-exports stand at the crate root beside `SPECS` | `pub use vocab::{Noun, Traceable};` in `lid-rs/src/lib.rs` | `lid_rs::vocab::Traceable` only; a prelude module | `derive(Traceable)`'s expansion addresses `::lid_rs::…` in every consumer crate, and `lid_rs::Outcome` already stands at the root beside its derive for the same reason (`lid-rs/src/lib.rs:40-42`). Without the re-export the derive is unusable from `lid-rs` itself, which is where its first noun will be. A prelude is a second import surface for two names. |
-| A noun's visibility is not this slice's rule | No rule | Require `pub`; deny `private_intra_doc_links` workspace-wide | The bound is a type error and not a lint, so the check holds for a private noun either way. What warns is the *document link* beside it, and `private_intra_doc_links` is warn-by-default and denied nowhere in this workspace. Denying it edits the workspace manifest, changes every crate, and fires on existing private doc links. No claim of this slice changes with the answer, so it does not block Phase 2. |
-| The shape ramp's one finding (`noun_of` under rule B) is pinned rather than routed around | `#[leaf]` on `noun_of`, `leaf` imported alongside `implements` from `lid_rs` | Make `noun_of` private; exempt cited items from rule B's document | A private `noun_of` breaks the two claims' intra-doc links and reintroduces the `private_intra_doc_links` warning this workspace refuses to carry ("Burn-down: the shape ramp's one finding is pinned," above). Exempting cited items would edit rule B's own document for one slice's convenience, and the mark this fix needs already exists (`lib.rs:57`) with nothing left to build. |
+| A noun's visibility is not this slice's rule | No rule | Require `pub`; deny `private_intra_doc_links` workspace-wide | The bound is a type error and not a lint, so the check holds for a private noun either way. What the lint reads is the *document link* beside it; `private_intra_doc_links` was warn-by-default and denied nowhere in this workspace at Phase 2. `lid-rs` denies it now (owner decision 2026-09-25 Q9, `lib.rs:3`), a per-crate `#![deny(...)]` rather than the workspace-manifest edit this row declined, and it changes no claim of this slice, so it does not reopen Phase 2. |
+| The shape ramp's one finding (`noun_of` under rule B) is pinned rather than routed around | `#[leaf]` on `noun_of`, `leaf` imported alongside `implements` from `lid_rs` | Make `noun_of` private; exempt cited items from rule B's document | A private `noun_of` breaks the two claims' intra-doc links and would now fail `lid-rs`'s own `#![deny(rustdoc::private_intra_doc_links)]` (`lib.rs:3`) ("Burn-down: the shape ramp's one finding is pinned," above). Exempting cited items would edit rule B's own document for one slice's convenience, and the mark this fix needs already exists (`lib.rs:57`) with nothing left to build. |
 
 ## Open Questions & Future Decisions
 
@@ -454,8 +454,9 @@ second home for fixtures is a permanent divergence bought for one hand commit.
 must contain an intra-doc link (`README.md:417-423`, enforced by
 `ATriggerClauseWithoutALinkFailsToCompile`), and the link must resolve from the
 public `spec` module — so every item this slice's claims name ends up `pub`,
-and a public doc linking a private item is a `private_intra_doc_links` warning
-this workspace does not suppress. Between item 1 landing and Phase 3 creating
+and a public doc linking a private item would fail `lid-rs`'s own
+`#![deny(rustdoc::private_intra_doc_links)]` (`lib.rs:3`). Between item 1
+landing and Phase 3 creating
 the items, `cargo doc` is therefore **broken**: the claims file is compiled, its
 links point at types that do not exist yet, and `-D
 rustdoc::broken_intra_doc_links` denies them. This is expected and clears at

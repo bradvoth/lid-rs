@@ -1,5 +1,7 @@
 #![doc = include_str!("../docs/intent/pipeline.md")]
 #![doc = include_str!("lld.md")]
+// Unpublished, but held to the published crates' rule.
+#![deny(rustdoc::private_intra_doc_links)]
 
 pub mod spec;
 

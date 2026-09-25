@@ -1,4 +1,6 @@
 #![doc = include_str!("lld.md")]
+// Published library: a broken public-to-private doc link is a docs.rs defect.
+#![deny(rustdoc::private_intra_doc_links)]
 
 pub mod spec;
 

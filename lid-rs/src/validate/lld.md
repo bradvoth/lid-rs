@@ -915,10 +915,10 @@ pinned merely to make the count reach zero either.
 available for any of the other thirteen: each is cited by a doc link from
 `spec.rs`, called from `lid-rs-macros`'s expansion, called from a generated
 fixture in `cargo-lid-rs`, or more than one of those at once, and a private
-item behind any of those is either a `rustdoc::private_intra_doc_links`
-warning this workspace does not suppress or a straight `E0603` compile
-error in a downstream crate. There is no function among the thirteen for
-which this alternative was live.
+item behind any of those either fails `lid-rs`'s own
+`#![deny(rustdoc::private_intra_doc_links)]` (`lib.rs:3`) or is a straight
+`E0603` compile error in a downstream crate. There is no function among the
+thirteen for which this alternative was live.
 
 **The validate LLD's own Shape table states no visibility, so no row
 breaks.** Every row below writes the fully-qualified path form,

@@ -955,8 +955,8 @@ it, exactly as the trace burn-down's marks do not.
 
 **Rejected: making it private.** Not available: `classify` is the crate's
 public API, called from `cargo-lid-rs` across the crate boundary, and a
-private item behind the `spec.rs` doc link would be a
-`rustdoc::private_intra_doc_links` warning this workspace does not suppress.
+private item behind the `spec.rs` doc link would fail `lid-rs-shape`'s own
+`#![deny(rustdoc::private_intra_doc_links)]` (`lib.rs:3`).
 
 **Rejected: a rule-B carve-out for a cited item.** Rule B's own document
 states the rule with no such carve-out, and the mark this fix needs already

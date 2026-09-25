@@ -566,9 +566,10 @@ carries `TheOutcomeCheckRequiresThePresentCanary`; `trace_is_stale` carries
 `TheRegenerationNamesThePathItCouldNotWrite` (all six struct names as
 `lid-rs/src/graph/spec.rs` and `#[implements(...)]` above each function
 already have them). Making any of the four private would break every one of
-those doc links into a `rustdoc::private_intra_doc_links` warning this
-workspace does not suppress — the same reason the vocab burn-down rejected
-making `noun_of` private. It would also break every consumer crate's own
+those doc links, and `lid-rs`'s own `#![deny(rustdoc::private_intra_doc_links)]`
+(`lib.rs:3`) would refuse to build the crate's docs at all — the same reason
+the vocab burn-down rejected making `noun_of` private. It would also break
+every consumer crate's own
 tests: `intent_graph!()` (`lid-rs/src/graph/mod.rs:231-329`) expands to calls
 on all four, and is invoked from `lid-rs/src/lib.rs:25`,
 `cargo-lid-rs/src/lib.rs:64`, `lid-rs-pipeline/src/lib.rs:638`,

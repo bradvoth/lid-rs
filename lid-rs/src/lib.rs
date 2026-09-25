@@ -1,4 +1,6 @@
 #![doc = include_str!("../docs/intent/hld.md")]
+// Published library: a broken public-to-private doc link is a docs.rs defect.
+#![deny(rustdoc::private_intra_doc_links)]
 
 // Macro expansions address this crate as `::lid_rs::…`; this makes that path
 // resolve inside `lid-rs` itself. Consequence: downstream renames of the
