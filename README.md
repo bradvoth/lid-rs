@@ -428,7 +428,7 @@ is the operation it is about, in the ‹system› slot or *When [`op`] …*, alw
 `derive@`, `macro@`, or `method@` — a disambiguator check 2 verifies. The *subject* is a noun, an
 unprefixed link to a `Noun`, or a `trait@`- or `static@`-marked link: *if the [`CredentialStore`]
 is unreachable*, its predicate prose ([§4.4](https://bradvoth.github.io/lid-rs/spec/gates.html)).
-Of this workspace's 559 claims in the language, trigger links resolve to 431 functions, 68
+Of the 559 claims in the language on 2026-09-23, trigger links resolve to 431 functions, 68
 proc-macros, 54 types, 3 statics, and a module; of 64 judged, 52% have a real type, 22% a concept
 not yet typed, 27% only an operation, and none needs an invented type.
 

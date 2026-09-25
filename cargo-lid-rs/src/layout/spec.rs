@@ -167,9 +167,9 @@ pub struct ACrateRootSlicesCrateIsTheMemberItIsNamedFor;
 #[derive(Spec)]
 pub struct ASlicesOwnCrateIsTheMemberHoldingItsDocument;
 
-/// When a resolver of [`layout`](crate::layout) needs the crate of a slice
-/// that no workspace member holds a document for, it shall refuse naming that
-/// slice.
+/// When [`no_crate_refusal`](fn@crate::layout::no_crate_refusal) is handed a
+/// slice that no workspace member holds a document for, it shall refuse
+/// naming that slice.
 #[derive(Spec)]
 pub struct ASliceNoMemberHoldsIsRefusedByName;
 

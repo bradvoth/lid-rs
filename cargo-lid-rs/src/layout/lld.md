@@ -925,6 +925,7 @@ set, or a harness's report.
 | `slice_owning`'s answer can be a slice of the workspace, not necessarily one `slices_of(crate_root)` lists | Stated as a property of the door, not hidden inside a "the two doors agree" claim | Guaranteeing the answer is always in `slices_of(this crate_root)`, and rewriting `slices_of` to make that true | The one live case where they differ — a companion directory's file answering the *other* crate's slice — is exactly the shape both existing findings have; making it untrue would require `slices_of` to reach across crates, which nothing else in this module does. `shape_report`'s own per-slice keying across that mismatch is left to 3.3d-2. |
 | A module slice's flat file belongs to that slice, migrated or not, sibling or not | `slice_owning` answers the slice, not `None`, whether the file is a pre-colocation slice's only code or a colocated slice's stray leftover | No path for either, matching `slice_mod_files`'s old-form answer; refusing to answer for a stray sibling, treating it as an orphan | `slice_mod_files` is stated over a file *named* `mod.rs`, which neither of these is; `slice_owning` asks whose code this is, and `slices_of` already counts an old-form slice as the crate's own through the same `docs/intent` enumeration, so its code is that slice's — `holds_module` does not record which of its three kinds of evidence it found, so the two cases read alike. Checked against the whole tree: neither shape exists here today; kept for the window either reopens. |
 | A file outside the crate's `src` belongs to no slice | `None`, unconditionally | Extend the module-versus-crate-root boundary to the whole crate for this door alone | Every existing resolver already stops a crate-root slice's directory at `src` (`Form::dir`); the shape pass itself never classifies a file outside it, so widening `slice_owning` past that boundary is a rule nothing else in this module needs. |
+| `ASliceNoMemberHoldsIsRefusedByName`'s non-noun subject, ahead of the derive's future `T: Noun` assertion | Reworded to name the fn actor `no_crate_refusal`, carrying no subject (owner decision 2026-09-24, Q1 = C) | A `mod@` kind-mark for the module subject — the owner admitted only `trait@` and `static@`; keeping the module subject — the assertion would refuse it the day it lands | `no_crate_refusal` already `#[implements]`s the claim and is the one function every resolver's refusal delegates to (`layout/spec.rs:32-34`, "one sentence — no_crate_refusal — is what every such resolver gives"), so the reword needs no rename across its citation sites and no new validator. Its one cost: `no_crate_refusal` is private, so the link adds one to `cargo-lid-rs`'s ungated `rustdoc::private_intra_doc_links` count (measured 321 to 322) — `cargo-lid-rs/src/lld.md`'s own Decisions row already records that count as neither denied nor suppressed (owner decision 2026-09-25, Q9 = A). |
 
 ## Open Questions & Future Decisions
 
@@ -1059,6 +1060,77 @@ set, or a harness's report.
 | `cargo_lid_rs::layout::slice_mod_files` | The paths of one crate's slices' module files — a module slice's `src/<module>/mod.rs`, a crate-root slice's `src/lib.rs` — for rule B's (check 16) `slice_mods` argument to `lid_rs_shape::check`. Built on the same enumerations `slices_of` composes, so a companion directory (no `lld.md`) and an old-form slice (no `mod.rs` yet) are answered by their absence rather than by a second test. |
 | `cargo_lid_rs::layout::slices_of` | Every slice a crate holds a document for, by name — module, crate-root, and, until it moves, old-form. Made public so `shape_report`'s per-slice levels can list every slice a crate holds, findings or none, without a second door answering the same enumeration. |
 | `cargo_lid_rs::layout::slice_owning` | The slice whose code a file under one crate is: a module slice's directory or flat file in either layout, a companion's presence (a slice of another crate), or the crate itself when its own `src/lld.md` names it a slice in either form — and `None` for a file no slice owns. Built on `Form::of_directory` plus the crate-root fallback through `Form::of_slice`; unlike `slice_mod_files`, which never calls `of_directory` at all, this door dispatches through it directly. |
+
+## Amendment 2026-09-25 (refusal-actor)
+
+**The ruling.** Owner decision 2026-09-24, Q1 = C, refined by Q7 = A,
+sequenced after Q9 = A. `derive(Spec)` will assert `T: Noun` on every claim's
+subject once the workspace-wide burn-down lands (README §12). Six claims in
+the workspace had a non-noun subject: five are kind-marked `trait@`/`static@` in main
+`7f3cd05`, the owner's admitted exception; the sixth,
+`ASliceNoMemberHoldsIsRefusedByName`, has the module `crate::layout` as its
+subject. This reworks it onto its fn actor instead.
+
+**The claim (Phase 2, in place).**
+
+```rust,ignore
+/// When [`no_crate_refusal`](fn@crate::layout::no_crate_refusal) is handed a
+/// slice that no workspace member holds a document for, it shall refuse
+/// naming that slice.
+#[derive(Spec)]
+pub struct ASliceNoMemberHoldsIsRefusedByName;
+```
+
+The name stays true — only the *when* moves, from a resolver of `layout` to
+the one function every resolver's refusal delegates to
+(`layout/spec.rs:32-34`). `no_crate_refusal` already carries
+`#[implements(spec::ASliceNoMemberHoldsIsRefusedByName)]`
+(`layout/mod.rs:949`), so no citation site is renamed. Verified: dropped into
+`spec.rs`, `cargo check -q -p cargo-lid-rs` exits 0.
+
+**Conformance, measured.** With the reword in place,
+`cargo run -p cargo-lid-rs -- conform` moves `layout`'s row from 1 finding to
+0, dropping the S2-noun line ("the subject crate::layout is in none of its
+implementers' parameter or receiver types") — a claim with no subject has
+none to test. The six uncounted "ambiguous" lines under the same claim
+(`own_crate`, `spec_file`, `intent_file`, two apiece) vanish for the same
+reason, and the whole "Not counted" section empties. No other slice's row
+changes, so `Step::ConformCounts` sees only a fall.
+
+`no_crate_refusal` is private, so the new link costs `cargo-lid-rs`'s ungated
+`rustdoc::private_intra_doc_links` one more line: measured 321 before, 322
+after. `cargo-lid-rs/src/lld.md`'s Decisions row already carries that count
+as neither denied nor suppressed (owner decision 2026-09-25, Q9 = A); this
+amendment's Decisions row records it.
+
+**The phases.** Phase 2 corrects the doc comment in place, no alias, no
+cascade. Phase 7 edits no code: `Step::Conform` regenerates and stages the
+lower `conformance.md`. No Phase 3 or 5 — the citation set and the four
+`#[validates(spec::ASliceNoMemberHoldsIsRefusedByName)]` tests
+(`layout/mod.rs:1176,1195,1386,1449`) already assert exactly this sentence,
+against the unchanged bodies of `slice_dir`, `own_crate`, `spec_file` and
+`intent_file`.
+
+**Made false elsewhere, checked.**
+
+- `layout/lld.md:70,103,121,320` name the claim for what it covers, never its
+  exact wording — all stay true. Line 103 records the slice's own earlier
+  reword (*when* `slice_dir` is asked → *when* a resolver in `layout` is
+  asked); true as history, now superseded by this second reword.
+- `layout/spec.rs:22`'s module doc explains the claim's name, not its
+  subject — true, unaffected.
+- README §3.5:431 (edited) — its "559 claims" count was already stale, so
+  refreshing only the module figure would leave it half-current. Ruling:
+  date the snapshot rather than refresh it. The line now reads "Of the 559
+  claims in the language on 2026-09-23," per the owner's three-role decision
+  (`d6fd5eb`; `lid-rs-macros/src/claim/lld.md:993-994`); the per-category
+  counts after it, "and a module" included, stand as measured then.
+- README §3.5:421-422,429 and the check-13 row (§4:621) describe the
+  `trait@`/`static@` exception itself, not a count — true, unaffected.
+- README §12:2007, the still-unbuilt subject assertion — true, unaffected;
+  this amendment is preparation for it.
+- `lid-rs/docs/intent/hld.md` — no mention of this claim or the six
+  non-noun subjects; nothing to correct.
 
 ## References
 
