@@ -102,20 +102,20 @@ pub struct APrimitiveRecordsTheSpellingOfItsOwnType;
 
 // ---- `Noun`: what it refuses, how it says so, and what it admits -------------
 
-/// When [`Noun`](crate::vocab::Noun) is required of `String` or `&str` or `bool`
+/// When [`Noun`](trait@crate::vocab::Noun) is required of `String` or `&str` or `bool`
 /// or `char` or one of Rust's integer or floating-point types, compilation shall
 /// fail.
 #[derive(Spec)]
 pub struct NoPrimitiveIsANoun;
 
-/// When [`Noun`](crate::vocab::Noun) is required of a type that carries no
+/// When [`Noun`](trait@crate::vocab::Noun) is required of a type that carries no
 /// implementation of it, the compiler error shall name that type as not a
 /// vocabulary noun.
 #[derive(Spec)]
 pub struct TheNounRefusalNamesTheTypeAsNotAVocabularyNoun;
 
 /// When a type carries an implementation of
-/// [`Traceable`](crate::vocab::Traceable) and a hand-written implementation of
+/// [`Traceable`](trait@crate::vocab::Traceable) and a hand-written implementation of
 /// the seal `Declared`, it shall be a [`Noun`](crate::vocab::Noun).
 #[derive(Spec)]
 pub struct AHandDeclaredTypeIsANoun;

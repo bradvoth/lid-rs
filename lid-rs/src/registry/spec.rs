@@ -2,7 +2,7 @@
 
 use lid_rs::Spec;
 
-/// When [`crate::SPECS`], [`crate::IMPLEMENTATIONS`] or [`crate::VALIDATIONS`]
+/// When [`crate::SPECS`](static@crate::SPECS), [`crate::IMPLEMENTATIONS`] or [`crate::VALIDATIONS`]
 /// is iterated in a binary that links a crate containing registration
 /// statics, it shall carry those registrations.
 #[derive(Spec)]
@@ -14,7 +14,7 @@ pub struct LinkedRegistrationsAreEnumerable;
 #[derive(Spec)]
 pub struct CanaryConfirmsRegistryPresence;
 
-/// When any entry of the canary triple is missing from [`crate::SPECS`],
+/// When any entry of the canary triple is missing from [`crate::SPECS`](static@crate::SPECS),
 /// [`crate::IMPLEMENTATIONS`] or [`crate::VALIDATIONS`] as the canary's
 /// presence check reads them, that check shall report `false`.
 #[derive(Spec)]
