@@ -768,6 +768,17 @@ distinction is why "only fixtures break" under it (Facts, above) while the
 *chosen* form (below) is what the amendment's fixture repair (below) is
 measured against.
 
+**The two error kinds land at different spans, also measured.** An `E0277`
+from the bound lands on the claim struct's own identifier, where
+`quote_spanned!` places every literal token of the assertion block, but an
+`E0573` for an unmarked function link lands on the claim's `#[derive(Spec)]`
+attribute instead — because `syn::parse_str` gives the parsed path's own
+tokens a call-site span, not `ident`'s — exactly as the pinned
+`lid-rs/tests/ui/noun_assertion/subject/fail/unmarked_fn.stderr` shows both
+`E0573`s spanned there; no claim constrains this span, and the fifth claim's
+own span requirement, the refusal on the struct, is `asserted_noun`'s own
+parse failure alone and is unaffected by it.
+
 **Per subject kind, in the measured form:**
 
 - **A type or an enum, unmarked or marked with a type-kind disambiguator**
@@ -1568,6 +1579,11 @@ gates. Measured list, today:
   `derive(Spec)`'s expansion" — both halves false: step (b) landed at
   `1404509`, and step (c) gates with this change. The row's "Deferred"
   clause is the one to edit; its "Delivered" clause gains both.
+- HLD row 19 (`lid-rs/docs/intent/hld.md`): "**Not delivered:** ...
+  `fail` and `refuse` as failure verbs, and the noun assertion" — the last
+  four words go false the moment step (c) gates. The landing docs commit
+  deletes them, leaving `fail` and `refuse` as failure verbs the row's own
+  remaining gap.
 - `lid-rs/src/noun_assertion/spec.rs:4-9`: "The subject assertion
   `derive(Spec)` will emit, and the burn-down that gives the workspace's
   subjects a noun before it lands, are later work of the same slice, and
@@ -1581,15 +1597,17 @@ gates. Measured list, today:
   because **the assertion is not emitted until the other half's wiring
   lands**" — false once wiring lands. `vocab`'s claims stay legal after this
   amendment gates for the same reason they were legal before it, not for a
-  different one that happens to also hold: every one of them is actor-only
-  (verified against the current text of that file's own claims, naming two
-  traits, a seal, and a function — none carries a subject link at all), and
-  `AClaimWithNoSubjectCarriesNoBound` is exactly the arm of
-  `subject_emission`'s dispatch an actor-only claim falls to — nothing is
-  ever asserted of a claim with no subject, so none of `vocab`'s claims is
-  bound on `Noun` and none needs to name one. The landing docs commit
-  replaces the paragraph's "not emitted... yet" reasoning with this one:
-  legal *because* actor-only, not legal only *until* the assertion arrives.
+  different one that happens to also hold: read from the registry dump
+  (`LID_DUMP=1 cargo test -p lid-rs --lib intent_graph::registry_dump_for_tooling -- --nocapture`),
+  two of the five claims — `NounOfCarriesTheNameItsTypeRecords` and
+  `APrimitiveRecordsTheSpellingOfItsOwnType` — carry no subject at all, the
+  arm `AClaimWithNoSubjectCarriesNoBound` describes; the other three name
+  `Noun` or `Traceable`, each marked `trait@`, the arm
+  `ATraitOrStaticSubjectCarriesNoBound` describes. Neither arm ever asserts a
+  bound, so none of `vocab`'s five claims is bound on `Noun` and none needs
+  to name one. The landing docs commit replaces the paragraph's "not
+  emitted... yet" reasoning with this one: legal because of those two arms,
+  not legal only until the assertion arrives.
 - `cargo-lid-rs/src/conformance/lld.md:1291-1292`: "`noun_assertion`'s own
   LLD states the same reading for the identical shape" (of a variant-shaped
   subject reducing to its owning enum) — unsupported before R4: nothing in

@@ -259,11 +259,13 @@ item 2 of "What lands by hand" below.
 
 Its subjects are two traits, a seal and a function. A trait is not a type, so
 none of them can satisfy `T: Noun`; this slice is in exactly the position it
-puts every other slice in. It is not a contradiction only because **the
-assertion is not emitted until the other half's wiring lands** — until then
-`derive(Spec)` requires a link that *resolves*, not a link that is a noun.
-These claims are therefore in the burn-down like everyone else's, and the
-`noun-assertion` document counts them there.
+puts every other slice in. It is not a contradiction: none of the five ever
+reaches a bound. `noun_of`'s two claims carry no subject at all, the arm
+`AClaimWithNoSubjectCarriesNoBound` describes; the other three name `Noun` or
+`Traceable`, each marked `trait@`, the arm
+`ATraitOrStaticSubjectCarriesNoBound` describes — read straight off the
+registered `ClaimMeta` for all five (`lid-rs/src/vocab/spec.rs`). These
+claims stay legal for that reason, not because the assertion goes unemitted.
 
 The alternative — inventing nouns in `lid_rs::vocab` for this slice's own
 claims to link before anything requires it — was rejected: it would make this

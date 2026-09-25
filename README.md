@@ -420,8 +420,8 @@ compound claim is two claims; a term from the INCOSE list or the project's `proh
 from the lexicon; neither an actor nor a subject; an object not in its verb's form; and a subject that is
 not a `Noun`, which is what enforces the actor's prefix: an unprefixed function link fails as E0573,
 *expected type, found function*. A subject may instead be a `trait@`- or `static@`-marked link to the trait
-or static it concerns, whose kind rustdoc's broken-link check verifies; no other mark is admitted for a
-subject. SHOULD and MAY claims are tagged non-normative; checks 10 and 11 relax — a MAY needs no validator.
+or static it concerns, whose kind rustdoc's broken-link check verifies; no other mark exempts a subject from being a `Noun`.
+SHOULD and MAY claims are tagged non-normative; checks 10 and 11 relax — a MAY needs no validator.
 
 **A claim's links fill three roles**; it needs an actor or a subject, ideally both. The *actor*
 is the operation it is about, in the ‹system› slot or *When [`op`] …*, always marked `fn@`,
@@ -1995,19 +1995,19 @@ actor and subject. A `derive@`/`macro@` actor's S2-op is unjoinable until the co
 closes), the phase agents, the skill, the workflow, the book, the controlled language with its
 lexicon ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) — with every claim either
 written in the language or carrying a counted `#[lid(free)]` mark that the ramp burns down slice
-by slice — the colocated layout ([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)),
-the three roles' extraction (actor, subject, object), `#[derive(Outcome)]` with E1 as a
-compile-time bound keyed to the verb that binds `{owner}` (check 21) and E2 emitted at link time
-(check 22), `Traceable` as a trait with primitive impls, and `derive(Traceable)` for a struct or
-an enum with no type or const parameter, the shape pass as a library (`lid-rs-shape`: F1–F6,
-rules A/B/V, `signatures()`), the `tracing` span opened by `#[implements]` and the capturing
-subscriber in `#[validates]`, and the `trace.md` generator, emitted and freshness-gated (check
-26). Exists but does not yet gate, each waiting on the step named: checks 23–24 (printed at warn;
-parameter recording not built). Not built: `fail` and `refuse` as failure verbs (79 claims wait
-on them), the subject assertion `derive(Spec)` will add once the workspace-wide burn-down is done
-(`lld/noun_assertion--subjects`), check 25, `conformance.aliases` and `runtime.level` in
-[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline
-beyond `status`.
+by slice — the colocated layout
+([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)), the three roles' extraction
+(actor, subject, object), `#[derive(Outcome)]` with E1 as a compile-time bound keyed to the verb
+that binds `{owner}` (check 21) and E2 emitted at link time (check 22), `Traceable` as a trait
+with primitive impls, `derive(Traceable)` for a struct or an enum with no type or const
+parameter, and the subject assertion `derive(Spec)` emits, the shape pass as a library
+(`lid-rs-shape`: F1–F6, rules A/B/V, `signatures()`), the `tracing` span opened by
+`#[implements]` and the capturing subscriber in `#[validates]`, and the `trace.md` generator,
+emitted and freshness-gated (check 26). Exists but does not yet gate, each waiting on the step
+named: checks 23–24 (printed at warn; parameter recording not built). Not built: `fail` and
+`refuse` as failure verbs (79 claims wait on them), check 25, `conformance.aliases` and
+`runtime.level` in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site,
+and the pipeline beyond `status`.
 <!-- ANCHOR_END: limits -->
 
 ---
