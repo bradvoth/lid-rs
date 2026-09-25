@@ -539,8 +539,11 @@ pub fn poll(project: &Project, key: &JobKey) -> Result<GatePoll, String> {
 ///
 /// Only `gate_commit` calls it, with the key `detached_gate` computed before the
 /// undo and only once the commit that settled verdict let through has landed.
-/// A later stop computing that same key then finds nothing written, and
-/// `restart_or_running`'s dead-pid path starts a fresh job under it.
+/// A later stop over the same tree that asks for a different subject
+/// recomputes that identical key, finds nothing written, and
+/// `restart_or_running`'s dead-pid path starts a fresh job under it; one that
+/// asks for the same subject is `already_committed`'s own repeat and never
+/// reaches this key again.
 #[implements(spec::ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded)]
 pub fn consume(project: &Project, key: &JobKey) -> Result<(), String> {
     let path = result_path(project, key)?;

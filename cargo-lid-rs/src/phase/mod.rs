@@ -665,7 +665,12 @@ fn commit_phase(project: &Project, phase: Phase, input: &HookInput, message: &st
 /// replace and the undo that removes it, so that every reading after it — the
 /// manifest at `HEAD`, the gate base, the red set's diff, the staging — sees
 /// the commit below the one being replaced without being told a rework is in
-/// flight. Everything the undo makes safe to ask is `after_undo`'s, and its
+/// flight. Before that undo ever runs, `already_committed` asks whether the
+/// replaced tip already is this stop's own answer — a clean checkout, the
+/// requested message's first line equal to the tip's own, and the gate job's
+/// running record naming the tip's parent as its key's head — and when it is,
+/// the stop ends there with that tip's own hash and nothing after it runs.
+/// Everything the undo makes safe to ask is `after_undo`'s, and its
 /// `Err` goes to `restore_tip` and comes back unchanged: there is no branch
 /// here on whether anything was replaced, because each of the two halves is
 /// handed the record and does nothing when there is none. A restore that
@@ -690,18 +695,22 @@ fn commit_phase(project: &Project, phase: Phase, input: &HookInput, message: &st
 /// rather than refused, and never reaches `restore_tip`: the commit it would
 /// undo already stands. An `Inline` check has no result anywhere to spend.
 #[implements(
-    spec::AReworkedPhaseReplacesItsCommitRatherThanStackingASecond,
-    spec::TheReplacedTipIsUndoneBeforeTheBumpAndTheCheck,
+    spec::AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt,
+    spec::TheReplacedTipIsUndoneBeforeTheBumpAndTheCheckUnlessTheStopOnlyRepeatsIt,
     spec::ARefusedStopRestoresTheUndoneAttemptFromTheReplacedCommitsTree,
     spec::APhaseSevenStopActsOnThePollsAnswerWhileEveryOtherPhaseChecksInline,
     spec::AStartedOrRunningPollEndsTheStopPendingWithTheTipPutBack,
     spec::ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded,
+    spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore,
 )]
 fn gate_commit(project: &Project, phase: Phase, input: &HookInput, message: &str, plan: &CommitPlan) -> Result<GateCommit, String> {
     subject_matches(phase, message)?;
     let edited = changed_within(project, &plan.editing)?;
     nothing_to_commit(phase, &edited)?;
     let replaced = replaced_tip(project, phase)?;
+    if let Some(hash) = already_committed(project, replaced.as_ref(), message, &plan.crates.slice)? {
+        return Ok(GateCommit::Committed(hash));
+    }
     undo_tip(project, replaced.as_ref())?;
     match subject_version_matches(project, phase, message).and_then(|()| detached_gate(project, phase, input, plan)) {
         Ok(DetachedCheck::Inline) => after_undo(project, phase, input, message, plan)
@@ -736,7 +745,7 @@ fn gate_commit(project: &Project, phase: Phase, input: &HookInput, message: &str
 /// and never a diff of the editing set.
 #[implements(
     spec::NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven,
-    spec::APhaseSevenStopAsksNothingOfTheEditingSet,
+    spec::APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt,
 )]
 fn nothing_to_commit(phase: Phase, edited: &[PathBuf]) -> Result<(), String> {
     match phase {
@@ -1064,7 +1073,7 @@ impl Replaced {
 /// attempt's stop does. The slice is the branch's, so no subject field is
 /// parsed for it.
 #[implements(
-    spec::AReworkedPhaseReplacesItsCommitRatherThanStackingASecond,
+    spec::AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt,
     spec::AReplacedTipsSubjectTagNamesThisPhase,
     spec::AReplacedTipCarriesTheHooksPhaseTrailerForThisPhase,
     spec::ATipReachableFromMainIsNeverReplaced,
@@ -1087,8 +1096,8 @@ pub fn replaced_tip(project: &Project, phase: Phase) -> Result<Option<Replaced>,
 /// rounds, the manifest at `HEAD` is the one below the release, and the gate
 /// base is the gate below the one being replaced.
 #[implements(
-    spec::AReworkedPhaseReplacesItsCommitRatherThanStackingASecond,
-    spec::TheReplacedTipIsUndoneBeforeTheBumpAndTheCheck,
+    spec::AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt,
+    spec::TheReplacedTipIsUndoneBeforeTheBumpAndTheCheckUnlessTheStopOnlyRepeatsIt,
     spec::AReworkedGateDiffsAgainstTheGateBelowTheReplacedCommit,
     spec::AReworkedPhaseSevenBumpsToTheVersionTheReplacedCommitCarried,
 )]
@@ -1097,6 +1106,51 @@ pub fn undo_tip(project: &Project, replaced: Option<&Replaced>) -> Result<(), St
         None => Ok(()),
         Some(_) => crate::project::capture(project.git()?.args(["reset", "--soft", "HEAD~1"])).map(|_| ()),
     }
+}
+
+#[implements(
+    spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore,
+    spec::ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged,
+)]
+/// Whether `replaced` is a tip this checkout's own gate job already
+/// committed under an unchanged message and a clean checkout.
+fn already_committed(project: &Project, replaced: Option<&Replaced>, message: &str, slice: &str) -> Result<Option<String>, String> {
+    match replaced {
+        None => Ok(None),
+        Some(replaced) => Ok(is_a_repeat(project, replaced, message, slice)?.then(|| replaced.commit.hash.clone())),
+    }
+}
+
+#[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+/// Whether the checkout is clean, the message's first line matches the
+/// tip's, and the running record names the tip's parent, all at once.
+fn is_a_repeat(project: &Project, replaced: &Replaced, message: &str, slice: &str) -> Result<bool, String> {
+    Ok(integrity::checkout_is_clean(project)?
+        && ending::subject_of(message) == tip_first_line(project, &replaced.commit.hash)?
+        && record_names_this_tips_parent(project, replaced, slice)?)
+}
+
+#[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+/// The first line of `hash`'s own commit message, read from `%B` and not
+/// `%s`, the same extraction `ending::subject_of` gives the agent's own
+/// proposed message.
+fn tip_first_line(project: &Project, hash: &str) -> Result<String, String> {
+    let body = crate::project::capture(project.git()?.args(["log", "-1", "--format=%B", hash]))?;
+    Ok(ending::subject_of(&body).to_string())
+}
+
+#[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+/// `hash`'s own parent, `git rev-parse {hash}^`.
+fn parent_hash(project: &Project, hash: &str) -> Result<String, String> {
+    crate::project::capture(project.git()?.args(["rev-parse", &format!("{hash}^")])).map(|out| out.trim().to_string())
+}
+
+#[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+/// Whether this checkout's running gate-job record names `replaced`'s
+/// own parent as its key's head.
+fn record_names_this_tips_parent(project: &Project, replaced: &Replaced, slice: &str) -> Result<bool, String> {
+    let parent = parent_hash(project, &replaced.commit.hash)?;
+    Ok(gate_job::read_record(project, slice)?.is_some_and(|gate_job::JobRecord::Running { key, .. }| key.head == parent))
 }
 
 /// The undo's other half, run when any failure after the undo turns the stop
@@ -4536,8 +4590,8 @@ version = \"0.2.8\"
     }
 
     #[test]
-    #[validates(spec::AReworkedPhaseReplacesItsCommitRatherThanStackingASecond)]
-    fn a_reworked_phase_replaces_its_commit_rather_than_stacking_a_second() {
+    #[validates(spec::AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt)]
+    fn a_reworked_phase_replaces_its_commit_rather_than_stacking_a_second_unless_the_stop_only_repeats_it() {
         let (dir, project) = fixture::copy("rework-replaces");
         let before = fixture::commits(&dir);
         // A first attempt: the tip below it is nothing of this phase's, so the
@@ -4617,8 +4671,8 @@ version = \"0.2.8\"
     }
 
     #[test]
-    #[validates(spec::TheReplacedTipIsUndoneBeforeTheBumpAndTheCheck)]
-    fn the_replaced_tip_is_undone_before_the_bump_and_the_check() {
+    #[validates(spec::TheReplacedTipIsUndoneBeforeTheBumpAndTheCheckUnlessTheStopOnlyRepeatsIt)]
+    fn the_replaced_tip_is_undone_before_the_bump_and_the_check_unless_the_stop_only_repeats_it() {
         let (dir, project) = fixture::versioned("rework-undo-order");
         // The release a reviewer rejected: the bump's own output, committed
         // under the version it produced and the hook's trailers.
@@ -4886,12 +4940,189 @@ version = \"0.2.8\"
         assert_eq!(verdict, HookVerdict::Allow, "the settled pass let the stop through: {verdict:?}");
         assert_ne!(fixture::head(&dir), before, "and the commit it let through has landed");
         // Only now is the result spent: the commit stands, so the verdict that
-        // let it through is gone, and a later stop computing the identical key
-        // — which a zero-edit Phase 7 rework does, `HEAD` being back where this
-        // key was taken — finds nothing written and runs a gate of its own
-        // rather than committing over one that never ran again.
+        // let it through is gone. A later stop over an unchanged tree that
+        // keeps the identical subject is `already_committed`'s own repeat now
+        // — it never recomputes this key at all, answering `Committed` with
+        // the tip's own hash straight from `replaced_tip`. Only a later stop
+        // asking for a genuinely different subject recomputes this identical
+        // key, finds nothing written, and runs a gate of its own.
         assert!(!result.exists(), "the result is deleted once the commit it passed has landed: {}", result.display());
         assert_eq!(gate_job::finished(&project, &key).expect("read"), None, "so that identical key settles no second stop");
+    }
+
+    /// How many entries `git reflog HEAD` holds in `dir`: the discriminator a
+    /// repeated stop must leave unmoved and the ordinary path must grow, since
+    /// two commits made within the same wall-clock second can share `HEAD`'s
+    /// own hash even though one replaced the other.
+    fn reflog_len(dir: &Path) -> usize {
+        let out = std::process::Command::new("git").args(["reflog", "HEAD"]).current_dir(dir).output().expect("git");
+        String::from_utf8_lossy(&out.stdout).lines().count()
+    }
+
+    /// `git status --porcelain` in `dir`, whole: what a call that must stage
+    /// nothing is held to before and after.
+    fn porcelain(dir: &Path) -> String {
+        let out = std::process::Command::new("git").args(["status", "--porcelain"]).current_dir(dir).output().expect("git");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    /// The pid of a process that has run and been reaped: dead, and not
+    /// handed to anything else while this test runs — the shape `gate_job`'s
+    /// own `a_dead_pid()` (`gate_job.rs:913`) uses, copied here since that one
+    /// is private to a different module's own test mod.
+    fn a_dead_pid() -> u32 {
+        let mut child = std::process::Command::new("git").arg("--version").stdout(std::process::Stdio::null()).spawn().expect("git");
+        let pid = child.id();
+        child.wait().expect("git exits");
+        pid
+    }
+
+    #[test]
+    #[validates(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+    fn a_repeated_phase_seven_stop_ends_with_committed_at_once_with_no_undo_no_poll_no_restore() {
+        let (dir, project) = fixture::versioned("repeat-no-op");
+        let (version, _key) = fixture::a_settled_phase_seven_gate(&project);
+        let message = format!("```commit\nphase 7: {version}: hello gated\n```\n");
+        let first = hook_stop(&project, Phase::Seven, &fixture::stop_input("r", &message)).expect("hook");
+        assert_eq!(first, HookVerdict::Allow, "the settled gate lands the first commit: {first:?}");
+        let (head_after_first, reflog_after_first) = (fixture::head(&dir), reflog_len(&dir));
+        // The repeat: the identical message over the identical, unchanged
+        // tree — no undo, no poll, no restore.
+        let repeat = hook_stop(&project, Phase::Seven, &fixture::stop_input("r", &message)).expect("hook");
+        assert_eq!(repeat, HookVerdict::Allow, "a repeat still allows the stop: {repeat:?}");
+        assert_eq!(fixture::head(&dir), head_after_first, "HEAD is unchanged by the repeat");
+        assert_eq!(reflog_len(&dir), reflog_after_first, "and its reflog did not grow: no undo, no restore");
+    }
+
+    #[test]
+    #[validates(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+    fn a_repeated_phase_seven_stop_ends_with_committed_at_once_with_no_undo_no_poll_no_restore_without_a_record_naming_the_parent() {
+        // The running record no longer names this tip's own parent as its
+        // key's head, so condition 4 fails and the ordinary path runs.
+        // Rewriting the key rather than deleting the record keeps its pid —
+        // the fixture's own, still alive — so the poll finds a *foreign*
+        // record and refuses through `contest` rather than spawning a real
+        // child via `gate_job::start`.
+        let (dir, project) = fixture::versioned("repeat-no-op-foreign-record");
+        let (version, _key) = fixture::a_settled_phase_seven_gate(&project);
+        let message = format!("```commit\nphase 7: {version}: hello gated\n```\n");
+        let landed = hook_stop(&project, Phase::Seven, &fixture::stop_input("r", &message)).expect("hook");
+        assert_eq!(landed, HookVerdict::Allow, "the settled gate lands the first commit: {landed:?}");
+        let record = gate_job::read_record(&project, "hello").expect("read").expect("the record kept by consume");
+        let gate_job::JobRecord::Running { key, pid, version_files } = record;
+        let foreign = JobKey { head: format!("{}-not-this-tips-parent", key.head), ..key };
+        gate_job::write_record(&project, "hello", &gate_job::JobRecord::Running { key: foreign, pid, version_files }).expect("write");
+        let reflog_before = reflog_len(&dir);
+        let no_match = hook_stop(&project, Phase::Seven, &fixture::stop_input("r", &message)).expect("hook");
+        assert!(refuses(&no_match, "already running in this checkout under another key"), "condition 4 without a matching record must not no-op: {no_match:?}");
+        assert!(reflog_len(&dir) > reflog_before, "the undo and the restore both ran");
+    }
+
+    #[test]
+    #[validates(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+    fn a_repeated_phase_seven_stop_ends_with_committed_at_once_with_no_undo_no_poll_no_restore_under_a_dead_pid() {
+        let (dir, project) = fixture::versioned("repeat-dead-pid");
+        let (version, key) = fixture::a_settled_phase_seven_gate(&project);
+        let message = format!("```commit\nphase 7: {version}: hello gated\n```\n");
+        let landed = hook_stop(&project, Phase::Seven, &fixture::stop_input("r", &message)).expect("hook");
+        assert_eq!(landed, HookVerdict::Allow, "the settled gate lands the first commit: {landed:?}");
+        let log_path = gate_job::job_log_path(&project, &key).expect("the log path");
+        let recognisable = b"the first job's own long gate, standing in for it".to_vec();
+        std::fs::write(&log_path, &recognisable).expect("write");
+        let record = gate_job::read_record(&project, "hello").expect("read").expect("the record kept by consume");
+        let gate_job::JobRecord::Running { key: recorded_key, version_files, .. } = record;
+        let dead = a_dead_pid();
+        gate_job::write_record(&project, "hello", &gate_job::JobRecord::Running { key: recorded_key, pid: dead, version_files }).expect("write");
+        let reflog_before = reflog_len(&dir);
+        let repeat = hook_stop(&project, Phase::Seven, &fixture::stop_input("r", &message)).expect("hook");
+        // Unconditional: under a mutant that makes `already_committed`
+        // answer `Ok(None)` regardless of the record, this repeat reaches
+        // `restart_or_running`'s dead-pid path and `start` spawns a real,
+        // unwaited child under this key — found and killed here, before any
+        // assertion below can fail and skip past it.
+        if let Ok(Some(gate_job::JobRecord::Running { pid, .. })) = gate_job::read_record(&project, "hello")
+            && pid != dead
+        {
+            let _ = std::process::Command::new("kill").arg(pid.to_string()).status();
+        }
+        assert_eq!(repeat, HookVerdict::Allow, "a repeat still allows the stop: {repeat:?}");
+        assert_eq!(std::fs::read(&log_path).expect("log"), recognisable, "the settled job's own log is untouched by a no-op");
+        assert_eq!(reflog_len(&dir), reflog_before, "no undo, no restore");
+    }
+
+    #[test]
+    #[validates(spec::ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged)]
+    fn a_dirty_checkout_makes_already_committed_answer_none_with_nothing_staged() {
+        let (dir, project) = fixture::versioned("already-committed-dirty");
+        let (version, _key) = fixture::a_settled_phase_seven_gate(&project);
+        let subject = format!("phase 7: {version}: hello gated");
+        let landed = hook_stop(&project, Phase::Seven, &fixture::stop_input("c", &format!("```commit\n{subject}\n```\n"))).expect("hook");
+        assert_eq!(landed, HookVerdict::Allow, "the settled gate lands the first commit: {landed:?}");
+        let replaced = replaced_tip(&project, Phase::Seven).expect("git").expect("the tip this checkout's own gate job just committed");
+        let before = porcelain(&dir);
+        assert_eq!(
+            already_committed(&project, Some(&replaced), &subject, "hello").expect("clean"),
+            Some(replaced.commit.hash.clone()),
+            "a clean checkout with the tip's own subject is the repeat"
+        );
+        assert_eq!(porcelain(&dir), before, "nothing staged by the clean-checkout reading");
+        std::fs::write(dir.join("stray.txt"), "x").expect("write");
+        let dirty = porcelain(&dir);
+        assert_eq!(already_committed(&project, Some(&replaced), &subject, "hello").expect("dirty"), None, "one untracked stray file is no longer exactly clean");
+        assert_eq!(porcelain(&dir), dirty, "nothing staged by the dirty-checkout reading either, the stray file present in both readings of it");
+    }
+
+    #[test]
+    #[validates(spec::AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt)]
+    fn a_reworked_phase_replaces_its_commit_rather_than_stacking_a_second_unless_the_stop_only_repeats_it_on_a_differing_subject() {
+        let (dir, project) = fixture::versioned("rework-repoint-subject");
+        let (version, _key) = fixture::a_settled_phase_seven_gate(&project);
+        let landed = hook_stop(&project, Phase::Seven, &fixture::stop_input("r", &format!("```commit\nphase 7: {version}: hello gated\n```\n"))).expect("hook");
+        assert_eq!(landed, HookVerdict::Allow, "the settled gate lands the first commit: {landed:?}");
+        let reflog_before = reflog_len(&dir);
+        // The same version — a different one is refused by
+        // `subject_version_matches` before this guard is ever reached — but
+        // a different description: not the repeat `already_committed`
+        // answers, so the ordinary path runs. Nothing on disk differs from
+        // the key the settled gate's own record still names, so the poll
+        // finds that record alive and answers `Running`: the undo ran, the
+        // tip was put back by `restore_tip`, and the stop ends pending on
+        // the gate rather than landing the reworded message outright.
+        let reworked =
+            hook_stop(&project, Phase::Seven, &fixture::stop_input("r", &format!("```commit\nphase 7: {version}: hello gated, reworded\n```\n"))).expect("hook");
+        assert_eq!(reworked, HookVerdict::Allow, "{reworked:?}");
+        assert!(reflog_len(&dir) > reflog_before, "the undo ran, over a tip that is not the repeat");
+    }
+
+    #[test]
+    #[validates(spec::AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt)]
+    fn a_reworked_phase_replaces_its_commit_rather_than_stacking_a_second_unless_the_stop_only_repeats_it_over_a_dirty_checkout() {
+        let (dir, project) = fixture::versioned("rework-repoint-dirty");
+        let (version, _key) = fixture::a_settled_phase_seven_gate(&project);
+        let message = format!("```commit\nphase 7: {version}: hello gated\n```\n");
+        let landed = hook_stop(&project, Phase::Seven, &fixture::stop_input("r", &message)).expect("hook");
+        assert_eq!(landed, HookVerdict::Allow, "the settled gate lands the first commit: {landed:?}");
+        // The record the settled gate left is untouched — `consume` deletes
+        // only the result, never the record — so its key still names this
+        // tip's own parent and its pid is still the fixture's own, live one:
+        // the *only* failing condition here is the checkout no longer being
+        // exactly clean. One file outside the editing set, uncommitted, over
+        // the identical message: `fingerprint` hashes only the editing set
+        // (`src/hello.rs`, `src/hello`), so this stray file never moves the
+        // key the ordinary path recomputes after the undo, and it lands on
+        // the identical key the record already names.
+        std::fs::write(dir.join("README.md"), "stray\n").expect("write");
+        let reflog_before = reflog_len(&dir);
+        let repeat = hook_stop(&project, Phase::Seven, &fixture::stop_input("r", &message)).expect("hook");
+        // The matching key's own record carries a live pid — `settle` finds
+        // no result (`consume` spent it) and `restart_or_running` answers
+        // `Running` rather than starting a fresh job — so the poll ends the
+        // stop pending, `restore_tip` puts the tip back, and the verdict is
+        // `Allow` exactly as a genuine no-op's is. The reflog is what tells
+        // them apart: a no-op leaves it untouched, and this — the ordinary
+        // path, undo then restore — grows it.
+        assert_eq!(repeat, HookVerdict::Allow, "a dirty checkout is not the repeat, so the ordinary path runs: {repeat:?}");
+        assert!(reflog_len(&dir) > reflog_before, "the undo and the restore both ran");
     }
 
     #[test]

@@ -92,6 +92,12 @@ pub fn changed_within(project: &Project, set: &[PathBuf]) -> Result<Vec<PathBuf>
     Ok(changed_paths(project)?.into_iter().filter(|path| under_any(path, set)).collect())
 }
 
+#[implements(spec::ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged)]
+/// Whether `changed_entries` answers no entry at all.
+pub fn checkout_is_clean(project: &Project) -> Result<bool, String> {
+    Ok(changed_entries(project)?.is_empty())
+}
+
 /// `git status --porcelain` as workspace-relative paths, without the
 /// target directory: the hooks themselves write there (the tally).
 ///
@@ -249,8 +255,8 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::APhaseSevenStopAsksNothingOfTheEditingSet)]
-    fn a_phase_seven_stop_asks_nothing_of_the_editing_set() {
+    #[validates(spec::APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt)]
+    fn a_phase_seven_stop_asks_nothing_of_the_editing_set_unless_the_stop_only_repeats_it() {
         let (dir, project) = fixture::versioned("integrity-asks-nothing");
         let crates = SliceCrates { slice: "hello".to_string(), own: dir.clone(), companion: None };
         let editing = workspace_paths(&project, Phase::Seven, &crates).expect("the editing set");

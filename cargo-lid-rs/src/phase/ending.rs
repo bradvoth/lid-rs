@@ -108,7 +108,7 @@ pub fn subject_carries_version(message: &str, version: &str) -> Result<(), Strin
 }
 
 /// The message's subject: its first non-empty line.
-fn subject_of(message: &str) -> &str {
+pub(super) fn subject_of(message: &str) -> &str {
     message.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("")
 }
 

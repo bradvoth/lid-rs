@@ -943,13 +943,24 @@ pub struct NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven;
 pub type NothingChangedInTheEditingSetIsARefusal =
     NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven;
 
-/// When [`hook_stop`](fn@crate::phase::hook_stop) asks `nothing_to_commit` at a
-/// Phase 7 stop, the answer it reads shall be `Ok(())` whatever the editing set
-/// holds — an empty set refusing nothing there — so the stop goes on to
-/// `replaced_tip`, the undo and the poll it would have reached with an edit in
-/// hand.
+/// When [`hook_stop`](fn@crate::phase::hook_stop) asks `nothing_to_commit`
+/// at a Phase 7 stop, the answer it reads shall be `Ok(())` whatever the
+/// editing set holds — an empty set refusing nothing there — so the stop
+/// goes on to `replaced_tip` and, unless
+/// [`already_committed`](fn@crate::phase::already_committed) answers that
+/// tip a repeat, the undo and the poll it would have reached with an edit
+/// in hand.
 #[derive(Spec)]
-pub struct APhaseSevenStopAsksNothingOfTheEditingSet;
+pub struct APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt;
+
+/// The name [`APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt`]
+/// carried while a repeated stop was not yet told apart from a rework. The
+/// alias registers no claim, so the graph sees only the claim it points at;
+/// every citation of this name warns with its replacement, and those
+/// citations are the later phases' work list.
+#[deprecated = "replaced by APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt"]
+pub type APhaseSevenStopAsksNothingOfTheEditingSet =
+    APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt;
 
 /// The name [`NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven`]
 /// carried while the phase's allowed paths were the only set the stop knew.
@@ -1155,12 +1166,23 @@ pub type TheTallyIsWrittenAsTrailers = APhaseCommitEndsWithTheSixTrailersNamingE
 // Every claim here is written in the controlled language and carries no mark.
 
 /// When [`gate_commit`](fn@crate::phase::gate_commit) runs over a branch tip
-/// that `replaced_tip` answers as replaceable, the commit the stop makes shall
-/// be that tip's replacement and not a second commit stacked after it — the
-/// rejected attempt gone from the branch and its work carried whole — so the
-/// branch holds one commit for the phase whatever it took to make it.
+/// that `replaced_tip` answers as replaceable and the stop is not the
+/// repeat [`already_committed`](fn@crate::phase::already_committed)
+/// answers, the commit the stop makes shall be that tip's replacement and
+/// not a second commit stacked after it — the rejected attempt gone from
+/// the branch and its work carried whole — so the branch holds one commit
+/// for the phase whatever it took to make it.
 #[derive(Spec)]
-pub struct AReworkedPhaseReplacesItsCommitRatherThanStackingASecond;
+pub struct AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt;
+
+/// The name [`AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt`]
+/// carried while a repeated stop was not yet told apart from a rework. The
+/// alias registers no claim, so the graph sees only the claim it points at;
+/// every citation of this name warns with its replacement, and those
+/// citations are the later phases' work list.
+#[deprecated = "replaced by AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt"]
+pub type AReworkedPhaseReplacesItsCommitRatherThanStackingASecond =
+    AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt;
 
 /// When [`gate_commit`](fn@crate::phase::gate_commit) asks `replaced_tip`
 /// whether the branch tip is this phase's attempt to replace, the tip it
@@ -1189,13 +1211,24 @@ pub struct AReplacedTipCarriesTheHooksPhaseTrailerForThisPhase;
 #[derive(Spec)]
 pub struct ATipReachableFromMainIsNeverReplaced;
 
-/// When [`gate_commit`](fn@crate::phase::gate_commit) holds a replaceable tip,
-/// it shall run `undo_tip` — `git reset --soft HEAD~1`, the commit gone and
+/// When [`gate_commit`](fn@crate::phase::gate_commit) holds a replaceable
+/// tip and the stop is not the repeat
+/// [`already_committed`](fn@crate::phase::already_committed) answers, it
+/// shall run `undo_tip` — `git reset --soft HEAD~1`, the commit gone and
 /// every change it carried kept in the index — before the Phase 7 bump and
 /// before the check, so the bump and every reading after it see the commit
 /// below the one being replaced without being told a rework is in flight.
 #[derive(Spec)]
-pub struct TheReplacedTipIsUndoneBeforeTheBumpAndTheCheck;
+pub struct TheReplacedTipIsUndoneBeforeTheBumpAndTheCheckUnlessTheStopOnlyRepeatsIt;
+
+/// The name [`TheReplacedTipIsUndoneBeforeTheBumpAndTheCheckUnlessTheStopOnlyRepeatsIt`]
+/// carried while a repeated stop was not yet told apart from a rework. The
+/// alias registers no claim, so the graph sees only the claim it points at;
+/// every citation of this name warns with its replacement, and those
+/// citations are the later phases' work list.
+#[deprecated = "replaced by TheReplacedTipIsUndoneBeforeTheBumpAndTheCheckUnlessTheStopOnlyRepeatsIt"]
+pub type TheReplacedTipIsUndoneBeforeTheBumpAndTheCheck =
+    TheReplacedTipIsUndoneBeforeTheBumpAndTheCheckUnlessTheStopOnlyRepeatsIt;
 
 /// When `undo_tip` has undone a replaceable `phase 7:` tip and
 /// [`mutation_base`](fn@crate::phase::mutation_base) is asked for the gate's
@@ -1275,6 +1308,24 @@ pub struct ARefusedStopRestoresTheUndoneAttemptFromTheReplacedCommitsTree;
 /// the replaced commit's work is never filed under counts nobody kept.
 #[derive(Spec)]
 pub struct ATrailerLineTheRendererCouldNotHaveWrittenFailsNamingTheLine;
+
+/// When [`gate_commit`](fn@crate::phase::gate_commit) finds `replaced_tip`
+/// answering a replaceable tip, [`already_committed`](fn@crate::phase::already_committed)
+/// finding the checkout exactly clean against it, the requested message's
+/// first line equal to the tip's own, and the gate job's running record
+/// naming that tip's parent as its key's head, the stop shall end with
+/// `GateCommit::Committed` carrying that tip's own hash at once — no
+/// `undo_tip`, no `gate_job::poll`, no `gate_job::start` and no
+/// `restore_tip`.
+#[derive(Spec)]
+pub struct ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore;
+
+/// When [`already_committed`](fn@crate::phase::already_committed) is handed
+/// a replaceable tip over a checkout whose changed entries include any
+/// entry — modified, deleted or untracked — the answer it gives shall be
+/// none, with nothing staged.
+#[derive(Spec)]
+pub struct ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged;
 
 // ---- the gate runs detached: one job, one record, one poll, one key ------------
 //

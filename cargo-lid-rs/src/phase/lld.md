@@ -6449,6 +6449,760 @@ hundreds, the same threshold Deferred item 22 (above) already names for
 reopening its own bound's size. Deferred item 25 (below) is where this
 stands until then.
 
+### A repeated Phase 7 stop after its commit is a no-op
+
+**The defect.** Observed twice on 2026-09-24, on two different slices, each
+time within thirty seconds of the Phase 7 stop that made a passing commit:
+the seat's `Stop` fired roughly three more times, every one carrying the
+identical `commit` block. Reflog evidence, both slices: `graph` went
+`b1a0934` → `9f4329d` → `d44487d` → `c0a4c4c`, all four commits holding the
+identical tree `786a0f4`; `conformance` went `4018ae7` → `1f279b8` →
+`5c9df2d` → `11b2dd4`, all four holding the identical tree `41d5562`
+(verified in this checkout: all eight commit hashes resolve as `commit`
+objects and both tree hashes as `tree` objects). Four commits, one tree, one
+message, every time.
+
+The mechanism, traced through this document's own machinery: `gate_commit`
+(`mod.rs:700`) treats the just-made `phase 7:` commit — its own tag, its
+own `Lid-Rs-Phase: 7` trailer (`replaced_tip`'s own reading of it,
+`mod.rs:1075-1076`), not reachable from `main` — exactly as `replaced_tip`
+(`mod.rs:1072`) has always treated any such tip: replaceable. `undo_tip`
+(`mod.rs:1095`) resets `HEAD` back one commit, `git reset --soft`.
+`gate_job::key` (`gate_job.rs:145`) recomputes over that same `HEAD`, the
+same `mutation_base`, and the same fingerprint — nothing on disk changed
+between the two stops — and lands on the *identical* key the first,
+successful stop already settled under. `gate_job::consume` (`gate_job.rs:545`)
+deletes only the result file at that key (`result_path`, `gate_job.rs:266`);
+it never touches the *running* record at `record_path` (`gate_job.rs:292`),
+which `gate_job::act` (`gate_job.rs:554`) still finds. `settle`
+(`gate_job.rs:566`) reads `finished` first — nothing there, since `consume`
+just deleted it — and falls to `restart_or_running` (`gate_job.rs:577`),
+exactly as it is supposed to for a job that never wrote an outcome; the
+recorded pid is the *first* stop's already-exited child, so `alive` answers
+false and `restart_or_running` calls `start` (`gate_job.rs:429`) again under
+the identical key, spawning a second child and rewriting the record.
+`gate_commit` reads `Pending` and calls `restore_tip` (`mod.rs:1113`), which
+re-creates the undone commit from its own stored tree with `git commit-tree`
+and `git update-ref` — the blank-subject reflog entry the evidence shows.
+The phantom child then runs `run_or_abandon` (`gate_job.rs:692`), recomputes
+its own key, finds `HEAD` has moved again (`restore_tip`'s new hash), and
+refuses with "this checkout no longer keys to the job it was spawned for"
+(`gate_job.rs:697`) — but `start` had already pointed that child's stdout
+and stderr at `job_log_path` (`gate_job.rs:277`), the *same* file the first,
+passing job wrote its whole 1087-second gate to, opened through
+`std::fs::File::create` (`gate_job.rs:434`), which truncates. The refusal
+line is the only thing left in it afterward. What makes the seat's `Stop`
+fire again at all is outside this crate — the hook is registered once and
+answers `Allow` for both `Committed` and `Pending` — so the fix cannot
+depend on why it repeated; it must make a repeat a no-op regardless of the
+cause.
+
+**The design (revised: a fourth condition; the shape cost measured, not
+guessed).** A PO ruling on the first draft found the three-condition guard
+fires beyond the repeat case: a rebased or amended Phase 7 tip that was
+never gated at its new parent would read as clean-and-matching-subject by
+accident, and skip the gate it has never actually passed. `already_committed`
+now asks four things, all against `replaced`'s own tip, and the fourth is
+what closes that gap:
+
+1. `replaced_tip` answers a replaceable tip at all (the three conditions it
+   already tests — tag, trailer, not on `main`).
+2. The checkout is exactly clean — `integrity::checkout_is_clean`.
+3. The requested subject equals the tip's own, both sides read the same way
+   (below).
+4. The gate job's running record names *this tip's parent* as its key's
+   head — i.e. the hook's own consumed job produced this commit.
+
+Condition 4 is the fix for the rebase/amend gap: a tip nobody's job ever
+produced has no record naming its parent, so the guard does not fire and
+today's undo/poll/restore path runs exactly as it does now. It is also the
+reason `gate_job::consume` keeps the running record rather than deleting it
+(Whether `gate_job::consume` should also clear the running record, below) —
+that record is what condition 4 reads.
+
+`gate_commit` gets exactly one new statement, an early-return `if` with no
+`else`, dropped in right after `replaced_tip`:
+
+```rust,ignore
+let replaced = replaced_tip(project, phase)?;
+if let Some(hash) = already_committed(project, replaced.as_ref(), message, &plan.crates.slice)? {
+    return Ok(GateCommit::Committed(hash));
+}
+undo_tip(project, replaced.as_ref())?;
+```
+
+The rest of `gate_commit`'s body — the big match over the poll's answer — is
+untouched. An earlier draft of this section read CLAUDE.md's dispatch/work
+rule as requiring `gate_commit` to pass this workspace's own shape rules as
+a *flow* node (an extraction into a new `after_replaced_tip`, with
+`already_committed` itself written as a `match` guard to stay flow-clean
+too), on the theory that a leaf gaining an `if` with no `else` is a
+regression. Measured against the real rule rather than assumed: it is not.
+Rule A (`ALeafRoutingAmongTheGivenArmCountIsAFindingUnderRuleA`,
+`lid-rs-shape/src/violations.rs:44-52`) fires once, unconditionally, on any
+**leaf** whose observed dispatch arity reaches the configured
+`dispatch_arms` (3 here, `cargo-lid-rs/src/shape_report/mod.rs`'s own
+default) — and `dispatch_arity` (`lid-rs-shape/src/rule.rs:293-295`) is the
+*maximum* arm count among the function's own top-level statements, not a
+sum, and not descended into a nested block. `gate_commit` is already such a
+leaf today, at arity 4 (the four `match` arms in its existing tail); adding
+one more top-level statement whose own arm count is 1 (an `if` with no
+`else`) leaves the maximum at 4 — the same one `Finding::RuleA` fires
+either way, only its "saw" text changes, from "a leaf under F3" to "a leaf
+under F1" (`first_failed`, `lid-rs-shape/src/verdict.rs:35-51`, checks F1
+before F3 and reports whichever fails first). Turning `gate_commit` into a
+*flow* node would have made things worse, not better: rule V
+(`AFlowParameterWrittenAsADeniedNameIsAFindingUnderRuleV`,
+`lid-rs-shape/src/violations.rs:106-115`) applies only to flow functions,
+and `gate_commit`'s own `message: &str` parameter is exactly one of the
+eighteen names rule V denies (`lid-rs-shape/src/violations.rs:222-225`:
+`String`, `&str`, `bool`, `char`, every integer and float type) — making
+`gate_commit` flow would have traded away one relocated Rule-A finding for
+one brand-new Rule-V finding, a net rise the ratchet refuses. Keeping
+`gate_commit` a leaf, exactly as it is today, side-steps rule V entirely
+(it never looks at a leaf's signature) and costs nothing rule A was not
+already charging. No `after_replaced_tip` extraction is needed, and none is
+made.
+
+`already_committed` and the small leaves it calls
+(`is_a_repeat`, `tip_first_line`, `parent_hash`,
+`record_names_this_tips_parent`) are all **private** functions inside
+`mod.rs`, written as plain `match`/expression bodies with no attempt to
+stay flow-clean:
+
+```rust,ignore
+fn already_committed(project: &Project, replaced: Option<&Replaced>, message: &str, slice: &str) -> Result<Option<String>, String> {
+    match replaced {
+        None => Ok(None),
+        Some(replaced) => Ok(is_a_repeat(project, replaced, message, slice)?.then(|| replaced.commit.hash.clone())),
+    }
+}
+
+fn is_a_repeat(project: &Project, replaced: &Replaced, message: &str, slice: &str) -> Result<bool, String> {
+    Ok(integrity::checkout_is_clean(project)?
+        && ending::subject_of(message) == tip_first_line(project, &replaced.commit.hash)?
+        && record_names_this_tips_parent(project, replaced, slice)?)
+}
+```
+
+None of these needs to be shape-clean, because none of the rules that could
+charge a new, uncompensated finding against them applies: rule A needs
+`dispatch_arity >= 3`, and `already_committed`'s own top-level `match` has
+2 arms (`is_a_repeat`'s tail expression has none at all) — neither reaches
+the threshold, so rule A is silent regardless of whether either function
+counts as flow or leaf. Rule B needs the function to be `pub` *and* its
+file one of `slice_mods` — the slice's own `mod.rs` or crate-root
+`lib.rs`, `crate::layout::slice_mod_files` — and every one of these
+functions is private, so rule B never asks. Rule V needs the function to be
+flow, and a leaf with a raw `&&` passed to `Ok(...)` (not an admitted
+argument form under F3, so `is_a_repeat` fails it and is a leaf) never
+reaches rule V's gate. Rule P needs a `#[flow]` mark none of these carry.
+`checkout_is_clean` (`integrity.rs`, public, since `changed_within` beside
+it is public too) is safe for the same reason as the others *and* one more:
+`integrity.rs` is not itself a `mod.rs`, so it is never in `slice_mods` and
+rule B could not reach it even if it were a public leaf reaching the
+threshold, which it is not (its body is one call, arity 0).
+
+This was proven by measurement, not left to a later phase's discretion:
+these bodies were written into the real files, `cargo check -q -p
+cargo-lid-rs --all-targets` passed, `cargo run -q -p cargo-lid-rs -- shape`
+was run, and `docs/intent/shape.md` was diffed against `HEAD` before every
+file but this one was restored with `git checkout --`. The diff was one
+line: `gate_commit`'s own row, `F3` to `F1`, arity unchanged at 4. No line
+for `already_committed`, `is_a_repeat`, `tip_first_line`, `parent_hash`,
+`record_names_this_tips_parent`, or `checkout_is_clean` appeared anywhere
+in the document, before or after. The phase slice's own row
+(`docs/intent/shape.md:418`) read `| phase | warn | 111 |` both before and
+after, and the crate-wide totals (`docs/intent/shape.md:7-10`, `A 94`, `B
+207`, `P 0`, `V 92`) were likewise identical. Net change: zero. (Measured
+classification, Shape, below, is the table this paragraph summarises.)
+
+It does not move `nothing_to_commit` (`mod.rs:741`), and does not need to:
+`nothing_to_commit`'s Phase 7 arm already answers `Ok(())` unconditionally
+(`mod.rs:743`), asking nothing of the editing set, so it never stops the
+flow from reaching `replaced_tip` on a repeat — that is exactly the gap
+`already_committed` closes; the claim naming this (`APhaseSevenStopAsksNothingOfTheEditingSet`)
+is narrowed, not left as is (Claim disposition, below). For Phases One
+through Five the two never interact in practice — the needed lemma is that
+a clean checkout implies an empty editing set, which `nothing_to_commit`'s
+own Phase 1–5 arm already refuses: `edited` filters the very same `git
+status --porcelain` reading `already_committed`'s own test uses, so a
+checkout with no changed entries at all cannot produce a non-empty editing
+set for `nothing_to_commit` to see, and a repeat at those phases is caught
+there, before `replaced_tip` ever runs. `already_committed` therefore
+carries no `match phase` of its own — it is one decision, not two — and its
+only avenue to fire at all is the one Phase 7's own `nothing_to_commit` arm
+deliberately leaves open.
+
+**The exact test.** `already_committed` reads, against `replaced`'s own
+tip:
+
+1. The checkout is exactly clean — `integrity::checkout_is_clean`, a
+   one-line wrapper over `changed_entries` (`integrity.rs:125`) answering no
+   entry at all. `changed_entries` is this crate's *one* `git status
+   --porcelain` reader by its own standing rule (`integrity.rs:101-102`,
+   "the crate still holds exactly one `git status --porcelain` reader, and
+   it is the one below"); `checkout_is_clean` is a second caller of that one
+   reader, not a second reader. It already excludes the target directory,
+   so the job's own scratch files under `target/lid-rs/gate/` — the stale
+   running record among them — can never make a genuinely clean checkout
+   read as dirty.
+2. The requested subject equals the tip's own, read the same way on both
+   sides — the first non-empty line of `%B`, the raw commit message, not
+   `%s`. `%s` folds a wrapped multi-line first paragraph into one line,
+   which is not how `ending::subject_of` (`ending.rs:111`) — a plain
+   first-non-empty-line extractor, widened from private to `pub(super)` for
+   this new caller, the same standing `changed_entries` itself already
+   carries (`integrity.rs:123-124`) — reads the agent's own proposed
+   `message`. Comparing `subject_of(message)` against `replaced.commit.subject`,
+   which `tip()` (`mod.rs:961`) populates from `%s`, would compare two
+   different extractions of the same text and could disagree on a message
+   neither side is actually wrong about. The tip side instead reads `%B` for
+   `replaced.commit.hash` directly (a new leaf, `tip_first_line`) and takes
+   its first line through the identical `subject_of` call the message side
+   uses — same source, same extraction, both sides.
+3. The gate job's running record names this tip's *parent* as its key's
+   head. `gate_job::read_record(project, slice)` (`gate_job.rs:300`)
+   answers the `JobRecord` at this checkout's one record path
+   (`record_path`, `gate_job.rs:292`, one file per checkout and slice, not
+   per key); a `JobRecord::Running { key, .. }` carries a `JobKey` whose
+   `head` field (`gate_job.rs:145`) is the commit the job was started
+   against. If there is no record, or its `key.head` is not this tip's
+   parent, this condition is false and the guard does not fire — the
+   ordinary path runs unchanged. If it is, that record is the evidence that
+   the hook's own consumed job produced this commit, not some other route
+   (a rebase, an amend, a hand commit) that happens to share a subject.
+
+All four, because none alone is the question. A clean checkout with a
+different subject is a legitimate rework whose only change is the message
+(the first branch below). A matching subject over a dirty checkout is not a
+repeat at all; it would mean handing the tip's exact old wording to
+genuinely new work (the second branch below, now a refusal rather than a
+silent rework — see below). A clean, matching-subject tip with no record
+naming it as this checkout's own gated commit is the rebase/amend case
+condition 4 exists to catch.
+
+`git status --porcelain` over the whole checkout, not `git write-tree` of a
+freshly staged index, and not a diff scoped to the phase's own editing set.
+Three reasons, in order of weight. First, deciding whether to act must not
+itself act: staging the editing set before asking is a write, and a
+decision that mutates state to decide is not a decision the way
+`replaced_tip` or `nothing_to_commit` are — every other leaf in this
+dispatch answers from reads alone. Second, `changed_entries` is a single
+call this crate already runs, holds, and interprets one way; reusing it
+costs nothing and adds no second implementation of "what changed" for
+check 12 or a future reader to disagree with the first about. Third, and
+most conservative: a diff scoped to the editing set would call the checkout
+"clean enough" while stray dirt sat outside it — a leftover file from a
+failed experiment, say — and this design would rather fall through to the
+ordinary, safe rework path on any doubt than declare a no-op that turns out
+to be wrong. A false negative here costs one more, unneeded gate run; a
+false positive would silently answer `Committed` for a stop that actually
+changed something, which is the failure this section exists to remove, not
+reintroduce under a different name.
+
+The remaining premise, stated explicitly rather than left implicit: (i) a
+zero-edit re-stop with the same subject — including after a reviewer
+rejects an already-committed Phase 7 — is a no-op, because re-gating an
+unchanged tree can only reproduce the verdict it already reached; asking
+for a genuinely different outcome means changing the subject, which forces
+a real re-gate (the first branch below). (ii) A body-only change to the
+commit message (the wrapped paragraph after the first line) is, by the same
+first-line comparison, not re-committed — only the first line is compared,
+on both sides. (v) A different-subject re-gate overwrites the earlier job's
+`gate.log`, exactly as any two distinct gate runs sharing a checkout's one
+record path already would; this section does not change that.
+
+This reconciles `mod.rs:4888-4892`'s test comment and `spec.rs:1336-1346`'s
+prose, both of which record the old, now-superseded intent that a zero-edit
+rework necessarily computes the identical key and must run a gate of its
+own — Phase 7 corrects both (Claim disposition, below).
+
+**Where the guard sits and what does not short-circuit.** A clean checkout
+whose subject differs from the tip's: `is_a_repeat` answers false,
+`already_committed` answers `None`, and `gate_commit` proceeds exactly as
+it does today — `undo_tip`, the version and poll checks, `detached_gate`.
+Because nothing on disk changed, the recomputed key is the *same* key the
+original stop settled, whose result `consume` already deleted; `settle`
+finds nothing written and falls to `restart_or_running`
+(`gate_job.rs:577`), which answers one of two ways depending on the
+recorded pid: dead — the usual case, since the settled job's own child has
+already exited — and it starts a fresh job under that same key; still
+alive, mid-run, and it answers `Running` with no start at all. Either way
+the stop ends `Pending` and `restore_tip` puts the tip back, which is
+correct here and not a second instance of the defect: the agent asked for
+a genuinely different commit message over the same passing tree, and
+gating that request — fresh, or by waiting on the one already in flight —
+is the honest thing to do.
+
+A dirty checkout is not one case but two, and `fingerprint`
+(`gate_job.rs:167`) is what tells them apart: it hashes only the phase's
+own editing set (`policy::workspace_paths`'s answer), so dirt *outside*
+that set never moves the key the ordinary path recomputes after the undo.
+Such a checkout lands on the identical key the running record already
+names and takes exactly the path above — a dead recorded pid restarts a
+fresh job under that key, a still-live one answers `Running` — ending
+`Pending` and `Allow`, never `contest`'s refusal, whatever the subject.
+Only dirt *inside* the editing set changes the fingerprint, and so the key
+the ordinary path recomputes: the running record then names a *different*
+key, and `act` (`gate_job.rs:554`) takes its foreign-key branch,
+`contest` (`gate_job.rs:593`). A still-live pid there is refused outright,
+`"a gate job is already running in this checkout under another key, as process {pid}: {other:?}"`
+(`gate_job.rs:595`); a dead one starts a fresh job under the *current*
+key instead (`ADeadForeignRecordStartsAFreshJobUnderTheCurrentKey`).
+Either way, a dirty checkout is never answered as a no-op: it is always
+put to a gate — one already running, one just started, or one refused
+because another is already running under a key this checkout no longer
+holds.
+
+**Claim disposition.**
+
+- `ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded` —
+  **unchanged**. Its own antecedent is a stop that a settled `Done(Ok(()))`
+  let through; a repeat that `already_committed` catches never reaches a
+  poll at all, so this claim's antecedent is simply never true there. It
+  says nothing about a case it is never asked about.
+- `RestartOrRunningAnswersRunningForALivePidAndRestartsUnderTheSameKeyForADeadOne`
+  — **unchanged**. `restart_or_running` did exactly what its own sentence
+  says throughout the defect — that is what makes the defect a design gap
+  and not a bug in this leaf. Once `already_committed` stops a genuine
+  repeat from ever reaching `settle`, this leaf is simply not called there
+  any more; its rule for a record it *is* handed, key-matching and
+  result-less, is still correct and still needed for a job that really did
+  die before finishing.
+- `AStartedOrRunningPollEndsTheStopPendingWithTheTipPutBack` —
+  **unchanged**, for the same reason: a repeat never reaches a poll, so this
+  claim's own antecedent — a poll answering `Started` or `Running` — is
+  never at issue in the case this section adds.
+- `APhaseSevenStopAsksNothingOfTheEditingSet` — **renamed and aliased**, to
+  `APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt`. Its
+  old sentence ends "so the stop goes on to `replaced_tip`, the undo and
+  the poll" unconditionally; a repeat now goes on to `replaced_tip` and
+  stops there, reaching neither the undo nor the poll, which makes the old
+  sentence false of the new code rather than merely imprecise. Its existing
+  validator (`a_phase_seven_stop_asks_nothing_of_the_editing_set`,
+  `integrity.rs:251`) is a first-attempt scenario — no prior Phase 7 tip —
+  that never touches the repeat delta, so it is repointed to the new name
+  at Phase 5 with no red run of its own, the same way the two claims below
+  are.
+- `AReworkedPhaseReplacesItsCommitRatherThanStackingASecond` — **renamed and
+  aliased**, to `AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt`.
+  Its old sentence is universal over every replaceable tip: "the commit the
+  stop makes shall be that tip's replacement." A repeat is a case, newly
+  introduced by this section, where `gate_commit` runs over a replaceable
+  tip and makes *no* commit at all — the tip's existing hash is simply
+  returned. The old sentence is therefore false of the new code, not merely
+  imprecise, which this document's own rule (a changed behaviour is a new
+  `struct` line the red run diffs) makes a rename, not a reword in place.
+- `TheReplacedTipIsUndoneBeforeTheBumpAndTheCheck` has the identical shape
+  and the identical problem — "when `gate_commit` holds a replaceable tip,
+  it shall run `undo_tip` … before the bump and before the check" is also
+  now false of a repeat, which runs no undo at all. **Renamed and aliased**
+  the same way, to `TheReplacedTipIsUndoneBeforeTheBumpAndTheCheckUnlessTheStopOnlyRepeatsIt`.
+
+All three renames are pure narrowings — they carve out one new, previously
+impossible case — so the existing validators of all three old names
+(`a_phase_seven_stop_asks_nothing_of_the_editing_set`,
+`a_reworked_phase_replaces_its_commit_rather_than_stacking_a_second`,
+`the_replaced_tip_is_undone_before_the_bump_and_the_check`) need no red run
+of their own: none of the three scenarios is the repeat case, so all three
+stay green under their narrowed sentences exactly as they are today (the
+companion-seat precedent this document already states for a rename whose
+existing witness does not touch the delta). They are **not**, however,
+repointable at Phase 2: Phase 2's own plan is `Step::Check` plus
+`Step::ForcedEdits` (`mod.rs:1397`), and `ForcedEdits` admits only an
+equal-line-count file whose every differing line is an `fn`-rename, or a
+declaration file gaining one inserted `pub mod spec;` line
+(`policy.rs:1437-1447`, `policy.rs:1664`) — it does not admit an
+`#[implements]` or `#[validates]` attribute-path rename, and repointing the
+two existing validators at Phase 2 would also fail check 14 (a validator
+name must be the claim's own snake_case, or that plus a suffix), since
+neither existing test name matches either new claim's snake_case yet.
+Phase 2 therefore edits `spec.rs` alone; the old names keep compiling
+through their aliases everywhere else in the tree until Phase 3 and Phase 5
+repoint the citing sites directly (Phases, below). Those citing sites go
+red at Phase 5 not because the three renames changed anything a witness
+tests, but because `already_committed`'s own `todo!()` sits on every
+`gate_commit` path once wired in — the whole file's Phase 7 behaviour is
+red until it is implemented, the renamed claims' validators included.
+
+**Whether `gate_job::consume` should also clear the running record.**
+Decided **no**, and now for two reasons rather than one. First, as before:
+once `already_committed` sits ahead of the undo, nothing reads a stale
+record wrongly from a genuine repeat — a matching key with a dead pid
+restarts under it correctly, a foreign dead key starts a fresh job over it
+(`ADeadForeignRecordStartsAFreshJobUnderTheCurrentKey`), and a foreign
+*live* key is now the refusal path above, not a hang. Second, and now load-bearing:
+condition 4 of the guard itself *reads* that running record — it is
+what tells this design "the hook's own consumed job produced this commit."
+Deleting it in `consume` would remove the one piece of evidence the guard
+needs, forcing every zero-edit repeat back onto the undo/poll/restore path
+this section exists to avoid. `consume`'s own claim — one unconditional
+removal of the result file, no branch (`gate_job.rs:545`) — is therefore
+not merely left alone for lack of a reason to change it; it is a
+precondition of the fix.
+
+**New claims.**
+
+```rust,ignore
+/// When [`gate_commit`](fn@crate::phase::gate_commit) finds `replaced_tip`
+/// answering a replaceable tip, [`already_committed`](fn@crate::phase::already_committed)
+/// finding the checkout exactly clean against it, the requested message's
+/// first line equal to the tip's own, and the gate job's running record
+/// naming that tip's parent as its key's head, the stop shall end with
+/// `GateCommit::Committed` carrying that tip's own hash at once — no
+/// `undo_tip`, no `gate_job::poll`, no `gate_job::start` and no
+/// `restore_tip`.
+#[derive(Spec)]
+pub struct ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore;
+
+/// When [`already_committed`](fn@crate::phase::already_committed) is handed
+/// a replaceable tip over a checkout whose changed entries include any
+/// entry — modified, deleted or untracked — the answer it gives shall be
+/// none, with nothing staged.
+#[derive(Spec)]
+pub struct ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged;
+```
+
+**Phase 2: exact text.** `cargo-lid-rs/src/phase/spec.rs`, all three
+narrowings landed in place — each new struct taking the old name's spot,
+the old name kept immediately below it as a `#[deprecated]` alias, exactly
+the shape `NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven`
+already has (`spec.rs:935-944`) — and the two new claims landed just before
+the "---- the gate runs detached ----" section comment (`spec.rs:1279`).
+Phase 2 touches only this file; no `#[implements]`/`#[validates]` site
+anywhere else is edited yet (Claim disposition, above):
+
+```rust,ignore
+/// When [`hook_stop`](fn@crate::phase::hook_stop) asks `nothing_to_commit`
+/// at a Phase 7 stop, the answer it reads shall be `Ok(())` whatever the
+/// editing set holds — an empty set refusing nothing there — so the stop
+/// goes on to `replaced_tip` and, unless
+/// [`already_committed`](fn@crate::phase::already_committed) answers that
+/// tip a repeat, the undo and the poll it would have reached with an edit
+/// in hand.
+#[derive(Spec)]
+pub struct APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt;
+
+/// The name [`APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt`]
+/// carried while a repeated stop was not yet told apart from a rework. The
+/// alias registers no claim, so the graph sees only the claim it points at;
+/// every citation of this name warns with its replacement, and those
+/// citations are the later phases' work list.
+#[deprecated = "replaced by APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt"]
+pub type APhaseSevenStopAsksNothingOfTheEditingSet =
+    APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt;
+
+/// When [`gate_commit`](fn@crate::phase::gate_commit) runs over a branch tip
+/// that `replaced_tip` answers as replaceable and the stop is not the
+/// repeat [`already_committed`](fn@crate::phase::already_committed)
+/// answers, the commit the stop makes shall be that tip's replacement and
+/// not a second commit stacked after it — the rejected attempt gone from
+/// the branch and its work carried whole — so the branch holds one commit
+/// for the phase whatever it took to make it.
+#[derive(Spec)]
+pub struct AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt;
+
+/// The name [`AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt`]
+/// carried while a repeated stop was not yet told apart from a rework. The
+/// alias registers no claim, so the graph sees only the claim it points at;
+/// every citation of this name warns with its replacement, and those
+/// citations are the later phases' work list.
+#[deprecated = "replaced by AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt"]
+pub type AReworkedPhaseReplacesItsCommitRatherThanStackingASecond =
+    AReworkedPhaseReplacesItsCommitRatherThanStackingASecondUnlessTheStopOnlyRepeatsIt;
+
+// AReplacedTipsSubjectTagNamesThisPhase, AReplacedTipCarriesTheHooksPhaseTrailerForThisPhase
+// and ATipReachableFromMainIsNeverReplaced are unchanged, in place, between the two renames.
+
+/// When [`gate_commit`](fn@crate::phase::gate_commit) holds a replaceable
+/// tip and the stop is not the repeat
+/// [`already_committed`](fn@crate::phase::already_committed) answers, it
+/// shall run `undo_tip` — `git reset --soft HEAD~1`, the commit gone and
+/// every change it carried kept in the index — before the Phase 7 bump and
+/// before the check, so the bump and every reading after it see the commit
+/// below the one being replaced without being told a rework is in flight.
+#[derive(Spec)]
+pub struct TheReplacedTipIsUndoneBeforeTheBumpAndTheCheckUnlessTheStopOnlyRepeatsIt;
+
+/// The name [`TheReplacedTipIsUndoneBeforeTheBumpAndTheCheckUnlessTheStopOnlyRepeatsIt`]
+/// carried while a repeated stop was not yet told apart from a rework. The
+/// alias registers no claim, so the graph sees only the claim it points at;
+/// every citation of this name warns with its replacement, and those
+/// citations are the later phases' work list.
+#[deprecated = "replaced by TheReplacedTipIsUndoneBeforeTheBumpAndTheCheckUnlessTheStopOnlyRepeatsIt"]
+pub type TheReplacedTipIsUndoneBeforeTheBumpAndTheCheck =
+    TheReplacedTipIsUndoneBeforeTheBumpAndTheCheckUnlessTheStopOnlyRepeatsIt;
+
+// AReworkedGateDiffsAgainstTheGateBelowTheReplacedCommit through
+// ATrailerLineTheRendererCouldNotHaveWrittenFailsNamingTheLine are unchanged, in place.
+
+// ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore and
+// ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged — the two
+// new claims above — land here, immediately before the "---- the gate runs
+// detached ----" section comment.
+```
+
+**Phases.**
+
+1. This section.
+2. Land the three renames and their aliases and the two new claims in
+   `spec.rs` exactly as above. No other file is touched; the old names keep
+   compiling through their aliases wherever they are still cited.
+3. Layer-0 skeleton, in `cargo-lid-rs/src/phase/`. Repoint the
+   `#[implements]` sites the two renamed rework claims already have —
+   `mod.rs:693` and `mod.rs:1067` (`AReworkedPhaseReplacesItsCommitRatherThanStackingASecond…`),
+   `mod.rs:694` and `mod.rs:1090`–`mod.rs:1091` (`TheReplacedTipIsUndoneBeforeTheBumpAndTheCheck…`)
+   — to the new names in place, plus the third rename's own site this
+   list left off: `nothing_to_commit` (`mod.rs:743`) cites
+   `APhaseSevenStopAsksNothingOfTheEditingSet`, repointed to
+   `APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt`
+   at this phase too. Verify all of these are still the exact citing
+   lines before editing, since Phase 2's own edit does not touch them.
+   `gate_commit`'s existing `#[implements]` block (`mod.rs:692-699`) also
+   gains one new line, `spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore` —
+   the claim's own text names `gate_commit` first among its `fn@` links, so
+   conformance's S2-op needs `gate_commit` itself among that claim's citers,
+   not only `already_committed` and the small leaves below it. No extraction
+   is made — `gate_commit`'s own body gains only the one early-return `if`
+   shown in The design, above, right after `replaced_tip` and before
+   `undo_tip`; everything from `undo_tip` onward is untouched. Skeleton the
+   new leaves:
+
+   ```rust,ignore
+   // mod.rs, beside replaced_tip/undo_tip/restore_tip
+   #[implements(
+       spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore,
+       spec::ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged,
+   )]
+   /// Whether `replaced` is a tip this checkout's own gate job already
+   /// committed under an unchanged message and a clean checkout.
+   fn already_committed(project: &Project, replaced: Option<&Replaced>, message: &str, slice: &str) -> Result<Option<String>, String> {
+       todo!("project, replaced, message, slice")
+   }
+
+   #[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+   /// Whether the checkout is clean, the message's first line matches the
+   /// tip's, and the running record names the tip's parent, all at once.
+   fn is_a_repeat(project: &Project, replaced: &Replaced, message: &str, slice: &str) -> Result<bool, String> {
+       todo!("project, replaced, message, slice")
+   }
+
+   #[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+   /// The first line of `hash`'s own commit message, read from `%B` and not
+   /// `%s`, the same extraction `ending::subject_of` gives the agent's own
+   /// proposed message.
+   fn tip_first_line(project: &Project, hash: &str) -> Result<String, String> {
+       todo!("project, hash")
+   }
+
+   #[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+   /// `hash`'s own parent, `git rev-parse {hash}^`.
+   fn parent_hash(project: &Project, hash: &str) -> Result<String, String> {
+       todo!("project, hash")
+   }
+
+   #[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+   /// Whether this checkout's running gate-job record names `replaced`'s
+   /// own parent as its key's head.
+   fn record_names_this_tips_parent(project: &Project, replaced: &Replaced, slice: &str) -> Result<bool, String> {
+       todo!("project, replaced, slice")
+   }
+   ```
+
+   ```rust,ignore
+   // integrity.rs, beside changed_within
+   #[implements(spec::ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged)]
+   /// Whether `changed_entries` answers no entry at all.
+   pub fn checkout_is_clean(project: &Project) -> Result<bool, String> {
+       todo!("project")
+   }
+   ```
+
+   `ending.rs:111`'s `fn subject_of` widens to `pub(super) fn subject_of` — a
+   visibility edit, no `todo!()` and no claim of its own, the same standing
+   `changed_entries`' own `pub(super)` already has (`integrity.rs:123-124`).
+   Insert the one `if let Some(hash) = …` statement shown in The design,
+   above, into `gate_commit`'s existing body, qualifying the cross-module
+   call as `integrity::checkout_is_clean(project)` inside `is_a_repeat`'s own
+   body — `mod.rs:17`'s `use integrity::{…}` names its imports explicitly and
+   does not import `checkout_is_clean`. Both `already_committed` and
+   `checkout_is_clean` need their own doc comments, shown above:
+   `#![deny(missing_docs)]` denies an undocumented `pub` item, and clippy
+   runs at Phase 7. The skeleton must compile as written — `cargo check` is
+   this phase's own floor.
+
+   **Caution — the hook's own path.** Every function this skeleton touches
+   (`gate_commit`, `already_committed`, `is_a_repeat`, `checkout_is_clean`,
+   and the small leaves beside them) runs inside the Phase 7 `Stop` hook
+   itself, and the hook always runs the *installed* `cargo-lid-rs`, never
+   this working tree (CLAUDE.md, "The hooks run the installed
+   `cargo-lid-rs`, not the working tree"). Do **not** run `cargo install
+   --path cargo-lid-rs --locked` at any point between this Phase 3 and this
+   slice's own Phase 7 landing: doing so would make the installed binary's
+   hook enforce this Phase 3 skeleton's `todo!()` against every subsequent
+   phase's own stop, including this slice's — "A skeleton in the hook's own
+   path makes the binary lethal." Refresh the installed binary only after
+   this slice's Phase 7 has gated and landed.
+
+4. Descend into `is_a_repeat`'s own three reads (clean, subject, record) if
+   Phase 3's skeleton left any of them uncommitted to a concrete call shape;
+   otherwise no further descent.
+5. Six failing-first validators, all red against the Phase 3 `todo!()`
+   (and, for the three renamed claims' repointed tests, red because
+   `already_committed`'s `todo!()` sits on every `gate_commit` path now,
+   not because any rename changed a scenario either test already covers —
+   Claim disposition, above). Give each validator its own scratch
+   directory name; `fixture::scratch(name)` (`mod.rs:2181`) is a fixed
+   path keyed only by that string, and six validators reusing one name is
+   the suspected cause of this module's own intermittent `LibTests` flake
+   (Deferred, below) — each of the six below takes a distinct one.
+
+   `HEAD`'s own hash cannot be the discriminator for "no undo, no
+   restore": `restore_tip` re-commits the replaced commit's own tree and
+   message, and within the same wall-clock second that re-commit can
+   reproduce the very same hash even though an undo and a restore both
+   ran. Every validator below reads `git reflog HEAD`'s own line count
+   instead, through a new private helper, `reflog_len(dir)`, and asserts
+   it alongside `HEAD`'s hash: a genuine no-op leaves both unmoved, and
+   wherever the ordinary path runs — undo, poll, restore — the reflog
+   grows even on the rare second where the hash does not. A second
+   helper, `porcelain(dir)`, reads `git status --porcelain` whole, for the
+   one validator that must show it staged nothing; a third, `a_dead_pid()`,
+   spawns `git --version`, waits for it, and hands back the exited pid —
+   the same shape `gate_job`'s own private `a_dead_pid()`
+   (`gate_job.rs:913`) already uses, copied here since that one is private
+   to a different module's own test mod.
+   - `a_repeated_phase_seven_stop_ends_with_committed_at_once_with_no_undo_no_poll_no_restore`
+     — `fixture::versioned`, then `fixture::a_settled_phase_seven_gate` and
+     one `hook_stop` call to land the first commit, then a *second*
+     `hook_stop` call with the identical message; asserts the verdict is
+     `HookVerdict::Allow` and both `fixture::head` and `reflog_len` are
+     unchanged by the second call — the discriminator, since today's code
+     moves `HEAD`, through `restore_tip`, to a new hash even though the
+     tree never changed. Validates
+     `ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore`.
+   - `...without_a_record_naming_the_parent` — a separate function, not a
+     second scenario in the first: the settled gate landed once, then the
+     running record's key is rewritten to name another commit as its own
+     head, keeping its live pid — deleting the record instead would reach
+     `gate_job::start` and spawn a real child, which this scenario does
+     not want. Condition 4 no longer holds, so the second `hook_stop` is
+     refused with `contest`'s live-foreign-key error ("already running in
+     this checkout under another key") and `reflog_len` grew: the undo and
+     the restore both ran. Validates the same claim.
+   - `...under_a_dead_pid` — reproduces the defect's own second-order harm
+     directly: land the settled gate once, write recognisable text into
+     `gate_job::job_log_path(project, &key)` standing in for the first
+     job's real, long gate output, replace the running record's pid with a
+     genuinely dead one (`a_dead_pid()`, above), then call `hook_stop` a
+     second time with the identical message; asserts the log file's bytes
+     and `reflog_len` are both unchanged. After the call, re-reads the
+     record and kills any process it now names if that pid is not the dead
+     one used above (the cleanup the already-committed-mutant scenario
+     needs, since `start` spawns a real, unwaited
+     `cargo run … phase-check 7 --job-key …` under cargo-mutants' own
+     scratch tree whenever `already_committed` is mutated to `Ok(None)`
+     unconditionally — `mod.rs:2257-2260`, `gate_job.rs:1341`). Validates
+     `ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore`
+     under the exact pid state the real incident had, rather than the
+     always-alive test-process pid the other validators' shared fixture
+     leaves behind.
+   - `a_dirty_checkout_makes_already_committed_answer_none_with_nothing_staged`
+     — set up like the first validator (a settled gate, one landing
+     `hook_stop`, which leaves the running record naming the tip's own
+     parent — `fixture::replaced` alone leaves no record, so condition 4
+     could never hold from that fixture alone), then calls `replaced_tip`
+     and `already_committed` directly, leaf-level: a clean checkout
+     answers `Some` with the tip's own hash; with one untracked stray file
+     added anywhere under the project root, the *same* call answers
+     `None`; and `porcelain(dir)` is byte-identical across both calls —
+     nothing staged either time. Validates
+     `ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged`.
+   - `a_reworked_phase_replaces_its_commit_rather_than_stacking_a_second_unless_the_stop_only_repeats_it_on_a_differing_subject`
+     — the settled-gate fixture landed once, then a second `hook_stop`
+     whose message keeps the *same* version (a different version would be
+     refused by `subject_version_matches` before this guard is ever
+     reached) but a different description: not the repeat
+     `already_committed` answers, so the ordinary path runs and finds the
+     matching key's own record alive under the fixture's own live pid —
+     `Running`, so the stop pends, `Allow`, and `reflog_len` grew. No
+     assertion that `HEAD`'s own hash moved: two commits made within the
+     same second can share a hash, which is exactly why the reflog and not
+     the hash is asserted (above). Validates the renamed rework claim's
+     "otherwise" branch on a differing subject.
+   - `...over_a_dirty_checkout` — the settled gate's own running record is
+     left untouched (`consume` deletes only the result, never the record),
+     so its key still names this tip's own parent and its pid is still the
+     fixture's own, live one; the *only* failing condition is the checkout
+     no longer being exactly clean. One file outside the editing set
+     (`README.md`), uncommitted, over the identical message: `fingerprint`
+     hashes only the editing set (`src/hello.rs`, `src/hello`), so this
+     stray file never moves the key the ordinary path recomputes after the
+     undo, and the stop lands on the identical key the record already
+     names, finds it alive, and answers `Running` — `Allow`, exactly as a
+     genuine no-op's own verdict, with `reflog_len` grown. It is not
+     `contest`'s refusal; the reflog, not the verdict, is what tells this
+     apart from a no-op. Validates the renamed rework claim's "otherwise"
+     branch on a dirty checkout.
+
+   Mutant coverage for the two new leaves check 12 traces narrowly (direct
+   citations only, `mapping.rs:44-46`): `checkout_is_clean`'s "always
+   `Ok(true)`" and "always `Ok(false)`" mutants are both killed by
+   `a_dirty_checkout_makes_already_committed_answer_none_with_nothing_staged`'s
+   clean-then-dirty pair. `already_committed`/`is_a_repeat`'s "always
+   answers a repeat" mutant is killed by `...without_a_record_naming_the_parent`,
+   whose second stop must not no-op though the checkout is clean and the
+   subject matches; its "never answers a repeat" mutant is killed by the
+   first validator's own assertion that the identical second stop leaves
+   `HEAD` and the reflog both unmoved. A record-parent comparison flipped
+   (`==` to `!=`) is killed between the first validator's matching-record
+   scenario and `...without_a_record_naming_the_parent`, which disagree on
+   exactly that comparison's direction; a subject comparison flipped the
+   same way is killed between the first validator and the
+   differing-subject validator. An `&&` weakened to `||` inside
+   `is_a_repeat` is killed by
+   `a_dirty_checkout_makes_already_committed_answer_none_with_nothing_staged`,
+   whose stray-file scenario already holds a matching subject, so a
+   weakened check would still answer a repeat where the checkout condition
+   alone must refuse one.
+6. Implement the leaves: `checkout_is_clean` returns
+   `Ok(integrity::changed_entries(project)?.is_empty())`; `is_a_repeat`
+   combines `integrity::checkout_is_clean(project)?`, the `tip_first_line`
+   comparison, and `record_names_this_tips_parent`; `already_committed`
+   matches `replaced` exactly as shown in The design, above (`None => Ok(None)`,
+   `Some(replaced) => Ok(is_a_repeat(...)?.then(|| replaced.commit.hash.clone()))`).
+   Update the stale doc prose the new behaviour makes false, now that the
+   code it describes exists to check against: `gate_job.rs:540-543`'s
+   `consume` doc and `mod.rs:4888-4892`'s test comment, both recording the
+   old "a zero-edit rework necessarily re-gates" intent; and `gate_commit`'s
+   own doc at `mod.rs:656-691`, which gains one sentence naming
+   `already_committed` and where it now runs — right after `replaced_tip`,
+   before the undo — the rest of the doc's own description (the undo, the
+   version and poll checks, the commit) is unchanged, since the code it
+   describes is unchanged.
+7. Not wording-only: this phase implements five real leaves and adds one
+   statement to `gate_commit`'s existing body. The measured shape cost is
+   already known (The design, above) and needs no Phase 6/7 discretion:
+   `gate_commit`'s own `docs/intent/shape.md` line changes from "a leaf
+   under F3" to "a leaf under F1," arity unchanged, and no other line
+   appears or disappears. Before the commit turn, the PO runs `cargo run -q
+   -p cargo-lid-rs -- shape` against **this branch's own build** and the
+   trace regen, so the gate's own `Step::Shape` step (which runs the
+   *installed* binary, not this tree) writes that one changed line itself
+   rather than the job discovering it mid-gate and rekeying (Gate rewriting
+   shape.md rekeys the job). Because the installed binary stays the old,
+   buggy one until *after* this slice lands, this fix is not live during
+   its own landing: the PO copies `gate.log` and `result.json` aside before
+   resuming the seat to consume the settled job, and checks the reflog
+   afterward, exactly as the original incident was diagnosed. The seat ends
+   this turn with a `READY:` line, not the commit line; the PO runs `cargo
+   test --lib --locked -- --ignored regen` over the worktree once the six
+   validations pass and every leaf is implemented, then resumes the seat to
+   end a second turn with the `phase 7: …` commit line, gating and
+   committing — the pattern `cargo-lid-rs/src/conformance/lld.md`'s own "the
+   seat ends this turn with a `READY:` line" section already uses.
+
 ### The trusted binary
 
 `cargo lid-rs` in a hook is the installed binary. In every consumer that
@@ -6801,7 +7555,13 @@ document does not imply it.
 | `settled_or_pending(project, input, plan, key: &JobKey, poll: GatePoll) -> Result<DetachedCheck, String>` | One decision, three-way, over what a poll already answered: `Done(Ok(()))` taps `settled_pass` for its tally and answers `Settled(key.clone())`; `Done(Err(output))` hands off to `poll_refusal`, passing the same key rather than letting it recompute its own, and always answers `Err`; `Started`/`Running` answers `Pending(key)`. It takes the key as a parameter from `detached_gate` instead of computing or recomputing its own — the settled-and-passed case, `Settled(key.clone())`, is now distinct from the no-job-at-all case, `Inline`, which used to share the same `None` with it |
 | `poll_refusal(project, input, plan, key: &JobKey, output: &str) -> Result<DetachedCheck, String>` | A settled failing verdict: tallies the check exactly as `settled_pass` does, takes `key` from its caller rather than calling `gate_job::key` a second time — the duplicate computation a later review named as the shape that let this section's key-timing mistake happen unnoticed once already (Nor does this reopen the rework hazard, above) — then bounds `output` against it and refuses. A refusal never reaches the commit, so it has no result to consume regardless |
 | `settled_pass(project, input) -> Result<Option<JobKey>, String>` | A settled passing verdict: tallied exactly as before this section. **Untouched**: its signature and its always-`Ok(None)` body are exactly what they are today, and `settled_or_pending` maps that `Ok(None)` to `Ok(DetachedCheck::Settled(key.clone()))` at the call site rather than asking this leaf to know about `DetachedCheck` at all — this change's delete lives in `gate_commit`, not here, and no phase of this change edits this leaf's own body (How `gate_job::consume` is skeletoned, Decisions, below) |
-| `gate_commit(project, phase, input, message, plan) -> Result<GateCommit, String>` | Everything that must hold before a phase commits, in order — the subject's tag, then `nothing_to_commit(phase, &edited)`, then the tip's replacement and the undo — and then the commit, as it always has for Phases 1–5, straight to `after_undo`. At Phase 7, once the tip is undone: the subject carries the version `bump_patch_version(&manifest_at_head(project)?)` computes (a pure check, asked before the poll on every stop, whether this is the one that starts the job or the tenth that finds it running), then the undone tip is polled via `detached_gate`, answering a `DetachedCheck` (above): `Inline` and `Settled(key)` both go on to `after_undo` and `commit_now` exactly as every other phase's success path, and, only once `commit_now` has actually succeeded, a `Settled(key)` — never an `Inline` — asks `gate_job::consume(project, &key)` to spend that exact key's result. `key` is already a value by this point, not a call: the only fallible operation left to run after `commit_now` succeeds is `gate_job::consume`'s own file removal, and `gate_commit` discards its `Err` rather than surfacing it through any channel this design has, never reaching `restore_tip` on a commit that already stands; either way the result maps to `GateCommit::Committed`. `Pending(key)` restores the tip — exactly as a refusal does — and returns `GateCommit::Pending(key)` directly; any other poll failure, a failed subject check, or a failure from `after_undo`, restores the tip and returns `Err`, unchanged from today |
+| `gate_commit(project, phase, input, message, plan) -> Result<GateCommit, String>` | **Amended 2026-09-24.** One new statement, right after `replaced_tip` and before `undo_tip`: an early-return `if let Some(hash) = already_committed(...)? { return Ok(GateCommit::Committed(hash)); }` — no undo, no poll, no restore on the tip's own hash, closing the repeated-stop defect (A repeated Phase 7 stop after its commit is a no-op, above). Everything else is unchanged. **Measured shape:** stays a leaf (unchanged); `docs/intent/shape.md`'s own line moves from "a leaf under F3" to "a leaf under F1," dispatch arity unchanged at 4 — the same one Rule-A finding, reclassified, not a new one (The design, above) |
+| `already_committed(project, replaced: Option<&Replaced>, message: &str, slice: &str) -> Result<Option<String>, String>` | **New.** One decision: `Some(replaced)` whose `is_a_repeat` reads true answers that tip's own hash, wrapped `Some`; every other case (no replaceable tip, or `is_a_repeat` false) answers `None`. Carries no `match phase` of its own (A repeated Phase 7 stop after its commit is a no-op, above). **Measured shape:** private, dispatch arity 2 (below rule A's threshold of 3) — no finding under any rule, whether flow or leaf |
+| `is_a_repeat(project, replaced: &Replaced, message: &str, slice: &str) -> Result<bool, String>` | **New.** The checkout is exactly clean, and the message's first line equals the tip's own (both read via `ending::subject_of`, the tip side over `%B` through `tip_first_line`, not `%s`), and the running record names the tip's own parent as its key's head (`record_names_this_tips_parent`) — all three, combined with `&&` in one `Ok(...)` tail expression. **Measured shape:** private, dispatch arity 0 (no `match`/`if` at all) — no finding under any rule; a leaf under F3 (the `&&` is not an admitted argument to `Ok`) but arity 0 never reaches rule A's threshold, so the classification costs nothing |
+| `tip_first_line(project, hash) -> Result<String, String>` | **New.** `git log -1 --format=%B hash`'s first non-empty line, via `ending::subject_of` — the same extraction the agent's own proposed message is read by, so both sides of the subject comparison agree on what "the first line" means. **Measured shape:** private, dispatch arity 0 — no finding |
+| `parent_hash(project, hash) -> Result<String, String>` | **New.** `git rev-parse {hash}^`, the same `<hash>^` syntax `restore_tip` already uses. **Measured shape:** private, dispatch arity 0 — no finding |
+| `record_names_this_tips_parent(project, replaced: &Replaced, slice) -> Result<bool, String>` | **New.** `gate_job::read_record(project, slice)`'s `Running{key,..}.head`, compared against `parent_hash` of `replaced`'s own tip; no record, or a record under a different key's head, answers false. **Measured shape:** private, one top-level `match` with 2 arms (dispatch arity 2) — below rule A's threshold, no finding |
+| `integrity::checkout_is_clean(project) -> Result<bool, String>` | **New.** `changed_entries(project)?.is_empty()` — the crate's one `git status --porcelain` reader, reused rather than a second one; excludes the target directory the same way `changed_paths` already does, so the gate job's own scratch files under `target/lid-rs/gate/` never make a genuinely clean checkout read as dirty. **Measured shape:** public, dispatch arity 0, but `integrity.rs` is not itself a `mod.rs` and so is never in `slice_mods` — rule B could not reach it even at a higher arity; no finding |
 | `nothing_to_commit(phase: Phase, edited: &[PathBuf]) -> Result<(), String>` | **New.** One decision, factored out of `gate_commit`'s own body exactly as `subject_version_matches` and `detached_gate` already are: every phase but Seven refuses when `edited` is empty, naming "nothing to commit: no file under this phase's allowed paths changed" precisely as `gate_commit`'s own inline check reads today; Phase 7 answers `Ok(())` unconditionally, asking nothing of `edited` at all. The one place both directions of this section's rename live: `changed_within` (`integrity.rs`), which computes `edited`, keeps its existing citation of the renamed claim, and gains a second, `spec::TheStopStagesExactlyTheStagedSet`, so a leaf `after_undo` calls on every phase's commit path is not cited solely by a claim now wholly inside this change's red set (Decisions: "Whether the nothing-to-commit test still asks about Phase 7's editing set," below, gives the wipe-target reasoning); this function is what carries the phase-scoped *decision*, and cites both the renamed claim (the refusal, narrowed) and the new one (the exemption) — `gate_commit` itself cites neither directly once this is factored out, the same way it does not cite `subject_version_matches`'s or `detached_gate`'s own claims today |
 | `commit_phase(project, phase, input, message) -> Result<HookVerdict, String>` | `gate_commit`'s three outcomes become two verdicts, not three: `Committed` and `Pending` both map to `HookVerdict::Allow` — the stop is allowed either way, and `HookVerdict` gains no variant for the difference; `Err` refuses, tallied and worded as always. The tally is what keeps them apart: `Pending` is never recorded as `Event::StopCheck` and never as a refusal, so a `Committed` stop and a `Pending` one leave different marks there though the wire verdict they render is the same value |
 | `HookVerdict::{Allow, Refuse(String), Context(String)}` | Unchanged by this section: the three sites this slice's own phases may not edit — `headless_canopy_agent/tools.rs`'s pre-tool and post-edit dispatch, `headless_canopy_agent/ending.rs`'s stop dispatch — match it exhaustively today with no wildcard arm (`wildcard_enum_match_arm` is denied), so a fourth variant fails `cargo check --all-targets` inside modules this phase's own policy refuses to let a worker touch. The wire is blind to `Committed` versus `Pending`; `GateCommit` (below), the tally, and `cargo lid-rs gate-status` are the channel that carries the distinction instead |
@@ -7386,6 +8146,11 @@ reason `Step::FreeMarks` never touched them either:
 (`policy.rs:828-831`) already put `docs/intent/shape.md` in the staged set
 at `Step::Shape`'s own landing, and nothing about a step that only *reads*
 the document changes what is staged.
+
+| Where the repeated-stop guard sits | `already_committed`, called in `gate_commit` right after `replaced_tip`, through one early-return `if let Some(hash) = … { return Ok(GateCommit::Committed(hash)); }` dropped into `gate_commit`'s existing body, before `undo_tip` | Inside `nothing_to_commit`'s own Phase 7 arm; inside `detached_gate`; as a fourth `GatePoll` variant read out of `gate_job::act`; an extraction of `gate_commit`'s own tail into a new `after_replaced_tip`, dispatched by a `match` instead of an `if` | `nothing_to_commit`'s Phase 7 arm asks nothing of the editing set by design and has no tip to reason about — folding the guard in there would give one leaf two unrelated questions. `detached_gate` and `gate_job::act` only run once a key exists, and the whole point of the guard is to never compute one for a repeat, so it must sit strictly earlier, where `replaced_tip`'s own answer is already in hand. The extraction was tried and measured, not merely reasoned about: `gate_commit` is already a leaf, not flow, and rule A charges a leaf once regardless of which F-rule it fails first, so the plain `if` costs nothing rule A was not already charging (`docs/intent/shape.md`'s own line for `gate_commit` moves from "under F3" to "under F1," arity unchanged at 4). Extracting into `after_replaced_tip` to make `gate_commit` a *flow* node instead would have cost more: rule V applies only to flow functions, and `gate_commit`'s own `message: &str` parameter is one of the eighteen names it denies — a brand-new, uncompensated finding the plain `if` never incurs (The design, above). |
+| The repeat test's four observables | `integrity::checkout_is_clean`; the message's and the tip's own first line, both via `ending::subject_of`, the tip's read from `%B` not `%s`; and the running record's `key.head` naming the tip's own parent | `git write-tree` of the index after staging the editing set; a diff scoped to the phase's own editing set alone; comparing `Tip.subject` (`%s`) directly, without a record check | Staging to decide is itself a write, which every other leaf in this dispatch avoids by reading only. Reusing `changed_entries` adds no second `git status --porcelain` reader. Scoping to the editing set alone would read a checkout with unrelated dirt outside it as clean, trading a false negative (one extra, unneeded gate run) for a false positive (a stop that actually changed something silently answered as a no-op) — the wrong side of that trade. `%s` folds a wrapped multi-line first paragraph the way `ending::subject_of` does not, so comparing it against `subject_of(message)` would compare two different extractions of the same text; and a subject-only guard, without the record check, answers `Committed` for a rebased or amended tip this checkout's own job never produced (the PO ruling this row's fourth observable exists to satisfy). |
+| Whether `gate_job::consume` also clears the running record | No — left exactly as it is, one unconditional removal of the result file alone; the record's survival is now load-bearing | Widening `consume` to remove the running record too, as defence in depth | Once `already_committed` sits ahead of the undo, nothing ever reads the stale record wrongly again on a genuine repeat, and a foreign live record is now a refusal, not a hang (Where the guard sits and what does not short-circuit, above). More directly: the guard's own fourth condition *reads* that record to tell a hook-produced commit from a rebase or amend that merely shares a subject — deleting it in `consume` would remove the evidence the guard depends on. `consume`'s own claim is one unconditional removal, no branch, and that removal must stay scoped to the result alone. |
+| A repeated Phase 7 stop after its commit | A four-condition decision, `already_committed`, answers `Committed` with the tip's own hash immediately when the tip is replaceable, the checkout is clean, the subject matches, and the running record names the tip's own parent — running no undo, no poll and no restore | Detect and refuse the repeat as an error; ignore it and let the existing undo/poll/restore machinery run again every time; a three-condition guard without the record check | A repeat is not a mistake to refuse — the agent asked for exactly what already happened, and refusing it would leave the phase stuck. Running the machinery again is what the defect's own evidence shows failing: a stale running record with a dead pid restarts a phantom child that overwrites the passing job's own log with a one-line refusal. A three-condition guard answers `Committed` for a rebased or amended tip this checkout's job never gated, which is wrong for a different reason than the defect this section fixes. **Claims:** `ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore` and `ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged`, both new; `APhaseSevenStopAsksNothingOfTheEditingSet`, `AReworkedPhaseReplacesItsCommitRatherThanStackingASecond` and `TheReplacedTipIsUndoneBeforeTheBumpAndTheCheck` renamed to their `UnlessTheStopOnlyRepeatsIt` forms, each kept as a `#[deprecated]` alias under its old name. |
 
 ## Open Questions & Future Decisions
 
@@ -8330,6 +9095,14 @@ The defect blocks **two** of the remaining slices, not one: slice 18
     self-check with the very step it adds; the first gate to run
     `Step::ShapeCounts` at all is some later slice's, once the binary is
     refreshed a second time.
+46. A repeated Phase 7 stop's own tally is left unspent: `already_committed`'s
+    no-op path writes no trailers and touches no tally file at all, since
+    there is no new commit for them to ride on. Every incident measured here
+    (A repeated Phase 7 stop after its commit is a no-op, above) shows no
+    agent activity between the original landing and the repeat — so this is
+    a stated limit rather than a claim: what a future incident with genuine
+    work accumulated between the two should read as is not designed here.
+    The phase-fixture `LibTests` flake is not addressed here.
 
 ## References
 
