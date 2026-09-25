@@ -414,23 +414,23 @@ links that fill a claim's three roles (below) — *actor*, *subject*, and
 *object*, the response — with an *owner* recorded only for a verb whose
 template binds `{owner}`; E1 (check 21) bounds it whatever the pattern.
 
-**What the derive rejects** (check 13, a compile error at the spec struct,
-naming the offence): more than one sentence, or an opener whose clause is not
-closed as its pattern requires; more than one *shall* — a compound claim is two claims; a term from
-the INCOSE list or the project's `prohibited.extra`; a verb absent from the
-lexicon; neither an actor nor a subject; an object not in its verb's form; and a
-subject that is not a `Noun`, which is what enforces the actor's prefix: an
-unprefixed function link fails as E0573, *expected type, found function*. SHOULD and
-MAY claims are tagged non-normative; checks 10 and 11 relax — a MAY needs no validator.
+**What the derive rejects** (check 13, a compile error at the spec struct, naming the offence): more than
+one sentence, or an opener whose clause is not closed as its pattern requires; more than one *shall* — a
+compound claim is two claims; a term from the INCOSE list or the project's `prohibited.extra`; a verb absent
+from the lexicon; neither an actor nor a subject; an object not in its verb's form; and a subject that is
+not a `Noun`, which is what enforces the actor's prefix: an unprefixed function link fails as E0573,
+*expected type, found function*. A subject may instead be a `trait@`- or `static@`-marked link to the trait
+or static it concerns, whose kind rustdoc's broken-link check verifies; no other mark is admitted for a
+subject. SHOULD and MAY claims are tagged non-normative; checks 10 and 11 relax — a MAY needs no validator.
 
-**A claim's links fill three roles**; it needs an actor or a subject, ideally both.
-The *actor* is the operation it is about, in the ‹system› slot or *When [`op`] …*,
-always marked `fn@`, `derive@`, `macro@`, or `method@` — a disambiguator check 2
-verifies. The *subject* is a noun, an unprefixed link to a `Noun`: *if the
-[`CredentialStore`] is unreachable*, its predicate prose ([§4.4](https://bradvoth.github.io/lid-rs/spec/gates.html)). Of this
-workspace's 559 claims in the language, trigger links resolve to 431 functions, 68
-proc-macros, 54 types, 3 statics, and a module; of 64 judged, 52% have a real type,
-22% a concept not yet typed, 27% only an operation, and none needs an invented type.
+**A claim's links fill three roles**; it needs an actor or a subject, ideally both. The *actor*
+is the operation it is about, in the ‹system› slot or *When [`op`] …*, always marked `fn@`,
+`derive@`, `macro@`, or `method@` — a disambiguator check 2 verifies. The *subject* is a noun, an
+unprefixed link to a `Noun`, or a `trait@`- or `static@`-marked link: *if the [`CredentialStore`]
+is unreachable*, its predicate prose ([§4.4](https://bradvoth.github.io/lid-rs/spec/gates.html)).
+Of this workspace's 559 claims in the language, trigger links resolve to 431 functions, 68
+proc-macros, 54 types, 3 statics, and a module; of 64 judged, 52% have a real type, 22% a concept
+not yet typed, 27% only an operation, and none needs an invented type.
 
 **The lexicon** carries a definition and a signature template per verb:
 
@@ -618,7 +618,7 @@ ledger of which are built.
 | 7 | **Undeclared decision** | `clippy::cognitive_complexity` | A function does dispatch *and* work, or contains a branch that never appeared in the design. **The structural drift detector.** |
 | 8 | **Flag argument** | `clippy::fn_params_excessive_bools`, threshold 0 | A `bool` parameter is a branch smuggled into a leaf — two functions in a trench coat. |
 | 9 | **Inlined concept** | `clippy::too_many_lines` | A coherent sub-thought was manually inlined instead of being named. |
-| 13 | **Malformed claim** | `#[derive(Spec)]` ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) | Compound sentence, unclosed pattern clause, prohibited term, unknown verb, neither actor nor subject, an object not in its verb's form, a subject that is not a `Noun` — an actor written without its prefix among them. |
+| 13 | **Malformed claim** | `#[derive(Spec)]` ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) | Compound sentence, unclosed pattern clause, prohibited term, unknown verb, neither actor nor subject, an object not in its verb's form, a subject that is not a `Noun` (a `trait@` or `static@` subject excepted) — an actor written without its prefix among them. |
 | 14 | **Misnamed validator** | `#[validates]` + `cargo check` (const assertion) | The test's name is not its claim's name in `snake_case`. |
 
 Plus the unnumbered type-system property: an untraceable noun at a traced
@@ -2003,9 +2003,9 @@ but does not yet gate, each waiting on the step named: checks 23–24 (printed a
 parameter recording not built), and S1 (19), S2-op and S2-noun (20) as `cargo lid-rs conform`
 at `conformance.level`: S1 matches implementers' return types against the verb's templates;
 S2 reads actor and subject. A `derive@`/`macro@` actor's S2-op is unjoinable until the
-companion-edge gap closes. Not built: `fail` and `refuse` as failure verbs, the subject
-assertion `derive(Spec)` will add once the workspace-wide burn-down is done
-(`lld/noun_assertion--subjects`), check 25, `conformance.aliases` and `runtime.level` in
+companion-edge gap closes. Not built: `fail` and `refuse` as failure verbs (79 claims wait on
+them), the subject assertion `derive(Spec)` will add once the workspace-wide burn-down is
+done (`lld/noun_assertion--subjects`), check 25, `conformance.aliases` and `runtime.level` in
 [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline
 beyond `status`.
 <!-- ANCHOR_END: limits -->
