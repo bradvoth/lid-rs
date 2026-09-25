@@ -1336,7 +1336,7 @@ fn outcome_from(project: &Project, crate_root: &Path, per_claim: &[(ClaimRow, Pe
 /// member's [`document_text`] through [`write_document`] before any refusal,
 /// and answers [`conform_status`] on [`combined_total`]'s count of their
 /// findings.
-fn report(project: &Project) -> Result<(), String> {
+pub(crate) fn report(project: &Project) -> Result<(), String> {
     let config = config_of(project)?;
     let members = shape_report::crates_of(project);
     let outcomes = members

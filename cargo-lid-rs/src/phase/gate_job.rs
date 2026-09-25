@@ -733,8 +733,10 @@ fn job_step(project: &Project, slice: &str, key: &JobKey, step: &Step) -> Result
         | Step::Package(_)
         | Step::SyncCheck
         | Step::Shape
+        | Step::Conform
         | Step::FreeMarks
         | Step::ShapeCounts
+        | Step::ConformCounts
         | Step::Extra(_)
         | Step::Red
         | Step::LldChecks

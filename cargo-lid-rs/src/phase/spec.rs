@@ -121,10 +121,11 @@ pub struct PhasesThreeAndFourCheckTheSkeletonTypeChecks;
 
 /// When phase 7 is checked, the tool shall run the README §4.5 gate in its
 /// order, beginning with the LLD checks, then check, clippy, doc, doctests,
-/// shape, regen, lib tests, free marks, shape counts, then, only when the
-/// workspace has a publishing member, one `cargo package` naming all of them at
-/// once, then `sync --check`, then `mutants` — and when the workspace has none,
-/// that same order with no package step in it at all.
+/// shape, conform, regen, lib tests, free marks, shape counts, conform
+/// counts, then, only when the workspace has a publishing member, one
+/// `cargo package` naming all of them at once, then `sync --check`, then
+/// `mutants` — and when the workspace has none, that same order with no
+/// package step in it at all.
 #[derive(Spec)]
 #[lid(free)]
 pub struct PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish;
@@ -212,11 +213,21 @@ pub struct TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor;
 
 /// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
 /// answers with shall carry [`Step::Shape`](crate::phase::Step::Shape)
-/// immediately before [`Step::Regen`](crate::phase::Step::Regen), so the two
-/// steps that write a crate's documents run side by side, after the doctests
-/// and ahead of the lib tests.
+/// immediately before `Step::Conform`, so the two steps that write a crate's
+/// documents ahead of the regen run side by side, after the doctests and
+/// ahead of `Step::Conform`'s own successor.
 #[derive(Spec)]
-pub struct TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor;
+pub struct TheShapeStepRunsImmediatelyBeforeTheConformStepInThePhaseSevenFloor;
+
+/// The name
+/// [`TheShapeStepRunsImmediatelyBeforeTheConformStepInThePhaseSevenFloor`]
+/// carried while `Step::Shape` ran immediately before `Step::Regen`, with
+/// nothing between them. The alias registers no claim, so the graph sees
+/// only the claim it points at; every citation of this name warns with its
+/// replacement.
+#[deprecated = "replaced by TheShapeStepRunsImmediatelyBeforeTheConformStepInThePhaseSevenFloor"]
+pub type TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor =
+    TheShapeStepRunsImmediatelyBeforeTheConformStepInThePhaseSevenFloor;
 
 /// When a step of a phase's sequence fails, the check shall stop there and
 /// fail naming that step, running no later step.
@@ -2416,3 +2427,58 @@ pub struct TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument;
 /// tarball build and the mutation run are paid for.
 #[derive(Spec)]
 pub struct TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor;
+
+/// When [`run_step`](fn@crate::phase::run_step) reaches
+/// [`Step::Conform`](crate::phase::Step::Conform) for a project, the step's
+/// answer shall be [`conformance::report`](fn@crate::conformance::report)'s
+/// own result for that project — every library member's
+/// `docs/intent/conformance.md` written afresh on the way, as that pass
+/// writes them.
+#[derive(Spec)]
+pub struct TheConformStepRunsTheConformanceReportOverTheProject;
+
+/// When [`run_step`](fn@crate::phase::run_step) reaches
+/// [`Step::ConformCounts`](crate::phase::Step::ConformCounts) for a project,
+/// the step's answer shall be `free_marks_refusal`'s own result over every
+/// library member's rises, sorted by crate name, each crate's
+/// `docs/intent/conformance.md` as committed at `HEAD` compared per slice
+/// against its working copy on its `Slice`/`Level`/`Findings` table alone, an
+/// absent copy on either side read as the empty document, and every rise
+/// named as conformance findings, never as shape findings or free marks.
+#[derive(Spec)]
+pub struct TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument;
+
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
+/// answers with shall carry `Step::Conform` immediately before
+/// [`Step::Regen`](crate::phase::Step::Regen), so the conformance document is
+/// on disk before the regen step writes the trace documents, behind
+/// `Step::Shape` and ahead of the lib tests.
+#[derive(Spec)]
+pub struct TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor;
+
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
+/// answers with shall carry `Step::ConformCounts` immediately after
+/// [`Step::ShapeCounts`](crate::phase::Step::ShapeCounts), ahead of the
+/// package, `sync --check` and mutation steps, so a rise refuses the gate
+/// before the tarball build and the mutation run are paid for.
+#[derive(Spec)]
+pub struct TheConformCountsStepRunsImmediatelyAfterTheShapeCountsStepInThePhaseSevenFloor;
+
+/// When [`staged_paths`](fn@crate::phase::policy::staged_paths) is asked for
+/// Phase 7, the set it answers with shall carry each of
+/// `project.library_members()`'s own `docs/intent/conformance.md`, under that
+/// member's manifest directory, beside the phase's allowed paths and the
+/// bump's root files, and at every other phase none of those documents — so
+/// the stop stages what `Step::Conform` wrote wherever in the workspace it
+/// wrote it.
+#[derive(Spec)]
+pub struct TheRegeneratedConformanceDocumentsJoinTheStagedSetAtPhaseSevenOnly;
+
+/// When
+/// [`outside_policy_clean`](fn@crate::phase::integrity::outside_policy_clean)
+/// finds a library member's `docs/intent/conformance.md` changed at a phase
+/// whose staged set does not carry it, the stop shall not be refused over
+/// that document — which, being outside the staged set, is still never
+/// committed there.
+#[derive(Spec)]
+pub struct AChangedConformanceDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop;

@@ -43,7 +43,10 @@ exclude_re = [
     # holding no branch of the slice's own; no in-process test reaches a
     # subprocess. `conformance::outcome_of` and `conformance::report` compose
     # over `dump` and over leaves that are each claimed and validated
-    # elsewhere, and hold no branch of their own either.
+    # elsewhere, and hold no branch of their own either. `report` cites no
+    # claim, so check 12's module fallback runs only conformance's own
+    # module tests against it, and none of them calls it — inside
+    # conformance, its only caller is `run`.
     # See `cargo-lid-rs/src/conformance/lld.md` § Decisions & Alternatives,
     # "Measuring the subprocess composition".
     'conformance/mod\.rs.*\bdump\b',

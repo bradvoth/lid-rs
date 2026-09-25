@@ -759,6 +759,7 @@ fn crate_prefix(root: &Path, crate_root: &Path) -> Result<PathBuf, String> {
     spec::IntegrityFiltersAgainstBothCratesStagedPaths,
     spec::TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly,
     spec::TheRegeneratedShapeDocumentsJoinTheStagedSetAtPhaseSevenOnly,
+    spec::TheRegeneratedConformanceDocumentsJoinTheStagedSetAtPhaseSevenOnly,
 )]
 pub fn staged_paths(project: &Project, phase: Phase, crates: &SliceCrates) -> Result<Vec<PathBuf>, String> {
     Ok(workspace_paths(project, phase, crates)?
@@ -778,9 +779,9 @@ pub fn hook_written_paths(phase: Phase) -> Vec<PathBuf> {
     }
 }
 
-/// What the workspace-wide trace regen and the shape step may write,
-/// workspace-relative: at Phase 7, [`tolerated_document_paths`]'s answer; at
-/// every other phase, none.
+/// What the workspace-wide trace regen, the shape step and the conformance
+/// step may write, workspace-relative: at Phase 7,
+/// [`tolerated_document_paths`]'s answer; at every other phase, none.
 ///
 /// One decision and nothing else — which phase's stop is the one those steps
 /// run under. Unlike [`hook_written_paths`] beside it, whose arms are two
@@ -797,6 +798,7 @@ pub fn hook_written_paths(phase: Phase) -> Vec<PathBuf> {
 #[implements(
     spec::TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly,
     spec::TheRegeneratedShapeDocumentsJoinTheStagedSetAtPhaseSevenOnly,
+    spec::TheRegeneratedConformanceDocumentsJoinTheStagedSetAtPhaseSevenOnly,
 )]
 pub fn regenerated_document_paths(project: &Project, phase: Phase) -> Result<Vec<PathBuf>, String> {
     match phase {
@@ -811,23 +813,24 @@ pub fn regenerated_document_paths(project: &Project, phase: Phase) -> Result<Vec
 /// to `project.root()` the way every other staged path is (`crate_prefix`).
 ///
 /// The tightest set `Project` already answers without hard-listing a crate or
-/// scanning source: a member with no library target writes neither document,
-/// and one whose document never changes is dropped later, where
+/// scanning source: a member with no library target writes none of the
+/// documents, and one whose document never changes is dropped later, where
 /// `changed_within` intersects this answer against `git status --porcelain`,
 /// rather than here by narrowing.
 ///
-/// Parameterized over a mapping rather than a path, so the trace documents and
-/// the shape documents are one walk over one member list, not two copies of
-/// it. It takes no `Phase` and names none: the list is the same whenever it is
-/// asked for a given `document`, and which phase asks, and with which mapping,
-/// are the callers' own decisions. Fallible for the root lookup, for a member
-/// directory outside the root, and for a member name the metadata document
-/// resolves to no directory — named in the failure by the member alone, since
-/// a document dropped here is one `outside_policy_clean` later refuses the stop
-/// over.
+/// Parameterized over a mapping rather than a path, so the trace documents,
+/// the shape documents and the conformance documents are one walk over one
+/// member list, not three copies of it. It takes no `Phase` and names none:
+/// the list is the same whenever it is asked for a given `document`, and which
+/// phase asks, and with which mapping, are the callers' own decisions.
+/// Fallible for the root lookup, for a member directory outside the root, and
+/// for a member name the metadata document resolves to no directory — named in
+/// the failure by the member alone, since a document dropped here is one
+/// `outside_policy_clean` later refuses the stop over.
 #[implements(
     spec::TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly,
     spec::TheRegeneratedShapeDocumentsJoinTheStagedSetAtPhaseSevenOnly,
+    spec::TheRegeneratedConformanceDocumentsJoinTheStagedSetAtPhaseSevenOnly,
 )]
 pub fn library_member_documents(project: &Project, document: fn(&Path) -> PathBuf) -> Result<Vec<PathBuf>, String> {
     let root = project.root()?;
@@ -843,28 +846,34 @@ pub fn library_member_documents(project: &Project, document: fn(&Path) -> PathBu
         .collect()
 }
 
-/// The trace half of the two mappings handed to
+/// The trace one of the three mappings handed to
 /// [`library_member_documents`]: `lid_rs::trace::DOCUMENT` joined under the
 /// crate root it is given — a named function, so it can be passed by name
-/// where the shape half passes `shape_report::document_path`.
+/// where the shape one passes `shape_report::document_path` and the
+/// conformance one passes `conformance::document_path`.
 #[implements(spec::TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly)]
 pub fn trace_document_path(crate_root: &Path) -> PathBuf {
     crate_root.join(lid_rs::trace::DOCUMENT)
 }
 
 /// The regenerated documents, workspace-relative, at any phase: every library
-/// member's trace document and every library member's shape document, the two
-/// [`library_member_documents`] calls chained.
+/// member's trace document, every library member's shape document and every
+/// library member's conformance document, the three
+/// [`library_member_documents`] calls chained in that order.
 ///
 /// Phase-independent, so `outside_policy_clean` can tolerate a regenerated
 /// document changed outside its staged phase without asking what phase it is;
 /// [`regenerated_document_paths`] answers with this list at Phase 7 alone,
 /// which is what keeps staging itself Phase-7-only.
-#[implements(spec::ARegeneratedDocumentChangedOutsideItsStagedPhaseDoesNotRefuseTheStop)]
+#[implements(
+    spec::ARegeneratedDocumentChangedOutsideItsStagedPhaseDoesNotRefuseTheStop,
+    spec::AChangedConformanceDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop,
+)]
 pub fn tolerated_document_paths(project: &Project) -> Result<Vec<PathBuf>, String> {
     Ok(library_member_documents(project, trace_document_path)?
         .into_iter()
         .chain(library_member_documents(project, crate::shape_report::document_path)?)
+        .chain(library_member_documents(project, crate::conformance::document_path)?)
         .collect())
 }
 
@@ -2526,10 +2535,10 @@ mod tests {
         assert_eq!(workspace_paths(&project, Phase::Five, &crates).expect("both under the root"), both);
         // The staged set is both crates' allowed paths beside what the hook
         // wrote — nothing at Phase 5, the two root files and every library
-        // member's regenerated trace and shape documents at Phase 7 — and
-        // nothing else.
+        // member's regenerated trace, shape and conformance documents at
+        // Phase 7 — and nothing else.
         assert_eq!(staged_paths(&project, Phase::Five, &crates).expect("both under the root"), both);
-        // Enumerated whole, the four regenerated documents included, rather than
+        // Enumerated whole, the six regenerated documents included, rather than
         // relaxed to a containment check: an expectation that names every
         // member of the set is what made this term visible when the staging
         // pipeline gained it, and is worth the edit it costs the next one.
@@ -2552,6 +2561,8 @@ mod tests {
                 "app/docs/intent/trace.md",
                 "owner/docs/intent/shape.md",
                 "app/docs/intent/shape.md",
+                "owner/docs/intent/conformance.md",
+                "app/docs/intent/conformance.md",
             ]))
             .collect();
         at_seven.sort();
@@ -2584,15 +2595,24 @@ mod tests {
         let allowed = paths(&["src/hello.rs", "src/hello"]);
         // The whole set, spelled out: the phase's allowed paths, the bump's two
         // root files, and the regenerated documents — of which this fixture's
-        // one library member, the root crate itself, has the only two: its
-        // trace document, then its shape document. Named rather than relaxed
+        // one library member, the root crate itself, has the only three: its
+        // trace document, then its shape document, then its conformance
+        // document. Named rather than relaxed
         // to a containment check, so a term the staging pipeline gains cannot
         // join the set unremarked. Compared in order, unlike the two-member
         // assertion above: one member answers one document of each kind, so no
         // order the metadata happens to choose is being asserted here.
         assert_eq!(
             staged_paths(&project, Phase::Seven, &crates).expect("under the root"),
-            paths(&["src/hello.rs", "src/hello", "Cargo.toml", "Cargo.lock", "docs/intent/trace.md", "docs/intent/shape.md"])
+            paths(&[
+                "src/hello.rs",
+                "src/hello",
+                "Cargo.toml",
+                "Cargo.lock",
+                "docs/intent/trace.md",
+                "docs/intent/shape.md",
+                "docs/intent/conformance.md",
+            ])
         );
         assert_eq!(staged_paths(&project, Phase::Five, &crates).expect("under the root"), allowed);
         assert_eq!(workspace_paths(&project, Phase::Seven, &crates).expect("under the root"), allowed, "the editing set carries neither, at Phase 7 as at any other");
@@ -2618,13 +2638,21 @@ mod tests {
         sorted.sort();
         assert_eq!(sorted, paths(&["app/docs/intent/trace.md", "owner/docs/intent/trace.md"]), "each member's own document, under that member's manifest directory");
         assert!(documents.iter().all(|document| document.is_relative()), "workspace-relative, as every staged path is, and never a host path: {documents:?}");
-        // Phase 7 is asked for those documents — beside the shape documents,
-        // which are their own claim's — and every other phase for none.
+        // Phase 7 is asked for those documents — beside the shape and
+        // conformance documents, which are their own claims' — and every other
+        // phase for none.
         let mut regenerated = regenerated_document_paths(&project, Phase::Seven).expect("both members lie under the root");
         regenerated.sort();
         assert_eq!(
             regenerated,
-            paths(&["app/docs/intent/shape.md", "app/docs/intent/trace.md", "owner/docs/intent/shape.md", "owner/docs/intent/trace.md"]),
+            paths(&[
+                "app/docs/intent/conformance.md",
+                "app/docs/intent/shape.md",
+                "app/docs/intent/trace.md",
+                "owner/docs/intent/conformance.md",
+                "owner/docs/intent/shape.md",
+                "owner/docs/intent/trace.md",
+            ]),
             "Phase 7's answer carries every member's trace document"
         );
         for phase in [Phase::One, Phase::Two, Phase::Three, Phase::Four, Phase::Five] {
@@ -2649,6 +2677,8 @@ mod tests {
                 "owner/docs/intent/trace.md",
                 "app/docs/intent/shape.md",
                 "owner/docs/intent/shape.md",
+                "app/docs/intent/conformance.md",
+                "owner/docs/intent/conformance.md",
             ]))
             .collect();
         at_seven.sort();
@@ -2680,9 +2710,10 @@ mod tests {
         let crates = SliceCrates { slice: "m".to_string(), own: dir.join("owner"), companion: None };
         // At Phase 7: each member's own `docs/intent/shape.md`, under that
         // member's manifest directory and workspace-relative, beside the
-        // phase's allowed paths, the bump's root files and the trace
-        // documents. Every path a literal; sorted on both sides, because the
-        // order the metadata answers members in is no part of the claim.
+        // phase's allowed paths, the bump's root files and the trace and
+        // conformance documents. Every path a literal; sorted on both sides,
+        // because the order the metadata answers members in is no part of the
+        // claim.
         let mut at_seven = staged_paths(&project, Phase::Seven, &crates).expect("under the root");
         at_seven.sort();
         assert_eq!(
@@ -2690,14 +2721,16 @@ mod tests {
             paths(&[
                 "Cargo.lock",
                 "Cargo.toml",
+                "app/docs/intent/conformance.md",
                 "app/docs/intent/shape.md",
                 "app/docs/intent/trace.md",
+                "owner/docs/intent/conformance.md",
                 "owner/docs/intent/shape.md",
                 "owner/docs/intent/trace.md",
                 "owner/src/m",
                 "owner/src/m.rs",
             ]),
-            "the allowed paths, the bump's root files, and both kinds of regenerated document"
+            "the allowed paths, the bump's root files, and every kind of regenerated document"
         );
         // At every other phase, none of those documents: the shape step runs
         // under no stop but Phase 7's.
@@ -2707,6 +2740,69 @@ mod tests {
         }
         // Through the set a Phase 5 stop actually stages: the phase's allowed
         // paths, and no shape document among them.
+        assert_eq!(staged_paths(&project, Phase::Five, &crates).expect("under the root"), paths(&["owner/src/m.rs", "owner/src/m"]));
+    }
+
+    #[test]
+    #[validates(spec::TheRegeneratedConformanceDocumentsJoinTheStagedSetAtPhaseSevenOnly)]
+    fn the_regenerated_conformance_documents_join_the_staged_set_at_phase_seven_only() {
+        // Two members, each with a library target, so each is a member the
+        // conformance pass writes a document for — and two of them, so a set
+        // that carried only the slice's own crate's document would come out
+        // short.
+        let (dir, project) = fixture::two_member_workspace("staged-conformance-documents", "", "");
+        std::fs::write(dir.join("owner/src/m.rs"), "//! m\n").expect("the module that makes `m` a module of `owner`");
+        let crates = SliceCrates { slice: "m".to_string(), own: dir.join("owner"), companion: None };
+        // The work leaf, handed the conformance mapping: each member's own
+        // `docs/intent/conformance.md`, under that member's manifest directory,
+        // workspace-relative. Sorted for the comparison because the order the
+        // metadata answers members in is no part of what is claimed.
+        let documents = library_member_documents(&project, crate::conformance::document_path).expect("both members lie under the workspace root");
+        let mut conformance = documents.clone();
+        conformance.sort();
+        assert_eq!(
+            conformance,
+            paths(&["app/docs/intent/conformance.md", "owner/docs/intent/conformance.md"]),
+            "each member's own document, under that member's manifest directory"
+        );
+        assert!(documents.iter().all(|document| document.is_relative()), "workspace-relative, as every staged path is, and never a host path: {documents:?}");
+        // Phase 7 is asked for every one of those documents, and every other
+        // phase for none of them.
+        let regenerated = regenerated_document_paths(&project, Phase::Seven).expect("both members lie under the root");
+        let missing: Vec<&PathBuf> = conformance.iter().filter(|document| !regenerated.contains(document)).collect();
+        assert!(missing.is_empty(), "Phase 7's answer carries every member's conformance document, and lacks {missing:?}: {regenerated:?}");
+        for phase in [Phase::One, Phase::Two, Phase::Three, Phase::Four, Phase::Five] {
+            let other = regenerated_document_paths(&project, phase).expect("both members lie under the root");
+            assert!(
+                !other.iter().any(|document| conformance.contains(document)),
+                "{phase:?}: no stop but Phase 7's runs the conformance pass, so none of its documents is that stop's to stage: {other:?}"
+            );
+        }
+        // Through the set the stop actually stages: at Phase 7, the documents
+        // beside the phase's allowed paths and the bump's root files — and the
+        // other regenerated documents, which are their own claims'. Every path
+        // a literal; sorted on both sides, because the order the metadata
+        // answers members in is no part of the claim.
+        let mut at_seven = staged_paths(&project, Phase::Seven, &crates).expect("under the root");
+        at_seven.sort();
+        assert_eq!(
+            at_seven,
+            paths(&[
+                "Cargo.lock",
+                "Cargo.toml",
+                "app/docs/intent/conformance.md",
+                "app/docs/intent/shape.md",
+                "app/docs/intent/trace.md",
+                "owner/docs/intent/conformance.md",
+                "owner/docs/intent/shape.md",
+                "owner/docs/intent/trace.md",
+                "owner/src/m",
+                "owner/src/m.rs",
+            ]),
+            "the allowed paths, the bump's root files, and the conformance documents beside the other regenerated ones"
+        );
+        // And a Phase 5 stop stages the phase's allowed paths, and no
+        // conformance document among them.
         assert_eq!(staged_paths(&project, Phase::Five, &crates).expect("under the root"), paths(&["owner/src/m.rs", "owner/src/m"]));
     }
 

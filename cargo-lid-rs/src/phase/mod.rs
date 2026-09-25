@@ -101,9 +101,17 @@ pub enum Step {
     /// The shape pass: `shape_report::report` over the project, run in-process
     /// the way `SyncCheck` runs `sync::check`, writing every library member's
     /// `docs/intent/shape.md`. Invokes no cargo, so `args_of` answers nothing
-    /// for it; placed in the phase 7 floor immediately before `Regen`, keeping
-    /// the floor's two document writers adjacent.
+    /// for it; placed in the phase 7 floor immediately before `Conform`, itself
+    /// ahead of `Regen`, keeping the floor's document writers adjacent.
     Shape,
+    /// The conformance pass: `conformance::report` over the project, run
+    /// in-process the way `Shape` runs `shape_report::report`, writing every
+    /// library member's `docs/intent/conformance.md`. It invokes cargo once per
+    /// library member, through `report`'s own registry dump, but never through
+    /// `args_of`, which answers nothing for it; placed in the phase 7 floor
+    /// immediately after `Shape` and immediately before `Regen`, keeping the
+    /// floor's document writers adjacent.
+    Conform,
     /// The trace regen: `cargo test --lib --locked -- --ignored regen`, one
     /// invocation at the workspace root that writes every member's
     /// `docs/intent/trace.md` afresh. An ordinary cargo step carrying no data
@@ -129,6 +137,14 @@ pub enum Step {
     /// `args_of` answers nothing for it; placed in the phase 7 floor
     /// immediately after `FreeMarks`, ahead of the package and mutation steps.
     ShapeCounts,
+    /// The conformance-finding ratchet: every library member's
+    /// `docs/intent/conformance.md` as committed at `HEAD`, compared per row of
+    /// its `Slice`/`Level`/`Findings` table against the working copy the
+    /// conformance pass has just written, refusing any slice whose findings
+    /// count rose. Run in-process by `conform_counts_step`, so it invokes no
+    /// cargo and `args_of` answers nothing for it; placed in the phase 7 floor
+    /// immediately after `ShapeCounts`, ahead of the package and mutation steps.
+    ConformCounts,
     /// One `cargo package -p <a> -p <b> … --allow-dirty --locked` naming
     /// every publishing package, so the members resolve against each other.
     Package(Vec<String>),
@@ -1440,9 +1456,11 @@ pub fn check(project: &Project, phase: Phase, slice: Option<&str>) -> Result<(),
     spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish,
     spec::TheExtraStepsFollowTheMutationStepInTheOrderConfigured,
     spec::TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor,
-    spec::TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor,
+    spec::TheShapeStepRunsImmediatelyBeforeTheConformStepInThePhaseSevenFloor,
+    spec::TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor,
     spec::TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor,
     spec::TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor,
+    spec::TheConformCountsStepRunsImmediatelyAfterTheShapeCountsStepInThePhaseSevenFloor,
     spec::PhaseTwosPlanIsTheCheckThenTheForcedEditsStep,
 )]
 pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
@@ -1456,14 +1474,14 @@ pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<S
 }
 
 /// README §4.5 in order, beginning with the LLD checks — then the cargo
-/// steps, with the shape pass immediately before the regen step and the regen
-/// step immediately before the library tests, then the free-mark ratchet
-/// immediately after the library tests and the shape-finding ratchet
-/// immediately after that, then, only when the workspace
-/// has a publishing member, one `cargo package` naming all of them at once,
-/// then the two library steps — and
-/// after that floor, one `Step::Extra` per entry of `extra`, in the order
-/// configured.
+/// steps, with the shape pass immediately before the conformance pass, the
+/// conformance pass immediately before the regen step and the regen step
+/// immediately before the library tests, then the free-mark ratchet
+/// immediately after the library tests, the shape-finding ratchet immediately
+/// after that and the conformance-finding ratchet immediately after that,
+/// then, only when the workspace has a publishing member, one `cargo package`
+/// naming all of them at once, then the two library steps — and after that
+/// floor, one `Step::Extra` per entry of `extra`, in the order configured.
 ///
 /// A workspace that publishes nothing gets no `Step::Package` at all, rather
 /// than one naming no member: `args_of` flattens an empty name list into a bare
@@ -1475,9 +1493,11 @@ pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<S
     spec::AGateWithNothingToPackageNamesNoPackageStep,
     spec::TheExtraStepsFollowTheMutationStepInTheOrderConfigured,
     spec::TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor,
-    spec::TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor,
+    spec::TheShapeStepRunsImmediatelyBeforeTheConformStepInThePhaseSevenFloor,
+    spec::TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor,
     spec::TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor,
     spec::TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor,
+    spec::TheConformCountsStepRunsImmediatelyAfterTheShapeCountsStepInThePhaseSevenFloor,
 )]
 fn gate(publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
     let package = (!publishing.is_empty()).then(|| Step::Package(publishing.to_vec()));
@@ -1488,10 +1508,12 @@ fn gate(publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
         Step::Doc,
         Step::DocTests,
         Step::Shape,
+        Step::Conform,
         Step::Regen,
         Step::LibTests,
         Step::FreeMarks,
         Step::ShapeCounts,
+        Step::ConformCounts,
     ]
     .into_iter()
     .chain(package)
@@ -1525,8 +1547,9 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
 /// workspace's lib test binaries, `Regen` and `LibTests`, carry the manifest's
 /// `min_inputs` into the child as `policy::min_inputs_env` answers it, resolved
 /// when they run; every other cargo step carries no variable but its own. The
-/// free-mark step runs the ratchet in-process through `free_marks_step`, and
-/// the shape-counts step runs its own through `shape_counts_step`.
+/// free-mark step runs the ratchet in-process through `free_marks_step`, the
+/// shape-counts step runs its own through `shape_counts_step`, and the
+/// conform-counts step runs its own through `conform_counts_step`.
 #[implements(
     spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish,
     spec::WarningsDoNotFailPhaseTwosCheck,
@@ -1540,6 +1563,8 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
     spec::TheMinInputsSettingIsPassedToStepRegenAndStepLibTests,
     spec::TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember,
     spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument,
+    spec::TheConformStepRunsTheConformanceReportOverTheProject,
+    spec::TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument,
 )]
 fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), String> {
     match step {
@@ -1551,8 +1576,10 @@ fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), S
         Step::Doc => cargo_step(project, &args_of(step), &[("RUSTDOCFLAGS", Some("-D rustdoc::broken_intra_doc_links"))]),
         Step::SyncCheck => sync::check(project),
         Step::Shape => crate::shape_report::report(project),
+        Step::Conform => crate::conformance::report(project),
         Step::FreeMarks => free_marks_step(project),
         Step::ShapeCounts => shape_counts_step(project),
+        Step::ConformCounts => conform_counts_step(project),
         Step::Mutants => mutants::run(&["--diff-base".to_string(), mutation_base(project)?]),
         Step::Extra(entry) => extra_step(project, entry),
         Step::Red => check_red(project, slice.ok_or(NO_SLICE)?),
@@ -1603,12 +1630,11 @@ fn extra_step(project: &Project, entry: &[String]) -> Result<(), String> {
 /// package` naming every member as a
 /// `-p <name>` pair in a single argument vector — so the members resolve
 /// against each other rather than each against a registry that holds no
-/// unreleased sibling — with `--allow-dirty`. A step that invokes no cargo —
-/// the library steps, the shape pass, the free-mark and shape-finding
-/// ratchets, the red run, the
-/// LLD checks, and an extra step, whose
-/// argument list is the entry's own and invokes whatever the workspace named
-/// — answers with nothing.
+/// unreleased sibling — with `--allow-dirty`. A step not run through `args_of`
+/// at all — the library steps, the shape and conformance passes, the
+/// free-mark, shape-finding and conformance-counting ratchets, the red run,
+/// the LLD checks, and an extra step, whose argument list is the entry's own
+/// and invokes whatever the workspace named — answers with nothing.
 #[implements(
     spec::EveryCargoStepIsLocked,
     spec::TheDocStepDocumentsPrivateItems,
@@ -1629,8 +1655,10 @@ pub fn args_of(step: &Step) -> Vec<String> {
             .collect(),
         Step::SyncCheck
         | Step::Shape
+        | Step::Conform
         | Step::FreeMarks
         | Step::ShapeCounts
+        | Step::ConformCounts
         | Step::Mutants
         | Step::Extra(_)
         | Step::Red
@@ -1892,9 +1920,10 @@ fn free_mark_rises(committed: &BTreeMap<String, u32>, working: &BTreeMap<String,
 }
 
 /// One rise's own line: the crate, the slice, what rose — `noun`, `"free
-/// marks"` for the free-mark step and `"shape findings"` for the shape-counts
-/// step — then the committed count and the new one, in that order: what
-/// regressed, measured against what.
+/// marks"` for the free-mark step, `"shape findings"` for the shape-counts
+/// step and `"conformance findings"` for the conform-counts step — then the
+/// committed count and the new one, in that order: what regressed, measured
+/// against what.
 #[implements(spec::AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts)]
 fn free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise, noun: &str) -> String {
     format!(
@@ -1943,6 +1972,38 @@ fn shape_counts_step(project: &Project) -> Result<(), String> {
 /// [`free_mark_rises`].
 #[implements(spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument)]
 fn crate_shape_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String> {
+    let committed = policy::document_at_head(project, path)?.unwrap_or_default();
+    let working = working_document(project, path)?.unwrap_or_default();
+    Ok(free_mark_rises(&shape_counts_by_slice(path, &committed)?, &shape_counts_by_slice(path, &working)?))
+}
+
+/// The conform-counts step's own body: every library member's conformance
+/// document, workspace-relative as `policy::library_member_documents` answers
+/// it with `conformance::document_path`, zipped against
+/// `Project::library_members` in the order both share; each pair mapped
+/// through [`crate_conform_count_rises`]; the result sorted by crate name; and
+/// handed whole to [`free_marks_refusal`] with the noun `"conformance
+/// findings"`, so a rise is never named as shape findings or free marks.
+#[implements(spec::TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument)]
+fn conform_counts_step(project: &Project) -> Result<(), String> {
+    let documents = policy::library_member_documents(project, crate::conformance::document_path)?;
+    let mut rises_by_crate = project
+        .library_members()
+        .into_iter()
+        .zip(documents)
+        .map(|(name, path)| crate_conform_count_rises(project, &path).map(|rises| (name, rises)))
+        .collect::<Result<Vec<_>, String>>()?;
+    rises_by_crate.sort_by(|(a, _), (b, _)| a.cmp(b));
+    free_marks_refusal(&rises_by_crate, "conformance findings")
+}
+
+/// One crate's own conformance-finding rises: its conformance document at
+/// `path` as committed at `HEAD` (`policy::document_at_head`) and as it stands
+/// in the working tree ([`working_document`]), each absent copy read as the
+/// empty document, both parsed by [`shape_counts_by_slice`] and compared by
+/// [`free_mark_rises`].
+#[implements(spec::TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument)]
+fn crate_conform_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String> {
     let committed = policy::document_at_head(project, path)?.unwrap_or_default();
     let working = working_document(project, path)?.unwrap_or_default();
     Ok(free_mark_rises(&shape_counts_by_slice(path, &committed)?, &shape_counts_by_slice(path, &working)?))
@@ -2735,6 +2796,10 @@ mod tests {
     #[test]
     #[validates(spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish)]
     fn phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once() {
+        // The claim's own order, word for word: the LLD checks, then check,
+        // clippy, doc, doctests, shape, conform, regen, lib tests, free marks,
+        // shape counts, conform counts, the one package step naming every
+        // publisher, `sync --check`, and the mutation step.
         let gate = vec![
             Step::LldChecks,
             Step::Check,
@@ -2742,10 +2807,12 @@ mod tests {
             Step::Doc,
             Step::DocTests,
             Step::Shape,
+            Step::Conform,
             Step::Regen,
             Step::LibTests,
             Step::FreeMarks,
             Step::ShapeCounts,
+            Step::ConformCounts,
             Step::Package(strings(&["a", "b"])),
             Step::SyncCheck,
             Step::Mutants,
@@ -2801,17 +2868,19 @@ mod tests {
             Step::Doc,
             Step::DocTests,
             Step::Shape,
+            Step::Conform,
             Step::Regen,
             Step::LibTests,
             Step::FreeMarks,
             Step::ShapeCounts,
+            Step::ConformCounts,
             Step::SyncCheck,
             Step::Mutants,
         ];
         assert_eq!(nothing, floor, "the floor minus the package step, in order");
         // The regression guard, so the fix cannot be to drop the step: given
         // publishers, the one step naming all of them is still there, in its
-        // own place between the shape-counts step and `sync --check`. Its place is read
+        // own place between the conform-counts step and `sync --check`. Its place is read
         // as the steps either side of it and never as an ordinal: every step the
         // floor gains renumbers everything behind it, and the regen ahead of the
         // lib tests has already moved this one once. A step that is absent
@@ -2823,8 +2892,8 @@ mod tests {
         let neighbours = at.map(|at| (some.get(at.wrapping_sub(1)), some.get(at + 1)));
         assert_eq!(
             neighbours,
-            Some((Some(&Step::ShapeCounts), Some(&Step::SyncCheck))),
-            "a workspace with publishers keeps its one package step, naming all of them, between the shape-counts step and `sync --check`: {some:?}"
+            Some((Some(&Step::ConformCounts), Some(&Step::SyncCheck))),
+            "a workspace with publishers keeps its one package step, naming all of them, between the conform-counts step and `sync --check`: {some:?}"
         );
     }
 
@@ -2868,8 +2937,8 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor)]
-    fn the_shape_step_runs_immediately_before_the_regen_step_in_the_phase_seven_floor() {
+    #[validates(spec::TheShapeStepRunsImmediatelyBeforeTheConformStepInThePhaseSevenFloor)]
+    fn the_shape_step_runs_immediately_before_the_conform_step_in_the_phase_seven_floor() {
         // The regen's own position test's form: adjacency, never an ordinal,
         // under both shapes the floor takes — with publishers and configured
         // steps, and with neither — so neither the package step nor an extra
@@ -2880,18 +2949,49 @@ mod tests {
             // not put it.
             let shapes: Vec<usize> = seven.iter().enumerate().filter(|(_, step)| **step == Step::Shape).map(|(at, _)| at).collect();
             assert_eq!(shapes.len(), 1, "one shape step in the phase 7 plan, and only one, at {shapes:?}: {seven:?}");
-            // Immediately before the regen, so the two steps that write a
-            // crate's documents run side by side.
+            // Immediately before the conformance pass — never the regen, which
+            // the conformance pass now sits ahead of — so the two steps that
+            // write a crate's documents ahead of the regen run side by side.
             let at = shapes[0];
-            assert_eq!(seven.get(at + 1), Some(&Step::Regen), "the step immediately after the shape step is the regen: {seven:?}");
-            // After the doctests, as the claim's own sentence places it; the
-            // lib tests follow the regen, which its own claim asserts.
+            assert_eq!(seven.get(at + 1), Some(&Step::Conform), "the step immediately after the shape step is the conformance pass: {seven:?}");
+            // After the doctests, as the claim's own sentence places it; what
+            // follows the conformance pass is its own claim's to assert.
             assert_eq!(at.checked_sub(1).and_then(|before| seven.get(before)), Some(&Step::DocTests), "the step immediately before the shape step is the doctests: {seven:?}");
         }
         // No other phase's plan runs the pass at all.
         for phase in [Phase::One, Phase::Two, Phase::Three, Phase::Four, Phase::Five] {
             let steps = plan(phase, &[], &[]);
             assert!(!steps.contains(&Step::Shape), "{phase:?}: {steps:?}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor)]
+    fn the_conform_step_runs_immediately_before_the_regen_step_in_the_phase_seven_floor() {
+        // The shape step's own position test's form: adjacency, never an
+        // ordinal, under both shapes the floor takes — with publishers and
+        // configured steps, and with neither.
+        for seven in [plan(Phase::Seven, &strings(&["a"]), &[strings(&["mdbook", "build", "book"])]), plan(Phase::Seven, &[], &[])] {
+            // One conformance pass, and only one: a second elsewhere would
+            // satisfy the adjacency below while running the pass where the
+            // claim does not put it.
+            let passes: Vec<usize> = seven.iter().enumerate().filter(|(_, step)| **step == Step::Conform).map(|(at, _)| at).collect();
+            assert_eq!(passes.len(), 1, "one conformance pass in the phase 7 plan, and only one, at {passes:?}: {seven:?}");
+            // Immediately before the regen, so the conformance document is on
+            // disk before the regen writes the trace documents.
+            let at = passes[0];
+            assert_eq!(seven.get(at + 1), Some(&Step::Regen), "the step immediately after the conformance pass is the regen: {seven:?}");
+            // Behind the shape pass and ahead of the lib tests, as the claim's
+            // own sentence places it — read by index, since which step sits
+            // between is the neighbouring claims' to assert.
+            let shape = seven.iter().position(|step| *step == Step::Shape).unwrap_or_else(|| panic!("the phase 7 plan runs the shape pass at all: {seven:?}"));
+            let lib_tests = seven.iter().position(|step| *step == Step::LibTests).unwrap_or_else(|| panic!("the phase 7 plan runs the lib tests at all: {seven:?}"));
+            assert!(shape < at && at < lib_tests, "the conformance pass at {at} runs behind the shape pass at {shape} and ahead of the lib tests at {lib_tests}: {seven:?}");
+        }
+        // No other phase's plan runs the pass at all.
+        for phase in [Phase::One, Phase::Two, Phase::Three, Phase::Four, Phase::Five] {
+            let steps = plan(phase, &[], &[]);
+            assert!(!steps.contains(&Step::Conform), "{phase:?}: {steps:?}");
         }
     }
 
@@ -2967,6 +3067,72 @@ mod tests {
         assert_eq!(run_step(&denying, None, &Step::Shape), Err("shape: 1 finding(s) at level deny, in hello".to_string()));
     }
 
+    /// A conformance document for a library member named `name`, spelled out
+    /// as `conformance::document_text` renders one rather than rendered
+    /// through it: the header, the generated-by line, then the per-slice
+    /// table with one row per `(slice, findings)` pair at the default `warn`
+    /// level. No crate-wide rule table, which only the shape document has, and
+    /// no finding lines, which the ratchet never reads past the table for —
+    /// so with every count at zero it is also the very document the pass
+    /// writes for a member holding no finding.
+    fn conformance_document(name: &str, slices: &[(&str, u32)]) -> String {
+        let mut doc = format!(
+            "# Conformance findings — {name}\n\
+             \n\
+             Generated by `cargo lid-rs conform`; do not edit.\n\
+             \n\
+             | Slice | Level | Findings |\n\
+             |---|---|---|\n"
+        );
+        for (slice, findings) in slices {
+            doc.push_str(&format!("| {slice} | warn | {findings} |\n"));
+        }
+        doc
+    }
+
+    #[test]
+    #[validates(spec::TheConformStepRunsTheConformanceReportOverTheProject)]
+    fn the_conform_step_runs_the_conformance_report_over_the_project() {
+        // Two library members, each an empty library: the pass finds nothing in
+        // either, and writes each its own document all the same.
+        let (dir, project) = fixture::two_member_workspace("conform-step-runs", "", "");
+        for member in ["owner", "app"] {
+            assert!(!dir.join(member).join("docs/intent/conformance.md").exists(), "{member}: no document before the step runs");
+        }
+        assert_eq!(run_step(&project, None, &Step::Conform), Ok(()), "warn, by default, and nothing found");
+        // Written, and not merely answered for: an arm that answered `Ok(())`
+        // without running the pass leaves neither file behind. `owner` holds
+        // the fixture's one slice, `m`; `app` holds none, so its table is the
+        // header alone.
+        let written: Vec<String> = ["owner", "app"]
+            .iter()
+            .map(|member| {
+                std::fs::read_to_string(dir.join(member).join("docs/intent/conformance.md")).unwrap_or_else(|e| format!("{member}: no document: {e}"))
+            })
+            .collect();
+        assert_eq!(
+            written,
+            [conformance_document("owner", &[("m", 0)]), conformance_document("app", &[])],
+            "every library member's document, written afresh"
+        );
+        // And the step's answer is the pass's own, a refusal included: the same
+        // workspace configured with a level that is neither `warn` nor `deny`
+        // is refused with the configuration reader's own words — so an arm
+        // that ran the pass and answered `Ok(())` regardless, or answered an
+        // error of its own, is no implementation either.
+        let (dir, _) = fixture::two_member_workspace("conform-step-refuses", "", "");
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[workspace]\nresolver = \"2\"\nmembers = [\"owner\", \"app\"]\n\n[workspace.metadata.lid_rs]\nconformance = { level = \"bogus\" }\n",
+        )
+        .expect("workspace manifest");
+        let refusing = Project::load_at(&dir.join("Cargo.toml")).expect("cargo metadata");
+        assert_eq!(
+            run_step(&refusing, None, &Step::Conform),
+            Err("`conformance.level` must be \"warn\" or \"deny\", found \"bogus\"".to_string())
+        );
+    }
+
     #[test]
     #[validates(spec::TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor)]
     fn the_free_marks_step_runs_immediately_after_lib_tests_in_the_phase_seven_floor() {
@@ -3033,6 +3199,40 @@ mod tests {
         for phase in [Phase::One, Phase::Two, Phase::Three, Phase::Four, Phase::Five] {
             let steps = plan(phase, &[], &[]);
             assert!(!steps.contains(&Step::ShapeCounts), "{phase:?}: {steps:?}");
+        }
+    }
+
+    #[test]
+    #[validates(spec::TheConformCountsStepRunsImmediatelyAfterTheShapeCountsStepInThePhaseSevenFloor)]
+    fn the_conform_counts_step_runs_immediately_after_the_shape_counts_step_in_the_phase_seven_floor() {
+        // The shape-counts step's own position test's form: adjacency, never
+        // an ordinal, under both shapes the floor takes — with publishers and
+        // configured steps, and with neither.
+        for seven in [plan(Phase::Seven, &strings(&["a"]), &[strings(&["mdbook", "build", "book"])]), plan(Phase::Seven, &[], &[])] {
+            // One conform-counts step, and only one: a second elsewhere would
+            // satisfy the adjacency below while running the ratchet where the
+            // claim does not put it.
+            let ratchets: Vec<usize> = seven.iter().enumerate().filter(|(_, step)| **step == Step::ConformCounts).map(|(at, _)| at).collect();
+            assert_eq!(ratchets.len(), 1, "one conform-counts step in the phase 7 plan, and only one, at {ratchets:?}: {seven:?}");
+            // Immediately after the shape-counts step, the workspace's three
+            // in-process ratchets back to back.
+            let at = ratchets[0];
+            assert_eq!(at.checked_sub(1).and_then(|before| seven.get(before)), Some(&Step::ShapeCounts), "the step immediately before the conform-counts step is the shape-counts step: {seven:?}");
+            // And ahead of every step that pays for a tarball build, a sync
+            // check, a mutation run or a configured extra, read as a set, by
+            // kind.
+            let behind: Vec<usize> = seven
+                .iter()
+                .enumerate()
+                .filter(|(_, step)| matches!(step, Step::Package(_) | Step::SyncCheck | Step::Mutants | Step::Extra(_)))
+                .map(|(position, _)| position)
+                .collect();
+            assert!(!behind.is_empty() && behind.iter().all(|&position| position > at), "the package, sync, mutation and extra steps all run behind the conform-counts step at {at}: {behind:?} in {seven:?}");
+        }
+        // No other phase's plan runs the ratchet at all.
+        for phase in [Phase::One, Phase::Two, Phase::Three, Phase::Four, Phase::Five] {
+            let steps = plan(phase, &[], &[]);
+            assert!(!steps.contains(&Step::ConformCounts), "{phase:?}: {steps:?}");
         }
     }
 
@@ -3401,6 +3601,70 @@ mod tests {
         );
     }
 
+    /// The workspace-relative path the conform-counts validator names `owner`'s
+    /// conformance document by.
+    const CONFORMANCE: &str = "owner/docs/intent/conformance.md";
+
+    /// What a real `conformance.md` carries past its count table, in
+    /// `conformance`'s own rendering: a blank line and one counted finding
+    /// line, then a blank line, the `## Not counted` heading, a blank line and
+    /// one uncounted line — each dash-prefixed. Neither line is a table row,
+    /// and neither changes any count the ratchet reads.
+    const FINDING_SECTIONS: &str = "\n- owner::m::spec::Counted: S2-op: the actor crate::m::counted does not cite the claim\n\
+                                    \n## Not counted\n\
+                                    \n- owner::m::spec::Unjoined: S2-op: the actor crate::Unjoined cannot be joined against any in-crate implementer\n";
+
+    /// `owner`'s conformance document with `findings` in `m`, carrying the
+    /// finding sections a real document carries after its table.
+    fn owner_conformance_document(findings: u32) -> String {
+        format!("{}{FINDING_SECTIONS}", conformance_document("owner", &[("m", findings)]))
+    }
+
+    #[test]
+    #[validates(spec::TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument)]
+    fn the_conform_counts_step_runs_the_ratchet_over_every_library_members_conformance_document() {
+        // `owner` commits a conformance document with two findings in `m`;
+        // `app` is left as the fixture leaves it, with no conformance document
+        // committed or working. Every document is a conformance document, as
+        // the conformance pass renders one — never a shape document standing
+        // in for it — and `owner`'s, committed and working alike, carries the
+        // finding sections past its table, so a step that read anything but
+        // the table, or refused what follows it, fails here.
+        let (dir, project) = fixture::two_member_workspace("conform-counts-step-runs", "", "");
+        assert_eq!(project.library_members(), ["owner", "app"], "metadata order is unsorted, so the sort below is observable");
+        std::fs::create_dir_all(dir.join("owner/docs/intent")).expect("dirs");
+        std::fs::write(dir.join(CONFORMANCE), owner_conformance_document(2)).expect("owner's conformance document");
+        fixture::git(&dir, &["add", "-A"]);
+        fixture::git(&dir, &["commit", "-q", "-m", "owner's conformance document"]);
+        assert_eq!(run_step(&project, None, &Step::ConformCounts), Ok(()), "as committed: nothing rose, and `app`'s absence is neither a rise nor a refusal");
+        // A rise in the working copy is refused as conformance findings — the
+        // exact line, so a step that named the rise as shape findings or free
+        // marks fails here.
+        std::fs::write(dir.join(CONFORMANCE), owner_conformance_document(5)).expect("a risen working copy");
+        let err = run_step(&project, None, &Step::ConformCounts).expect_err("a risen slice refuses the step");
+        assert_eq!(err, free_mark_rise_line("owner", &rise("m", 2, 5), "conformance findings"), "the one rise, named as conformance findings, and nothing else");
+        // A fall passes, and so does the committed count unchanged.
+        std::fs::write(dir.join(CONFORMANCE), owner_conformance_document(1)).expect("a lowered working copy");
+        assert_eq!(run_step(&project, None, &Step::ConformCounts), Ok(()), "a lowered count passes");
+        std::fs::write(dir.join(CONFORMANCE), owner_conformance_document(2)).expect("the committed count");
+        assert_eq!(run_step(&project, None, &Step::ConformCounts), Ok(()), "an unchanged count passes");
+        // Every library member is read, `HEAD`'s absence included: `app` gains
+        // a working copy with findings in a slice `HEAD` never saw, and both
+        // crates' rises are refused, sorted by crate name — the metadata
+        // answers `owner` before `app`, as pinned above, so an answer left in
+        // the metadata's order fails here.
+        std::fs::write(dir.join(CONFORMANCE), owner_conformance_document(4)).expect("owner risen again");
+        std::fs::create_dir_all(dir.join("app/docs/intent")).expect("dirs");
+        std::fs::write(dir.join("app/docs/intent/conformance.md"), conformance_document("app", &[("n", 3)])).expect("app's first working copy");
+        let err = run_step(&project, None, &Step::ConformCounts).expect_err("both crates rose");
+        let lines: Vec<&str> = err.lines().collect();
+        assert_eq!(
+            lines,
+            [free_mark_rise_line("app", &rise("n", 0, 3), "conformance findings"), free_mark_rise_line("owner", &rise("m", 2, 4), "conformance findings")],
+            "every member's rises, by crate name, as conformance findings"
+        );
+    }
+
     #[test]
     #[validates(spec::TheExtraStepsFollowTheMutationStepInTheOrderConfigured)]
     fn the_extra_steps_follow_the_mutation_step_in_the_order_configured() {
@@ -3732,13 +3996,27 @@ mod tests {
             let separator = args.iter().position(|a| a == "--").unwrap_or(args.len());
             assert!(locked.is_some_and(|at| at < separator), "{step:?}: {args:?}");
         }
-        // A step that invokes no cargo has nothing to lock. `Step::ForcedEdits`
+        // A step not run through `args_of` at all has no list here to lock.
+        // That is not the same as invoking no cargo: the mutation step and the
+        // conformance pass each invoke it by their own means, never through
+        // this dispatch. `Step::ForcedEdits`
         // belongs here and nowhere else: it reads git and the working tree, and
         // its empty answer is what lets Phase 2's plan be read for its cargo by
         // dropping the steps that answer with nothing. (`Step::Extra` answers
         // with nothing too, and is not one of these: its entry is its own
         // argument list, and a workspace may configure one that invokes cargo.)
-        for step in [Step::SyncCheck, Step::Shape, Step::FreeMarks, Step::ShapeCounts, Step::Mutants, Step::Red, Step::LldChecks, Step::ForcedEdits] {
+        for step in [
+            Step::SyncCheck,
+            Step::Shape,
+            Step::Conform,
+            Step::FreeMarks,
+            Step::ShapeCounts,
+            Step::ConformCounts,
+            Step::Mutants,
+            Step::Red,
+            Step::LldChecks,
+            Step::ForcedEdits,
+        ] {
             assert!(args_of(&step).is_empty(), "{step:?}");
         }
     }
