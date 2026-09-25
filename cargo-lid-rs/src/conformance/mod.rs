@@ -858,10 +858,10 @@ fn self_substituted(returns: &str, owner: &str) -> String {
 /// One template's verdict against a written return type: the template bound
 /// for the claim by [`bound_template`], no written return read as `()`, and
 /// both parsed as types and judged by [`parsed_verdict`].
-#[implements(spec::ANoWrittenReturnIsReadAsUnit)]
+#[implements(spec::ANoWrittenReturnIsReadAsUnit, spec::AnArrowWithNoFollowingSpaceAnswersTheSameVerdictAsOneWithASpace)]
 fn template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> TemplateVerdict {
     let bound = bound_template(template, claim);
-    let normalized = bound.strip_prefix("-> ").unwrap_or(&bound);
+    let normalized = bound.strip_prefix("->").unwrap_or(&bound);
     let actual = returns.unwrap_or("()");
     let parsed_template = syn::parse_str::<syn::Type>(normalized).ok();
     let parsed_actual = syn::parse_str::<syn::Type>(actual).ok();
@@ -2826,6 +2826,16 @@ mod tests {
                 template_matches("-> Result<{object}, _>", &returns, Some("Result<Session, Error>")),
             ],
             [TemplateVerdict::Match, TemplateVerdict::NoMatch, TemplateVerdict::NoMatch, TemplateVerdict::Match],
+        );
+    }
+
+    #[test]
+    #[validates(spec::AnArrowWithNoFollowingSpaceAnswersTheSameVerdictAsOneWithASpace)]
+    fn an_arrow_with_no_following_space_answers_the_same_verdict_as_one_with_a_space() {
+        let claim = s1_claim(REJECTS, SESSION, AUTH, RETURN);
+        assert_eq!(
+            [template_matches("->{object}", &claim, Some("Session")), template_matches("-> {object}", &claim, Some("Session"))],
+            [TemplateVerdict::Match, TemplateVerdict::Match],
         );
     }
 

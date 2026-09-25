@@ -752,6 +752,13 @@ pub struct AnOwnerPlaceholderBecomesTheBoundOwnersLastSegment;
 #[derive(Spec)]
 pub struct ANoWrittenReturnIsReadAsUnit;
 
+/// When [`template_matches`](fn@crate::conformance::template_matches) is
+/// given a template whose arrow has no following space, the verdict it
+/// answers shall equal the verdict it answers for that same claim and
+/// return when the arrow does have one.
+#[derive(Spec)]
+pub struct AnArrowWithNoFollowingSpaceAnswersTheSameVerdictAsOneWithASpace;
+
 /// When
 /// [`owner_matched_returns`](fn@crate::conformance::owner_matched_returns) is
 /// given a signature that carries an owner, the return type it answers shall

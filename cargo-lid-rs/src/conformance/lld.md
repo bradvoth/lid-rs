@@ -1577,6 +1577,9 @@ nothing `unmarked` already computed. Together, the two wrong bodies are each
 caught by one fixture the other does not need.
 
 **Bound templates: substitute, then structurally compare (PO ruling 5).**
+**Amended 2026-09-25 (arrow-whitespace): the strip below is the arrow alone,
+not the arrow and one literal space — Amendment 2026-09-25 (arrow-whitespace,
+further down) states why and cites the claim.**
 
 ```rust,ignore
 fn bound_template(template: &str, claim: &ClaimRow) -> String {
@@ -1585,7 +1588,7 @@ fn bound_template(template: &str, claim: &ClaimRow) -> String {
 
 fn template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> TemplateVerdict {
     let bound = bound_template(template, claim);
-    let normalized = bound.strip_prefix("-> ").unwrap_or(&bound);
+    let normalized = bound.strip_prefix("->").unwrap_or(&bound);
     let actual = returns.unwrap_or("()");
     let parsed_template = syn::parse_str::<syn::Type>(normalized).ok();
     let parsed_actual = syn::parse_str::<syn::Type>(actual).ok();
@@ -3009,7 +3012,7 @@ every claim implemented in `conformance/mod.rs` (the module fallback,
 | `normalized_owner` | `AnOwnersWhitespaceAndGenericsAreStrippedBeforeComparing` (R7, pre-existing, re-verified as a new caller's dependency) | already-landed coverage, unaffected by this document |
 | `self_substituted` | `AWholeIdentifierSelfIsReplacedByTheOwner` (T-shaped), `OnlyTheWholeIdentifierSelfIsReplaced` (F-shaped, `SelfDestruct`) | D (`String::new()`, `"xyzzy".into()`); OF in the boundary closure (deleted `!`, `\|\|`→`&&`, `==`→`!=`) and on `word == "Self"`; each killed by the whole-token fixtures (`Box<Self>` → `Box<Session>`) or the longer-identifier ones (`Self_`, `SelfRef`) |
 | `owner_matched_returns` | `ASelfReturnSubstitutesTheSignaturesOwner`, `AnOwnerlessSignaturesReturnIsUnchanged` | the `Some`/`Some` arm vs. the fallback arm, one fixture each |
-| `template_matches` | `ANoWrittenReturnIsReadAsUnit` | D only, unviable (`TemplateVerdict` has no `Default`); no other mutant is generated, so the four-fixture validator is the only guard on the `None` → `"()"` default |
+| `template_matches` | `ANoWrittenReturnIsReadAsUnit`, `AnArrowWithNoFollowingSpaceAnswersTheSameVerdictAsOneWithASpace` (Amendment 2026-09-25, arrow-whitespace, adds the second) | D only, unviable (`TemplateVerdict` has no `Default`); no other mutant is generated, so the four-fixture validator is the only guard on the `None` → `"()"` default, and `an_arrow_with_no_following_space_answers_the_same_verdict_as_one_with_a_space` is the only guard on the arrow strip |
 | `parsed_verdict` | `AParseFailureOnEitherSideIsUnmatchable`, `AParsedPairIsMatchedStructurally`, `AParsedPairThatDoesNotStructurallyMatchIsNoMatch` (round-3 PO correction: each validator calls `parsed_verdict` directly, not only through `template_matches`) | D unviable; guard → `true` (killed by the `NoMatch` fixture) and → `false` (killed by the `Match` fixture); arm: deleting `(Some(_), Some(_))` (killed by the `NoMatch` fixture), the guarded first arm never being deleted. One direct fixture per arm: an unparseable template and an unparseable actual (both giving `Unmatchable`); a parsed, `type_matches`-accepted pair (`Match`); a parsed, `type_matches`-refused pair (`NoMatch`) |
 | `matching_verdict`/`nomatch_verdict`/`unmatchable_verdict` | via module fallback (`parsed_verdict`) | D only, unviable (`TemplateVerdict` has no `Default`) |
 | `always_matches` | via module fallback (`type_matches`'s `Infer` arm) | T is never generated, being the body already; F killed by `AnInferredTemplateMatchesAnyActualType`'s validator under the module fallback |
@@ -3164,6 +3167,7 @@ each in isolation.
 | **(change C) All five retiring names repoint directly at the new struct, never chained** | `AClaimLineParsesItsNameRolesObjectOwnerAndNegation`, `AClaimLineParsesItsNameAndTrigger` and `AClaimLineParsesItsNameActorAndSubject` each become a `#[deprecated]` `pub type` naming `AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb` directly; `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationIsIgnored` and `AClaimLineTooShortToCarryActorAndSubjectIsIgnored` each become a `#[deprecated]` `pub type` naming `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored` directly | Leave the two already-live aliases (`AClaimLineParsesItsNameAndTrigger`/`AClaimLineParsesItsNameActorAndSubject`, `AClaimLineTooShortToCarryActorAndSubjectIsIgnored`) pointing at the names this branch itself deprecates | A chain of two `#[deprecated]` type aliases fails `-D warnings` with no later phase able to clear it (this document's own "Claims: renamed" precedent, and `lid-rs/src/graph/lld.md`'s change C, both already establish this for the identical shape). Repointing every retiring name straight at the one live struct is the same direct-alias recipe this document has used for every rename so far, extended by one more name each. |
 | **(change C) `claim_row_in` and `claim_row_of` reset to `todo!()` at Phase 3, uniformly, no kept body** | Both leaves are reset, each naming its own parameter, following "(S1, supersedes R5/V3)," above | Keep `claim_row_of`'s body through Phase 3, mirroring the graph branch's own kept `claim_dump_line`, since both read/write the same line | `claim_dump_line`'s body stays kept only because `phase-check 5`'s red run calls it indirectly through `registry_dump_for_tooling` (`lid-rs/src/graph/lld.md`, "Phase 3 keeps the held-empty `.chain()` link"). `grep -rn conform cargo-lid-rs/src/phase` is empty, so no phase check reaches `claim_row_in`/`claim_row_of` either kept or reset; the graph branch's own exception does not apply, and the uniform convention this document already adopted for `conform_status`/`claim_lines` (Decisions, above) applies with nothing to weigh against it. |
 | **(change C) The landing check is a sorted-line diff of `cargo run -q -p cargo-lid-rs -- conform`, before against after** | `diff <(sort before) <(sort after)`; `before` is captured by running `cargo run -q -p cargo-lid-rs -- conform` in a worktree checked out at `0773d5a`, the stack's own base (214 lines); `after` is the same command at the stack's own tip. The whole three-branch stack's sorted diff is exactly two removed lines and zero added (214 → 212): `lid_rs::claim::spec::TheTriggerIsTheFirstLinkInTheClause: S2-op: the actor crate::Spec cannot be joined against any in-crate implementer` and `lid_rs::claim::spec::AUbiquitousTriggerIsTheFirstLinkInTheSubject: S2-op: the actor crate::Spec cannot be joined against any in-crate implementer` (both quoted in `lid-rs-macros/src/claim/lld.md`, "Landing: three branches, one commit on `main`"); their successors, `TheActorIsTheFirstOperationLinkInTheHead` and `TheSubjectIsTheFirstLinkInTheClauseNotMarkedAsAnOperation`, already print in the baseline under their own names; an alias registers no claim, so neither retired name in this stack adds a line of its own; no `ClaimDumpLine...`/`AClaimLine...` line is in the baseline at all, before or after. Any other difference fails the landing | A byte-identical diff; a per-branch squash checked independently | `cargo lid-rs conform`'s own line order is build-dependent (the same 214 lines came back in a different order across two worktrees over an unchanged tree), so only a sorted-set comparison is meaningful. This branch's own two renames (`AClaimLineParsesItsNameRolesObjectOwnerAndNegationPastTheVerb`, `AClaimLineTooShortToCarryItsRolesObjectOwnerAndNegationPastTheVerbIsIgnored`) keep the same intra-doc links, the same actor (`parse_dump_lines`/`claim_row_in`), the same verb, and the same set of citing `#[implements]`s as the names they replace — only the identifier and the field count in the sentence change — so their own S1/S2 verdicts are unchanged, and neither appears in the `0.3.54` baseline at all (`grep` over it for both names returns nothing) either before or after: unlike the claim branch's own two retiring claims, which each print a live S2-op line the baseline already carries, this branch's own rename is inert for the sorted diff, and the landing check's real work is confirming that fact stays true at the stack's own tip. |
+| **(Q10) `template_matches`'s arrow strip is whitespace-sensitive; `well_formed` admits any spacing** | **A:** strip only the arrow itself; `syn::parse_str` already skips whatever whitespace follows it, so an arrow followed by a space, or by none, is compared by its shape either way (Amendment 2026-09-25, arrow-whitespace, below) | **B:** tighten `well_formed` to require the arrow followed by exactly one space; **C:** make the arrow itself optional across both slices; **D:** documentation only, no code change | **B** breaks, in `lid-rs-macros` (a published crate), any lexicon written with an arrow and no following space. **C** is cost M and loosens a format the derive checks today, for a mismatch narrower than that — the arrow itself is never in question, only the whitespace after it. **D** leaves the two slices' formats disagreeing, an implementer still reported Unmatchable for a template the derive already admitted. **A** closes the mismatch at the one place it is read, with no format change on either side (owner decision 2026-09-25, Q10 = A). |
 
 ## Open Questions & Future Decisions
 
@@ -3405,7 +3409,26 @@ each in isolation.
     deferred, not claimed at Phase 7: reopening Phases 1–5 for an unreachable
     path (claim, citation, `todo!()`, a red validator) was rejected. The Phase
     8 edit claims it, either as "compared as written" or as Unmatchable,
-    whichever the owner wants for a consumer lexicon.
+    whichever the owner wants for a consumer lexicon. **Closed 2026-09-25
+    (arrow-whitespace, owner decision Q10 = A):** the fallback itself stays
+    unclaimed, and this item's own reasoning for that stays right —
+    `well_formed`'s own `entry.starts_with("->")`
+    (`lid-rs-macros/src/claim/lexicon.rs:217-218`) refuses any template not
+    beginning with the arrow, so no template `well_formed` admits is itself
+    written arrow-less; the `unwrap_or(&bound)` fallback this item names is
+    dead on every such input, precisely as argued above. What this item did
+    not foresee is a *reachable* gap one step earlier: a template whose arrow
+    was followed by a space, or by none (`->{object}`), took the same
+    fallback, for want of the exact literal `"-> "`, and so answered
+    Unmatchable too, uncited. Amendment 2026-09-25 (arrow-whitespace, below)
+    closes that gap — the strip now takes the arrow alone, and `syn::parse_str`
+    itself skips whatever whitespace follows it, claimed by
+    `AnArrowWithNoFollowingSpaceAnswersTheSameVerdictAsOneWithASpace`. This
+    leaves the arrow-less fallback unreachable for every template the
+    lexicon admits, with one exception: Deferred item 21 (below) names a
+    template containing a tab, which the dump's own line framing — not
+    `well_formed` — splits into an arrow-less fragment before `template_matches`
+    ever sees it.
 20. **(counts-doc, R-A5, round 5 advisory 4: lead sentence reworded)
     `arguments_of`'s own receiver-chain blindness is a shape-classifier gap
     this slice neither works around nor fixes.** `lid-rs-shape/src/rule.rs:183-187`'s
@@ -3418,6 +3441,24 @@ each in isolation.
     (Decisions, "`claim_slice` reads a claim's own module segment," above,
     the rejected alternative this observation is about). Fixing it is
     `lid-rs-shape`'s own slice.
+21. **(arrow-whitespace, PO ruling) A tab inside a template corrupts through
+    the dump; the new claim's own scope stops at proc-macro2's own notion of
+    whitespace.** The lexicon's own `quoted` admits a tab between the quotes
+    of a template string, refusing only `"` and `\` (`lid-rs-macros/src/claim/lexicon.rs:454-455`);
+    `claim_dump_line` joins a claim's templates with `\t`, alongside every
+    other trailing field, into one dump line (`lid-rs/src/graph/mod.rs:234-244`);
+    `claim_row_in` reads that line back by splitting on `\t`
+    (`cargo-lid-rs/src/conformance/mod.rs:283-284`). So a template written
+    `->\t{object}` reaches S1 as two templates, `->` and `{object}`, and the
+    second takes the arrow-less fallback `AnArrowWithNoFollowingSpaceAnswersTheSameVerdictAsOneWithASpace`
+    does not cover. Any tab inside a template is split by the dump's own
+    framing; `well_formed` does not refuse a tab, and the dump does not
+    escape one. Fixing it belongs to the claim slice (refuse a tab in
+    `well_formed`) or to the dump's own line framing, not to this slice's S1
+    matcher. Separately: the new claim holds for every character
+    proc-macro2 skips as whitespace, and a U+FEFF right after the arrow is
+    outside it — proc-macro2 strips a byte-order mark only at offset 0 of
+    the string it is handed (`proc-macro2-1.0.107/src/fallback.rs:87-91`).
 
 ## Change C of the three-role decision: the CLAIM line is read without a trigger
 
@@ -4842,6 +4883,65 @@ item 9 (above) already routes the `tolerated_document_paths`/
 `library_member_documents` addition itself to the later `phase`-slice
 change, alongside the ratchet step it names (A-4).
 
+## Amendment 2026-09-25 (arrow-whitespace)
+
+**Owner decision, 2026-09-25, Q10 = A.** `template_matches`'s arrow strip (`cargo-lid-rs/src/conformance/mod.rs:862-869`) reads `bound.strip_prefix("-> ").unwrap_or(&bound)` — the arrow followed by exactly one space. `well_formed` (`lid-rs-macros/src/claim/lexicon.rs:217-218`) admits any template beginning `->`, spaced or not: its own `entry.starts_with("->")` never checks for a following space. A template written `->{object}` is therefore admitted at the derive and unmatchable at S1 — the strip fails on it, the unstripped text does not parse as a `syn::Type`, and every implementer of that verb is reported Unmatchable, provided none of the verb's other templates match it instead — never a finding. No claim covers this (Deferred item 19, closed below).
+
+**The design.** Measured: `syn::parse_str::<syn::Type>(" Session")` and `syn::parse_str::<syn::Type>("  u32")` are both `Ok` — `syn::parse_str` tokenizes through `proc-macro2`, which skips leading whitespace on its own. Trimming whitespace after the arrow therefore changes no verdict, and the fix is the minimal `bound.strip_prefix("->").unwrap_or(&bound)`: strip the arrow, nothing else; whatever whitespace, if any, follows it reaches `syn::parse_str` unchanged and is skipped there. Measured, not argued, per the standing "No classifier-steering" decision above: this exact line, written into `template_matches` in place of the old one, adds no row to `cargo-lid-rs/docs/intent/shape.md` when checked with `cargo run -p cargo-lid-rs -- shape` — the identical zero-finding leaf the old body already was; the Phase 3 skeleton form (below) measures the same way. The Shape table row for `template_matches` (below) keeps its Flow/Leaf and signature cells unchanged — the construct that trips its own F3 classification (`syn::parse_str::<syn::Type>(..).ok()`, further down the same body) is untouched — but its Role cell now lists both cited claims.
+
+**The claim (Phase 2).** One new claim, beside `ANoWrittenReturnIsReadAsUnit` in `cargo-lid-rs/src/conformance/spec.rs`:
+
+```rust,ignore
+/// When [`template_matches`](fn@crate::conformance::template_matches) is
+/// given a template whose arrow has no following space, the verdict it
+/// answers shall equal the verdict it answers for that same claim and
+/// return when the arrow does have one.
+#[derive(Spec)]
+pub struct AnArrowWithNoFollowingSpaceAnswersTheSameVerdictAsOneWithASpace;
+```
+
+Verified: appended to `spec.rs`, `cargo check -q -p cargo-lid-rs` exits 0 with no derive refusal — the sentence compiles as written.
+
+**Phase 3.** `template_matches` gains the citation, `#[implements(spec::ANoWrittenReturnIsReadAsUnit, spec::AnArrowWithNoFollowingSpaceAnswersTheSameVerdictAsOneWithASpace)]`, and its body resets to the skeleton form:
+
+```rust,ignore
+fn template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> TemplateVerdict {
+    let _ = (template, claim, returns);
+    todo!("template_matches")
+}
+```
+
+Measured (`cargo test -p cargo-lid-rs --lib conformance::`, this body in place): 7 existing validators go collaterally red. `a_no_written_return_is_read_as_unit` calls `template_matches` directly (`cargo-lid-rs/src/conformance/mod.rs:2823-2826`); the other six reach it through `s1_verdict` — `a_match_outranks_an_unmatchable_template_which_outranks_no_match`, `a_non_citing_edge_contributes_no_s1_line`, `each_citing_edges_no_match_verdict_becomes_its_own_s1_finding`, `every_citing_edge_is_checked_not_only_the_first`, and both `per_claim_lines_composes_s1_and_s2_findings_with_their_deduped_unjoinable_lines` tests (the plain one and its `_with_no_actor` sibling). Expected; `phase-check 5` checks only its own red set. Five functions become `dead_code`, and `TemplateVerdict`'s `Match`/`Unmatchable` variants go unconstructed: `matching_verdict`, `nomatch_verdict`, `unmatchable_verdict`, `always_matches` and `last_path_segment` — each an uncited helper reached only through `parsed_verdict`'s own body, itself untouched by this change. Expected, listed here, never suppressed. `bound_template` and `parsed_verdict`, `template_matches`'s own two callees, do **not** go dead. `#[implements]` registers its cited item by string name from a `const _` block inserted as the first statement inside the decorated function's own body (`lid-rs-macros/src/expand.rs:271`, the registration itself at `:483-498`) — it references the function from no static, so why this keeps the two callees warning-free is not established here. What was measured: with `template_matches` at `todo!()`, `bound_template` and `parsed_verdict` raise no `dead_code` warning, while the five helpers above do. Nothing on the `registry_dump_for_tooling` path (`lid-rs/src/graph/mod.rs:327-341`) calls `template_matches`: the dump only iterates `SPECS`/`IMPLEMENTATIONS`/`VALIDATIONS` and prints their own fields.
+
+**Phase 5.** One validator, `an_arrow_with_no_following_space_answers_the_same_verdict_as_one_with_a_space`, reusing the existing `s1_claim` fixture helper (`cargo-lid-rs/src/conformance/mod.rs`, tests module):
+
+```rust,ignore
+#[test]
+#[validates(spec::AnArrowWithNoFollowingSpaceAnswersTheSameVerdictAsOneWithASpace)]
+fn an_arrow_with_no_following_space_answers_the_same_verdict_as_one_with_a_space() {
+    let claim = s1_claim(REJECTS, SESSION, AUTH, RETURN);
+    assert_eq!(
+        [template_matches("->{object}", &claim, Some("Session")), template_matches("-> {object}", &claim, Some("Session"))],
+        [TemplateVerdict::Match, TemplateVerdict::Match],
+    );
+}
+```
+
+`SESSION` (`crate::auth::Session`) binds `{object}` to its own last segment, `Session`, so both bound templates, `->Session` and `-> Session`, parse to the same type and match the written actual `Session`. Measured red against the OLD body: `[Unmatchable, Match]` where `[Match, Match]` is expected — the literal strip `"-> "` fails on `"->Session"`, which then fails `syn::parse_str::<syn::Type>`. Measured green against the new body: both spellings answer `Match`.
+
+**Phase 7.** Implements the body, line 864 the only change from what stands at `cargo-lid-rs/src/conformance/mod.rs:862-869` today:
+
+```rust,ignore
+fn template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> TemplateVerdict {
+    let bound = bound_template(template, claim);
+    let normalized = bound.strip_prefix("->").unwrap_or(&bound);
+    let actual = returns.unwrap_or("()");
+    let parsed_template = syn::parse_str::<syn::Type>(normalized).ok();
+    let parsed_actual = syn::parse_str::<syn::Type>(actual).ok();
+    parsed_verdict(parsed_template, parsed_actual)
+}
+```
+
 ## Shape
 
 **Visibility and classification.** Every item is private except `run`
@@ -4961,7 +5061,7 @@ separator pair; a second one would itself read as two headerless rows.)
 | `normalized_owner(owner: &str) -> String` | leaf, F3 (verified: `dispatch_arity: 0`, `first_failed: Some(3)`) — already landed, reused unchanged (`AnOwnersWhitespaceAndGenericsAreStrippedBeforeComparing`, Claims: new (R3/…), above); re-verified here only because `owner_matched_returns` (below) is a new caller. |
 | `self_substituted(returns: &str, owner: &str) -> String` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `.split_inclusive(..).map(..).collect()`, no admitted F1 tail | **Own claims, both directions (R-S1-9 the negative; R-S1-14 adds the positive, direct):** `AWholeIdentifierSelfIsReplacedByTheOwner` (a whole-token `Self` IS replaced) and `OnlyTheWholeIdentifierSelfIsReplaced` (a `Self`-containing-but-longer identifier is not) — whole-identifier boundary splitting, the same discipline `contains_noun`'s own word-splitting already is, never a bare `.replace("Self", ..)`. Arity 0. |
 | `owner_matched_returns(signature: &Signature) -> Option<String>` | leaf, F3 (verified: `dispatch_arity: 2`, `first_failed: Some(3)`) — both arms are single calls (`Some(self_substituted(..))`/`returns.clone()`), so F2 passes; F3 catches `Some(..)`'s own nested-call argument, the same shape `bound_field`/`s1_lines_for_edge` already are | **Own claims (R-S1-9):** `ASelfReturnSubstitutesTheSignaturesOwner` (the `Some`/`Some` arm)/`AnOwnerlessSignaturesReturnIsUnchanged` (the fallback arm). Arity ≤2. |
-| `template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> TemplateVerdict` | leaf, F3 (verified: `dispatch_arity: 0`, `first_failed: Some(3)`) — `syn::parse_str::<syn::Type>(..).ok()`'s own generic-call argument shape | Own claim, `ANoWrittenReturnIsReadAsUnit` (the inline `returns.unwrap_or("()")`). Its own `returns` argument is `owner_matched_returns(signature).as_deref()` at the one call site, `s1_verdict` (below) — unaffected in its own shape. Arity 0. |
+| `template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> TemplateVerdict` | leaf, F3 (verified: `dispatch_arity: 0`, `first_failed: Some(3)`) — `syn::parse_str::<syn::Type>(..).ok()`'s own generic-call argument shape | **Own claims (Amendment 2026-09-25, arrow-whitespace, adds the second):** `ANoWrittenReturnIsReadAsUnit` (the inline `returns.unwrap_or("()")`) and `AnArrowWithNoFollowingSpaceAnswersTheSameVerdictAsOneWithASpace` (the arrow strip). Its own `returns` argument is `owner_matched_returns(signature).as_deref()` at the one call site, `s1_verdict` (below) — unaffected in its own shape. Arity 0. |
 | `parsed_verdict(parsed_template: Option<syn::Type>, parsed_actual: Option<syn::Type>) -> TemplateVerdict` | **flow**, 3-arm dispatcher with a guard (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 3`) | Every arm one zero-argument call; the guard costs nothing (Behaviour, "Bound templates," above — not classifier-steering, Decisions). Audited: `Option<syn::Type>` unwraps to `syn::Type`, not denied; bare `TemplateVerdict` return unchecked. Own claims: `AParseFailureOnEitherSideIsUnmatchable`, `AParsedPairIsMatchedStructurally`, `AParsedPairThatDoesNotStructurallyMatchIsNoMatch`. |
 | `matching_verdict() -> TemplateVerdict` | leaf (unit-variant tail) | Arity 0. |
 | `nomatch_verdict() -> TemplateVerdict` | leaf (unit-variant tail) | Arity 0. |
