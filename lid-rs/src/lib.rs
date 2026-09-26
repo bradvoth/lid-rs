@@ -75,6 +75,11 @@ pub use ::lid_rs_macros::{flow, leaf};
 [`crate::lid_rs_macros::spec::AsyncCitationsFailToCompile`], \
 [`crate::lid_rs_macros::spec::PinsExpandToTheirItemUnchanged`], \
 [`crate::lid_rs_macros::spec::PinsRefuseArguments`], \
+[`crate::lid_rs_macros::spec::AsyncImplementsCitationsCompile`], \
+[`crate::lid_rs_macros::spec::AsyncReturnValuesCoerceToTheDeclaredType`], \
+[`crate::lid_rs_macros::spec::AnAsyncImplementsSpanIsEnteredOnlyWhilePolledOrDropped`], \
+[`crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesAnOutcomeWhenItsFutureReturns`], \
+[`crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesNoOutcomeWhenItsFuturePanics`], \
 [`crate::lid_rs_macros::spec::AppendedDocLinesStayCheckedForBrokenLinks`]."]
 const _: () = {
     /// One hand edge per (claim, macro item) pair.
@@ -99,13 +104,21 @@ const _: () = {
     macro_edge!(crate::lid_rs_macros::spec::ValidatesCitationsRegisterEdges, "lid_rs_macros::validates");
     macro_edge!(crate::lid_rs_macros::spec::ModuleCitationsTraceByContainment, "lid_rs_macros::implements_module");
     macro_edge!(crate::lid_rs_macros::spec::MalformedCitationsFailToCompile, "lid_rs_macros::expand");
-    // The async refusal and the shape pins: kept by `refuse_async` and
+    // The async refusal, its async-`#[implements]` counterpart, the
+    // return-type ascription, the runtime instrumentation claim, its
+    // outcome pair, and the shape pins: kept by `refuse_async`,
+    // `async_span_around`, `fake_return_edge`, `unascribable` and
     // `passthrough_pin` in `lid_rs_macros::expand`, the module these edges
     // name — the granularity the LLD settles for this crate's hand edges
     // (`lid-rs-macros/src/lld.md`, "What Phase 3 writes in the companion").
     macro_edge!(crate::lid_rs_macros::spec::AsyncCitationsFailToCompile, "lid_rs_macros::expand");
     macro_edge!(crate::lid_rs_macros::spec::PinsExpandToTheirItemUnchanged, "lid_rs_macros::expand");
     macro_edge!(crate::lid_rs_macros::spec::PinsRefuseArguments, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AsyncImplementsCitationsCompile, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AsyncReturnValuesCoerceToTheDeclaredType, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AnAsyncImplementsSpanIsEnteredOnlyWhilePolledOrDropped, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesAnOutcomeWhenItsFutureReturns, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesNoOutcomeWhenItsFuturePanics, "lid_rs_macros::expand");
     // Doc-line spans: kept by `doc_attrs` in `lid_rs_macros::expand`, the
     // module these edges name — the same hand-edge granularity as the
     // rows above (`lid-rs-macros/src/lld.md`, "What Phase 3 writes in the
@@ -349,4 +362,19 @@ pub mod __private {
     // reason to gain one, and an expansion naming `::tracing::` would require
     // every consumer to add it. See `crate::validate`.
     pub use tracing;
+
+    /// The fake return edge's value: an `#[implements]`-cited `async fn`'s
+    /// expansion writes `return never::<T>()` behind `if false`, with `T` the
+    /// fn's declared return type, so that the body it wraps in
+    /// `async move { .. }` is ascribed that type rather than one inferred from
+    /// its own returns (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25
+    /// (async)").
+    ///
+    /// # Panics
+    ///
+    /// Always, unconditionally. It is never reached: every call to it sits
+    /// behind `if false`.
+    pub fn never<T>() -> T {
+        panic!("lid-rs: unreachable fake return edge")
+    }
 }

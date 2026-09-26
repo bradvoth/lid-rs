@@ -238,21 +238,24 @@ fn name_guard(ident: &syn::Ident, paths: &[Path], verb: &Verb) -> TokenStream {
     }
 }
 
-/// Refuses to cite an `async fn`, before anything is wrapped around its body.
+/// Refuses `#[validates]` on an `async fn`, before anything is wrapped around
+/// its body, and answers `Ok(())` for everything else — every `#[implements]`
+/// citation included, async or not.
 ///
-/// Both wrappings assume a body that runs to completion where it is written;
-/// on an `async fn` the body is a future, and the `#[implements]` guard would
-/// be held across every `.await` in it, attributing every unrelated future
-/// polled in the interval to the cited claim. The refusal is one unconditional
-/// act for both verbs: an error spanned on the `async` keyword, or `Ok(())`
-/// (`lid-rs-macros/src/lld.md`, "Citing an `async fn` is refused").
-fn refuse_async(sig: &syn::Signature) -> syn::Result<()> {
-    match sig.asyncness {
-        Some(token) => Err(syn::Error::new(
+/// A validator is a `#[test]`, and a test cannot itself be `async` without a
+/// runtime attribute this workspace does not add, so the refusal is an error
+/// spanned on the `async` keyword that says so. An `#[implements]`-cited
+/// `async fn` is not refused: [`observed`] routes it to [`async_span_around`],
+/// which enters the span only while the fn's future is polled
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)").
+fn refuse_async(sig: &syn::Signature, verb: &Verb) -> syn::Result<()> {
+    match (verb, sig.asyncness) {
+        (Verb::Validates, Some(token)) => Err(syn::Error::new(
             token.span,
-            "lid-rs: spans across `.await` are not supported yet (README §6.8) — cite a synchronous fn",
+            "lid-rs: a validator is a `#[test]`, and a test cannot itself be \
+             `async` — drive the body with a synchronous `block_on` instead",
         )),
-        None => Ok(()),
+        _ => Ok(()),
     }
 }
 
@@ -265,7 +268,7 @@ fn refuse_async(sig: &syn::Signature) -> syn::Result<()> {
 /// an error at `citation`'s `?` rather than a wrapping that has already
 /// happened.
 fn cite_fn(mut f: ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<TokenStream> {
-    refuse_async(&f.sig)?;
+    refuse_async(&f.sig, verb)?;
     let item_expr = item_path_expr(&f.sig.ident);
     f.block = Box::new(observed(&f, paths, verb));
     for path in paths {
@@ -278,10 +281,18 @@ fn cite_fn(mut f: ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<TokenStrea
 
 /// The body a cited fn runs under: a span for the code that keeps a claim, a
 /// capture for the test that observes one (README §6.4).
+///
+/// One decision, over the verb and whether the signature is `async`: an
+/// `#[implements]`-cited `async fn` gets [`async_span_around`], which
+/// instruments its future; a synchronous one gets [`span_around`], which holds
+/// the span's guard inline around the body; a `#[validates]`-cited fn gets
+/// [`capture_around`], its `async` case already refused by [`refuse_async`]
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)").
 fn observed(f: &ItemFn, paths: &[Path], verb: &Verb) -> Block {
-    match verb {
-        Verb::Implements => span_around(&f.sig.ident, paths, &f.block),
-        Verb::Validates => capture_around(paths, &f.block),
+    match (verb, f.sig.asyncness.is_some()) {
+        (Verb::Implements, true) => async_span_around(&f.sig, paths, &f.block),
+        (Verb::Implements, false) => span_around(&f.sig.ident, paths, &f.block),
+        (Verb::Validates, _) => capture_around(paths, &f.block),
     }
 }
 
@@ -322,6 +333,84 @@ fn span_around(ident: &Ident, paths: &[Path], body: &Block) -> Block {
         let __lid_returned = ::lid_rs::validate::Returned::of(&__lid_span);
         #body
     })
+}
+
+/// `#[implements]`'s span for an `async fn`: the span [`span_around`] opens for
+/// a synchronous one — the same target, level, name, `lid.claims` and
+/// `lid.outcome` — entered only while the fn's future is polled or dropped.
+///
+/// The body is wrapped in `async move { .. }` and instrumented through
+/// `tracing::Instrument`, never by an entered guard held across its `.await`s,
+/// which would attribute every future polled in the interval to the cited
+/// claim; the `Returned` guard sits inside that inner future, so it drops with
+/// it. It takes the whole signature rather than the name alone because the
+/// wrapped block needs the declared return type back as well
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)").
+fn async_span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> Block {
+    let name = sig.ident.to_string();
+    let fake_return_edge = fake_return_edge(&sig.output);
+    parse_quote! {{
+        let __lid_span = ::lid_rs::__private::tracing::span!(
+            target: ::lid_rs::validate::TARGET,
+            ::lid_rs::validate::SPAN_LEVEL,
+            #name,
+            lid.claims = [#(<#paths as ::lid_rs::Spec>::NAME),*]
+                .join(&::lid_rs::validate::SEPARATOR.to_string())
+                .as_str(),
+            lid.outcome = ::lid_rs::__private::tracing::field::Empty,
+        );
+        let __lid_inner = __lid_span.clone();
+        ::lid_rs::__private::tracing::Instrument::instrument(
+            async move {
+                #fake_return_edge
+                let __lid_returned = ::lid_rs::validate::Returned::of(&__lid_inner);
+                #body
+            },
+            __lid_span,
+        )
+        .await
+    }}
+}
+
+/// The typed return edge an `async fn`'s wrapped body needs: `if false {
+/// return ::lid_rs::__private::never::<T>(); }` for a written return type `T`
+/// that names no `impl` and contains no `!`, and no tokens at all otherwise.
+///
+/// Wrapping the body in `async move { .. }` lets the block infer its output
+/// from its own tail and early `return`s, discarding the declared type; the
+/// edge, never run, hands that type back, so a return coerced to it — a
+/// concrete error returned as `Box<dyn Error>` — still type-checks. A fn with
+/// no `->` returns `()` on every exit and has nothing to coerce, and a type
+/// [`unascribable`] answers `true` for cannot be written in `never`'s
+/// turbofish at all, so both get no edge: one decision, two outcomes, both
+/// `syn::ReturnType` variants named so that no arm is a wildcard
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)").
+fn fake_return_edge(output: &syn::ReturnType) -> proc_macro2::TokenStream {
+    match output {
+        syn::ReturnType::Type(_, ty) if !unascribable(ty) => quote! {
+            if false {
+                return ::lid_rs::__private::never::<#ty>();
+            }
+        },
+        syn::ReturnType::Type(..) | syn::ReturnType::Default => proc_macro2::TokenStream::new(),
+    }
+}
+
+/// Whether a return type cannot be named in `never`'s turbofish: its tokens,
+/// rendered to a string once, hold the word `impl` anywhere, or a `!` anywhere.
+///
+/// `never::<impl Trait>()` names an opaque type outside the fn that returns it
+/// (`E0562`), and `never::<!>()` is `E0658`; a type macro, `t!()`, carries a
+/// `!` of its own and may expand to either, which no scan of its unexpanded
+/// tokens can see. Words are split on every character that is neither
+/// alphanumeric nor `_`, so no `syn::Type` match — and no wildcard arm over
+/// it — is needed (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25
+/// (async)").
+fn unascribable(ty: &syn::Type) -> bool {
+    let text = ty.to_token_stream().to_string();
+    text.split(|c: char| !c.is_alphanumeric() && c != '_')
+        .any(|word| word == "impl")
+        || text.contains('!')
 }
 
 /// `#[validates]`'s capture: the test's body run under a fresh subscriber, what

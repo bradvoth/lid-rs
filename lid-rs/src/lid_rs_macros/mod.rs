@@ -108,10 +108,14 @@ mod tests {
 
     /// One `TestCases` over the two fixture directories is the whole proof
     /// for every compile-time claim of this slice: the five malformations,
-    /// the async refusal (`fail/async_implements.rs`), the pins' argument
-    /// refusal (`fail/pin_with_args.rs`), and the pins' unchanged expansion
-    /// (`pass/pins.rs`, run as well as compiled). A second harness would
-    /// compile every fixture twice and prove nothing this one does not
+    /// the `#[validates]`-only async refusal (`fail/async_validates.rs`),
+    /// the pins' argument refusal (`fail/pin_with_args.rs`), and the pins'
+    /// unchanged expansion (`pass/pins.rs`, run as well as compiled). The
+    /// `#[implements]` async citation and its runtime behaviour have their
+    /// own directory and their own harness, beside this one
+    /// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)"). A second
+    /// harness over this module's own two directories would compile every
+    /// fixture twice and prove nothing this one does not
     /// (`lid-rs-macros/src/lld.md`, "What lands by hand").
     #[test]
     #[validates(
@@ -124,6 +128,37 @@ mod tests {
         let t = trybuild::TestCases::new();
         t.compile_fail("tests/ui/fail/*.rs");
         t.pass("tests/ui/pass/*.rs");
+    }
+
+    /// One `TestCases` over `tests/ui/async/pass/` is the whole proof for
+    /// the five claims `#[implements]` on an `async fn` makes true. Every
+    /// fixture compiling is the citation compiling (`async_implements.rs`,
+    /// `never_return.rs`, `macro_impl_return.rs`, `question_mark.rs`) and
+    /// its returns coercing to the declared type as they would without the
+    /// attribute (`coercion.rs`, which needs the fake return edge, and
+    /// `impl_display.rs`, which must not get one). Every fixture is run as
+    /// well as compiled, and two assert the span's runtime facts against
+    /// `lid_rs::validate::captured` in their own `main`: a span opened
+    /// while a second future is suspended nests under its own caller's
+    /// span, never the suspended one's (`interleaved.rs`), and the span
+    /// carries an outcome when its future returns and none when it panics
+    /// (`outcome.rs`). The runtime assertions live in the fixtures, not in
+    /// this library, because a lib-resident `async fn` citing
+    /// `#[implements]` would stop this crate's own test target compiling
+    /// while the macro's async arm is unimplemented
+    /// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)",
+    /// "Validation").
+    #[test]
+    #[validates(
+        crate::lid_rs_macros::spec::AsyncImplementsCitationsCompile,
+        crate::lid_rs_macros::spec::AsyncReturnValuesCoerceToTheDeclaredType,
+        crate::lid_rs_macros::spec::AnAsyncImplementsSpanIsEnteredOnlyWhilePolledOrDropped,
+        crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesAnOutcomeWhenItsFutureReturns,
+        crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesNoOutcomeWhenItsFuturePanics,
+    )]
+    fn an_async_implements_span_is_entered_only_while_polled_or_dropped() {
+        let t = trybuild::TestCases::new();
+        t.pass("tests/ui/async/pass/*.rs");
     }
 
     // ---- Doc-line spans -----------------------------------------------------

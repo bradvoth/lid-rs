@@ -6,38 +6,64 @@
 //! implementation edges are hand-authored at the re-export site in `lid-rs`'s
 //! crate root (the standing exception for proc-macro crates).
 //!
-//! The last three claims are the async refusal and the shape pins
-//! (`lid-rs-macros/src/lld.md`, "Citing an `async fn` is refused" and "The
-//! shape pins"). They are three and not four because the document makes the
-//! refusal one unconditional act shared by both verbs — `refuse_async` runs
-//! before `cite_fn` wraps anything, whichever attribute called it — so one
-//! claim names both attributes and a validator that showed the two verbs
-//! differing would falsify it. The pins are two claims because their two
-//! behaviours fail separately: an expansion that dropped an attribute of the
-//! pinned item would falsify [`PinsExpandToTheirItemUnchanged`] while every
-//! argument was still refused, and one that accepted and ignored an argument
-//! would falsify [`PinsRefuseArguments`] while every item still came through
-//! unchanged.
+//! The eight claims after the six earlier ones are the async refusal, its
+//! async-`#[implements]` counterpart, the return-type ascription, the
+//! runtime instrumentation claim, its outcome pair, and the shape pins
+//! (`lid-rs-macros/src/lld.md`,
+//! "Citing an `async fn` is refused", "Amendment 2026-09-25 (async)" and
+//! "The shape pins"). `AsyncCitationsFailToCompile` and
+//! `AsyncImplementsCitationsCompile`
+//! are two claims and not one because the refusal is no longer one
+//! unconditional act shared by both verbs: a validator that showed
+//! `#[implements]` compiling would satisfy the second and say nothing about
+//! the first, and one that showed `#[validates]` refused would satisfy the
+//! first and say nothing about the second. `AsyncReturnValuesCoerceToTheDeclaredType`
+//! is a third claim beside those two, not a restatement of either: a
+//! citation that merely compiled could still lose a coercion the fake
+//! return edge exists to protect. `AnAsyncImplementsSpanIsEnteredOnlyWhilePolledOrDropped`
+//! is a fourth claim, not a restatement of any of the three, because a
+//! citation that compiled and coerced correctly could still mis-instrument
+//! its span — entered too early, held too long.
+//! `AnAsyncImplementsSpanCarriesAnOutcomeWhenItsFutureReturns` and
+//! `AnAsyncImplementsSpanCarriesNoOutcomeWhenItsFuturePanics` are a fifth
+//! and sixth claim, split one response per claim rather than one claim
+//! covering both: a citation that compiled, coerced and instrumented
+//! correctly could still place the outcome guard wrong relative to the
+//! polled future, which neither of `validate`'s own two claims about
+//! `Returned::drop` in general would catch. The pins are two claims because
+//! their two behaviours fail
+//! separately: an expansion that dropped an attribute of the pinned item
+//! would falsify [`PinsExpandToTheirItemUnchanged`] while every
+//! argument was still refused, and one that accepted and ignored an
+//! argument would falsify [`PinsRefuseArguments`] while every item
+//! still came through unchanged.
 //!
-//! None of the six claims above is falsified by the change, so none is renamed.
-//! [`MalformedCitationsFailToCompile`] enumerates a closed list of five
-//! malformations, each of which still fails; the async fn and the pin argument
-//! are two new refusals with two new claims, not a sixth and seventh case of
-//! that one. The edge-registration claims describe what a compiled program's
-//! registry holds, and a refused `async fn` compiles into no program.
+//! None of the six earlier claims is falsified by either change, so none is
+//! renamed. [`MalformedCitationsFailToCompile`] enumerates a closed list of
+//! five malformations, each of which still fails; the async fn, its
+//! coercion, and the pin argument are refusals and guarantees with their own
+//! claims, not further cases of that one. The edge-registration claims
+//! describe what a compiled program's registry holds: a
+//! `#[validates]`-cited `async fn` still compiles into no program, and an
+//! `#[implements]`-cited one now compiles into one whose registry holds its
+//! edge exactly as a sync citation's does.
 //!
 //! Each trigger links the attribute as `lid-rs` re-exports it —
-//! [`implements`](crate::implements), [`flow`](crate::flow),
-//! [`leaf`](crate::leaf) — because the items that keep the claims,
-//! `refuse_async` and `passthrough_pin` in `lid_rs_macros::expand`, are private
-//! to a crate this one cannot link into by intra-doc link. The hand edges in
-//! `lid-rs/src/lib.rs` name that module as the implementer, as the document's
-//! "What Phase 3 writes in the companion" spells them. All nine claims above
-//! are now written in the controlled language and carry no `#[lid(free)]`
-//! mark: the three claims above were written that way from the start, and the
-//! six earlier ones were reworded by burn-down 3.5c (`lid-rs-macros/src/lld.md`,
-//! "Burn-down 3.5c: the six free claims join the controlled language") — the
-//! last free marks `lid-rs` carried.
+//! [`implements`](crate::implements), [`validates`](crate::validates),
+//! [`flow`](crate::flow), [`leaf`](crate::leaf) — because the items that
+//! keep the claims, `refuse_async`, `async_span_around`, `fake_return_edge`,
+//! `unascribable` and `passthrough_pin` in `lid_rs_macros::expand`, are
+//! private to a crate this one cannot link into by intra-doc link. The hand
+//! edges in `lid-rs/src/lib.rs` name that module as the implementer, as the
+//! document's "What Phase 3 writes in the companion" spells them. All
+//! fifteen claims above are now written in the controlled language and
+//! carry no `#[lid(free)]` mark: the nine claims above
+//! (`AsyncCitationsFailToCompile` through
+//! `AppendedDocLinesStayCheckedForBrokenLinks`)
+//! were written that way from the start, and the six earlier ones were
+//! reworded by burn-down 3.5c (`lid-rs-macros/src/lld.md`, "Burn-down 3.5c:
+//! the six free claims join the controlled language") — the last free
+//! marks `lid-rs` carried.
 
 use lid_rs::Spec;
 
@@ -81,10 +107,9 @@ pub struct MalformedCitationsFailToCompile;
 
 // ---- Citing an `async fn` is refused -----------------------------------------
 
-/// When [`implements`](macro@crate::implements) or
-/// [`validates`](macro@crate::validates) is written on an `async fn`,
+/// When [`validates`](macro@crate::validates) is written on an `async fn`,
 /// compilation shall fail with one diagnostic spanned on the `async`
-/// keyword, the same for either attribute.
+/// keyword.
 #[derive(Spec)]
 pub struct AsyncCitationsFailToCompile;
 
@@ -101,6 +126,39 @@ pub struct PinsExpandToTheirItemUnchanged;
 /// spanned on those arguments.
 #[derive(Spec)]
 pub struct PinsRefuseArguments;
+
+// ---- Amendment 2026-09-25 (async) -------------------------------------------
+
+/// When [`implements`](macro@crate::implements) is written on an `async fn`
+/// that compiles without it and returns no coerced value under a written
+/// return type naming `impl` or containing `!`, compilation shall not fail.
+#[derive(Spec)]
+pub struct AsyncImplementsCitationsCompile;
+
+/// When [`implements`](macro@crate::implements) is written on an `async fn`
+/// whose written return type names no `impl` and contains no `!` anywhere,
+/// each value its body returns shall be coerced to that type as it would be
+/// without the attribute.
+#[derive(Spec)]
+pub struct AsyncReturnValuesCoerceToTheDeclaredType;
+
+/// When [`implements`](macro@crate::implements) is written on an `async fn`,
+/// the `tracing::Span` it opens shall be entered only while that fn's
+/// future is polled or dropped.
+#[derive(Spec)]
+pub struct AnAsyncImplementsSpanIsEnteredOnlyWhilePolledOrDropped;
+
+/// When [`implements`](macro@crate::implements) is written on an `async fn`
+/// whose future returns, the `tracing::Span` it opened shall carry an
+/// outcome.
+#[derive(Spec)]
+pub struct AnAsyncImplementsSpanCarriesAnOutcomeWhenItsFutureReturns;
+
+/// When [`implements`](macro@crate::implements) is written on an `async fn`
+/// whose future panics during a poll, the `tracing::Span` it opened shall
+/// not carry an outcome.
+#[derive(Spec)]
+pub struct AnAsyncImplementsSpanCarriesNoOutcomeWhenItsFuturePanics;
 
 // ---- Doc-line spans -----------------------------------------------------
 

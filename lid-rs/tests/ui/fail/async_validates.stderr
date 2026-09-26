@@ -1,0 +1,5 @@
+error: lid-rs: a validator is a `#[test]`, and a test cannot itself be `async` — drive the body with a synchronous `block_on` instead
+  --> tests/ui/fail/async_validates.rs:26:1
+   |
+26 | async fn traced() {}
+   | ^^^^^
