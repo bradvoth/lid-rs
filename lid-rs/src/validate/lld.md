@@ -577,12 +577,13 @@ it is closed, and the flip is what makes the slice's checks gate anything.
 
 ### Deferred
 
-1. **`lid_rs::spawn` and async span propagation (README §6.8).** Cause: it needs
-   an async runtime. Zero occurrences of `async fn`, `tokio` or `futures` exist
-   in the tree, so a claim about propagation across `await` could have no
-   validator here that was not a mock — which CLAUDE.md forbids. It also
-   restores the `tracing-attributes` feature. Its own slice, once something in
-   the workspace is async.
+1. **`lid_rs::spawn`.** Cause: it needs an async runtime — crossing onto a
+   worker thread a multi-threaded executor may move a task to. Span
+   propagation across a single-threaded `.await` chain is delivered
+   (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)"): a
+   citing `async fn`'s own future is instrumented directly, with no
+   thread crossing to carry a capture across. `lid_rs::spawn` itself
+   stays open, its own slice, once something in the workspace spawns.
 
 2. **The root-keyed global capturing layer (README §6.8).** Cause: same as 1.
    Recorded separately because it is a different piece of machinery, and a

@@ -1139,10 +1139,10 @@ Claims as spans make it real at runtime — every execution of the code is a
 trace of which requirements were satisfied, in what order, with what outcome.
 
 `#[implements]` wraps the body in a `tracing` span (`target = "lid"`, level
-configurable) named for the function — a claim's actor — carrying `lid.claims`,
-each parameter through its `Traceable` policy — a subject among them — and
-`lid.outcome` on exit through the return type's `Outcome` impl. `async fn` delegates
-to `#[tracing::instrument]`, so span propagation across awaits is the ecosystem's.
+configurable) named for the function — a claim's actor — carrying `lid.claims`, each
+parameter through its `Traceable` policy — a subject among them — and `lid.outcome`
+on exit through the return type's `Outcome` impl. On an `async fn` it instruments
+that fn's own future with `tracing::Instrument`, entering the span once per poll.
 
 `#[validates]` installs a capturing subscriber for the test's duration,
 captures the span tree, and prints it on failure — the test's output *is* the
@@ -1950,6 +1950,21 @@ having independently of this system.
 - **Dynamic evidence is bounded by validator inputs.** Checks 23–25 see the
   paths the validators took and no others.
 - **Uninstrumented `spawn` orphans spans** — check 23 fails loudly.
+- **Async span propagation is single-threaded only.** `#[implements]`
+  instruments its own future directly; `lid_rs::spawn` and the root-keyed
+  global capturing layer are not built, and `#[validates]` still refuses an
+  `async fn`.
+- **A future dropped while suspended still records `lid.outcome` as
+  present.** `Returned::drop` reads only `std::thread::panicking()`, so
+  cancellation without a panic is indistinguishable from a normal return
+  (`lid-rs-macros/src/lld.md`, 'Amendment 2026-09-25 (async)').
+- **A coerced return inside a return type that merely names `impl` or
+  contains `!` loses its coercion.** The fake return edge is omitted
+  whenever the written type names `impl` or contains `!` anywhere, not only
+  when it is a bare `impl Trait` or the never type itself; a type such as
+  `Result<impl Display, Box<dyn Error>>` with a coerced `Err` is
+  unprotected, failing to compile (`E0308`) rather than differing silently
+  at runtime (`lid-rs-macros/src/lld.md`, 'Amendment 2026-09-25 (async)').
 - **`Traceable` is a compile-time obligation** on every traced boundary.
 - **The shape grammar is a first cut**; `warn` is the ramp, and the
   complexity threshold is a measurement to make ([§7](https://bradvoth.github.io/lid-rs/spec/configuration.html)).

@@ -21,8 +21,10 @@ quote = "1"
 serde_json = "1"
 syn = { version = "2", features = ["full"] }
 # Slice 20: `default-features = false` drops `tracing-attributes` and with it a
-# second `syn` build. It is needed only by `#[tracing::instrument]`, which is
-# the async path `lid-rs/src/validate/lld.md` defers.
+# second `syn` build. `tracing-attributes` gates `#[tracing::instrument]` alone;
+# `lid-rs-macros/src/lld.md`'s async amendment instruments an async
+# `#[implements]` body directly through the `tracing::Instrument` trait, which
+# carries no feature gate, so this stays off.
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 trybuild = "1"
 
