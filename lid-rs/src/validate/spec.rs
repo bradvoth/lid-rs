@@ -115,8 +115,8 @@
 //! nowhere: an absence that is true of the empty string is not an assertion.
 //!
 //! **What else has no claim here, and where it lives.** Nothing claims
-//! `lid_rs::spawn`, the root-keyed global layer, check 25 — its rule, union and
-//! join all `cargo-lid-rs`'s own reader, K2 — or the `cargo lid-rs validate`
+//! `lid_rs::spawn`, the root-keyed global layer, check 25 — its rule, union and join all
+//! belong to a later `cargo-lid-rs` slice's reader — or the `cargo lid-rs validate`
 //! command — Deferred 1, 2, 3 and 9, each in a crate or a runtime no phase of
 //! this branch may reach. **Trace persistence itself is claimed below** —
 //! [`PersistEmitsNothingWithoutACaptureDirectory`] through
