@@ -18,7 +18,7 @@
 //! spans whose `lid.claims` holds the claim's name, and a name is what
 //! `SpecMeta` has (`lid-rs/src/registry/mod.rs:6-22`) and `ClaimMeta` does not
 //! (`lid-rs/src/claim/mod.rs:57-78`); a free claim's `ClaimMeta` is
-//! `Ubiquitous` with every part empty, so 294 of the workspace's 471 claims
+//! `Ubiquitous` with every part empty, so 304 of the workspace's 1035 claims
 //! share one value and no rule could tell them apart. The pattern and the
 //! expected object are still `ClaimMeta`'s and are still linked as such, since
 //! `SpecMeta::claim` is where they live.
@@ -115,9 +115,14 @@
 //! nowhere: an absence that is true of the empty string is not an assertion.
 //!
 //! **What else has no claim here, and where it lives.** Nothing claims
-//! `lid_rs::spawn`, the root-keyed global layer, check 25, trace persistence or
-//! the `cargo lid-rs validate` command — Deferred 1 through 4 and 9, each in a
-//! crate or a runtime no phase of this branch may reach. Nothing claims
+//! `lid_rs::spawn`, the root-keyed global layer, check 25 — its rule, union and
+//! join all `cargo-lid-rs`'s own reader, K2 — or the `cargo lid-rs validate`
+//! command — Deferred 1, 2, 3 and 9, each in a crate or a runtime no phase of
+//! this branch may reach. **Trace persistence itself is claimed below** —
+//! [`PersistEmitsNothingWithoutACaptureDirectory`] through
+//! [`ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero`] — closing
+//! Deferred 4; only the reader that joins these files into check 25 stays
+//! outside this branch. Nothing claims
 //! `[workspace.metadata.lid_rs.runtime]`, which no crate depended on from here
 //! can read (Deferred 5). Nothing claims the policy attributes or a recorded
 //! parameter *value*: a span records a parameter's noun, and `Traceable` has a
@@ -129,7 +134,7 @@
 //! **The controlled language was held by hand.** `lid-rs/src/lib.rs` declares no
 //! `pub mod validate;` yet — the document lands that line between this phase and
 //! Phase 3 — so nothing compiles this file and check 13 does not run on it.
-//! Every verb below is the base lexicon's (`be`, `carry`, `name`), which is what
+//! Every verb below is the base lexicon's (`be`, `carry`, `emit`, `name`), which is what
 //! a published crate answers to whatever a project's file says; every claim is
 //! one sentence with one `shall` and one terminator; every field name holding a
 //! period is inside backticks, where no terminator and no clause-closing comma
@@ -206,6 +211,18 @@ pub struct AFieldRecordedAfterCreationReachesItsSpan;
 /// [`outcome`](crate::validate::Span::outcome).
 #[derive(Spec)]
 pub struct TheOutcomeFieldIsCarriedAsTheSpansOutcome;
+
+/// When [`Capture`](crate::validate::Capture) records a span, the
+/// [`Span`](crate::validate::Span) it records shall carry the file and line
+/// its metadata named.
+#[derive(Spec)]
+pub struct ARecordedSpanCarriesTheFileAndLineItWasOpenedWith;
+
+/// When [`Capture`](crate::validate::Capture) records a span opened from
+/// metadata carrying no file or line, the [`Span`](crate::validate::Span)
+/// it records shall carry an empty file and line `0`.
+#[derive(Spec)]
+pub struct ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero;
 
 // ---- `Capture`: the enter-stack that gives every span its parent -------------
 
@@ -577,3 +594,94 @@ pub struct TheReportCarriesTheRenderedTree;
 /// empty.
 #[derive(Spec)]
 pub struct TheReportOfAnUnregisteredClaimIsEmpty;
+
+// ---- `persist`: whether a validator's trace is written ----------------------
+
+/// When [`persist`](fn@crate::validate::persist) is given no capture
+/// directory, it shall not emit a file.
+#[derive(Spec)]
+pub struct PersistEmitsNothingWithoutACaptureDirectory;
+
+/// When [`persist`](fn@crate::validate::persist) is given no crate name, it
+/// shall not emit a file.
+#[derive(Spec)]
+pub struct PersistEmitsNothingWithoutACrateName;
+
+/// When [`persist`](fn@crate::validate::persist) is given no validator name,
+/// it shall not emit a file.
+#[derive(Spec)]
+pub struct PersistEmitsNothingWithoutAValidatorName;
+
+/// When [`persist`](fn@crate::validate::persist) is given a capture
+/// directory and a crate name and a validator name, it shall emit a file
+/// under that directory, named for the crate name with `-` mapped to `_`,
+/// then `::`, then the validator name, suffixed `.json`.
+#[derive(Spec)]
+pub struct PersistEmitsAFileNamedForTheCrateAndValidator;
+
+// ---- `persist`: what the emitted file holds ---------------------------------
+
+/// When [`persist`](fn@crate::validate::persist) emits a file, it shall
+/// name the crate with `-` mapped to `_`, then `::`, then the validator, in
+/// its own `validator` field.
+#[derive(Spec)]
+pub struct TheEmittedFileNamesTheValidator;
+
+/// When [`persist`](fn@crate::validate::persist) is given claims to write,
+/// the file it emits shall carry each in its own `claims` array.
+#[derive(Spec)]
+pub struct TheEmittedFileCarriesEveryCitedClaim;
+
+/// When [`persist`](fn@crate::validate::persist) is given findings to
+/// write, the file it emits shall carry them in its own `findings` field.
+#[derive(Spec)]
+pub struct TheEmittedFileCarriesTheFindings;
+
+/// When [`persist`](fn@crate::validate::persist) is given a
+/// [`Trace`](crate::validate::Trace), the file it emits shall carry one
+/// entry in its own `spans` array per span, in the trace's own creation
+/// order.
+#[derive(Spec)]
+pub struct TheEmittedFileCarriesOneEntryPerSpan;
+
+// ---- `persist`: a span entry's index and its parent's -----------------------
+
+/// When [`persist`](fn@crate::validate::persist) emits a span with a
+/// parent, that span's entry shall name its own index and its parent's
+/// index.
+#[derive(Spec)]
+pub struct AnEmittedSpanNamesItsOwnIndexAndItsParent;
+
+/// When [`persist`](fn@crate::validate::persist) emits a span with no
+/// parent, the parent its entry carries shall be `null`.
+#[derive(Spec)]
+pub struct ARootSpansEmittedEntryLeavesTheParentNull;
+
+// ---- `persist`: a span entry's recorded payload -----------------------------
+
+/// When [`persist`](fn@crate::validate::persist) emits a span, that span's
+/// entry shall carry its name, its file, its line, the claims it cites and
+/// its outcome, `null` for a span that unwound.
+#[derive(Spec)]
+pub struct AnEmittedSpanCarriesItsNameFileLineClaimsAndOutcome;
+
+/// When [`persist`](fn@crate::validate::persist) emits a span recorded
+/// with two or more fields, that span's entry shall carry them joined at
+/// [`SEPARATOR`](crate::validate::SEPARATOR).
+#[derive(Spec)]
+pub struct AnEmittedSpanCarriesItsFieldsJoinedAtTheSeparator;
+
+// ---- `persist`: the escape every text value passes through ------------------
+
+/// When [`persist`](fn@crate::validate::persist) is given a field value
+/// with no character needing an escape, the file it emits shall carry that
+/// value unchanged.
+#[derive(Spec)]
+pub struct AnEmittedFieldWithNoSpecialCharacterIsUnchanged;
+
+/// When [`persist`](fn@crate::validate::persist) is given a field value
+/// with a character needing an escape, the file it emits shall carry it
+/// escaped: a quote or a backslash as its own two-character escape, any
+/// other such character as `\u00XX`.
+#[derive(Spec)]
+pub struct AnEmittedFieldEscapesASpecialCharacter;

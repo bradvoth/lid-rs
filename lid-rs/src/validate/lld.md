@@ -116,7 +116,7 @@ were read from `lld/validate--min-inputs-from-env` at main `28b387c`.
 | Slice 21 recorded that `lid-rs-site` "needs slice 20's captured traces for a claim card's worked example" | `lid-rs/src/trace/lld.md:322` |
 | `Project::workspace_setting` and `setting_in` are private to `cargo-lid-rs` and read only flat `/metadata/lid_rs/<key>` keys — a nested `runtime.level` is not expressible | `cargo-lid-rs/src/project.rs:231-233`, `:237-242`, `:261-265` |
 | Slice 19's verdict on the same wall: "Severity is fixed, not read from `conformance.level`" | `lid-rs/src/outcome/lld.md:260` |
-| `Traceable` today is one associated const and no methods, and its value is the type's **spelling** | `lid-rs/src/vocab/mod.rs:17-25`, `:82-104` |
+| `Traceable` was one associated const and no methods when this slice began; the vocab slice's own 2026-09-26 (recording) amendment has since given it a provided `record` method and a provided `RECORDED` const — additive, and nothing calls either from a span yet | `lid-rs/src/vocab/mod.rs:17-25`, `:82-104`; `lid-rs/src/vocab/lld.md`, "Amendment 2026-09-26 (recording)" |
 | vocab's Open 1 hands this slice the trait-method decision by name: "adding a required method to a published trait is a breaking change … named so that slice 20 meets it as a known cost" | `lid-rs/src/vocab/lld.md:302-310` |
 | vocab's Open 2 hands this slice the identifier-vs-path convention: "the evidence is slice 20's" | `lid-rs/src/vocab/lld.md:312-323` |
 | vocab's Deferred 1: the policy attributes "describe what a **span** records, and there are no spans until slice 20" | `lid-rs/src/vocab/lld.md:327-329` |
@@ -510,7 +510,7 @@ and not the flip from `warn` to `deny` — all in Deferred below.
 | `tracing` only, with a hand-written `Subscriber` | `tracing = { version = "0.1", default-features = false, features = ["std"] }`, and `Capture` implementing `Subscriber` | `tracing-subscriber`'s `Registry` and a `Layer`; a `lid-rs`-owned recorder with no `tracing` at all; `tracing` with default features | Spiked today: the hand-written subscriber captures names, targets, fields, parentage, an exit-recorded value and close, with a four-crate dependency tree. `tracing-subscriber` adds a large tree to do span storage this slice does not need, since the capture is per-test and the tree is kept whole. An own recorder was refused at `hld.md:238` because it proves the checks and gives no production story. Default features pull `tracing-attributes` and with it `syn`, needed only by `#[tracing::instrument]`, which is the async path this slice defers. |
 | `Capture` implements `register_callsite` explicitly, returning `Interest::sometimes()` | One extra method, one line | Rely on the default, which derives interest from `enabled` | Spiked today and the hazard **did not** reproduce: a later dispatcher still saw a callsite an earlier filtering `Capture` had rejected. It is recorded as a decision anyway because the default caches `Interest::never()` per callsite, the interaction with scoped dispatchers is undocumented, and the mitigation is one method — where the failure it prevents is a silently empty tree in a test that runs after another test, which is the hardest possible thing to diagnose. |
 | The emission reaches `tracing` through `lid_rs::__private::tracing` | A re-export beside `Declared` and `linkme` | Add `tracing` to all five members' manifests; name `::tracing::` in the expansion | Four of the five crates carrying `#[implements]` have no `tracing` dependency and no reason to gain one — `cargo-lid-rs` alone has 443 sites. Naming `::tracing::` in an expansion requires every consumer to depend on it, which is the mistake `__private::linkme` already exists to avoid (`expand.rs:362-363`). Five manifests are five things to keep in step and none of them is in a phase's row. |
-| A span records a parameter's **noun**, not its value | `lid.noun.<n> = noun_of::<T>()`, and no `Traceable` method is added | Add a required recording method to `Traceable`; add a provided method with a default; record a `Debug` rendering | vocab's Open 1 handed this slice the decision and named its cost: "adding a required method to a published trait is a breaking change that only `cargo package` reports". There is nothing to enforce a policy *over* until `derive(Traceable)` exists, so the method would ship with no user of it and one breaking release. A provided method with a default is the same breaking change deferred by one version. A `Debug` rendering requires `T: Debug` at every traced boundary, which is a bound on user code this slice has no claim to impose — and it would record exactly the unredacted values README §6.5 exists to prevent. The consequence is stated rather than hidden: `distinct_inputs` cannot be satisfied by a real trace until the method lands, which is why the ramp arrives at `warn`. |
+| A span records a parameter's **noun**, not its value | `lid.noun.<n> = noun_of::<T>()`, and no `Traceable` method is added | Add a required recording method to `Traceable`; add a provided method with a default; record a `Debug` rendering | vocab's Open 1 handed this slice the decision and named its cost: "adding a required method to a published trait is a breaking change that only `cargo package` reports". There is nothing to enforce a policy *over* until `derive(Traceable)` exists, so a *required* method would ship with no user of it and one breaking release. **Corrected, 2026-09-26 (recording):** a provided method with a default does not carry that same cost after all — the vocab slice's own 2026-09-26 (recording) amendment landed exactly that (a provided `record` defaulting to `NOUN`, a provided `RECORDED` const), confirmed additive by `cargo check -q --workspace --all-targets` exiting 0. That landing does not revisit this slice's own decision, though: the surface still records nothing for `distinct_inputs` to read, since no span calls `record` with a value, and no `#[implements]` carries the parameter bound such a call would need. A `Debug` rendering requires `T: Debug` at every traced boundary, which is a bound on user code this slice has no claim to impose — and it would record exactly the unredacted values README §6.5 exists to prevent. The consequence is stated rather than hidden: `distinct_inputs` still cannot be satisfied by a real trace — not for want of the method now, but because nothing records a parameter's *value* from a span yet, which waits on the parameter bound `#[implements]` would need — which is why the ramp still arrives at `warn`. |
 | The checks take a `Trace` and a `SpecMeta` as plain arguments | `fn(&Trace, &SpecMeta) -> bool` for every rule and for `unreached`; `render(&Trace, &[&SpecMeta]) -> String` | `&ClaimMeta`, as the first draft said; `(&Trace, &str, &ClaimMeta)`, the name passed beside the meta; adding `name` to `ClaimMeta`; checks that run a closure under a live capture | `&ClaimMeta` cannot work: it carries no name, so a rule cannot select its citing spans, and a free claim's value is `Ubiquitous` with every part empty so 294 claims share one. Passing the name beside the meta needs no Phase 2 rework, but it is two values that always come from the same `SpecMeta` and may be made to disagree — which is exactly what `Edge.spec` being produced from `<Path as Spec>::NAME` exists to prevent (`registry/mod.rs:10`). Adding `name` to `ClaimMeta` edits slice 15's published type and spells the same string in two places one level apart. A live capture cannot be tested at Phase 5, when the emission does not exist. |
 | `captured` catches an unwinding body and resumes the unwind | `std::panic::catch_unwind(AssertUnwindSafe(body))`, then the checks and the rendered tree, then `resume_unwind` | Let the body unwind and lose the trace, as the first draft did; catch and swallow | README §6.4's deliverable is that `#[validates]` "captures the span tree, and **prints it on failure**" — and a validator's failure is a panic, so a `captured` that unwinds with the body drops precisely the trace that was worth printing. Phase 3 found this: it also means `no_panics`, whose whole subject is a span that recorded no `lid.outcome` because something unwound, could be reddened by a hand-built fixture and never fed by the real emission. Swallowing the panic would make a failing test pass, which is the one thing a test harness may never do. `AssertUnwindSafe` is the standard harness pattern; the closure is `FnOnce` and nothing observable is left half-written. |
 | The rendered tree draws one branch for every span, and the `✓ promised` mark stands beside the claim | `├─` for every span regardless of position; the mark immediately after the claim it is about | README §6.4's `├─` for a span with a later sibling and `└─` for the last; the mark at the end of the line, as README draws it | No claim of this slice tells a last sibling from any other, and a renderer that decided it would be deciding something nobody wrote down — the dispatch/work rule's "a leaf with a branch in it is a requirement nobody wrote down", met in the renderer. The mark moves because a span cites as many claims as its `#[implements]` names — up to eight in this slice's own code — and one mark at the end of a line naming two claims cannot say which of them was kept. Both are deviations from README §6.4's worked block and both are Phase 5's to pin exactly; they join the `[flow]` marker and `[redacted]` fields in Deferred 6's reconciliation. |
@@ -526,6 +526,14 @@ and not the flip from `warn` to `deny` — all in Deferred below.
 | **2026-09-25.** Whether the no-object rule is one shared leaf or one per pattern | One, `any_returned`, called by both `event_driven` and `unwanted` | Two copies of the same body, `event_driven_returned` and `unwanted_returned` | README states the requirement once — "with no object there is nothing to compare, and one closing without a panic suffices" — for both rows of the same table; it is one fact about outcome presence, not two facts that happen to coincide. Duplicating the body under two names is what "define the set, do not enumerate it" warns against, and it would double check 12's surface for one behaviour. |
 | **2026-09-25.** Where each claim is cited once the branch is split three ways | The has-object pair on both `event_driven`/`unwanted` and `closed_ok`/`closed_err`; the two new dispatcher claims on both `event_driven`/`unwanted` and `any_returned`; `any_returned`'s own pair only on `any_returned` | By-containment citation of `any_returned`'s pair on the dispatchers too; citing the dispatcher claims only on `event_driven`/`unwanted`, not on `any_returned` | Check 12 runs only the validators of a *mutated function's own* cited claims. A validator that calls `event_driven`/`unwanted` with a no-object fixture is tagged with the dispatcher claims, not `any_returned`'s — so `any_returned` must carry the dispatcher claims itself, or a mutant in its body (the function that actually answers both dispatchers' no-object arm) would have no validator to re-run and survive uncaught, "a narrow citation narrows the mutant plan." The reverse — `any_returned`'s own pair cited on the dispatchers by containment — is no longer needed once the dispatchers carry a claim of their own for that arm; keeping it would only add citations no validator's tag needs. |
 | **2026-09-25.** Whether the `#[leaf]` pin on `event_driven`/`unwanted` is kept or dropped once Phase 7 makes them flow | Dropped | Kept, on the premise that no rule currently reads it as wrong | Verified against `lid-rs-shape/src/violations.rs:93-99`: rule P's predicate is `shape.marked_flow && !shape.flow`, which never reads `#[leaf]` at all, so a stale `#[leaf]` on a function that turns out to be flow trips no rule today. Keeping it anyway would leave a pin asserting the opposite of what the shape pass finds, true only because no check happens to read that mismatch yet. |
+| **2026-09-26 (K1).** Whether the emission (`lid-rs-macros/src/expand.rs`) must pass the validator's identity into `capture_around` | No macro edit at all: `report` reads `CARGO_PKG_NAME` and `std::thread::current().name()` from inside `lid-rs` itself, in its own call to `persist` | Widen `capture_around` to pass the citing crate and validator path as arguments | Measured, not assumed, in a scratch crate and a two-member scratch workspace (`rustc 1.97.1`, edition 2021): every `#[test]` fn — nested modules included — runs on a `thread::Builder`-spawned thread named for its own module path and fn name, under both default concurrency and `--test-threads=1`, because `RunStrategy::InProcess`'s `run_test` (`library/test/src/lib.rs:695` in the toolchain's own `rust-src`) spawns one named thread per test regardless of the concurrency setting; and `CARGO_PKG_NAME` is set to the crate actually under test even in a virtual workspace with hyphenated member names, confirmed against a `crate-a`/`crate-b-thing` scratch workspace. Both are read inside `lid_rs::validate::report`'s own call, which runs on that same thread and in that same process after `captured` returns its `Trace` — no new argument, no new expansion, and `capture_around` stays untouched. |
+| **2026-09-26 (K1).** Whether `persist` reads its own configuration, is given it through a wiring function, or is given it as plain argument expressions | Plain argument expressions, inline in `report`'s own call: `persist(std::env::var("LID_RS_CAPTURE").ok().as_deref(), std::env::var("CARGO_PKG_NAME").ok().as_deref(), std::thread::current().name(), ..)` | `persist` calling the reads itself; a pair of uncited wiring functions standing between the reads and `persist`, one taking the directory and one the crate/validator identity | The same trap burn-down 3.1 named for `enough_spans` rules out `persist` reading its own environment: a function that reads its own environment cannot be exercised at a hand-built value Phase 5 controls. A wiring-function pair is wrong for a further reason: such functions would hold a branch (an `Option`-combinator chain in one, three sequential fallible reads in the other) that carries no claim and that no case exercises, so three of check 12's own mutants over them would go unassigned to any validator — a finding this workspace's own gate refuses regardless of any ratchet. Folding the three reads into `report`'s own call removes the branch by removing the functions, rather than writing claims and cases for wiring that exists only to be read once. |
+| **2026-09-26 (K1).** The trace file's own format | Hand-written JSON, one file per validator, flat under the capture directory, conforming to `lid-rs-pipeline/docs/intent/pipeline.md:223`'s own `target/lid/traces/<validator>.json` row | A new `LID-TRACE` tag, tab-separated, one file per validator under a `<crate>/` subdirectory; a `serde`-derived struct | A tab-separated, per-crate-subdirectory shape diverges from `pipeline.md`'s own line — by tenet 1 that divergence needs a spec revision, not a silent implementation choice, and `pipeline.md` carries the owner's own uncommitted edits, so no landing commit here may revise it to match a different design instead. Conforming to the existing spec removes the divergence outright. A `serde` dependency is refused by tenet 3 without evidence the constrained option fails: hand-written escaping of `"`, `\` and control characters below `U+0020` is three rules plus the default, the same size as the reversed TSV escaper, and `cargo-lid-rs` (K2) already depends on `serde_json` (`Cargo.toml:19`), so K2 writes no unescaper of its own either way. |
+| **2026-09-26 (K1).** Which new items are `pub` | `persist` alone, `#[leaf]`-pinned; `escape`, `trace_file_name`, `trace_span_json`, `trace_contents` and `write_trace` stay private | Every new item `pub`, for uniformity with `min_inputs_from`; every new item private, wiring its facts under `report`'s own claims | Measured against `cargo lid-rs shape`: a public, unpinned leaf is a rule-B finding regardless of which item it is, so every public item needs a pin, and each pin adds to the Pinned count without adding to Findings. Minimising the public set is what keeps that Pinned rise to one rather than six. `persist`, not `report`, carries the format claims for the same reason `render` — not `line`, `depth` or `mark` — carries the rendered tree's claims: it is the one item whose written output the claim is about, and the private helpers are cited by containment the same way `closed_ok`/`closed_err` are cited by `event_driven`/`unwanted`'s own claims. |
+| **2026-09-26 (K1).** The path layout: one flat file per validator, named for the crate and the validator, rather than a `<crate>/<validator>` tree | Flat, per `pipeline.md:223`: `<capture>/<crate_with_underscores>::<validator>.json`, `::` written literally in the file name | A `<crate>/` subdirectory per crate under test, one file per validator inside it | `pipeline.md:223` names a flat path, not a per-crate tree; removing the subdirectory removes a directory `write_trace` would otherwise have to create beside the capture directory itself. The literal `::` in a file name is a named limit (Deferred 15, 16 and 17, below), not a defect: it is valid on the platforms this workspace's own gate runs on, and the crate-qualified string is exactly what the registry already records for a validation edge, which is what makes it useful to K2's reader without a second name to invent. |
+| **2026-09-26 (K1).** The swallowed I/O error | `write_trace` discards the `Result` of both `std::fs::create_dir_all` and `std::fs::write` with `let _ =` | Panic on either error; return a `Result` `persist` propagates; log to stderr | A validator's own assertions are the reason its run should fail, not a capture directory or a disk this module could not write to — the same reading `min_inputs`'s own environment read and `Capture`'s own filter already give an absent or malformed input: fail the thing being tested, not the machinery reading around it. `persist` is `#[leaf]` and returns `()`; propagating a `Result` would make every call site handle an error condition K1's own claims never speak of, and README §6.4 names no failure mode for a validator that could not persist. Silent loss is accepted because the file's own existence — asserted directly by `persist_emits_a_file_named_for_the_crate_and_validator` — is the only promise this amendment makes about it. |
+| **2026-09-26 (K1).** `Span` gains two `pub` fields (`file`, `line`) on a struct every one of whose fields is already `pub`, with no `#[non_exhaustive]` | Ship it as a breaking release | Mark `Span` `#[non_exhaustive]`; add a builder or a constructor function in place of the public fields | Grepped: exactly two `Span { .. }` literals exist in the crate today (`mod.rs:306`, `Capture::new_span`; `mod.rs:967`, the test module's own `span()` helper), both updated by this amendment; every other constructor (`closed`, `under`, the new `at`) uses `..span` struct-update syntax and inherits the new fields with no edit. A struct with every field already `pub` and no `#[non_exhaustive]` is exhaustively constructible outside the crate, so adding a field breaks any such external literal — the same breaking-release cost this document's own Decisions table already accepted for a required `Traceable` method, and it is accepted the same way here: the owner is this crate's sole external user, so a version bump is the whole cost, not a design constraint to build around. `#[non_exhaustive]` or a builder would spend a permanent API surface guarding against a cost that is one-time and already paid. |
+| **2026-09-26.** What Phase 5's validators assert, after landing once already | Two full span entries in the Format block; the file-content case asserting the document's own comma-separation and no-trailing-comma close, not only substring presence; every one of the seven text values (the validator, both claims arrays, the span name, the file, the outcome, the fields and the findings) exercised, including a Windows-style file and a closed outcome carrying a quote; `escape`'s case also asserting DEL and a C1 control pass through unchanged; the no-capture-directory case asserting absence at both README §7's own default path and directly in the working directory, with any stale file removed first; three spans, `[root, root, child-of-0]`, in the index/parent case; and the positive `persist` case reading its written file back to assert the `"validator"` field | Leave the thirteen validators as Phase 5 first wrote them | A substring-only check on `"spans"` admitted a document with a stray comma or a missing entry separator between spans, since it never read the whole string. Escaping was exercised on only two of the seven text values a real trace file carries (a span's name and one recorded field), leaving the validator, both claims arrays, the file, the outcome and the findings unexercised — a body escaping no backslash, or one that split on a value's own `/` instead of `\`, would still pass. A fallback write straight into the working directory, skipping README §7's own subdirectory, went unobserved: the one existing assertion checked only the default path's absence. |
 
 ## Open Questions & Future Decisions
 
@@ -593,21 +601,29 @@ it is closed, and the flip is what makes the slice's checks gate anything.
 3. **Check 25, the unreached flow node.** Cause: it needs the union of every
    validator's trace and the flow/leaf classification, which is `lid-rs-shape`'s
    — a crate that depends on `lid-rs`, so the edge is `error: cyclic package
-   dependency`, spiked at `trace/lld.md:323`. README's own answer to the union
-   is a file, `capture = "target/lid/traces"` (`README.md:1215`), and persisting
-   traces is a decision this slice does not take: it would give every test in
-   the workspace a filesystem write. **Two consequences that need an HLD
+   dependency`, spiked at `trace/lld.md:323`. **Narrowed by the 2026-09-26 (K1)
+   amendment below**: the persisted files item 4 named are what the union now
+   reads from, so the remaining cause is only the rule itself, the reader and
+   the join, all three K2's — `cargo-lid-rs`'s own new slice (Q20), placed
+   directly after `Step::LibTests` in the phase-7 floor. **Two consequences that need an HLD
    amendment and are not this document's to make:** the HLD's only stated home
    for check 25 is "beside 18" (`hld.md:219`), and slice 18 has shipped, so on
    this deferral check 25 has no owner slice at all; and `lid-rs-site` was told
-   it "needs slice 20's captured traces" (`trace/lld.md:322`), which without
-   persistence it will not get. Both belong in the documentation commit named
-   below.
+   it "needs slice 20's captured traces" (`trace/lld.md:322`), which it now has
+   (item 4, closed). Both belong in the documentation commit named below.
 
 4. **Persisting traces to `capture = "target/lid/traces"`.** Cause: separated
    from 3 because it is a behaviour and 3 is a check. It is the precondition for
    both check 25 and `lid-rs-site`'s worked examples, and it is a filesystem
    write on every test in the workspace — which is a decision, not a detail.
+   **Closed by the 2026-09-26 (K1) amendment below**: `persist`, gated on
+   `LID_RS_CAPTURE`, is what a validator's own `report` call now does. A
+   filesystem write happens only once something sets `LID_RS_CAPTURE`, and
+   nothing does yet — K2 is what will set it, on the child process
+   `cargo-lid-rs` spawns, never on a plain `cargo test`, which is Q20's own
+   answer and not a relaxation of the cause above: an uninstrumented
+   `cargo test`, and every run of this slice's own gate before K2 lands,
+   still writes nothing.
 
 5. **`[workspace.metadata.lid_rs.runtime]` as README §7 writes it.** Cause: the
    settings reader is private to `cargo-lid-rs` and handles only flat keys. This
@@ -620,10 +636,14 @@ it is closed, and the flip is what makes the slice's checks gate anything.
    column and the format is otherwise README's.
 
 7. **The policy attributes `#[trace(redact)]`, `#[trace(skip)]` and the field
-   selection (README §6.5), and the `Traceable` recording method they need.**
-   Cause: vocab's Deferred 1 and Open 1 handed forward. There are no user nouns
-   until `derive(Traceable)` exists, which is `noun_assertion`'s and blocked on
-   a human's acceptance file.
+   selection (README §6.5), and wiring `Traceable`'s own `record` method into
+   a span.** Cause: vocab's Deferred 1 and Open 1 handed forward. `Traceable`
+   now has a provided `record` method and a provided `RECORDED` const —
+   additive, landed in the vocab slice's own 2026-09-26 (recording) amendment
+   — but nothing calls either from a span yet: there are no user nouns to
+   call it on until `derive(Traceable)` exists, which is `noun_assertion`'s
+   and blocked on a human's acceptance file, and the policy attributes that
+   would choose `redact`/`skip`/field selection are that same slice's.
 
 8. **The flip from `warn` to `deny`.** Cause: it cannot happen until Open
    question 4 is closed — the ubiquitous rule needs recorded inputs, which need
@@ -685,6 +705,53 @@ it is closed, and the flip is what makes the slice's checks gate anything.
     no-object amendment's own Phase 2**, which touches `spec.rs`'s module doc
     for its own reasons (see "Phase 2: claims" below) and corrects this
     sentence in the same pass, rather than waiting for a further change.
+
+14. **`report`'s own reads of `LID_RS_CAPTURE`, `CARGO_PKG_NAME` and the
+    running thread's name, and their wiring into `persist`, cannot be
+    validated end-to-end inside `lid-rs`.** Cause, from the 2026-09-26 (K1)
+    amendment below: all three are process-global state Phase 5's notes
+    forbid a case from setting — the same reasoning burn-down 3.1 already
+    gave for `LID_RS_MIN_INPUTS` (Deferred 12), extended here to the two
+    further reads this amendment adds. Every one of `persist`'s own claims is
+    validated against hand-built plain values passed directly, never against
+    what `report`'s own three inline reads actually answer under a real
+    `cargo test`, so the one statement that threads those answers through
+    `report` is asserted by reasoning alone. `cargo-lid-rs`'s K2 slice (item
+    3 above) owes the end-to-end check this reader cannot write: a gate run
+    with `LID_RS_CAPTURE` set over a fixture crate's own `cargo test`,
+    reading back a real file at the path this amendment's own claims
+    predict.
+
+15. **A `[lib] name` that differs from its package name breaks the
+    `-`-to-`_` join.** Cause: `trace_file_name` maps `crate_name` — which is
+    `CARGO_PKG_NAME`, what `report` reads — with `-` mapped to `_`, on the
+    assumption that the result matches the registry's own crate-qualified
+    path. A crate whose `[lib] name` differs from its package name breaks
+    that assumption: the file would be named for the package, not the
+    library the registry keys edges by. No crate in this workspace has one
+    today.
+
+16. **A literal `::` in a file name is invalid on Windows.**
+    Cause: `trace_file_name`'s own separator is a literal `::`, valid on
+    the filesystems this workspace's own gate runs — macOS and Linux — but
+    not on Windows's, where a contributor's own `cargo test` would fail to
+    create the file. This workspace's gate does not run on Windows, so the
+    limit is named rather than worked around.
+
+17. **libtest's inline fallback and a `panic = "abort"` build both run a
+    test off its own named thread, colliding every trace file in that
+    binary.** Cause, measured against the toolchain's own `rust-src`: when
+    `thread::Builder::spawn` answers `io::ErrorKind::WouldBlock` — hitting a
+    platform's thread limit — `run_test` (`library/test/src/lib.rs:700-704`)
+    runs the test closure synchronously on whatever thread called it instead
+    of a thread named for the test, and a `panic = "abort"` binary's
+    `RunStrategy::SpawnPrimary` (`:395-398`) re-executes the whole test
+    binary as a child process per test, whose `run_test_in_spawned_subprocess`
+    (`:828-854`, called at `:234`) never names a thread either — both leave
+    `std::thread::current().name()` answering the same value for every test
+    in that binary, so every validator there would write the same file and
+    silently overwrite each other's trace. Named here because the identity
+    measurement above spiked the ordinary thread-spawning path only.
 
 ## What lands by hand, and in what order
 
@@ -748,7 +815,7 @@ branch in it is the defect this workspace keeps finding.
 
 ## Notes for Phase 5's red set
 
-Ten things a red test of this slice gets wrong by default.
+Thirteen things a red test of this slice gets wrong by default.
 
 1. **Do not write a test that runs a traced function.** The emission does not
    exist during Phase 5, deliberately. Every case builds a `Trace` value by hand
@@ -761,14 +828,19 @@ Ten things a red test of this slice gets wrong by default.
    subscriber, real spans, not a mock — and red while `Capture`'s methods are
    `todo!()`.
 
-   **Two of its claims need more than a `span!`.** `register_callsite` takes a
-   `&'static Metadata<'static>`, which the `span!` macros never hand to a test,
-   so the interest claim needs a `static impl tracing::Callsite` and a
+   **Three of its claims need more than a `span!`.** `register_callsite` takes
+   a `&'static Metadata<'static>`, which the `span!` macros never hand to a
+   test, so the interest claim needs a `static impl tracing::Callsite` and a
    `Metadata::new` beside the `Trace` helper of note 6 — still real `tracing`
-   API and still not a mock, but a second fixture shape. And the claim that a
+   API and still not a mock, but a second fixture shape. The claim that a
    field recorded after creation reaches its span needs `field::Empty` reserved
    at creation and a later `Span::record`, which is the mechanism the spike
-   confirmed and the one the emission depends on.
+   confirmed and the one the emission depends on. And the 2026-09-26 (K1)
+   amendment's own claim that a span opened from metadata with no file or line
+   records an empty file and line `0` needs a span built directly from that
+   same static `Metadata` (`LID_META`, below) rather than through `span!`,
+   since `span!`'s own expansion always supplies `file!()`/`line!()` and could
+   never reach the arm the claim is about.
 
 3. **Do not cite a claim on `TARGET`, `MIN_INPUTS`, `LEVEL` or `SPAN_LEVEL`.** A
    const cannot be skeletonised — `const TARGET: &str = todo!();` does not
@@ -857,6 +929,20 @@ Ten things a red test of this slice gets wrong by default.
     a configured value no test varied. `ubiquitous` passing `min_inputs()`
     through is not this slice's to redden — see the Behaviour section's note
     and Deferred 12.
+
+13. **`persist`'s cases never touch `LID_RS_CAPTURE`, `CARGO_PKG_NAME`, or the
+    running thread's name, and no case may call `std::env::set_var`,
+    `remove_var`, or name a thread to arrange one** (2026-09-26 amendment).
+    The same reasoning note 11 already gives for `LID_RS_MIN_INPUTS`, extended
+    to the two further reads `report`'s own call to `persist` adds: every
+    case is written against `persist`'s `Option<&str>` parameters directly, a
+    hand-built value in both their `Some` and `None` forms, never against
+    what `std::env::var`, `std::env::var("CARGO_PKG_NAME")` or
+    `std::thread::current().name()` actually answer under a real
+    `cargo test`. There is no wiring function standing between the reads and
+    `persist` to give a case of its own to or to leave uncovered — the reads
+    are argument expressions inside `report`'s one call, covered by
+    Deferred 14 rather than by a case here.
 
 ## Burn-down: the shape ramp's fourteen rule-B findings
 
@@ -1539,12 +1625,957 @@ document: `validate/spec.rs`'s own sentences are Phase 2's to fix, enumerated
 under "Phase 2: claims" above; `mod.rs`'s own doc comments the rewrite makes
 false are the Phase 7 seat's to fix, enumerated under "Phase 7: leaves" above.
 
+## Amendment 2026-09-26 (K1: trace persistence)
+
+Check 25 (README's unreached-flow-node check) needs the union of every
+validator's own trace, and the union needs the traces to exist somewhere
+outside the process that ran them — Deferred 3 and 4 named this gap and left
+it closed by a later amendment. **Q20 splits closing it in two**: K1, here, is
+the writing half, gated on `LID_RS_CAPTURE` exactly as `LID_RS_MIN_INPUTS`
+already gates `min_inputs_from` — a file is written only when
+`cargo-lid-rs` sets `LID_RS_CAPTURE` on the child process it spawns, never
+on a plain `cargo test`, the same uninstrumented-run guarantee
+`LID_RS_MIN_INPUTS` already carries; K2, `cargo-lid-rs`'s own slice, is the reading half, a join
+over the files K1 writes, placed directly after `Step::LibTests` in the
+phase-7 floor. **Q16 answers this slice's own scope**: check 25's rule
+itself goes to K2, consistent with `spec.rs`'s own text that nothing here
+claims check 25 at all — the cyclic dependency Deferred 3 names means the
+rule cannot live in `lid-rs` any more than the union or the join can; this
+document claims writing the persisted files alone.
+
+This amendment adds one new leaf-shaped decision (`persist`'s dispatch on
+whether it was given every piece of its own identity), five leaves beneath
+it, and two claims on an existing leaf (`Capture::new_span`'s two new
+fields, one per direction). It touches only `lid-rs/src/validate/mod.rs` and
+`lid-rs/src/validate/spec.rs`: no macro edit, no version bump, no
+hand-landed item, no new struct, and no crate outside `lid-rs` gains a
+dependency. The identity measurement below is why there is no struct and no
+`derive(Traceable)`; the Decisions table below is why there is no TSV.
+
+### The identity measurement
+
+Emitting a validator's identity into the trace file does not require
+widening `lid-rs-macros/src/expand.rs`'s `capture_around` — the wrapper
+`#[validates]` expands to, which calls `report` — to pass the citing crate
+and the validator's own path as arguments. Measured, not assumed, in two
+scratch crates, both under `rustc 1.97.1` (`aarch64-apple-darwin`), edition
+2021:
+
+**The running thread already carries the validator's own path.** A single
+scratch crate with a nested
+`#[cfg(test)] mod outer { mod inner { #[test] fn answer() {} } }` printed
+`std::thread::current().name()` from inside the test body, under both default concurrency and `--test-threads=1`: both runs
+named the thread `outer::inner::answer` — the full module path and the test
+fn's own name, exactly what a validator's own `#[validates]` fn is. This is
+not an accident of this workspace's own harness: the toolchain's own
+`rust-src` component's `library/test/src/lib.rs:695` shows
+`RunStrategy::InProcess`'s `run_test` unconditionally calling
+`thread::Builder::new().name(desc.name.as_slice().to_owned())` before running
+the test closure, whatever the concurrency setting — a named thread is how
+libtest attributes a captured panic to the right test, not a feature this
+workspace turned on.
+
+**The running binary already carries the crate under test's own name.** A
+two-member scratch workspace (`crate-a`, a package named `crate-b-thing`
+hyphenated on purpose) printed `std::env::var("CARGO_PKG_NAME")` from a test
+in each member: `crate-a`'s test printed `crate-a`, `crate-b-thing`'s printed
+`crate-b-thing` — the variable names the crate actually under test even
+inside a virtual workspace with a hyphenated member, not the workspace root.
+
+Both reads happen inside `lid_rs::validate::report`'s own body, on the same
+thread and in the same process `captured`'s closure already runs in — no new
+argument crosses the macro boundary, and `capture_around` (`expand.rs`,
+unchanged by this amendment) is untouched: the only line that changes is
+inside `report` itself, in `lid-rs/src/validate/mod.rs`, a file this slice
+already owns. **The design below is one change, not two**, and it is
+drafted whole here rather than split with a validate half and a
+`lid-rs-macros` half, because there is no split to make.
+
+### The design
+
+```rust,ignore
+/// One field value with a `"`, a `\` or a character below `U+0020` escaped —
+/// the quote and the backslash as their own two-character escape, any other
+/// such character as `\u00XX`. JSON's own escaping rules, hand-written
+/// (tenet 3): three rules plus the default, no `serde`.
+fn escape(value: &str) -> String {
+    let mut out = String::new();
+    for c in value.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if c < '\u{20}' => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The file one validator's trace is written to, flat under the capture
+/// directory: the crate name with `-` mapped to `_`, then `::`, then the
+/// validator name — the same crate-qualified path the registry records for
+/// a validation edge, e.g. `lid_rs::validate::tests::some_case` — suffixed
+/// `.json`.
+fn trace_file_name(crate_name: &str, validator: &str) -> String {
+    format!("{}::{validator}.json", crate_name.replace('-', "_"))
+}
+
+/// One span's own JSON object: its index, its parent's (`null` for a root
+/// span), its name, file and line, the claims it cites, its outcome
+/// (`null` for a span that unwound) and its recorded fields joined at
+/// `SEPARATOR`, every text value escaped.
+fn trace_span_json(index: usize, span: &Span) -> String { /* Format, below */ }
+
+/// The whole content of one validator's trace file: its own crate-qualified
+/// name, the claims it cites, the findings it produced, and one entry per
+/// span, in the trace's own creation order.
+fn trace_contents(crate_name: &str, validator: &str, claims: &[&str], findings: &str, trace: &Trace) -> String { /* .. */ }
+
+/// Writes `trace_contents`'s answer to `trace_file_name`'s path under
+/// `dir`, creating `dir` first and swallowing an I/O error either step
+/// raises — a validator's own assertions are the reason its run fails, not
+/// a capture directory this module could not create.
+///
+/// `trace_file_name(..)` is nested directly inside the `.join(..)` it
+/// feeds, never bound to a local first: that is load-bearing, not
+/// stylistic (Shape, below).
+fn write_trace(dir: &str, crate_name: &str, validator: &str, claims: &[&str], findings: &str, trace: &Trace) {
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(
+        std::path::Path::new(dir).join(trace_file_name(crate_name, validator)),
+        trace_contents(crate_name, validator, claims, findings, trace),
+    );
+}
+
+/// What `report` hands its own answer to: a file under `dir`, named for
+/// `crate_name` and `validator`, once all three are given; nothing when any
+/// one is absent.
+#[leaf]
+pub fn persist(
+    dir: Option<&str>,
+    crate_name: Option<&str>,
+    validator: Option<&str>,
+    claims: &[&str],
+    findings: &str,
+    trace: &Trace,
+) {
+    if let (Some(dir), Some(crate_name), Some(validator)) = (dir, crate_name, validator) {
+        write_trace(dir, crate_name, validator, claims, findings, trace);
+    }
+}
+```
+
+`Span` gains two fields, read from `tracing::Metadata` at the one place a
+span's metadata is already read, `Capture::new_span`:
+
+```rust,ignore
+pub struct Span {
+    // .. name, parent, claims, outcome, fields, unchanged ..
+    /// The file the callsite's own metadata named — the cited function's
+    /// own file for a span `#[implements]` opens (measured below), or a
+    /// hand-written `tracing::span!`'s own call site. Empty where the
+    /// callsite's own metadata carries no file:
+    /// [`spec::ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero`].
+    pub file: String,
+    /// The line the callsite's own metadata named, alongside `file`. Zero
+    /// for the same case.
+    pub line: u32,
+}
+```
+
+`report`'s own body gains one statement, at Phase 7 alone — no wiring
+function of its own: the three reads are argument expressions in this one
+call:
+
+```rust,ignore
+pub fn report(trace: &Trace, claims: &[&str]) -> String {
+    // .. unchanged: found, lines ..
+    let text = lines.join("\n");
+    persist(
+        std::env::var("LID_RS_CAPTURE").ok().as_deref(),
+        std::env::var("CARGO_PKG_NAME").ok().as_deref(),
+        std::thread::current().name(),
+        claims,
+        &text,
+        trace,
+    );
+    text
+}
+```
+
+`persist` is given its configuration rather than reading it — the same
+reason burn-down 3.1 split `min_inputs` from `min_inputs_from`: a function
+that reads its own environment cannot be exercised at a hand-built value
+Phase 5 controls. No wiring function stands between the three reads and
+`persist`: a pair of functions in that shape would be uncited by design and
+would hold a branch — an `Option`-combinator chain in one, three sequential
+fallible reads in the other — that no case could exercise, since no case
+*can* be written for a function that reads the live process environment
+without setting it from inside `lid-rs`, the same constraint Notes item 13
+(below) already states for `persist` itself. Three of check 12's own
+mutants over such a pair would go unassigned to any validator, which the
+gate refuses outright, ratchet or no ratchet — the reason folding the reads
+directly into `report`'s own call removes the functions rather than writing
+cases for them.
+
+### Format
+
+One JSON file per validator, flat under the capture directory —
+`target/lid/traces` by README §7's own default and `pipeline.md`'s own
+`§5.1` row (`lid-rs-pipeline/docs/intent/pipeline.md:223`):
+`target/lid/traces/<validator>.json`, not a `<crate>/` subdirectory
+(Decisions, above). `<validator>` is `trace_file_name`'s own answer: the
+crate under test's own name with `-` mapped to `_`, then `::`, then the
+libtest thread name — the same crate-qualified path the registry already
+records for a validation edge, so `lid-rs`'s own trace lands at
+`<capture>/lid_rs::validate::tests::<case>.json`, and `cargo-lid-rs`'s (K2's)
+own reader needs no unescaper of its own: it is the one crate in this
+workspace already depending on `serde_json`
+(`cargo-lid-rs/Cargo.toml:19`), so the file `write_trace` writes is read
+back by a parser that already exists, and none is written by this slice.
+
+**The JSON `validator` field carries the same crate-qualified path as the
+file stem, `-` mapped to `_` the same way, because K2 joins it against the
+registry's own underscored item path.** `trace_contents` maps the hyphen
+itself, independently of `trace_file_name`'s own copy of the same mapping,
+since it is never given the already-mapped string — a crate named
+`my-crate` asserts `my_crate::…` in this field the same way `lid-rs`
+asserts `lid_rs::…` in the file name.
+
+**The path is what `report`'s caller passes it, absolute or not.** K2 is the
+setter: it passes an absolute path (its own resolved capture directory), so
+every validator's file lands in one place regardless of which package's
+`cargo test` opened it. A relative `LID_RS_CAPTURE` would resolve against
+each test binary's own package directory instead — `std::fs::create_dir_all`
+and `std::fs::write` both take `dir` exactly as given, with no
+normalisation — which this document notes rather than guards against: the
+setter's contract, not a case this slice's own validators can exercise
+without setting the variable Notes item 13 forbids.
+
+**The only directory the writer creates is the capture directory itself.**
+`write_trace` calls `std::fs::create_dir_all(dir)` before writing the file —
+one call, no `<crate>/` subdirectory beneath it —
+and swallows the `Result` either call answers, the same as the file write
+beside it: a validator's own assertions are the reason its run fails, not a
+capture directory or a disk this module could not write to.
+`persist_emits_a_file_named_for_the_crate_and_validator` (Phase 5) covers
+this directly, its `scratch_dir` helper removing the directory before the
+call and the assertion after requiring `write_trace` to have created it
+back — there is no separate claim for directory creation, the same reading
+that gives no claim of its own to `min_inputs`'s environment read.
+
+**The file's own JSON, in the shape `trace_contents` and `trace_span_json`
+build it:**
+
+```json
+{
+  "validator": "<crate>::<validator>",
+  "claims": ["<claim>", "..."],
+  "findings": "<findings>",
+  "spans": [
+    {
+      "index": 0,
+      "parent": null,
+      "name": "<name>",
+      "file": "<file>",
+      "line": 0,
+      "claims": ["<claim>", "..."],
+      "outcome": null,
+      "fields": "<name>=<value>\u001f<name>=<value>"
+    },
+    {
+      "index": 1,
+      "parent": 0,
+      "name": "<name>",
+      "file": "<file>",
+      "line": 0,
+      "claims": ["<claim>", "..."],
+      "outcome": "<outcome>",
+      "fields": "<name>=<value>\u001f<name>=<value>"
+    }
+  ]
+}
+```
+
+Two entries, so the document's own punctuation is derivable from this block
+alone: entries are joined `,\n` between one's closing `}` and the next's
+opening `{`, and both the `"spans"` array and the document itself close with
+no trailing comma after the last entry — `    }\n  ]\n}`. A span entry's
+`"parent"` is `null` for a root span, else the parent's own index;
+`"outcome"` is `null` for a span that unwound; `"fields"` is `name=value`
+pairs joined at `SEPARATOR` (`'\x1f'`, the same constant and the same join
+the emission already uses for `lid.claims`, not a second spelling) and
+carried as one JSON string, not a nested array — `fields` is metadata for a
+human or a future reader, not a value check 25 or check 23 reads back
+structurally, so the wire contract's own three destinations gain no fourth
+here. Every text value — the validator, both claims arrays (the document's
+own and each span's), the span name, the file, the outcome, the fields and
+the findings — is `escape`'s own answer: a `"` or a `\` as its own
+two-character escape, any character below `U+0020` as `\u00XX`, everything
+else unchanged. `"index"` and `"line"` are plain decimal integers, needing
+no escape; `"parent"` is an integer or the JSON literal `null`.
+
+### Claims
+
+Sixteen claims, in the groups `validate/spec.rs`'s own section comments
+give them. Four read `persist`'s own dispatch — whether a file is written
+at all, one claim per absent piece of identity plus the naming, since a
+file that is not written has no name to check and the three negatives are
+independently falsifiable:
+
+```rust,ignore
+/// When [`persist`](fn@crate::validate::persist) is given no capture
+/// directory, it shall not emit a file.
+#[derive(Spec)]
+pub struct PersistEmitsNothingWithoutACaptureDirectory;
+
+/// When [`persist`](fn@crate::validate::persist) is given no crate name, it
+/// shall not emit a file.
+#[derive(Spec)]
+pub struct PersistEmitsNothingWithoutACrateName;
+
+/// When [`persist`](fn@crate::validate::persist) is given no validator name,
+/// it shall not emit a file.
+#[derive(Spec)]
+pub struct PersistEmitsNothingWithoutAValidatorName;
+
+/// When [`persist`](fn@crate::validate::persist) is given a capture
+/// directory and a crate name and a validator name, it shall emit a file
+/// under that directory, named for the crate name with `-` mapped to `_`,
+/// then `::`, then the validator name, suffixed `.json`.
+#[derive(Spec)]
+pub struct PersistEmitsAFileNamedForTheCrateAndValidator;
+```
+
+Four read the emitted file as a whole — its own name, its claims, its
+findings, its one entry per span:
+
+```rust,ignore
+/// When [`persist`](fn@crate::validate::persist) emits a file, it shall
+/// name the crate with `-` mapped to `_`, then `::`, then the validator, in
+/// its own `validator` field.
+#[derive(Spec)]
+pub struct TheEmittedFileNamesTheValidator;
+
+/// When [`persist`](fn@crate::validate::persist) is given claims to write,
+/// the file it emits shall carry each in its own `claims` array.
+#[derive(Spec)]
+pub struct TheEmittedFileCarriesEveryCitedClaim;
+
+/// When [`persist`](fn@crate::validate::persist) is given findings to
+/// write, the file it emits shall carry them in its own `findings` field.
+#[derive(Spec)]
+pub struct TheEmittedFileCarriesTheFindings;
+
+/// When [`persist`](fn@crate::validate::persist) is given a
+/// [`Trace`](crate::validate::Trace), the file it emits shall carry one
+/// entry in its own `spans` array per span, in the trace's own creation
+/// order.
+#[derive(Spec)]
+pub struct TheEmittedFileCarriesOneEntryPerSpan;
+```
+
+Two read one span's own entry — its index and its parent's, split from its
+payload for the same reason the wire contract's own three destinations are
+three claims rather than one:
+
+```rust,ignore
+/// When [`persist`](fn@crate::validate::persist) emits a span with a
+/// parent, that span's entry shall name its own index and its parent's
+/// index.
+#[derive(Spec)]
+pub struct AnEmittedSpanNamesItsOwnIndexAndItsParent;
+
+/// When [`persist`](fn@crate::validate::persist) emits a span with no
+/// parent, the parent its entry carries shall be `null`.
+#[derive(Spec)]
+pub struct ARootSpansEmittedEntryLeavesTheParentNull;
+```
+
+Two read a span's own recorded payload — its identity and outcome
+together, and its fields' own join, split apart because the join is a
+second decision (where the field text comes apart again) that the first
+claim says nothing about:
+
+```rust,ignore
+/// When [`persist`](fn@crate::validate::persist) emits a span, that span's
+/// entry shall carry its name, its file, its line, the claims it cites and
+/// its outcome, `null` for a span that unwound.
+#[derive(Spec)]
+pub struct AnEmittedSpanCarriesItsNameFileLineClaimsAndOutcome;
+
+/// When [`persist`](fn@crate::validate::persist) emits a span recorded
+/// with two or more fields, that span's entry shall carry them joined at
+/// [`SEPARATOR`](crate::validate::SEPARATOR).
+#[derive(Spec)]
+pub struct AnEmittedSpanCarriesItsFieldsJoinedAtTheSeparator;
+```
+
+Two read the escape itself, both sides — the same "two claims, one per
+direction" shape this document already uses throughout:
+
+```rust,ignore
+/// When [`persist`](fn@crate::validate::persist) is given a field value
+/// with no character needing an escape, the file it emits shall carry that
+/// value unchanged.
+#[derive(Spec)]
+pub struct AnEmittedFieldWithNoSpecialCharacterIsUnchanged;
+
+/// When [`persist`](fn@crate::validate::persist) is given a field value
+/// with a character needing an escape, the file it emits shall carry it
+/// escaped: a quote or a backslash as its own two-character escape, any
+/// other such character as `\u00XX`.
+#[derive(Spec)]
+pub struct AnEmittedFieldEscapesASpecialCharacter;
+```
+
+Two read `Capture::new_span`'s own two new fields, one per direction, the
+same reading `ARecordedSpanCarriesTheNameItWasOpenedWith` already gives the
+name — the positive, for a span whose callsite metadata names a file and
+line, and the negative, for one whose metadata names neither, which
+`Capture::enabled` admits (`LID_META`, below, carries neither and its
+target and `module_path` pass the filter unchanged):
+
+```rust,ignore
+/// When [`Capture`](crate::validate::Capture) records a span, the
+/// [`Span`](crate::validate::Span) it records shall carry the file and line
+/// its metadata named.
+#[derive(Spec)]
+pub struct ARecordedSpanCarriesTheFileAndLineItWasOpenedWith;
+
+/// When [`Capture`](crate::validate::Capture) records a span opened from
+/// metadata carrying no file or line, the [`Span`](crate::validate::Span)
+/// it records shall carry an empty file and line `0`.
+#[derive(Spec)]
+pub struct ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero;
+```
+
+Fourteen of the sixteen name `persist` as their own actor — every claim
+about whether a file is written and what it holds, since the private
+leaves that build it cannot be a claim's own doc-linked actor (the
+reasoning `closed_ok`/`closed_err` already established); the other two name
+`Capture`. Verified in the spike below: all sixteen compile, `cargo check -q -p lid-rs`
+exits 0, and every claim's verb is the literal first word after
+`shall`/`shall not` — `be`, `carry`, `emit`, `name`, each in
+`lid-rs-macros/lexicon.toml` (`emit` newly named by Phase 2, below) — and no
+claim's own trigger clause holds a comma of its own:
+`AnEmittedFieldWithNoSpecialCharacterIsUnchanged` and
+`AnEmittedFieldEscapesASpecialCharacter` read "a field value with no
+character needing an escape" / "with a character needing an escape".
+
+### Citations
+
+Check 12 runs only the validators of a *mutated function's own* cited
+claims, and check 20 (S2-op) separately requires the actor a claim's own
+doc names to cite that claim itself — measured, not assumed: citing the
+four "emitted file" claims only on `trace_contents` (the function that
+actually builds them) left `conform`'s validate-specific findings at
+nineteen distinct claims, ten over this slice's own baseline of nine, each
+new one an S2-op finding reading "the actor `crate::validate::persist` does
+not cite the claim". So every claim naming `persist` as its actor is cited
+on `persist` itself, redundantly with whichever private leaf's mutation it
+also needs to catch — the same redundancy `event_driven` already carries
+for `closed_ok`'s pair:
+
+- `escape` carries `AnEmittedFieldWithNoSpecialCharacterIsUnchanged` and
+  `AnEmittedFieldEscapesASpecialCharacter` — a mutation to its own body is
+  what those two validators, called directly, catch.
+- `trace_span_json` carries `AnEmittedSpanNamesItsOwnIndexAndItsParent`,
+  `ARootSpansEmittedEntryLeavesTheParentNull`,
+  `AnEmittedSpanCarriesItsNameFileLineClaimsAndOutcome` and
+  `AnEmittedSpanCarriesItsFieldsJoinedAtTheSeparator`.
+- `trace_contents` carries `TheEmittedFileNamesTheValidator`,
+  `TheEmittedFileCarriesEveryCitedClaim`, `TheEmittedFileCarriesTheFindings`
+  and `TheEmittedFileCarriesOneEntryPerSpan`.
+- `write_trace` carries `PersistEmitsAFileNamedForTheCrateAndValidator` — the
+  one claim a mutation inside it can falsify, since a no-op `write_trace`
+  still answers `persist`'s own "was every piece of identity given" question
+  correctly and only the file's own existence tells the two apart.
+- `persist` carries all fourteen claims that name it as actor: its own four
+  (the three absent-identity negatives and the naming) and the ten above,
+  redundantly with the leaf each one also carries.
+- `trace_file_name` carries none — check 19's own S1 reading (below) refuses
+  it.
+- `Capture::new_span` gains `ARecordedSpanCarriesTheFileAndLineItWasOpenedWith`
+  and `ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero` on its own
+  existing `#[implements]` list, an eighth and a ninth claim beside its
+  current seven.
+
+**`trace_file_name` cannot carry `PersistEmitsAFileNamedForTheCrateAndValidator`.**
+Measured directly: citing it there makes `cargo lid-rs conform` fail check
+19's S1 reading, naming
+`` lid_rs::validate::trace_file_name's return type matches none of the verb's templates ``
+— a `String`-returning fn cited on an `emit`-verb claim, where `emit`'s own
+templates expect the effecting function's return, not a value it merely
+computes on the way. `persist` and `write_trace`, both citing the same
+claim, carry it instead; naming the file correctly is asserted directly, by
+`persist_emits_a_file_named_for_the_crate_and_validator` reading back a
+literal expected filename it builds by hand —
+`lid_rs::validate::tests::fixture.json` — never one built by calling
+`trace_file_name` a second time, so the assertion cannot pass by
+construction.
+
+### Phase 2: claims
+
+Sixteen new structs land in `validate/spec.rs`, in the groups "Claims"
+above shows. Two existing sentences in the module doc go false the moment
+these land, both corrected in this same phase:
+
+- The "What else has no claim here" paragraph named "trace persistence" among
+  what nothing here claims (spec.rs:117-119, before this amendment). It now
+  reads: "Nothing claims `lid_rs::spawn`, the root-keyed global layer, check
+  25 — its rule, union and join all `cargo-lid-rs`'s own reader, K2 — or the
+  `cargo lid-rs validate` command — Deferred 1, 2, 3 and 9, each in a crate
+  or a runtime no phase of this branch may reach. **Trace persistence itself
+  is claimed below** — `PersistEmitsNothingWithoutACaptureDirectory` through
+  `ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero` — closing
+  Deferred 4; only the reader that joins these files into check 25 stays
+  outside this branch." Both names land as intra-doc links in `spec.rs`'s
+  own text, the same as every other name that paragraph's module doc already
+  links — this document quotes them here as plain code spans only, per its
+  own no-intra-doc-link-outside-fence rule, above. The Phase 2 agent pastes
+  exactly the quoted text.
+- The verb list at spec.rs:131 (before this amendment) read "the base
+  lexicon's (`be`, `carry`, `name`)"; it gains `emit`, the verb every
+  `persist` claim above uses and the first this slice has needed since it
+  was written: "(`be`, `carry`, `emit`, `name`)".
+
+One existing sentence elsewhere in the module doc goes false at the same
+line the no-object amendment already corrected once — line 21's "so 294 of
+the workspace's 471 claims share one value and no rule could tell them
+apart." The 294 counts claims marked `#[lid(free)]`: such a claim's
+`ClaimMeta` is `Language::Free`, `Pattern::Ubiquitous`, and every other part
+empty, which is the "one value" the sentence means (`claim/mod.rs:39-83`).
+Measured against the registry, not by grep:
+`LID_DUMP=1 cargo test -q -p <crate> --lib -- --exact intent_graph::registry_dump_for_tooling --nocapture`,
+run for each of the five crates carrying claims (`lid-rs`, `cargo-lid-rs`,
+`lid-rs-shape`, `lid-rs-pipeline`, `xtask`), the `SPEC` and `CLAIM` lines of
+all five dumps deduplicated by name — the same claim, linked into more than
+one test binary, dumps more than once. **1019 claims are registered
+workspace-wide today, of which 304 are free** — already well past the
+471/294 this sentence names, from slices landed since that count was taken,
+independent of this amendment. None of this amendment's sixteen new claims
+carries `#[lid(free)]`, so the free count does not move: **Phase 2 writes
+line 21 as "so 304 of the workspace's 1035 claims share one value and no
+rule could tell them apart"** — 1019 plus this amendment's own sixteen. No
+other sentence counted by grep (`forty-three`, `eighteen validators`,
+`thirteen for`) names a total this amendment's claims are part of; those
+counts are this slice's own and already correct.
+
+### Phase 3: skeleton
+
+All six new leaves land as `todo!()` with the `#[implements]` lists
+Citations gives them, wired into nothing: `escape`, `trace_file_name`,
+`trace_span_json`, `trace_contents`, `write_trace` and `persist` panic if
+called, and nothing calls them yet — `report` keeps today's body unchanged
+through Phase 3, Phase 4 and Phase 5, the same reason `event_driven`/
+`unwanted` kept theirs in the no-object amendment: wiring `persist` into
+`report` over `todo!()` leaves would panic every `#[validates]` test in
+every crate that cites anything, from Phase 3 until Phase 7 closes the
+window. `trace_file_name` is uncited (Citations, above) and lands `todo!()`
+all the same, since `write_trace` calls it and a working body this early
+would let a mutation inside it hide behind `write_trace`'s own claim with
+no case of its own naming it — the dead-code window this leaves is named
+here rather than discovered at Phase 7: `escape`, `trace_file_name`,
+`trace_span_json`, `trace_contents` and `write_trace` are unreachable from
+any compiled path outside their own `#[validates]` cases from this commit
+until Phase 7 wires `persist` into `report`, the same window `a86f3e7`
+already named for a reset entry composition.
+
+`Span` gains its two fields in the struct declaration alone — no claim of
+its own, so no red to protect. Two hand-built `Span { .. }` literals exist
+in `mod.rs` today — measured by grep over every `Span {` occurrence: the
+type's own declaration is one hit and not a literal; `Capture::new_span`'s
+own construction and the test module's `span()` helper are the two real
+literals; every other constructor in the file — `closed`, `under`, `at` —
+uses `..span` struct-update syntax and inherits the new fields unchanged
+without edit. `span()`'s literal is given harmless placeholders,
+`file: String::new(), line: 0` — a test helper, not a claim, so its own
+field values are never asserted directly except by the new `at` modifier
+that overrides them for the one case that needs a fixed file/line.
+
+`Capture::new_span`'s own literal is given a placeholder that is wrong for
+*both* of its two claims, `file: String::from("unset"), line: u32::MAX`,
+**not** `todo!()`: a `todo!()` panics the moment the struct literal is
+evaluated, regardless of which field holds it, which would break every one
+of the seven existing claims `new_span` already carries, from Phase 3 until
+Phase 7 — the same reasoning that keeps `report`'s body unrewritten above,
+applied to a field rather than a whole function. It is not `span()`'s own
+empty-and-zero placeholder: an empty string and a zero line are exactly
+what `ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero` expects, so
+that placeholder would make the new claim green from Phase 3 — which
+`red_verdict` refuses — while `ARecordedSpanCarriesTheFileAndLineItWasOpenedWith`
+stays red against it regardless, since it expects the real call site's file
+and line. `"unset"`/`u32::MAX` is wrong for both claims, which is what a
+Phase 3 placeholder for a value — rather than a function — must be here.
+
+**The `None` arm is reachable, not a branch with no case among admitted
+spans.** `LID_META` (the test fixture already declared for the interest
+case, below) carries neither a file nor a line, and `Capture::enabled`
+admits it: its target is `TARGET` and its `module_path` is `None`, which is
+never equal to `Some(module_path!())`, so the filter's second condition
+passes. A span opened directly from `LID_META` — bypassing the `span!`
+macro, which always supplies `file!()`/`line!()` — reaches
+`.unwrap_or_default()`'s fallback arm. Because `.unwrap_or_default()` is a
+method call and not a `match`/`if`, it is not a decision structure under
+`lid-rs-shape`'s own rules (measured, Phase 7 below: `new_span` stays
+classified exactly as it was, F1, unaffected) and needs no claim of its own
+*for being a branch* — the same reasoning `min_inputs_from`'s parse failure
+already gives. But the two values that branch can produce are each a claim:
+`ARecordedSpanCarriesTheFileAndLineItWasOpenedWith` for the arm with a file
+and line, `ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero` for the
+arm without.
+
+### Phase 4
+
+None. Phase 4 descends one layer into a flow function's own decision, and
+this amendment adds none: `persist`'s own `if let` triple-`Some` dispatch
+fails F1 rather than satisfying it — a bare `if let` with no `else` is
+neither `is_decision_structure`'s two-way form nor a call — so `persist` is
+leaf, not flow, and there is no flow function here for Phase 4 to descend
+into. The Phase 4 stop hook refuses an empty commit, the same as the no-object
+amendment's.
+
+### Phase 5: validators, and the fixtures that must vary both dimensions
+
+Sixteen claims, **thirteen validator functions** — check 14 lets one test
+carry more than one claim, used here for the span-entry group (index/parent
+and name/file/line/claims/outcome/fields, two claims each) and again for
+the callsite file/line pair: the positive case (an existing claim) and the
+new negative case (`ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero`)
+are two cases inside **one** function,
+`a_recorded_span_carries_the_file_and_line_it_was_opened_with`, below — not
+a fourteenth validator. The count: three `persist_emits_nothing_without_*`
+functions, `persist_emits_a_file_named_for_the_crate_and_validator`, four
+`the_emitted_file_names_the_validator`/`_carries_every_cited_claim`/
+`_carries_the_findings`/`_carries_one_entry_per_span` functions,
+`an_emitted_span_names_its_own_index_and_its_parent`,
+`an_emitted_span_carries_its_name_file_line_claims_and_outcome`,
+`an_emitted_field_with_no_special_character_is_unchanged`,
+`an_emitted_field_escapes_a_special_character`, and the one
+`a_recorded_span_carries_the_file_and_line_it_was_opened_with` function
+holding both of its own cases — thirteen functions in all. Every case
+passes `persist` or the
+private leaf beneath it a hand-built plain value directly —
+`Option<&str>`, `&str`, `&[&str]` — never `std::env::var`,
+`std::thread::current().name()`, or a value read back through
+`trace_file_name` a second time, per Notes for Phase 5's red set, item 13.
+Each case that touches a filesystem is given its own scratch directory
+(`scratch_dir(tag)`, one distinct `tag` per case), so a case asserting a
+file's absence is never sharing a path with one asserting its presence:
+
+- `persist_emits_nothing_without_a_capture_directory` — a validator name
+  distinct from its two siblings below, so no other case's file can ever
+  satisfy this one's absence assertion — `persist` called with `dir: None`
+  and `crate_name`/`validator` both `Some` (`validator: "no_capture_directory"`),
+  making **two** filesystem assertions rather than one, any stale file from
+  an earlier run removed before the call: no file exists at README §7's own
+  default,
+  `target/lid/traces/lid_rs::validate::tests::no_capture_directory.json`
+  relative to the test's own `cwd`; and no file named
+  `lid_rs::validate::tests::no_capture_directory.json` exists directly in
+  that same `cwd`, with no `target/lid/traces/` prefix. The first assertion
+  alone would pass a body that wrote straight into the working directory
+  instead of doing nothing — a fallback the second assertion is the only
+  thing here that would catch. This is the one case with two filesystem
+  assertions rather than one, since it is the only one of the three given no
+  directory of its own to check.
+  `_without_a_crate_name` / `_without_a_validator_name` — the other two,
+  `crate_name`/`validator` each `None` in turn and `dir` a real scratch
+  path, asserting that path never comes to exist: neither is given a
+  directory to fall back from, so the default-path check does not apply to
+  them. Three cases, one per absent piece of identity, each independently
+  falsifiable.
+- `persist_emits_a_file_named_for_the_crate_and_validator` — `persist`
+  called with all three `Some` (`"lid-rs"` as the crate name, so the case
+  proves the `-`-to-`_` mapping on its own hyphen), against a real tempdir,
+  asserting a **literal** expected path
+  (`dir.join("lid_rs::validate::tests::fixture.json")`) exists on disk
+  afterward — not one built by calling `trace_file_name` again, so the
+  assertion cannot pass by mirroring a bug in the function under test —
+  **and reads that file's own content back**, asserting its `"validator"`
+  field is `"lid_rs::validate::tests::fixture"`: the file-name assertion
+  alone would still pass a `write_trace` that swapped `crate_name` and
+  `validator` when it called `trace_contents`, since that swap changes
+  nothing `trace_file_name` reads; this second assertion is the one that
+  would catch it. This and the three `persist_emits_nothing_without_*`
+  cases above are the
+  filesystem-touching cases (asserting presence here, absence there),
+  beside `Capture`'s own, which Notes item 2 already names as its own
+  exception.
+- `the_emitted_file_names_the_validator` / `_carries_every_cited_claim` /
+  `_carries_the_findings` / `_carries_one_entry_per_span` — four cases
+  against `trace_contents` called directly, a hyphenated crate name
+  (`"my-crate"`) standing in for the identity `persist` would otherwise
+  have supplied (`trace_contents` builds a `String`, no I/O) — so the first
+  case also proves the `-`-to-`_` mapping in the `"validator"` field's own
+  text (`my_crate::…`), independent of `trace_file_name`'s copy of the same
+  mapping. The second asserts the `"claims"` array's own order; the third
+  carries a findings string with a newline, a tab, a quote and a backslash
+  together and asserts the exact escaped JSON substring; the fourth, over a
+  two-span trace, asserts the count and order of `"spans"` entries **and**
+  the document's own shape: the two entries joined by a literal `,\n`
+  between the first's closing `}` and the second's opening `{` (Format,
+  above), and both the `"spans"` array and the document itself closing with
+  no trailing comma after the last entry — a substring check alone would
+  have passed a document with a stray comma or a missing separator, since
+  it never reads the whole string.
+- `an_emitted_span_names_its_own_index_and_its_parent` — `trace_span_json`
+  over three spans, `[root, root, child-of-0]`: two root spans created
+  first, then a third `under` the *first* of them, so creation order and
+  tree order diverge (span 0's own child is span 2, not span 1). Catches an
+  index assigned by tree position rather than by creation order. Asserts
+  all three spans' own index and parent by substring, in creation order:
+  the two roots' indices with a `null` parent, the child's index with the
+  first root's own index as its parent. Covers both
+  `AnEmittedSpanNamesItsOwnIndexAndItsParent` and
+  `ARootSpansEmittedEntryLeavesTheParentNull`.
+- `an_emitted_span_carries_its_name_file_line_claims_and_outcome` —
+  `trace_span_json` over a span given a fixed file/line through a new `at`
+  test-support modifier, its file written Windows-style, `src\auth.rs`,
+  expecting the JSON substring `src\\auth.rs` — the one case where `escape`
+  reaches a value carrying its own literal backslash rather than one
+  `escape` itself introduces — citing two claims (the `"claims"` array's own
+  two-entry case) and carrying two recorded fields through the existing
+  `carrying` modifier — one of them a value with an embedded quote, so
+  `escape`'s own reach into a span's recorded value is asserted here too,
+  not only on a bare string passed to `escape` directly — asserted as one
+  exact JSON object, `` closed(span, "Ok(\"alice\")") `` rather than left to
+  unwind, expecting the JSON substring `"Ok(\"alice\")"` for `"outcome"` —
+  the same hand-written `Ok(<value>)` convention `closed_ok`'s own fixture
+  already uses (`"Ok(Account)"`, mod.rs:1377), given an embedded quote here
+  so a closed outcome carrying one is asserted too, not only a `null` one;
+  the two fields prove
+  `AnEmittedSpanCarriesItsFieldsJoinedAtTheSeparator`'s own join in the same
+  assertion, rather than a case of its own that could pass with one field
+  and no join at all.
+- `an_emitted_field_with_no_special_character_is_unchanged` — `escape`
+  called on a plain string and, separately, on a single space (`U+0020`
+  exactly): the boundary case, since a body written with `<=` instead of
+  `<` would escape a space too and this is the one assertion that would
+  catch it. A third assertion, `escape("\u{7f}\u{85}") == "\u{7f}\u{85}"`:
+  DEL (`U+007F`) and a C1 control (`U+0085`) both pass through unchanged,
+  since only a character below `U+0020` is escaped — the assertion an
+  `is_control()`-based body would fail, `char::is_control()` answering
+  `true` for both.
+- `an_emitted_field_escapes_a_special_character` — `escape` called on a
+  string carrying a quote, a backslash and a character below `U+0020`
+  together, asserted as one exact string.
+- `a_recorded_span_carries_the_file_and_line_it_was_opened_with` — **one**
+  validator function holding two cases through real `tracing`, alongside
+  `Capture`'s other cases (not a pair of functions — see the count above).
+  The positive: a `span!` macro invocation whose own `file!()`/`line!()` are
+  known at the call site (`line!() + 2`, the invocation two lines below
+  where `expected_line` is bound), asserted against the recorded span's
+  `file`/`line`. The negative, for
+  `ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero`: `Capture`'s
+  own `new_span` called directly with an `Attributes` built from
+  `LID_META` — the interest case's own fixture, whose file and line are
+  both `None` — rather than through a `span!` macro, which always
+  supplies both; asserting the recorded span's `file` is empty and its
+  `line` is `0`. Both cases are red against Phase 3's placeholder
+  (`"unset"`/`u32::MAX`, which matches neither the real call-site values
+  nor the empty-and-zero ones), not by a panic.
+
+Measured directly, in a throwaway worktree carrying this whole design: all
+thirteen cases compile and pass against the implementation below. Run
+against Phase 3's skeleton — all six new leaves reverted to a literal
+`todo!()` body, including `persist` itself, and `Capture::new_span`'s two
+placeholder fields set to `file: String::from("unset"), line: u32::MAX` —
+every case that calls one of the six `todo!()`'d leaves, directly or
+through `persist`'s own call, panics; `report`'s own five existing cases
+are unaffected, since `report`'s body stays unrewritten through Phase 5;
+and the two `a_recorded_span_carries_the_file_and_line_it_was_opened_with`
+cases fail their assertions against the placeholder value rather than
+panicking, for both the file/line-present claim and the empty-and-zero
+one. All thirteen are red, for the reason "no red set can express" is
+answered above.
+
+### Phase 7: leaves
+
+One seat, one run: the six `todo!()` leaves are implemented to the bodies
+"The design" and "Format" show; `Capture::new_span`'s two placeholders are
+replaced with `metadata.file().unwrap_or_default().to_string()` and
+`metadata.line().unwrap_or_default()`; and `report` gains its one new
+statement, calling `persist` with the three inline reads shown above before
+answering `text` unchanged. All three land together, the same reasoning the
+no-object amendment's own Phase 7 gives: the dispatch cannot be proven
+without the leaves it calls, and `new_span`'s two new claims cannot go
+green while `report`'s own claims would panic against a half-wired capture.
+**This phase also updates `report`'s own doc comment** to describe the
+persist call, since no phase after this document's own Phase 1 edits
+`lld.md` again and the doc comment is code, not this file.
+
+Every measurement below was run in a throwaway `git worktree add` off this
+branch, mirroring this design exactly, then discarded; each command and its
+answer are given so a reader can rerun either.
+
+**Tests.** `cargo test -q -p lid-rs --lib`: 151 passed, 0 failed, 1 ignored
+(the `#[ignore]`d `trace_document_is_fresh` regen helper), after one regen
+pass (`cargo test -q -p lid-rs --lib -- --ignored regen`) to settle the
+citation-line shift this amendment's own additions cause — the well-known
+"gate is red between Phases 3 and 5" / regen-window pattern, not a defect.
+
+**Clippy.** `cargo clippy -q --all-targets -- -D warnings`: exit 0, no
+output.
+
+**Doc.** `RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc -q --no-deps --document-private-items`:
+exit 0; every doc link this amendment
+adds resolves, including the two added to `spec.rs`'s own module doc above
+— `Span`'s own two field doc comments link
+`spec::ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero` module-
+qualified, since an unqualified `[`Name`]` from inside `validate::` does
+not resolve into its own `spec` submodule.
+
+**Conform.** `cargo run -q -p cargo-lid-rs -- conform`, filtered to lines
+beginning `lid_rs::validate::`: twelve finding lines over nine distinct
+claim names both before and after this amendment lands — diffed against
+the same command run on the unmodified branch tip, the two twelve-line
+sets agree line-for-line once both are sorted (conform's own line order is
+build-dependent, not a stable ordering to diff raw). `validate` stays at
+nine, per the Citations measurement above; this amendment adds no new
+finding and removes none.
+
+**Shape.** `cargo run -q -p cargo-lid-rs -- shape`, reading
+`lid-rs/docs/intent/shape.md`'s two summary tables: `validate`'s Findings
+row stays `| validate | warn | 7 |`, its own seven A/V lines (three Rule-A,
+four Rule-V) the same seven, sorted, as the unmodified branch tip's — none
+of this amendment's six new items appears in either list, so none is a
+Rule-A "routing as leaf" case, none trips Rule B (a public unpinned leaf),
+and none trips Rule V (a flow function with a denied parameter
+type, `write_trace`'s three `&str` parameters included, closed by
+measurement: `write_trace` is leaf, so Rule V never reaches it, and no
+signature change was needed). `validate`'s Pinned row rises from 12 to 13
+— `persist` alone, the one new `pub` item, `#[leaf]`-pinned.
+
+`report`'s own verdict was read directly through `lid_rs_shape::classify`,
+called from a temporary `#[test]` given a throwaway `[dev-dependencies]`
+edge onto `lid-rs-shape` (a dev-dependency cycle Cargo permits since it is
+never needed to build the library `lid-rs-shape` itself depends on; both
+edits reverted immediately after), since a normal dependency would be the
+cyclic one Deferred 3 already names: unchanged, `flow: false` and
+`first_failed: Some(1)` (F1), `marked_leaf: true` — the new `persist(...)`
+call is itself an admitted call form and does not flip `report` to flow.
+Every other item's own first-failed rule, measured the same way: `escape`
+F1 (a `for` loop is neither an admitted call nor F2's decision structure);
+`trace_file_name` F6 (its one statement is a bare `format!()`, outside this
+workspace's own `allow_macros = ["todo", "unimplemented"]`); `trace_contents`
+F6 (its own tail statement is a `format!()`, the same reason as
+`trace_file_name`); `write_trace` F3 (`std::fs::write`'s first argument is
+`Path::new(dir).join(trace_file_name(..))`, a method call taking a
+non-empty argument, which is outside F3's admitted accessor-chain form);
+`persist` F1 (the `if let` triple-`Some` dispatch is neither an admitted
+call nor, having no `else`, F2's two-way structure); `new_span` unchanged,
+F1. **`trace_span_json` measures F3, not F1**: its own body reads
+`span.parent`'s and `span.outcome`'s `Option`s through `.map_or(..)`, each
+a method call taking a non-empty argument (a closure), which is outside
+F3's admitted accessor-chain form the same way `write_trace`'s `.join(..)`
+call is — a different shape than a `match` bound by `let` would have given,
+and stated here as measured rather than assumed from the shape the
+function could as easily have taken.
+
+The span `#[implements]` opens for `Capture` and the site both need was
+measured the same way, calling `crate::graph::graph_orphans` — a function
+outside `validate`, since `Capture::enabled` excludes spans opened from
+inside this module itself — under `recorded(..)`: the recorded span's
+`file` and `line` are `"lid-rs/src/graph/mod.rs"` and `41`, the
+`#[implements]` attribute's own line on `graph_orphans`, not
+`lid-rs-macros/src/expand.rs`'s internal location inside `span_around`'s
+expansion. This is why `Span` gains `file`/`line` at all: K2's own reader
+and `lid-rs-site` (Deferred 3's own note above, and `trace/lld.md:322`)
+both need the call site a claim's implementer sits at, not the macro's.
+
+**Mutants — the real gate, not a hand-scoped `-F`.** `cargo run -q -p cargo-lid-rs -- mutants`
+(the project's own configured scope, `--in-diff`
+against `main` by default, which includes this amendment's own uncommitted
+changes): exit 0. Eighteen mutants across seven groups — six `Traced`
+groups (the validators of a cited function's own citations) and one
+`ModuleFallback` group (the validators of any claim implemented anywhere in
+`validate/mod.rs`, which is where an uncited function's own mutants are
+tried): seventeen caught, one unviable, **zero missed, in every group**.
+
+| Group | Plan | Mutants | Result |
+|---|---|---|---|
+| 0 | `Traced` — the two escape cases | 7 | 7 caught |
+| 1 | `Traced` — the twelve cases citing `persist` | 1 | 1 caught |
+| 2 | `Traced` — the two span-entry cases | 2 | 2 caught |
+| 3 | `Traced` — the one file-naming case | 1 | 1 caught |
+| 4 | `Traced` — the four file-content cases | 2 | 2 caught |
+| 5 | `Traced` — `report`'s own five existing cases | 2 | 2 caught |
+| 6 | `ModuleFallback` — every case in the module (uncited functions' own mutants try here) | 3 | 2 caught, 1 unviable |
+
+This amendment's own six new functions between them account for fifteen of
+the eighteen mutants (`report`'s own five existing cases in group 5 and
+`new_span`'s own whole-function replacement in group 6 are the other
+three, both pre-existing). `escape` alone gets seven (group 0): its own
+match arms and comparison-guard variants, not a single whole-function
+replacement. Each of its three siblings that returns a `String` —
+`trace_file_name`, `trace_span_json`, `trace_contents` — gets exactly two,
+the whole-function value replacement `cargo-mutants` tries on a
+`String`-returning leaf (`String::new()` and `"xyzzy".into()`). Each of its
+two siblings that returns `()` — `write_trace`, `persist` — gets exactly
+one, the same replacement tried on a unit-returning leaf:
+`7 + 2 + 2 + 2 + 1 + 1 = 15`. Every one of the fifteen is caught. The one unviable mutant is
+`` lid-rs/src/validate/mod.rs:316:9: replace <impl tracing::Subscriber for Capture>::new_span -> Id with Default::default() ``,
+in group 6 — `new_span`'s own whole-function replacement, unviable because
+`tracing::span::Id` carries no usable `Default`, the same family check 12
+already predicts elsewhere in this document for a non-`Default` return. It
+predates this amendment (`new_span` is not one of its new items) and
+surfaces here only because the `ModuleFallback` group covers the whole
+file. No mutant of `new_span`'s own two new claims is tried at all: the
+only mutant `cargo-mutants` generates for it is the whole-function
+replacement above, which is unviable regardless of which fields the
+function sets — the two claims are proven only by the failing-first tests
+above, the same limit check 12 already has elsewhere for a struct-literal
+field (`Tally`'s `as_array` ordering, unobserved for the same reason).
+
+### Not in this change
+
+- **`cargo-lid-rs`'s reader and join (K2).** Reading the files this
+  amendment writes and answering check 25 from their union is a separate
+  slice, reserved by Deferred 3's own narrowing above.
+- **The TOML-to-`LID_RS_CAPTURE` wiring.** README §7's `capture = "target/lid/traces"`
+  key is read by nothing yet — **not** a nested-key
+  reader gap: `cargo-lid-rs/src/phase/policy.rs:340`'s `min_inputs_env`
+  already reads `[workspace.metadata.lid_rs.runtime]`'s own flat
+  `min_inputs` key this same way and pairs it with `LID_RS_MIN_INPUTS`, so a
+  `capture_env` reading `capture` the same way and pairing it with
+  `LID_RS_CAPTURE` is a small, precedented addition, not a reader that
+  remains to be built. It is K2's to write, not this document's, because
+  `cargo-lid-rs` is in no path row of this slice.
+- **Clearing a stale trace between runs.** A rerun overwrites the same path
+  (`write_trace` calls `std::fs::write`, not append), but a validator that
+  stops being cited leaves its old file behind — clearing it is K2's.
+- **Recording real parameter and outcome values.** `Span`'s new `file`/`line`
+  fields are metadata, not the typed recording Deferred 10 still owes;
+  nothing here narrows that deferral.
+- **The `warn`-to-`deny` flip.** Deferred 8, unaffected.
+
+### Landing obligations
+
+HLD row 20's own "Not delivered" list (`hld.md:200`) names "trace
+persistence" — grepped, the only place either document uses that exact
+phrase. A main-session `docs:` commit after Phase 7 narrows it rather than
+removing it outright: **the writer lands here; the reader — the union and
+the join over these files into check 25 — is K2's**, so the row's own text
+becomes "check 25's reader (K2)" in place of "trace persistence", not
+silence implying both halves shipped. Check 25 itself stays listed, per
+Deferred 3's own narrowing above. README's §12 "Not built" paragraph
+(`README.md:1933-2030`) is unaffected — grepped for "persist" across README,
+the word appears nowhere in that paragraph, so no sentence there is made
+false by this gap closing. README §7's own `capture` key
+(`README.md:1250`) needed no edit before this amendment and needs none
+after: `LID_RS_CAPTURE` is a transport between two halves of the toolchain,
+the same reading burn-down 3.1 already gave `LID_RS_MIN_INPUTS` — a
+documented surface would be a key README does not yet read from anywhere,
+which is a different gap (Not in this change, above).
+
 ## Shape
 
 | Item | Role |
 |---|---|
 | `lid_rs::validate::SEPARATOR` | `'\u{1f}'` — the unit separator `lid.claims` joins on and `cited_claims` splits at. One spelling, reachable from the emission in the other crate, because two spellings are a silent empty join and the emission cannot see a `const` it does not name. |
-| `lid_rs::validate::report` | Work leaf: `report(&Trace, &[&str]) -> String` — the text `#[validates]` prints, empty when there is nothing to say. For each named claim it runs `unreached` and `wrong_outcome` and, at `LEVEL == Ramp::Warn`, renders the finding and the tree beneath it. **It is what makes the checks fed rather than merely built**, and it returns the text rather than printing it so that it is a leaf a test can read — the printing is one `eprintln!` in the expansion, where the I/O belongs. Missing from the first six phases: the Behaviour section required it from the first draft and no Shape row had it, which is the defect the emission cascade found. |
+| `lid_rs::validate::report` | Work leaf: `report(&Trace, &[&str]) -> String` — the text `#[validates]` prints, empty when there is nothing to say. For each named claim it runs `unreached` and `wrong_outcome` and, at `LEVEL == Ramp::Warn`, renders the finding and the tree beneath it. **It is what makes the checks fed rather than merely built**, and it returns the text rather than printing it so that it is a leaf a test can read — the printing is one `eprintln!` in the expansion, where the I/O belongs. Missing from the first six phases: the Behaviour section required it from the first draft and no Shape row had it, which is the defect the emission cascade found. **Since the 2026-09-26 (K1) amendment**, it also calls `persist` with the three identity reads inline, unconditionally, before answering its own text unchanged — a leaf calling a leaf, which does not change its own verdict (measured, K1's own Phase 7 below: `flow: false`, `first_failed: Some(1)`, unchanged from before the call was added). |
 | `lid_rs::validate::TARGET` | `"lid"` — the span target the emission writes and `Capture::enabled` filters on. Spelled once, because a crate that cannot see this constant must agree with it and a second spelling is a silently empty tree. |
 | `lid_rs::validate::SPAN_LEVEL` | `tracing::Level::DEBUG`, the level the emission opens spans at — README §7's own default (`level = "debug"`). A constant because the metadata table it belongs in cannot be read from this crate; Deferred 5. |
 | `lid_rs::validate::Ramp` | `Warn` or `Deny` — README §7's ramp as a type of this slice's own. **Not `tracing::Level`**, which has neither variant and whose values name a span's verbosity rather than a check's severity; the two stand one line apart in this module and a shared name would be read as a shared meaning. |
@@ -1552,13 +2583,13 @@ false are the Phase 7 seat's to fix, enumerated under "Phase 7: leaves" above.
 | `lid_rs::validate::MIN_INPUTS` | 16, README's own default (`README.md:906-907`) and what `min_inputs_from` answers when `LID_RS_MIN_INPUTS` is unset. No longer fixed for the same reason as `SPAN_LEVEL` — burn-down 3.1's amendment gives it a runtime route the other two constants still lack. |
 | `lid_rs::validate::min_inputs_from` | Work leaf and the amendment's whole decision: `min_inputs_from(Option<&str>) -> usize` — `None` answers `MIN_INPUTS`; `Some` of a non-negative decimal integer answers that number; `Some` of anything else panics naming `LID_RS_MIN_INPUTS` and the value. Pure and total over its input type, which is what lets Phase 5 test it without touching the process environment. |
 | `lid_rs::validate::min_inputs` | One line of wiring: `min_inputs_from(std::env::var("LID_RS_MIN_INPUTS").ok().as_deref())`. Carries no claim of its own, the reading `citing`, `depth` and `Returned::of` already have below — everything it could be asked belongs to `min_inputs_from`. |
-| `lid_rs::validate::Span` | One captured span as data: `name`, `parent` as an index into the `Trace`, `claims` split from `lid.claims`, `outcome` as `Option<String>` (absent means the body unwound), and the remaining `fields` as recorded. Parentage as an index rather than nesting, because a subscriber builds incrementally and a nested type cannot be. |
+| `lid_rs::validate::Span` | One captured span as data: `name`, `parent` as an index into the `Trace`, `claims` split from `lid.claims`, `outcome` as `Option<String>` (absent means the body unwound), the remaining `fields` as recorded, and, since the 2026-09-26 (K1) amendment below, `file` and `line` from the span's own `tracing::Metadata` — the cited function's own file and the line of its `#[implements]` attribute for a span that attribute opens (measured, K1's own Phase 7), or a hand-written `tracing::span!`'s own call site; empty and zero for a span whose own metadata carries neither, which `Capture`'s filter admits (`LID_META`, Phase 3 below). Parentage as an index rather than nesting, because a subscriber builds incrementally and a nested type cannot be. |
 | `lid_rs::validate::Trace` | A validator's whole tree, in creation order. The argument every check takes and the value the renderer prints. |
 | `lid_rs::validate::Capture` | The `tracing::Subscriber` implementation, and the only item in the slice that touches `tracing`'s API. Interior mutability behind a `Mutex`, because `Subscriber`'s methods take `&self` and `captured` must read the tree back out after the dispatcher is dropped. |
 | `lid_rs::validate::Recording` | The capture's state while it is installed: the spans so far and the stack of entered ones. Private, and the only part of the capture that is not a published promise — `captured` reads the spans back out as a `Trace` and nothing outside the module names the stack. |
 | `Capture::enabled` | The filter, and it refuses two things. Every target that is not `TARGET`, so an application's own spans never enter a validator's tree; and **every callsite inside this module**, so the capture does not observe itself. The second is not a workaround: `Capture::new_span` calls `Fields::take` and `cited_claims`, whose own `#[implements]` spans re-enter the subscriber and recurse without bound — measured, as `new_span → take → cited_claims → enabled → new_span`. `tracing`'s own guard covers a span opened *directly* inside a callback and not one opened by a function that callback calls. The observer is not part of what it observes. |
 | `Capture::register_callsite` | Returns `Interest::sometimes()` explicitly rather than letting the default derive it from `enabled`. **It carries no `#[implements]`, and it is the only item of the slice that cannot.** `tracing` calls this method while it holds the global callsite registry's lock, so the span a citation would open needs that same lock to register its own callsite and the run stops — measured twice: the workspace suite finishes in seconds single-threaded and never finishes in parallel. Its one claim is cited by containment with `implements_module!`, as the registry slice's enumeration claim is. Check 12 still reaches the body through the validator, so only the per-item citation is traded. |
-| `Capture::new_span` | Records the span: its metadata's name, the parent from the capture's own enter-stack, and the fields at creation through a `Visit` implementation. |
+| `Capture::new_span` | Records the span: its metadata's name, the parent from the capture's own enter-stack, the fields at creation through a `Visit` implementation, and, since the 2026-09-26 (K1) amendment below, its metadata's `file` and `line` directly. |
 | `lid_rs::validate::Fields` | The `tracing::field::Visit` implementation `new_span` and `record` both feed. It is the only place a `tracing` field value becomes a `String`, so it is where the `Debug`-versus-`str` distinction is decided once instead of at two call sites. `record_str` takes a string as it stands and `record_debug` renders everything else, both through `take`; a case over the fields a span carries has to pass one of each or it exercises only one of the two. Named in the document's prose from the first draft and given no row until Phase 3 warned that Phase 4 would invent it. |
 | `Fields::take` | Where one recorded field lands, and the only place the wire contract's three destinations are spelled: `lid.claims` to the split, `lid.outcome` to `Span::outcome`, every other field to `Span::fields` under the name it was recorded with. **Three destinations are three decisions and each is a claim** — Phase 4 reported that only two of them had one, and that the routing of `lid.outcome` was a branch nobody had written down. |
 | `Fields::record_debug`, `Fields::record_str` | The two arms `tracing` routes a field value between, both feeding `take`. Separate because a `Debug` rendering of a string quotes it, and `lid.claims` through that arm would split into a first claim carrying a quote and a last one carrying another. Neither is cited: the destination is `take`'s claim and the rendering is `tracing`'s dispatch, not a decision of this slice. Check 12 found that every field case passed a `&str`, so one of the two was never run. |
@@ -1580,7 +2611,7 @@ false are the Phase 7 seat's to fix, enumerated under "Phase 7: leaves" above.
 | `lid_rs::validate::state_driven` | Check 24's state-driven rule: at least two distinct `lid.state` values across the citing spans — a transition actually occurred. Needs no expected value, which is why every rule takes `&SpecMeta` rather than a pre-extracted string. |
 | `lid_rs::validate::ubiquitous` | Check 24's ubiquitous rule, the conjunction of the three below. A leaf that calls leaves and makes no decision: README writes the row as one sentence, but a count, a distinctness and an absence of panics are independently falsifiable and one leaf holding all three is two free mutants. It is `enough_spans`'s one caller, passing `min_inputs()` rather than letting `enough_spans` read a constant itself; `ubiquitous` gains no claim over the value it hands along, since which minimum applies is not a decision it makes. |
 | `lid_rs::validate::enough_spans` | At least `minimum` citing spans: `enough_spans(trace: &Trace, spec: &SpecMeta, minimum: usize) -> bool` — a third parameter appended last, the existing two kept in their spelling and order. Its caller `ubiquitous` (`mod.rs:510`) passes `min_inputs()`; the test module's five call sites (`mod.rs:1511-1515`) carry the argument too, some `MIN_INPUTS` and some a non-default minimum. Its two claims are restated over *the minimum it is given* rather than "the configured minimum" — naming a configured value while the signature stayed a constant-reading `enough_spans()` is this workspace's own known trap, a reworded claim whose fixture never varies the changed dimension, satisfiable by a Phase 6 that wires nothing. Phase 5's validators exercise a non-default minimum (3, say: three citing spans satisfies, two does not) as well as `MIN_INPUTS`, which is what makes the parameter — not just the wording — the fix. |
-| `lid_rs::validate::distinct_inputs` | The citing spans' `lid.noun.*` fields are distinct. Cannot be satisfied by a real trace until a `Traceable` recording method exists (Deferred 7), which is why the ramp arrives at `warn`. |
+| `lid_rs::validate::distinct_inputs` | The citing spans' `lid.noun.*` fields are distinct. Cannot be satisfied by a real trace until a span records a parameter's value (the parameter bound on `#[implements]`) — **since the 2026-09-26 (recording) amendment**, not for want of a `Traceable` recording method, which now exists and is additive, but because nothing calls it from a span yet (Deferred 7) — which is why the ramp arrives at `warn`. |
 | `lid_rs::validate::no_panics` | No citing span unwound — which is to say, every one of them recorded a `lid.outcome`. The one inference in the wire contract, and the one thing Phase 3 confirms against the real emission. |
 | `lid_rs::validate::render` | Work leaf: `render(&Trace, &[&SpecMeta]) -> String`. The tree as this slice can print it: box-drawing, the claim beside the span that cites it, the outcome, and the `✓ promised` mark. **It takes the claims as well as the trace**, because the mark means "`wrong_outcome` carries no finding for this claim" and nothing in a `Trace` alone says that — the first draft of this row named no inputs at all, and Phase 2 reported that two of its claims had no implementer under the reading that omitted them. The test's output *is* the requirements it exercised, so this is a deliverable and not a debugging aid. The `[flow]` marker and `[redacted]` fields are Deferred 6. |
 | `lid_rs::validate::line` | One span's line: its name, then each claim it cites with `mark`'s verdict beside it, then its outcome, indented by `depth`. Three of the renderer's claims are here, because a line is where they are visible. |
@@ -1598,6 +2629,14 @@ false are the Phase 7 seat's to fix, enumerated under "Phase 7: leaves" above.
 | `FixtureCallsite`, `LID_CALLSITE`, `LID_META`, `APP_CALLSITE`, `APP_META` | Test support: a `Callsite` and two `&'static Metadata<'static>` values, one at `TARGET` and one not. `register_callsite` takes a `'static` metadata that no `span!` macro hands a caller and no borrow of a local can be, so its two cases need callsites declared beside them — still `tracing`'s own types, and still not a mock. |
 | `event_driven_traces`, `unwanted_traces`, `optional_traces`, `state_driven_traces`, `ubiquitous_spans`, `ubiquitous_traces` | Test support: one satisfied and one unsatisfied trace per rule, built once and read by both the rule's own case and the dispatch's. The dispatch's five negative cases and its one all-satisfied case share these, which is what stops a rule and the arm that calls it from being tested against different trees. Reused unchanged by the 2026-09-25 no-object amendment's has-object cases. |
 | `EVENT_DRIVEN_NO_OBJECT`, `UNWANTED_NO_OBJECT` | Test support, added by the 2026-09-25 amendment: one fixture per pattern with an empty object, each its own claim name, for the cases that exercise `event_driven` and `unwanted`'s no-object arm through `any_returned`. |
+| `lid_rs::validate::escape` | Added by the 2026-09-26 (K1) amendment below. Work leaf, private: one field value with a `"`, a `\` or a character below `U+0020` replaced by its own JSON escape, everything else unchanged. Cited by containment on the two claims about it, whose actor is `persist` — the same reading `closed_ok`/`closed_err` already established, since a private item cannot be a claim's own doc-linked actor. Measured first-failed rule: F1 — its `for` loop is neither an admitted call nor F2's decision structure; leaf regardless. |
+| `lid_rs::validate::trace_file_name` | Added by the 2026-09-26 (K1) amendment below. The file one validator's trace is written to, private and **uncited**: citing it on `PersistEmitsAFileNamedForTheCrateAndValidator` (measured directly) fails `cargo lid-rs conform`, naming `` lid_rs::validate::trace_file_name's return type matches none of the verb's templates `` — a `String`-returning fn in front of check 19's S1 reading of the `emit` verb's templates, which denies it — the claim is `persist`'s and `write_trace`'s to carry instead. Measured first-failed rule: F6 — its one statement is a bare `format!()`, outside this workspace's own `allow_macros = ["todo", "unimplemented"]`; leaf regardless. |
+| `lid_rs::validate::trace_span_json` | Added by the 2026-09-26 (K1) amendment below. Work leaf, private: one span's own JSON object — its index, its parent's, its name, file, line, claims and outcome, and its fields joined at `SEPARATOR`, escaped. Cited by containment on the four claims about a span's own entry. Measured first-failed rule: F3 — its own body reads `span.parent` and `span.outcome`, each an `Option`, through `.map_or(..)`, a method call taking a non-empty argument (a closure), which is outside F3's admitted accessor-chain form; leaf regardless. |
+| `lid_rs::validate::trace_contents` | Added by the 2026-09-26 (K1) amendment below. Work leaf, private: the whole content of one validator's trace file — its own name, its claims, its findings, then one `trace_span_json` entry per span. Cited by containment on the four claims about the emitted file as a whole. Measured first-failed rule: F6 — its own tail statement is a bare `format!()`, the same reason as `trace_file_name`; leaf regardless. |
+| `lid_rs::validate::write_trace` | Added by the 2026-09-26 (K1) amendment below. Work leaf, private: writes `trace_contents`'s answer to `trace_file_name`'s path under `dir`, creating `dir` first and swallowing an I/O error either step raises — a validator's own assertions are the reason its run fails, not a capture directory this module could not create. Carries `PersistEmitsAFileNamedForTheCrateAndValidator`, the one claim a mutation inside it can falsify. Measured first-failed rule: F3 — `std::fs::write`'s first argument, `Path::new(dir).join(trace_file_name(..))`, is a method call taking a non-empty argument, outside F3's admitted accessor-chain form; leaf regardless. **Measured directly against two rewritten fixtures**: hoisting only `trace_file_name(..)`'s result to its own `let` first, ahead of `.join(..)`, still measures leaf under F3 (`.join`'s own argument is never empty, whatever it names); hoisting *both* nested calls to their own `let` bindings first — `trace_file_name(..)`'s result bound before `.join(..)` is written, and `trace_contents(..)`'s result bound before `std::fs::write`'s second argument is written, so no statement's own top-level call takes a nested call as an argument — flips the verdict to flow (`flow: true, first_failed: None`). A flow `write_trace` would trip Rule V immediately on its three `&str` parameters (`dir`, `crate_name`, `validator`), each a name the rule's own deny clause names (`violations.rs:222-225`). The nesting is load-bearing, not stylistic. |
+| `lid_rs::validate::persist` | Added by the 2026-09-26 (K1) amendment below. Work leaf, `pub`, `#[leaf]`: what `report` hands its own answer to — a file named for the crate and the validator under `dir`, once all three plain-value parameters are given; nothing when any one is absent. Carries all fourteen claims naming it as their own actor (measured against check 20's S2-op reading: the actor a claim names must itself cite that claim, the same requirement `event_driven` already satisfies for `closed_ok`'s pair), redundantly with the private leaves that carry them too. Measured first-failed rule: F1 — the `if let` triple-`Some` dispatch is neither an admitted call nor, having no `else`, F2's two-way structure; leaf, and `pub` puts it in front of rule B, answered by the pin. No wiring function sits above it: the three reads are argument expressions inside `report`'s own call (Decisions, above). |
+| `at` | Test support, added by the 2026-09-26 (K1) amendment: the same span, its `file`/`line` overridden rather than left at `span()`'s own placeholders — the modifier the one case through `trace_span_json` needs to assert an exact file/line pair without opening a real `tracing::span!`. |
+| `scratch_dir` | Test support, added by the 2026-09-26 (K1) amendment: a directory under the OS temp dir, unique to this process and a `tag` string, removed if it already exists and not created — every filesystem-touching case takes its own `tag`, so no two cases share a path. |
 
 Every item above is a type, a const, a dispatch, one conjunction, or one leaf.
 Through Phase 5 of the 2026-09-25 amendment, `wrong_outcome` is still the one

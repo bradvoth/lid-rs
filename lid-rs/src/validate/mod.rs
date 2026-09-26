@@ -135,6 +135,15 @@ pub struct Span {
     /// Every other field the span carried — `lid.noun.<n>`, `lid.feature`,
     /// `lid.state` — as name and value, in the order they were recorded.
     pub fields: Vec<(String, String)>,
+    /// The file the callsite's own metadata named — the cited function's
+    /// own file for a span `#[implements]` opens (measured below), or a
+    /// hand-written `tracing::span!`'s own call site. Empty where the
+    /// callsite's own metadata carries no file:
+    /// [`spec::ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero`].
+    pub file: String,
+    /// The line the callsite's own metadata named, alongside `file`. Zero
+    /// for the same case.
+    pub line: u32,
 }
 
 /// A validator's whole span tree, in creation order.
@@ -277,11 +286,13 @@ impl tracing::Subscriber for Capture {
         Interest::sometimes()
     }
 
-    /// Records the span: its metadata's name, its parent from the enter-stack,
-    /// and the fields it was opened with, through [`Fields`].
+    /// Records the span: its metadata's name, file and line, its parent from
+    /// the enter-stack, and the fields it was opened with, through [`Fields`].
     ///
-    /// What it answers for is the name it reads, the parent it takes from the
-    /// innermost entry of the enter-stack — none, where nothing is entered —
+    /// What it answers for is the name, file and line it reads (an empty file
+    /// and line zero where the metadata names neither), the parent it takes
+    /// from the innermost entry of the enter-stack — none, where nothing is
+    /// entered —
     /// the position it appends the span at, which is what makes the trace the
     /// order its spans were opened in, and that the attributes are handed to a
     /// [`Fields`] at all. Where each of those fields then lands is [`Fields`]'s
@@ -300,6 +311,8 @@ impl tracing::Subscriber for Capture {
         spec::ASpanOpenedWithNoSpanEnteredHasNoParent,
         spec::ASpanOpenedAfterAnExitTakesTheEnclosingParent,
         spec::TheCapturedTraceIsInTheOrderItsSpansWereOpened,
+        spec::ARecordedSpanCarriesTheFileAndLineItWasOpenedWith,
+        spec::ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero,
     )]
     fn new_span(&self, attrs: &Attributes<'_>) -> Id {
         let mut recording = self.state.lock().expect("the recording");
@@ -309,6 +322,8 @@ impl tracing::Subscriber for Capture {
             claims: Vec::new(),
             outcome: None,
             fields: Vec::new(),
+            file: attrs.metadata().file().unwrap_or_default().to_string(),
+            line: attrs.metadata().line().unwrap_or_default(),
         };
         attrs.record(&mut Fields { span: &mut span });
         recording.spans.push(span);
@@ -796,7 +811,17 @@ fn finding(trace: &Trace, spec: &SpecMeta) -> &'static str {
 ///
 /// Empty when there is nothing to say, which is the ordinary case. It answers
 /// the text rather than printing it, so that a validator can read it; the one
-/// `eprintln!` is in `#[validates]`'s expansion, where the I/O belongs.
+/// `eprintln!` is in `#[validates]`'s expansion, where the printing belongs.
+///
+/// Before answering, it hands the same text, the trace and the claims to
+/// [`persist`], unconditionally, with the three pieces of identity `persist`
+/// needs read inline as the call's own arguments: the capture directory from
+/// `LID_RS_CAPTURE`, the crate under test from `CARGO_PKG_NAME`, and the
+/// validator from the running thread's name, which libtest sets to the test's
+/// own path. Whether a file is written is `persist`'s decision, not this
+/// function's. `LID_RS_CAPTURE` is `cargo-lid-rs`'s to set, on the test process
+/// it spawns, so a plain `cargo test` writes nothing — and the text answered is
+/// the same either way.
 ///
 /// A name that [`SPECS`](crate::SPECS) does not register is passed over in
 /// silence. The names arrive from an expansion in another crate, and a stale
@@ -820,7 +845,173 @@ pub fn report(trace: &Trace, claims: &[&str]) -> String {
         .map(|spec| format!("{}: {}", finding(trace, spec), spec.name))
         .chain(found.first().map(|_| render(trace, &found)))
         .collect();
-    lines.join("\n")
+    let text = lines.join("\n");
+    persist(
+        std::env::var("LID_RS_CAPTURE").ok().as_deref(),
+        std::env::var("CARGO_PKG_NAME").ok().as_deref(),
+        std::thread::current().name(),
+        claims,
+        &text,
+        trace,
+    );
+    text
+}
+
+/// One field value with a `"`, a `\` or a character below `U+0020` escaped —
+/// the quote and the backslash as their own two-character escape, any other
+/// such character as `\u00XX`. JSON's own escaping rules, hand-written
+/// (tenet 3): three rules plus the default, no `serde`.
+#[implements(
+    spec::AnEmittedFieldWithNoSpecialCharacterIsUnchanged,
+    spec::AnEmittedFieldEscapesASpecialCharacter,
+)]
+fn escape(value: &str) -> String {
+    let mut out = String::new();
+    for c in value.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if c < '\u{20}' => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The file one validator's trace is written to, flat under the capture
+/// directory: the crate name with `-` mapped to `_`, then `::`, then the
+/// validator name — the same crate-qualified path the registry records for
+/// a validation edge, e.g. `lid_rs::validate::tests::some_case` — suffixed
+/// `.json`.
+fn trace_file_name(crate_name: &str, validator: &str) -> String {
+    format!("{}::{validator}.json", crate_name.replace('-', "_"))
+}
+
+/// One span's own JSON object: its index, its parent's (`null` for a root
+/// span), its name, file and line, the claims it cites, its outcome
+/// (`null` for a span that unwound) and its recorded fields joined at
+/// `SEPARATOR`, every text value escaped.
+#[implements(
+    spec::AnEmittedSpanNamesItsOwnIndexAndItsParent,
+    spec::ARootSpansEmittedEntryLeavesTheParentNull,
+    spec::AnEmittedSpanCarriesItsNameFileLineClaimsAndOutcome,
+    spec::AnEmittedSpanCarriesItsFieldsJoinedAtTheSeparator,
+)]
+fn trace_span_json(index: usize, span: &Span) -> String {
+    let parent = span.parent.map_or(String::from("null"), |parent| parent.to_string());
+    let outcome =
+        span.outcome.as_ref().map_or(String::from("null"), |outcome| format!("\"{}\"", escape(outcome)));
+    let quoted: Vec<String> = span.claims.iter().map(|claim| format!("\"{}\"", escape(claim))).collect();
+    let pairs: Vec<String> = span.fields.iter().map(|(name, value)| format!("{name}={value}")).collect();
+    format!(
+        r#"    {{
+      "index": {index},
+      "parent": {parent},
+      "name": "{name}",
+      "file": "{file}",
+      "line": {line},
+      "claims": [{claims}],
+      "outcome": {outcome},
+      "fields": "{fields}"
+    }}"#,
+        name = escape(&span.name),
+        file = escape(&span.file),
+        line = span.line,
+        claims = quoted.join(", "),
+        fields = escape(&pairs.join(&SEPARATOR.to_string())),
+    )
+}
+
+/// The whole content of one validator's trace file: its own crate-qualified
+/// name, the claims it cites, the findings it produced, and one entry per
+/// span, in the trace's own creation order.
+#[implements(
+    spec::TheEmittedFileNamesTheValidator,
+    spec::TheEmittedFileCarriesEveryCitedClaim,
+    spec::TheEmittedFileCarriesTheFindings,
+    spec::TheEmittedFileCarriesOneEntryPerSpan,
+)]
+fn trace_contents(
+    crate_name: &str,
+    validator: &str,
+    claims: &[&str],
+    findings: &str,
+    trace: &Trace,
+) -> String {
+    let quoted: Vec<String> = claims.iter().map(|claim| format!("\"{}\"", escape(claim))).collect();
+    let entries: Vec<String> =
+        trace.spans.iter().enumerate().map(|(index, span)| trace_span_json(index, span)).collect();
+    format!(
+        r#"{{
+  "validator": "{qualified}",
+  "claims": [{claims}],
+  "findings": "{findings}",
+  "spans": [
+{spans}
+  ]
+}}"#,
+        qualified = escape(&format!("{}::{validator}", crate_name.replace('-', "_"))),
+        claims = quoted.join(", "),
+        findings = escape(findings),
+        spans = entries.join(",\n"),
+    )
+}
+
+/// Writes `trace_contents`'s answer to `trace_file_name`'s path under
+/// `dir`, creating `dir` first and swallowing an I/O error either step
+/// raises — a validator's own assertions are the reason its run fails, not
+/// a capture directory this module could not create.
+///
+/// `trace_file_name(..)` is nested directly inside the `.join(..)` it
+/// feeds, never bound to a local first: that is load-bearing, not
+/// stylistic (Shape, below).
+#[implements(spec::PersistEmitsAFileNamedForTheCrateAndValidator)]
+fn write_trace(
+    dir: &str,
+    crate_name: &str,
+    validator: &str,
+    claims: &[&str],
+    findings: &str,
+    trace: &Trace,
+) {
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(
+        std::path::Path::new(dir).join(trace_file_name(crate_name, validator)),
+        trace_contents(crate_name, validator, claims, findings, trace),
+    );
+}
+
+/// What `report` hands its own answer to: a file under `dir`, named for
+/// `crate_name` and `validator`, once all three are given; nothing when any
+/// one is absent.
+#[implements(
+    spec::PersistEmitsNothingWithoutACaptureDirectory,
+    spec::PersistEmitsNothingWithoutACrateName,
+    spec::PersistEmitsNothingWithoutAValidatorName,
+    spec::PersistEmitsAFileNamedForTheCrateAndValidator,
+    spec::TheEmittedFileNamesTheValidator,
+    spec::TheEmittedFileCarriesEveryCitedClaim,
+    spec::TheEmittedFileCarriesTheFindings,
+    spec::TheEmittedFileCarriesOneEntryPerSpan,
+    spec::AnEmittedSpanNamesItsOwnIndexAndItsParent,
+    spec::ARootSpansEmittedEntryLeavesTheParentNull,
+    spec::AnEmittedSpanCarriesItsNameFileLineClaimsAndOutcome,
+    spec::AnEmittedSpanCarriesItsFieldsJoinedAtTheSeparator,
+    spec::AnEmittedFieldWithNoSpecialCharacterIsUnchanged,
+    spec::AnEmittedFieldEscapesASpecialCharacter,
+)]
+#[leaf]
+pub fn persist(
+    dir: Option<&str>,
+    crate_name: Option<&str>,
+    validator: Option<&str>,
+    claims: &[&str],
+    findings: &str,
+    trace: &Trace,
+) {
+    if let (Some(dir), Some(crate_name), Some(validator)) = (dir, crate_name, validator) {
+        write_trace(dir, crate_name, validator, claims, findings, trace);
+    }
 }
 
 #[cfg(test)]
@@ -882,19 +1073,30 @@ mod tests {
     //! exact assertion cannot leave them open: the parts of a line are separated
     //! by two spaces, and the answer carries no trailing newline — the line above
     //! the tree and the one below it are `#[validates]`'s to print.
+    //!
+    //! **[`persist`]'s cases never read the process.** `report` hands it the
+    //! capture directory, the crate under test and the running thread's name;
+    //! every case here passes those as plain values instead, never
+    //! `LID_RS_CAPTURE`, `CARGO_PKG_NAME` or a thread it named, so no case races
+    //! another over the environment. Each case that touches the filesystem takes
+    //! its own [`scratch_dir`], and every file name and every piece of JSON a
+    //! case expects is written out as a literal rather than asked of the
+    //! function under test.
 
     use super::{
         Capture, MIN_INPUTS, Returned, SPAN_LEVEL, Span, TARGET, Trace, any_returned, captured,
-        cited_claims, distinct_inputs, enough_spans, event_driven, min_inputs_from, no_panics,
-        optional, render, spec, report, state_driven, ubiquitous, unreached, unwanted,
-        wrong_outcome,
+        cited_claims, distinct_inputs, enough_spans, escape, event_driven, min_inputs_from,
+        no_panics, optional, persist, render, spec, report, state_driven, trace_contents,
+        trace_span_json, ubiquitous, unreached, unwanted, wrong_outcome,
     };
     use crate::claim::{ClaimMeta, Language, Pattern};
     use crate::registry::SpecMeta;
     use lid_rs::validates;
+    use std::path::{Path, PathBuf};
     use tracing::callsite::{Callsite, Identifier};
     use tracing::field::{Empty, FieldSet};
     use tracing::metadata::Kind;
+    use tracing::span::Attributes;
     use tracing::subscriber::Interest;
     use tracing::{Metadata, Subscriber};
 
@@ -970,6 +1172,8 @@ mod tests {
             claims: claims.iter().map(|claim| (*claim).to_string()).collect(),
             outcome: None,
             fields: Vec::new(),
+            file: String::new(),
+            line: 0,
         }
     }
 
@@ -987,6 +1191,13 @@ mod tests {
     /// The same span, opened while the span at `parent` was entered.
     fn under(span: Span, parent: usize) -> Span {
         Span { parent: Some(parent), ..span }
+    }
+
+    /// The same span, opened at `file` and `line` rather than at [`span`]'s
+    /// empty-and-zero placeholders — for the one case that asserts an exact
+    /// file and line without opening a real `tracing::span!`.
+    fn at(span: Span, file: &str, line: u32) -> Span {
+        Span { file: file.to_string(), line, ..span }
     }
 
     /// The trace of those spans, in the order they were opened.
@@ -1113,6 +1324,39 @@ mod tests {
             let _span = tracing::span!(target: TARGET, SPAN_LEVEL, "authenticate");
         });
         assert_eq!(names(&spans), ["authenticate"]);
+    }
+
+    /// A recorded span carries the file and line its callsite's metadata
+    /// named, and an empty file and line `0` where that metadata names
+    /// neither — one case per direction of the one fallback.
+    ///
+    /// The first opens a real `span!` two lines below where `expected_line`
+    /// is bound, so the call site's own `file!()` and `line!()` are the answer.
+    /// The second cannot go through `span!`, whose expansion always supplies
+    /// both: it hands [`Capture`]'s `new_span` an [`Attributes`] over
+    /// [`LID_META`], whose file and line are `None`, with the empty value set
+    /// `span!` itself builds for a span with no fields. The filter admits that
+    /// metadata, which is what makes the empty-and-zero arm one a recorded span
+    /// can really reach rather than a branch no span takes.
+    #[test]
+    #[validates(
+        spec::ARecordedSpanCarriesTheFileAndLineItWasOpenedWith,
+        spec::ASpanOpenedWithNoFileOrLineRecordsAnEmptyFileAndLineZero,
+    )]
+    fn a_recorded_span_carries_the_file_and_line_it_was_opened_with() {
+        let expected_line = line!() + 2;
+        let spans = recorded(|| {
+            let _span = tracing::span!(target: TARGET, SPAN_LEVEL, "authenticate");
+        });
+        assert_eq!((spans[0].file.as_str(), spans[0].line), (file!(), expected_line), "span! site");
+
+        let capture = Capture::default();
+        assert!(capture.enabled(&LID_META), "the filter admits metadata naming no file or line");
+        let values = LID_META.fields().value_set_all(&[]);
+        let _id = capture.new_span(&Attributes::new(&LID_META, &values));
+        let recording = capture.state.lock().expect("the recording");
+        let unnamed = &recording.spans[0];
+        assert_eq!((unnamed.file.as_str(), unnamed.line), ("", 0), "LID_META names neither");
     }
 
     /// The fields a span was opened with reach it under the names they were
@@ -1884,6 +2128,344 @@ mod tests {
         assert!(
             spans.is_empty(),
             "the capture does not observe itself, but recorded {spans:?}"
+        );
+    }
+
+    // ---- `persist`: whether a validator's trace is written, and what it holds -
+
+    /// A directory under the OS temp dir, unique to this process and to `tag`,
+    /// removed if a previous run left it and not created.
+    ///
+    /// Every case that touches the filesystem takes its own `tag`, so a case
+    /// asserting a file's absence never shares a path with one asserting its
+    /// presence — and leaving the directory absent is what lets the presence
+    /// case see `persist` create it.
+    fn scratch_dir(tag: &str) -> PathBuf {
+        let unique = format!("lid-rs-validate-{}-{tag}", std::process::id());
+        let dir = std::env::temp_dir().join(unique);
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    /// Given no capture directory, `persist` writes nothing — neither at
+    /// README §7's default, `target/lid/traces` under the test's own working
+    /// directory, nor in that working directory itself.
+    ///
+    /// Those are the two places this case can look, having no directory of
+    /// its own to check: the first is where a body that fell back to the
+    /// default instead of doing nothing would write, and the second where one
+    /// that joined the file name onto an empty directory would — a fallback
+    /// the default-path assertion alone would pass. Any file an earlier run
+    /// left at either is removed before the call, and the validator name is
+    /// this case's own, so no other case's file can satisfy the absence.
+    #[test]
+    #[validates(spec::PersistEmitsNothingWithoutACaptureDirectory)]
+    fn persist_emits_nothing_without_a_capture_directory() {
+        let written = "lid_rs::validate::tests::no_capture_directory.json";
+        let default = Path::new("target/lid/traces").join(written);
+        let beside = Path::new(written);
+        let _ = std::fs::remove_file(&default);
+        let _ = std::fs::remove_file(beside);
+        persist(
+            None,
+            Some("lid-rs"),
+            Some("validate::tests::no_capture_directory"),
+            &["fixture::AnAccountIsLoaded"],
+            "",
+            &trace(vec![span("authenticate", &[])]),
+        );
+        assert!(!default.exists(), "a file at README §7's default: {}", default.display());
+        assert!(!beside.exists(), "a file in the working directory: {written}");
+    }
+
+    /// Given no crate name, `persist` writes nothing, and the capture
+    /// directory it was given never comes to exist.
+    #[test]
+    #[validates(spec::PersistEmitsNothingWithoutACrateName)]
+    fn persist_emits_nothing_without_a_crate_name() {
+        let scratch = scratch_dir("without_a_crate_name");
+        let dir = scratch.to_str().expect("the scratch directory is UTF-8");
+        persist(
+            Some(dir),
+            None,
+            Some("validate::tests::no_crate_name"),
+            &["fixture::AnAccountIsLoaded"],
+            "",
+            &trace(vec![span("authenticate", &[])]),
+        );
+        assert!(!scratch.exists(), "persist created {dir} with no crate name");
+    }
+
+    /// Given no validator name, `persist` writes nothing, and the capture
+    /// directory it was given never comes to exist.
+    #[test]
+    #[validates(spec::PersistEmitsNothingWithoutAValidatorName)]
+    fn persist_emits_nothing_without_a_validator_name() {
+        let scratch = scratch_dir("without_a_validator_name");
+        let dir = scratch.to_str().expect("the scratch directory is UTF-8");
+        persist(
+            Some(dir),
+            Some("lid-rs"),
+            None,
+            &["fixture::AnAccountIsLoaded"],
+            "",
+            &trace(vec![span("authenticate", &[])]),
+        );
+        assert!(!scratch.exists(), "persist created {dir} with no validator name");
+    }
+
+    /// Given all three pieces of its identity, `persist` writes a file under
+    /// the directory it was given — creating it first, since [`scratch_dir`]
+    /// leaves it absent — named for the crate with its `-` mapped to `_`,
+    /// then `::`, then the validator, suffixed `.json`.
+    ///
+    /// The expected name is written out, never rebuilt through
+    /// `trace_file_name`: a case that asked the function under test for its
+    /// own answer would pass by mirroring whatever it got wrong. The file is
+    /// then read back for its `validator` field, because the name alone would
+    /// pass a writer that handed the crate and the validator to the file's
+    /// contents the other way round — a swap the name never sees.
+    #[test]
+    #[validates(spec::PersistEmitsAFileNamedForTheCrateAndValidator)]
+    fn persist_emits_a_file_named_for_the_crate_and_validator() {
+        let scratch = scratch_dir("a_file_named_for_the_crate_and_validator");
+        let dir = scratch.to_str().expect("the scratch directory is UTF-8");
+        persist(
+            Some(dir),
+            Some("lid-rs"),
+            Some("validate::tests::fixture"),
+            &["fixture::AnAccountIsLoaded"],
+            "",
+            &trace(vec![span("authenticate", &[])]),
+        );
+        let written = scratch.join("lid_rs::validate::tests::fixture.json");
+        assert!(written.is_file(), "no file at {}", written.display());
+        let contents = std::fs::read_to_string(&written).expect("the written file reads back");
+        let validator = r#""validator": "lid_rs::validate::tests::fixture""#;
+        assert!(contents.contains(validator), "{contents}");
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    /// The file names its validator crate-qualified, the crate's `-` mapped to
+    /// `_` in this field's own text — independently of the file name's copy of
+    /// the same mapping, since `trace_contents` is never handed the mapped
+    /// string.
+    #[test]
+    #[validates(spec::TheEmittedFileNamesTheValidator)]
+    fn the_emitted_file_names_the_validator() {
+        let contents = trace_contents(
+            "my-crate",
+            "validate::tests::fixture",
+            &["fixture::AnAccountIsLoaded"],
+            "",
+            &trace(vec![span("verify", &[OTHER])]),
+        );
+        let validator = r#""validator": "my_crate::validate::tests::fixture""#;
+        assert!(contents.contains(validator), "{contents}");
+    }
+
+    /// The file carries every claim it was given, in the order it was given
+    /// them — not sorted, which is why the second sorts first — and not the
+    /// claims its spans cite, which is why the one span here cites another.
+    #[test]
+    #[validates(spec::TheEmittedFileCarriesEveryCitedClaim)]
+    fn the_emitted_file_carries_every_cited_claim() {
+        let contents = trace_contents(
+            "my-crate",
+            "validate::tests::fixture",
+            &["fixture::TheSessionIsOpen", "fixture::AnAccountIsLoaded"],
+            "",
+            &trace(vec![span("verify", &[OTHER])]),
+        );
+        let claims = r#""claims": ["fixture::TheSessionIsOpen", "fixture::AnAccountIsLoaded"]"#;
+        assert!(contents.contains(claims), "{contents}");
+    }
+
+    /// The file carries the findings, escaped: a newline and a tab as
+    /// `\u00XX`, a quote and a backslash as their own two-character escapes,
+    /// asserted as one exact JSON string so that any one of the four escaped
+    /// some other way fails it.
+    #[test]
+    #[validates(spec::TheEmittedFileCarriesTheFindings)]
+    fn the_emitted_file_carries_the_findings() {
+        let findings = "wrong outcome: fixture::One\n\t\"a quote\" and a \\ backslash";
+        let contents = trace_contents(
+            "my-crate",
+            "validate::tests::fixture",
+            &["fixture::One"],
+            findings,
+            &trace(vec![span("verify", &[OTHER])]),
+        );
+        let escaped =
+            r#""findings": "wrong outcome: fixture::One\u000a\u0009\"a quote\" and a \\ backslash""#;
+        assert!(contents.contains(escaped), "{contents}");
+    }
+
+    /// The file's `spans` array holds one entry per span, in the order the
+    /// trace opened them, each at its own position — over two spans opened in
+    /// the reverse of their names' alphabetical order, so a body that sorted
+    /// them fails.
+    ///
+    /// And the document's own punctuation, read over every line of the whole
+    /// string rather than found as a substring: the lines that open or close
+    /// something — every line not led by a key — are the LLD's Format block's,
+    /// in order. The two entries are joined by `,` and a newline between the
+    /// first's `}` and the second's `{`, and neither the `spans` array nor the
+    /// document carries a comma after its last entry, the document ending at
+    /// its own `}`. A substring check alone would pass a stray comma or a
+    /// missing separator.
+    #[test]
+    #[validates(spec::TheEmittedFileCarriesOneEntryPerSpan)]
+    fn the_emitted_file_carries_one_entry_per_span() {
+        let contents = trace_contents(
+            "my-crate",
+            "validate::tests::fixture",
+            &["fixture::AnAccountIsLoaded"],
+            "",
+            &trace(vec![span("verify", &[]), under(span("authenticate", &[]), 0)]),
+        );
+        let spans = contents.split_once(r#""spans": ["#).map_or("", |(_, array)| array);
+        let indices: Vec<&str> = spans
+            .split(r#""index": "#)
+            .skip(1)
+            .filter_map(|entry| entry.split_once(','))
+            .map(|(index, _)| index)
+            .collect();
+        let names: Vec<&str> = spans
+            .split(r#""name": ""#)
+            .skip(1)
+            .filter_map(|entry| entry.split_once('"'))
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(
+            (indices, names),
+            (vec!["0", "1"], vec!["verify", "authenticate"]),
+            "{contents}"
+        );
+        let frame: Vec<&str> =
+            contents.split('\n').filter(|line| !line.trim_start().starts_with('"')).collect();
+        assert_eq!(
+            frame,
+            vec!["{", "    {", "    },", "    {", "    }", "  ]", "}"],
+            "entries joined `,\\n`, no trailing comma in the array or the document: {contents}"
+        );
+    }
+
+    /// A span's entry names its own index and its parent's, and a root span's
+    /// parent is `null` — over three spans, `[root, root, child-of-0]`: two
+    /// roots opened first, then a third under the *first* of them, so the
+    /// order they were opened in and their order in the tree diverge (span
+    /// 0's own child is span 2, not span 1). Each entry is asserted in the
+    /// order the trace opened them: the two roots at indices 0 and 1 with a
+    /// `null` parent — the second root at a position other than the first, so
+    /// a body that wrote `null` for index `0` rather than for no parent fails
+    /// — and the child at index 2 with the first root's index as its parent,
+    /// not its own index and not the span opened just before it.
+    #[test]
+    #[validates(
+        spec::AnEmittedSpanNamesItsOwnIndexAndItsParent,
+        spec::ARootSpansEmittedEntryLeavesTheParentNull,
+    )]
+    fn an_emitted_span_names_its_own_index_and_its_parent() {
+        let opened = trace(vec![
+            span("retry", &[]),
+            span("audit", &[]),
+            under(span("verify", &[]), 0),
+        ]);
+        let entries: Vec<String> = opened
+            .spans
+            .iter()
+            .enumerate()
+            .map(|(index, span)| trace_span_json(index, span))
+            .collect();
+        let expected = [
+            (r#""index": 0,"#, r#""parent": null,"#),
+            (r#""index": 1,"#, r#""parent": null,"#),
+            (r#""index": 2,"#, r#""parent": 0,"#),
+        ];
+        for (entry, (index, parent)) in entries.iter().zip(expected) {
+            assert!(entry.contains(index), "its own index, {index}: {entry}");
+            assert!(entry.contains(parent), "its parent, {parent}: {entry}");
+        }
+    }
+
+    /// A span's entry, exactly: its index and its parent's, its name, the file
+    /// and line it was opened at, both claims it cites, its outcome — `null`
+    /// while it has none, which is a span that unwound, and the recorded text
+    /// once it closed — and its two fields joined at the unit separator, which
+    /// JSON carries as `\u001f`.
+    ///
+    /// The file is written Windows-style, `src\auth.rs`, so the escape reaches
+    /// a value carrying its own backslash rather than only one it introduces;
+    /// the closed outcome is `Ok("alice")`, so an outcome carrying a quote is
+    /// asserted too and not only a `null` one; and one field holds a quote, so
+    /// the escape is asserted where a span's own recorded value reaches it and
+    /// not only on a string handed to [`escape`] directly. Two fields and not
+    /// one, since one passes with no join at all. The layout is the LLD's
+    /// Format block character for character: the entry as it stands inside
+    /// the file's `spans` array, braces four columns in and keys six, so the
+    /// file its entries are joined into is that block.
+    #[test]
+    #[validates(
+        spec::AnEmittedSpanCarriesItsNameFileLineClaimsAndOutcome,
+        spec::AnEmittedSpanCarriesItsFieldsJoinedAtTheSeparator,
+    )]
+    fn an_emitted_span_carries_its_name_file_line_claims_and_outcome() {
+        let cites = ["fixture::AnAccountIsLoaded", "fixture::TheSessionIsOpen"];
+        let opened = at(span("verify_password", &cites), r"src\auth.rs", 42);
+        let fields = carrying(carrying(opened, "lid.state", "open"), "lid.noun.0", "\"alice\"");
+        let unwound = under(fields, 0);
+        let expected = [
+            "    {",
+            r#"      "index": 1,"#,
+            r#"      "parent": 0,"#,
+            r#"      "name": "verify_password","#,
+            r#"      "file": "src\\auth.rs","#,
+            r#"      "line": 42,"#,
+            r#"      "claims": ["fixture::AnAccountIsLoaded", "fixture::TheSessionIsOpen"],"#,
+            r#"      "outcome": null,"#,
+            r#"      "fields": "lid.state=open\u001flid.noun.0=\"alice\"""#,
+            "    }",
+        ]
+        .join("\n");
+        assert_eq!(trace_span_json(1, &unwound), expected, "the span that unwound");
+        assert_eq!(
+            trace_span_json(1, &closed(unwound, r#"Ok("alice")"#)),
+            expected.replace(r#""outcome": null"#, r#""outcome": "Ok(\"alice\")""#),
+            "the same span, closed"
+        );
+    }
+
+    /// A value with nothing JSON needs escaped comes back unchanged — non-ASCII
+    /// text included — and so does a single space: U+0020 exactly, the first
+    /// character past the escaped range, and the one a body comparing with
+    /// `<=` instead of `<` would escape. So do DEL (U+007F) and a C1 control
+    /// (U+0085): control characters both, which `char::is_control` answers
+    /// `true` for, but neither below U+0020 — the assertion a body built on
+    /// `is_control` rather than on the range would fail.
+    #[test]
+    #[validates(spec::AnEmittedFieldWithNoSpecialCharacterIsUnchanged)]
+    fn an_emitted_field_with_no_special_character_is_unchanged() {
+        let plain = "verify_password  fixture::AnAccountIsLoaded ✓ promised  → Ok(Account)";
+        assert_eq!(escape(plain), plain, "a plain value");
+        assert_eq!(escape(" "), " ", "U+0020 is not below U+0020");
+        assert_eq!(
+            escape("\u{7f}\u{85}"),
+            "\u{7f}\u{85}",
+            "U+007F and U+0085 are not below U+0020"
+        );
+    }
+
+    /// A quote and a backslash become their own two-character escapes, and a
+    /// character below U+0020 — a tab, a newline and the unit separator here —
+    /// becomes `\u00XX` in lowercase hex: one exact string over all of them
+    /// together, so a body that escaped any one some other way fails it.
+    #[test]
+    #[validates(spec::AnEmittedFieldEscapesASpecialCharacter)]
+    fn an_emitted_field_escapes_a_special_character() {
+        assert_eq!(
+            escape("\"quoted\" back\\slash tab\tnewline\nunit\u{1f}"),
+            r#"\"quoted\" back\\slash tab\u0009newline\u000aunit\u001f"#
         );
     }
 }
