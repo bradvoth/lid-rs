@@ -2019,7 +2019,9 @@ parameter, and the subject assertion `derive(Spec)` emits, the shape pass as a l
 (`lid-rs-shape`: F1–F6, rules A/B/V, `signatures()`), the `tracing` span opened by
 `#[implements]` and the capturing subscriber in `#[validates]`, and the `trace.md` generator,
 emitted and freshness-gated (check 26). Exists but does not yet gate, each waiting on the step
-named: checks 23–24 (printed at warn; parameter recording not built). Not built: `fail` and
+named: checks 23–24 (printed at warn; parameter recording not built); the vocab LLD's recording
+surface (`record`, `RECORDED`, and its standard-library, collection and `tracing` impls) exists,
+but nothing calls it until the parameter bound on `#[implements]` lands. Not built: `fail` and
 `refuse` as failure verbs (79 claims wait on them), check 25, `conformance.aliases` and
 `runtime.level` in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site,
 and the pipeline beyond `status`.

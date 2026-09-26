@@ -120,9 +120,10 @@
 //! crate or a runtime no phase of this branch may reach. Nothing claims
 //! `[workspace.metadata.lid_rs.runtime]`, which no crate depended on from here
 //! can read (Deferred 5). Nothing claims the policy attributes or a recorded
-//! parameter *value*: a span records a parameter's noun, and the recording
-//! method that would give it a value is a breaking change vocab's Open 1 handed
-//! forward (Deferred 7). And nothing claims `lid_rs::__private::tracing`, which
+//! parameter *value*: a span records a parameter's noun, and `Traceable` has a
+//! provided `record` method that would give it a value — additive, landed in
+//! the vocab slice (`lid-rs/src/vocab/lld.md`) — but nothing calls it from a
+//! span yet (Deferred 7). And nothing claims `lid_rs::__private::tracing`, which
 //! is a re-export observed only by a path compiling.
 //!
 //! **The controlled language was held by hand.** `lid-rs/src/lib.rs` declares no

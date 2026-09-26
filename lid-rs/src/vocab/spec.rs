@@ -4,7 +4,7 @@
 //! The slice is two traits, the seal between them, rule V's primitive
 //! `Traceable` impls, `noun_of`, and the crate-root re-exports — the half of HLD
 //! row 17 that is ordinary Rust. `derive(Traceable)`, the target reading and the
-//! noun assertion are the other half, `noun-assertion` in `lid-rs-macros`, and
+//! noun assertion are the other half, `noun_assertion` in `lid-rs-macros`, and
 //! nothing below is about them. The fifteen claims fall in three groups: what
 //! `noun_of` answers, what `Noun` admits, and what `recorded` — the reader of a
 //! value's own `Traceable::record` — carries for a value.
@@ -65,11 +65,11 @@
 //! a path compiling, which is green from Phase 3 onward, and a wrong one is a
 //! compile error in its first consumer — which is the other half's derive.
 //! Nothing here claims a derive, a target form, an assertion or the burn-down of
-//! held claims: they are `noun-assertion`'s, and a claim about them would be an
+//! held claims: they are `noun_assertion`'s, and a claim about them would be an
 //! orphan in a crate no phase of this branch may write. No claim states a policy
 //! attribute or a struct's field selection, which choose which of a struct's own
 //! fields are recorded and need `derive(Traceable)` to read the struct, so are
-//! `noun-assertion`'s (Deferred 1); none states what a span carries, because the
+//! `noun_assertion`'s (Deferred 1); none states what a span carries, because the
 //! recording claims below are about what `recorded` carries for a value and
 //! nothing reads `record` from a span until the emission is wired to it; and
 //! none asks that an LLD link its nouns, which needs `lld-check` to read the

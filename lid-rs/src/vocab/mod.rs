@@ -456,10 +456,11 @@ mod tests {
     //! [`Traceable`](super::Traceable) impls.
     //!
     //! **Every case that can be read at runtime is read through a function.**
-    //! This slice is traits, impls and one associated const per primitive, and
-    //! a claim whose only implementer is data is true from the Phase 3 skeleton
-    //! onward: a case reading `<u8 as Traceable>::NOUN` directly would be green
-    //! before any leaf existed, which is a validator that can never have been
+    //! This slice is traits, impls, a provided `record` method and `RECORDED`
+    //! const, and one associated `NOUN` const per primitive, and a claim whose
+    //! only implementer is data is true from the Phase 3 skeleton onward: a case
+    //! reading `<u8 as Traceable>::NOUN` directly would be green before any leaf
+    //! existed, which is a validator that can never have been
     //! red. [`noun_of`](super::noun_of) reads the const, so a type's name is
     //! asserted through it; [`recorded`](super::recorded) reads a value's own
     //! `record`, so what a value records is asserted through it, and never
