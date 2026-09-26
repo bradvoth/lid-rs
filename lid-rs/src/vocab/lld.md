@@ -1259,6 +1259,518 @@ either.
    between reading its length and recording it — named only because a
    reader of "bounded summary" might otherwise wonder.
 
+## Amendment 2026-09-26 (recorded forwarding)
+
+A defect in the recording amendment above. `RECORDED`'s own doc comment
+describes it as the switch a skipped field turns off, once `#[trace(skip)]`
+is read by `derive(Traceable)` — but every impl in this slice with a type
+parameter, thirteen of them, left `RECORDED` on the provided default, `true`,
+whatever its parameter's own `RECORDED` says. `record` already routes a part
+through one of three paths for every one of the thirteen: a reference or
+smart pointer forwards the pointee's own `record`; a collection writes the
+element's `NOUN`; a tuple, `Range` or `Result` writes each part through that
+part's own `record`. So a skipped type standing behind any of these — not
+only a bare reference — is still recorded through whichever path its family
+takes, contradicting owner decision Q14 ("skip records nothing: the field is
+absent, not a marker") and Q18 ("skip sets a provided const `RECORDED: bool`
+to `false`, and the field is left absent"). This amendment closes the gap for
+all thirteen: every impl in this slice with a type parameter now forwards
+`RECORDED` — one parameter's own answer for the nine with exactly one, the
+logical AND of every parameter's own answer for the four with two or more —
+and a new public reader, `is_recorded`, gives the resulting three facts a
+Phase 5 red the same way `noun_of` gives `NOUN`'s facts one. `record` itself
+is unchanged throughout: this is a defect in `RECORDED` alone.
+
+### Facts, verified 2026-09-26
+
+Every answer below is read directly from the built tree, or measured with
+`cargo mutants --list --json` and `cargo mutants` over the standalone crate
+described below, or follows from `cargo-lid-rs shape`'s own mechanics for
+`is_recorded`.
+
+| Question | Answer |
+|---|---|
+| Which impls in this slice have a type parameter? | `grep -n 'impl<' lid-rs/src/vocab/mod.rs` finds thirteen `Traceable` impls: `&T`, `&mut T`, `Box<T>`, `Arc<T>`, `Vec<T>`, `[T]`, `BTreeSet<T>`, `BTreeMap<K, V>`, `(A, B)`, `(A, B, C)`, `Range<T>`, `Option<T>`, `Result<T, E>`. A fourteenth match, `Recording`'s own `Display` impl, is not a `Traceable` impl and is excluded |
+| Does every one of the thirteen already write a skipped part somewhere, today? | Yes. `&T`, `&mut T`, `Box<T>` and `Arc<T>` each forward through their own `record`; `Range<T>` records its `start` and `end` each through their own `record`; `Option<T>`'s `Some` arm records the held value through its own `record`; `(A, B)` and `(A, B, C)` record each part through its own `record`; `Result<T, E>`'s two arms both record the held value through its own `record`, via the private `record_wrapped`. `Vec<T>`, `[T]`, `BTreeSet<T>` and `BTreeMap<K, V>` write `T::NOUN` (or `K::NOUN`/`V::NOUN`) directly rather than a part's `record`, but a skipped type's own noun is exactly what a bounded summary would still print |
+| Does `Skipped` need any bound beyond `Traceable`? | Yes: `Ord` (hence `Eq`, `PartialEq`, `PartialOrd`), so a value of it can stand as a `BTreeSet` element and a `BTreeMap` key; nothing else about it changes, and the derive adds no `fn` for the shape pass to see |
+| Do any of the three new claim names displace `not_a_spec.stderr`'s pinned eight-name list? | No, checked by reading the fixture's full pinned list (`ABareLinkTargetsItsBacktickedTextLessItsMarks` through `AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound`, all `AB…`/`AC…`): all three new names' second character (`O` in `AOneParameterType…`, `T` in `ATypeThatKeeps…` and `ATypeWithTwoOrMore…`) sorts after every pinned entry's, so none enters the truncated top eight. This is a weaker check than the recording amendment's own ten claims got: those were verified by actually compiling the fixture and confirming no `.stderr` mismatch (recording amendment, above); this amendment does not touch `mod.rs`, so nothing here can be compiled against the real fixture, and the sort comparison is what stands in for it |
+| Does check 12 gain a mutant from any of the thirteen `RECORDED` overrides? | Some of them. The nine one-parameter overrides (a bare `T::RECORDED`, no operator) produce none — measured with `cargo mutants --list --json` over the standalone crate below, zero entries for any of their nine lines. The four two-or-more-parameter overrides' `&&` conjunctions do: five mutants in total (`(A, B, C)`'s two operators mutated separately), every one carrying no `function` in the tool's own JSON output — untraced by construction (`cargo-lid-rs/src/mapping.rs:31-33`: "a mutant with no function — the engine lists a `const` initialiser's arithmetic that way — is untraced by construction"). `is_recorded`'s own two mutants are unaffected and stay Traced. Check 12, below, has the full count and killers |
+| Does the design compile, pass its own tests, and hold up under mutation testing, built standalone? | Yes. The thirteen impls, `is_recorded`, `Skipped`, a hand-declared type with no override, and all three validators below were built as a standalone crate under the session scratchpad (`spike_check/proj`), independent of this repository — it shares no dependency on `lid-rs` and is not tied to any commit of this repo. `cargo clippy --all-targets -- -D warnings` exits 0; all three tests pass; `cargo mutants --list --json` reports twenty-two mutants, of which five carry no `function` (the `&&` conjunctions above); `cargo mutants` (the full run, not `--list`) reports "22 mutants tested … 15 missed, 7 caught" — the seven caught are `is_recorded`'s own two plus all five `&&` mutants, confirmed by reading `mutants.out/caught.txt`; the fifteen missed are every `record`-body mutant, which this narrow crate carries no `recorded` reader or validators for — that half is the recording amendment's own and is already proven by its own Check 12 |
+
+### Design
+
+Every impl in this slice with a type parameter forwards `RECORDED`, not only
+the four references and smart pointers, and not only `Option<T>`. `record` is
+unchanged throughout — every body from the recording amendment above stays
+exactly as written; only `RECORDED`'s own initializer changes, on all
+thirteen impls that have one to forward.
+
+**One parameter, forwarding the parameter's own answer (nine impls).** `&T`,
+`&mut T`, `Box<T>` and `Arc<T>` each gain one line beside their existing
+`NOUN` forward:
+
+```rust,ignore
+impl<T: Traceable + ?Sized> Traceable for &T {
+    const NOUN: &'static str = T::NOUN;
+    const RECORDED: bool = T::RECORDED;
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        (**self).record(f)
+    }
+}
+```
+
+identically for `&mut T`, `Box<T>` and `Arc<T>`. `Vec<T>`, `[T]`,
+`BTreeSet<T>` and `Range<T>` gain the same line beside their existing
+bodies, `const RECORDED: bool = T::RECORDED;`; so does `Option<T>`, beside
+its `record` match. `RECORDED` is a per-type constant, never per-value, so
+`Option<T>`'s answer is the same whether the match arm taken at runtime is
+`Some` or `None`, and a collection's answer is the same regardless of how
+many elements it holds — one line settles each.
+
+**Two or more parameters, forwarding the conjunction of every parameter's
+own answer (four impls).** `(A, B)`, `(A, B, C)`, `BTreeMap<K, V>` and
+`Result<T, E>` each gain a `RECORDED` line that is the logical AND of every
+one of their parameters' own:
+
+```rust,ignore
+impl<A: Traceable, B: Traceable> Traceable for (A, B) {
+    const NOUN: &'static str = "(A, B)";
+    const RECORDED: bool = A::RECORDED && B::RECORDED;
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "(")?;
+        self.0.record(f)?;
+        write!(f, ", ")?;
+        self.1.record(f)?;
+        write!(f, ")")
+    }
+}
+```
+
+identically in shape for `(A, B, C)` (`A::RECORDED && B::RECORDED && C::RECORDED`), `BTreeMap<K, V>` (`K::RECORDED && V::RECORDED`), and `Result<T, E>` (`T::RECORDED && E::RECORDED`). A skipped part anywhere in the tuple, the map's key or value, or either side of the result, makes the whole `RECORDED` `false` — the same answer a skipped part standing behind a plain reference already gets.
+
+The reader, beside `recorded`, unchanged in body:
+
+```rust,ignore
+#[implements(
+    spec::ATypeThatKeepsTheDefaultIsRecorded,
+    spec::AOneParameterTypeForwardsWhetherItIsRecorded,
+    spec::ATypeWithTwoOrMoreParametersIsRecordedExactlyWhenEveryParameterIs,
+)]
+#[leaf]
+pub fn is_recorded<T: Traceable + ?Sized>(value: &T) -> bool {
+    let _ = value;
+    T::RECORDED
+}
+```
+
+`is_recorded` reads as "is this value recorded," which is exactly the
+question asked of every parameter at a traced boundary. It takes `value: &T`
+rather than no argument at all, matching `recorded`'s own calling convention:
+a validator writes `is_recorded(&x)` the same way it writes `recorded(&x)`,
+with no turbofish, even though `RECORDED` is a fact about `T` alone and the
+value itself is never read.
+
+### Claims
+
+Three, not thirteen. A claim per impl would restate the identical fact once
+per family with nothing family-specific to add, unlike `recorded`'s own ten
+claims (recording amendment, above), whose families genuinely render
+differently. `RECORDED`'s own provided default (`true`, unless overridden)
+was left uncited by the recording amendment the same way `record`'s own
+provided default was — until something read it. `record`'s default is read,
+and claimed, by `recorded` (`RecordCarriesTheNounByDefault`, recording
+amendment, above); `is_recorded` now reads `RECORDED`'s default the same
+way, so the same precedent gives it a claim too. The three facts, split by
+parameter count as well as by default-vs-overridden, so that all three admit
+disjoint inputs under the "called on X" convention:
+
+```rust,ignore
+/// When [`is_recorded`](fn@crate::vocab::is_recorded) is called on a value
+/// whose type leaves `RECORDED` unoverridden, it shall carry `true`.
+#[derive(Spec)]
+pub struct ATypeThatKeepsTheDefaultIsRecorded;
+
+/// When [`is_recorded`](fn@crate::vocab::is_recorded) is called on a
+/// standard-library type with exactly one type parameter, it shall carry
+/// the parameter type's own `RECORDED`.
+#[derive(Spec)]
+pub struct AOneParameterTypeForwardsWhetherItIsRecorded;
+
+/// When [`is_recorded`](fn@crate::vocab::is_recorded) is called on a
+/// standard-library type with two or more type parameters, it shall carry
+/// `true` exactly when every parameter type's own `RECORDED` is `true`.
+#[derive(Spec)]
+pub struct ATypeWithTwoOrMoreParametersIsRecordedExactlyWhenEveryParameterIs;
+```
+
+Disjoint by construction: after this amendment, every standard-library type
+with a type parameter overrides `RECORDED`, so none of the thirteen is ever
+left on the default the first claim describes. "Standard-library type" is in
+the second and third triggers for the same reason: without it, a consumer's
+own hand-written generic impl, left on the default, would falsify either
+claim, since nothing requires a consumer's own type to forward anything.
+
+Not split further by arm: `RECORDED` is a single compile-time fact about the
+type, never a runtime one about which variant is held, so a body that
+branched on `Option`'s `Some`/`None` or `Result`'s `Ok`/`Err` to answer it
+would be answering a question `RECORDED` does not ask. The actor is
+`fn@is_recorded` on all three, binding no subject, the same shape `noun_of`'s
+and `recorded`'s own claims use.
+
+### Citations
+
+`is_recorded`, not `RECORDED` cited on each of the thirteen impls and not
+module containment. The true reason a per-impl citation is not even an
+option: `#[implements]` parses only `ItemFn`, `ItemStruct` and `ItemEnum`
+(`lid-rs-macros/src/expand.rs:210-218`), and every one of these thirteen
+overrides is an associated const, never a method, so there is no method to
+cite the way `recorded`'s own ten claims cite one: `RECORDED` is data on
+every impl and never a function body. The only two citable things are
+therefore a function or the module. A containment edge's item is the module
+path, which neither claim's actor — a free function, crate-rooted with no
+owner segment to strip — ever equals, so `implements_module!` would fail
+S2-op the same way it would for `recorded`'s own ten claims (recording
+amendment, `### Citations`, above). `is_recorded` resolves directly, matching
+`noun_of`'s and `recorded`'s own precedent.
+
+**What guards the thirteen forwarding consts.** Two different guards for two
+different shapes, measured rather than assumed (Facts, above). The nine
+one-parameter overrides (a bare `T::RECORDED`, no operator) have nothing for
+check 12 to mutate, so the ordinary Phase 5/7 validator is their only guard:
+`AOneParameterTypeForwardsWhetherItIsRecorded`'s own validator asserts the
+exact boolean back for each, with a skipped case and a recorded case per
+family. The four two-or-more-parameter overrides' `&&` conjunctions do carry
+a mutant apiece — `(A, B, C)`'s two operators mutated separately, five in
+total — and every one is untraced (no `function` in the tool's own output,
+`cargo-lid-rs/src/mapping.rs:31-33`), so it falls to `ModuleFallback` over
+every validator cited anywhere in `vocab/mod.rs`;
+`ATypeWithTwoOrMoreParametersIsRecordedExactlyWhenEveryParameterIs`'s own
+per-position assertions already kill all five, confirmed directly by running
+the mutation test (Check 12, below) — no additional assertion is needed.
+
+**Constraint on the later parameter-recording change.** That change reads
+`<T as Traceable>::RECORDED` directly in the code it emits, and must not
+call `is_recorded` to do it. `is_recorded` carries `#[implements]`, so a call
+to it opens a tracing span, the same reason `recorded` itself is never
+called from the span emission (recording amendment, `### Citations`, above):
+asking whether a parameter is worth recording at all must not itself open a
+span merely to answer that question, for every parameter, on every call.
+`is_recorded` exists for Phase 5's validators, not for the emission.
+
+### Validation
+
+**The default case,** validating `ATypeThatKeepsTheDefaultIsRecorded`: a
+primitive, an owned string, and a test-local type that overrides only
+`NOUN`:
+
+```rust,ignore
+assert!(is_recorded(&0u32));
+assert!(is_recorded(&String::new()));
+assert!(is_recorded(&Recorded));
+```
+
+`Recorded` (`vocab/mod.rs`'s own `#[cfg(test)]` module, already declared for
+`record_carries_the_noun_by_default`) is reused rather than declaring a
+second no-override type: it already overrides `NOUN` alone and leaves
+`RECORDED` on the default, which is exactly this claim's case.
+
+A hand-declared skipped type, the same convention `Recorded` and
+`HandDeclared` already use in this module's own test list, now also ordered
+so a value of it can stand as a `BTreeSet` element and a `BTreeMap` key:
+
+```rust,ignore
+/// A type whose own `RECORDED` is `false`, standing in for what
+/// `#[trace(skip)]` will produce once `derive(Traceable)` reads it.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Skipped;
+
+impl Traceable for Skipped {
+    const NOUN: &'static str = "Skipped";
+    const RECORDED: bool = false;
+}
+```
+
+**The nine one-parameter families, each with `Skipped` and with a recorded
+type,** validating `AOneParameterTypeForwardsWhetherItIsRecorded`:
+
+```rust,ignore
+assert!(!is_recorded(&(&Skipped)));                 // forwarding
+assert!(is_recorded(&(&42u32)));
+assert!(!is_recorded(&(&mut Skipped)));
+assert!(is_recorded(&(&mut 42u32)));
+assert!(!is_recorded(&Box::new(Skipped)));
+assert!(is_recorded(&Box::new(42u32)));
+assert!(!is_recorded(&std::sync::Arc::new(Skipped)));
+assert!(is_recorded(&std::sync::Arc::new(42u32)));
+assert!(!is_recorded(&vec![Skipped]));              // bounded summaries
+assert!(is_recorded(&vec![42u32]));
+assert!(!is_recorded(&[Skipped][..]));
+assert!(is_recorded(&[42u32][..]));
+assert!(!is_recorded(&std::collections::BTreeSet::from([Skipped])));
+assert!(is_recorded(&std::collections::BTreeSet::from([42u32])));
+assert!(!is_recorded(&(Skipped..Skipped)));         // a part
+assert!(is_recorded(&(1u8..3u8)));
+assert!(!is_recorded(&Some(Skipped)));              // a decision
+assert!(!is_recorded(&None::<Skipped>));
+assert!(is_recorded(&Some(42u8)));
+```
+
+`Some(Skipped)` and `None::<Skipped>` are both values of the one type,
+`Option<Skipped>`; `RECORDED` is evaluated from the type alone, never from
+the value in hand, so the two cannot diverge — no implementation could read
+`Some`'s payload to decide the const, because a `const` initializer has no
+value to read. Both are asserted to demonstrate that invariant directly, not
+to guard against a divergence no implementation could produce.
+
+**The four two-or-more-parameter families, with a skipped type in every
+parameter position separately, plus the all-recorded case,** validating
+`ATypeWithTwoOrMoreParametersIsRecordedExactlyWhenEveryParameterIs`:
+
+```rust,ignore
+assert!(!is_recorded(&(Skipped, 1u8)));
+assert!(!is_recorded(&(1u8, Skipped)));
+assert!(is_recorded(&(1u8, 2u8)));
+assert!(!is_recorded(&(Skipped, 1u8, 2u8)));
+assert!(!is_recorded(&(1u8, Skipped, 2u8)));
+assert!(!is_recorded(&(1u8, 2u8, Skipped)));
+assert!(is_recorded(&(1u8, 2u8, 3u8)));
+assert!(!is_recorded(&Ok::<Skipped, u8>(Skipped)));
+assert!(!is_recorded(&Ok::<u8, Skipped>(1)));
+assert!(is_recorded(&Ok::<u8, u8>(1)));
+assert!(!is_recorded(&std::collections::BTreeMap::from([(Skipped, 1u8)])));
+assert!(!is_recorded(&std::collections::BTreeMap::from([(1u8, Skipped)])));
+assert!(is_recorded(&std::collections::BTreeMap::from([(1u8, 2u8)])));
+```
+
+Three assertions above for the default claim, nineteen for the one-parameter
+claim, thirteen for the two-or-more-parameter claim. Every position is
+skipped on its own, never all at once: a body that read only the first
+parameter and ignored the rest — for instance `const RECORDED: bool = A::RECORDED;` on `(A, B)`, dropping `B` — would pass the first assertion of
+its family by accident and fail the second, so each family's own set of
+position cases is what makes a partial read visible; no family's assertions
+are satisfied by reading fewer than all of its parameters.
+
+The one-parameter claim's validator is its overrides' only guard: check 12
+has nothing to mutate in a bare `T::RECORDED` (Facts, above). The
+two-or-more-parameter claim's validator does double duty: besides validating
+the claim itself, its thirteen position-by-position assertions are exactly
+what kills the five real `&&`-conjunction mutants check 12 does find (Check
+12, below) — confirmed by running the mutation test, not assumed.
+
+### The red set
+
+All three claims are new. Each reddens the ordinary way, through
+`is_recorded`'s own `todo!()`: a `todo!()`-bodied function compiles clean
+under `cargo check --all-targets` and only panics when a validator calls it,
+unlike an associated `const` skeletoned the same way, which is refused
+(`### Why there is a function in a slice made of traits`, this document,
+above). The thirteen new `const RECORDED` overrides are not skeletoned at
+all: like every other associated `const` in this slice, they carry their
+real value from Phase 3, uncited, and the three claims are cited on the
+reader alone.
+
+### Shape classification of the new item
+
+| Item | Role | Verdict, findings |
+|---|---|---|
+| `is_recorded` | Public reader: `let _ = value; T::RECORDED` — a bare associated-const read, not a call | **Leaf, fails F1** — without `#[leaf]`, `shape` reports `` a leaf under F1 `` and refuses, since `vocab` is `deny`-level; with the mark, Findings returns to 0. Unlike `recorded`, whose own shape independently measures as flow (so its mark is inert protection only), `is_recorded`'s mark is what keeps this function out of rule B today; unaffected by how many or which impls override `RECORDED`, since none of them is a function the shape pass reads |
+
+The thirteen `RECORDED` overrides add no row of their own: each is a `const`
+declaration, not a `fn`, and `lid-rs-shape`'s `functions_of`
+(`function.rs:78-122`) classifies functions, so an associated const carries
+nothing for the shape pass to see, whether it reads one parameter or the
+conjunction of three — the same reason the eight `NOUN`-only impls in the
+recording amendment above added nothing either.
+
+Net effect on `lid-rs/docs/intent/shape.md`'s `vocab` row: Findings stays 0,
+Pinned rises from 1 to 2 (`is_recorded`'s own mark).
+
+### Check 12
+
+Seven new mutants. `is_recorded` itself contributes two, both whole-body
+replacements of its `bool` return (`is_recorded -> true`, `is_recorded -> false`), Traced directly to it since `is_recorded`'s own `function` field is
+its bare name. The other five are the four two-or-more-parameter overrides'
+`&&` conjunctions: measured with `cargo mutants --list --json` over the
+standalone crate (Facts, above), `(A, B, C)`'s two operators mutated
+separately, five in total, every one carrying no `function` in the tool's
+own JSON output, i.e. untraced by construction
+(`cargo-lid-rs/src/mapping.rs:31-33`). The nine one-parameter overrides (a
+bare `T::RECORDED`) produce none, confirmed by the same `--list` run: zero
+entries for any of their nine lines.
+
+Rust's own precedence, not source position, decides what a two-operator
+conjunction's mutant computes: `&&` binds tighter than `||`, so flipping
+`(A, B, C)`'s first operator (`A::RECORDED && B::RECORDED && C::RECORDED` becoming `A::RECORDED || B::RECORDED && C::RECORDED`) parses as `A || (B && C)`, and flipping its second parses as `(A && B) || C` — confirmed by
+compiling and running both forms directly, and by isolating the
+first-operator mutant under `cargo mutants` with only one skipped-position
+case present, which caught it. Both flipped forms agree with the original
+`&&`-chain only when every parameter is recorded; with exactly one
+parameter skipped, either flipped form still reports `true` where the
+original reports `false`, so every one of the three skipped-position cases
+kills both mutants.
+
+| Mutant | Killer |
+|---|---|
+| `is_recorded -> true` | `ATypeWithTwoOrMoreParametersIsRecordedExactlyWhenEveryParameterIs`'s own validator — every skipped-position case is asserted `false`, which `true` fails; `AOneParameterTypeForwardsWhetherItIsRecorded`'s own validator fails it too, on any of its skipped cases |
+| `is_recorded -> false` | The same two validators, on their all-recorded cases: `is_recorded(&(1u8, 2u8, 3u8))`, `is_recorded(&Some(42u8))`, and every other recorded case above are asserted `true` |
+| `BTreeMap<K, V>`'s conjunction, its one operator flipped to disjunction | `BTreeMap::from([(Skipped, 1u8)])` (`K` skipped): the conjunction is `false`; the flipped form is `true`, so the assertion fails |
+| `(A, B)`'s conjunction, its one operator flipped to disjunction | `(Skipped, 1u8)` (`A` skipped): the conjunction is `false`; the flipped form is `true`, so the assertion fails |
+| `(A, B, C)`'s conjunction, its first operator flipped to disjunction | `(Skipped, 1u8, 2u8)` (`A` skipped): the conjunction is `false`; the flipped form (the paragraph above) is `true`, so the assertion fails — the same reasoning kills it for `(1u8, Skipped, 2u8)` and `(1u8, 2u8, Skipped)` |
+| `(A, B, C)`'s conjunction, its second operator flipped to disjunction | `(1u8, Skipped, 2u8)` (`B` skipped): the conjunction is `false`; the flipped form is `true`, so the assertion fails — the same reasoning kills it for the other two skipped-position cases |
+| `Result<T, E>`'s conjunction, its one operator flipped to disjunction | `Ok::<Skipped, u8>(Skipped)` (`T` skipped): the conjunction is `false`; the flipped form is `true`, so the assertion fails |
+
+Confirmed by running the mutation test itself, not only listing it: `cargo mutants` over the same standalone crate reports "22 mutants tested … 15
+missed, 7 caught," and the seven caught are exactly these seven — read
+directly from `mutants.out/caught.txt`. The fifteen missed are every
+`record`-body mutant, which this narrow crate carries no `recorded` reader
+or validators for; that half is the recording amendment's own and is
+already proven by its own Check 12.
+
+Check 12 runs `cargo-mutants` with `--in-diff` against the diff to `main`,
+the configured scope's default (`Project::configured_scope`,
+`cargo-lid-rs/src/project.rs:101-109`, wired through by `list_args`,
+`cargo-lid-rs/src/mutants.rs:126-132`), so it is expected to list these
+seven when this amendment lands, all caught by the killers above; the
+recording amendment's own mutants sit outside that diff, unaffected.
+
+### Per-phase sequence
+
+**1** (this amendment).
+
+**2** (`lid-rs/src/vocab/spec.rs`): add the three claims above, at the end of
+the file. The module doc comment (`:8-10`) gets the new claim count,
+eighteen, and a fourth group beside what `noun_of` answers, what `Noun`
+admits and what `recorded` carries: what `is_recorded` carries for a value's
+own `RECORDED`.
+
+**3** (`lid-rs/src/vocab/mod.rs`): add `const RECORDED: bool = T::RECORDED;`
+to the nine one-parameter impls (`&T`, `&mut T`, `Box<T>`, `Arc<T>`,
+`Vec<T>`, `[T]`, `BTreeSet<T>`, `Range<T>`, `Option<T>`) and the conjunctive
+form to the four two-or-more-parameter impls (`(A, B)`, `(A, B, C)`,
+`BTreeMap<K, V>`, `Result<T, E>`), each carrying its real value immediately,
+the same as every other `const` in this slice — never `todo!()`'d. Add
+`is_recorded` as `let _ = value; todo!("is_recorded")`, carrying the three
+claims and `#[leaf]`. `RECORDED`'s own doc comment (`mod.rs:37-43`) is
+rewritten to the text below, for the correct reason: its closing clause,
+about nothing in this crate reading it yet, becomes false the moment this
+phase lands, because the thirteen new overrides already read their own
+parameter's `T::RECORDED` (or the conjunction) to compute their value —
+before `is_recorded`, still `todo!()` until Phase 6, reads anything at all.
+Its "uncited" framing goes too, since `is_recorded` now carries a claim
+about the default (`ATypeThatKeepsTheDefaultIsRecorded`):
+
+```text
+    /// Whether a value of this type is recorded at all: provided `true`.
+    ///
+    /// The switch a skipped field turns off — `#[trace(skip)]`, once
+    /// `derive(Traceable)` reads it — and the one a span's emission consults to
+    /// leave that field absent. Every forwarding impl's own `RECORDED`
+    /// (Amendment 2026-09-26, recorded forwarding) reads this constant through
+    /// its own type parameter to compute its answer, and [`is_recorded`] reads
+    /// it directly, carrying the claim about what the default itself answers.
+    const RECORDED: bool = true;
+```
+
+A plain `cargo check` over all targets passes: nothing calls `is_recorded`
+anywhere yet except the three new validators, not written until Phase 5.
+
+**4**: none, for the same reason the recording amendment's own Phase 4 was
+empty — `is_recorded`'s only callee is `T::RECORDED`, a `const` read, not a
+lower layer of this slice's own to descend into. The Phase 4 stop refuses an
+empty commit.
+
+**5** (`lid-rs/src/vocab/mod.rs`'s `#[cfg(test)]` module): add the
+hand-declared `Skipped` type, with its doc comment and derives, and the
+three validators above. Two of the tests-module's own doc paragraphs go
+stale and are rewritten in the same commit:
+
+`mod.rs:458-467` ("Every case that can be read at runtime is read through a
+function") gains `is_recorded`:
+
+```text
+    //! **Every case that can be read at runtime is read through a function.**
+    //! This slice is traits, impls, a provided `record` method and `RECORDED`
+    //! const, and one associated `NOUN` const per primitive, and a claim whose
+    //! only implementer is data is true from the Phase 3 skeleton onward: a case
+    //! reading `<u8 as Traceable>::NOUN` directly would be green before any leaf
+    //! existed, which is a validator that can never have been
+    //! red. [`noun_of`](super::noun_of) reads the const `NOUN`, so a type's name
+    //! is asserted through it; [`recorded`](super::recorded) reads a value's own
+    //! `record`, so what a value records is asserted through it;
+    //! [`is_recorded`](super::is_recorded) reads the const `RECORDED`, so
+    //! whether a type is recorded at all is asserted through it — none of the
+    //! three reads what either of the other two reads.
+```
+
+`mod.rs:484-491` ("Every assertion names an exact string") no longer holds
+once a `bool` validator lands, and is rewritten:
+
+```text
+    //! **Every assertion names an exact value.** The mutation gate substitutes
+    //! `""` for the body of anything returning `&'static str`, `String::new()`
+    //! and `"xyzzy"` for the body of anything returning `String`, `true` and
+    //! `false` for the body of anything returning `bool`, and `Ok(())` — which
+    //! writes nothing — for a `record` body, so a case asserting only that a
+    //! name, a recording, or an `is_recorded` answer was merely plausible hands
+    //! it a survivor. The primitives' names are asserted one by one and the
+    //! list of them is the specification; each recording claim is asserted on
+    //! every type, or kind of type, its trigger names; each `is_recorded` claim
+    //! is asserted with a skipped type in every parameter position separately,
+    //! so a partial read cannot pass by accident.
+```
+
+Confirm red: all three panic through `is_recorded`'s own `todo!()`.
+
+**6**: implement `is_recorded`'s body, one expression, `T::RECORDED`, behind
+the `let _ = value;` line that keeps the parameter named against `-D warnings`' `unused_variables`.
+
+**7**: the gate. `cargo lid-rs shape` is re-read, expecting `vocab`'s row
+unchanged at Findings 0, Pinned risen to 2. `cargo lid-rs mutants` is
+expected to report the seven new mutants of `### Check 12`, all caught.
+`cargo lid-rs conform` is expected to leave `vocab`'s conformance count
+unchanged at 3: all three new claims are actor-only, resolved through
+`is_recorded`, and none binds a subject. Before the commit turn, the main
+session runs `cargo run -q -p cargo-lid-rs -- shape` and `cargo test -q --lib --locked -- --ignored regen` with the branch's own build of
+`cargo-lid-rs`, not the installed one, and leaves both results in the tree
+for the phase agent's commit to include.
+
+### Decisions & Alternatives
+
+| Decision | Chosen | Alternatives Considered | Rationale |
+|---|---|---|---|
+| Which impls forward `RECORDED` | Every impl in this slice with a type parameter: one parameter's own `RECORDED` for the nine with exactly one (`&T`, `&mut T`, `Box<T>`, `Arc<T>`, `Vec<T>`, `[T]`, `BTreeSet<T>`, `Range<T>`, `Option<T>`); the logical AND of every parameter's own `RECORDED` for the four with two or more (`(A, B)`, `(A, B, C)`, `BTreeMap<K, V>`, `Result<T, E>`) | Keep every aggregate — the collections, the tuples, `Range`, `Result` — at the provided default `true`; omit only the skipped part inside an aggregate, for example printing `(_, 42)` for a skipped first element | The first alternative is false, measured: a tuple, `Range` or `Result` already writes each part through that part's own `record`, the same path `&T` and `Option`'s `Some` take, and the four collections write `T::NOUN` (or `K::NOUN`/`V::NOUN`) directly — so a skipped type's own noun is written regardless, contradicting Q14's "skip records nothing (absent)." The second alternative would need a placeholder spelling no owner decision gives, and every one of these composites' `record` bodies would have to change to produce it, where the struct-level omission the trace-policies amendment gives a user is a selection on that user's own struct — std composites have no such selection to make. The trade-off is real either way and is stated rather than hidden: `Vec<Skipped>` loses its own length once the whole field is omitted, `Result<Skipped, E>` loses which arm it held, and `None::<Skipped>` is absent even though `None` itself carries nothing of `Skipped` to begin with — no `record` override can undo any of the three. This row is a PO ruling under owner decisions Q14 and Q18, not a new owner decision |
+| The default gets a third claim, and all three are split by parameter count | One claim for whatever keeps `RECORDED` on the default; one for exactly one type parameter; one for two or more | Leave the default uncited, as the recording amendment left it; one claim per family, thirteen of them; split the two-or-more claim further by which family, or by which arm (`Option`'s `Some`/`None`, `Result`'s `Ok`/`Err`) | The default cannot stay uncited: `is_recorded` now reads it, and Q18 makes `true` the decided default, so a wrong default has an answer to guard against — the same reason `record`'s own default is claimed (`RecordCarriesTheNounByDefault`) rather than left as `NOUN`'s literal-only default is. A per-family claim would restate the identical fact once per family with nothing family-specific to add — unlike `recorded`'s own ten claims, whose families genuinely render differently. `RECORDED` is a single compile-time fact about the type, never a runtime one about which variant or arm is held, so a body that branched to answer it would be answering a question `RECORDED` does not ask |
+| `is_recorded`, not `RECORDED` cited on each of the thirteen impls or through module containment | `pub fn is_recorded`, following `recorded`'s own precedent for both the citation and the mark | Direct `#[implements]` on each of the thirteen impls; `implements_module!` citing the module by containment | An associated const cannot carry `#[implements]` at all: the macro parses only `ItemFn`, `ItemStruct` and `ItemEnum` (`lid-rs-macros/src/expand.rs:210-218`), and every one of these thirteen overrides is a const, never a method — so a per-impl citation was never an available choice, and the real choice is between a function and the module. A containment edge's item is the module path, which neither claim's free-function actor ever equals, so `implements_module!` would fail S2-op the way `recorded`'s own ten claims would under the same alternative (recording amendment, `### Citations`, above). `is_recorded` resolves directly, matching `noun_of`'s and `recorded`'s own precedent |
+| `is_recorded` carries `#[leaf]`, and the mark is load-bearing here | `#[leaf]` on `is_recorded` | No mark, relying on the shape verdict alone (as would have been sufficient for `recorded`) | Without the mark, rule B fires (`` a leaf under F1 ``) and `vocab`'s `deny`-level Findings rises to 1, refusing Phase 7. `is_recorded`'s whole body is a bare associated-const read, not a method call, so it fails F1 more completely than `recorded`'s one-call body does; unaffected by how many impls now override the const it reads |
+
+### Not in this change
+
+- **`is_recorded` is not called from production code.** The later
+  parameter-recording change reads `<T as Traceable>::RECORDED` directly, and
+  must not call this reader (`### Citations`, above).
+- **`#[trace(skip)]` and `derive(Traceable)` setting `RECORDED` to `false`.**
+  `noun_assertion`'s, unchanged by this amendment, which only fixes what the
+  standard-library and collection impls already in this slice forward.
+- **The trace-policies amendment's own field-selection constructor.** Once
+  this lands, a selected field whose type carries any skipped type as a type
+  parameter, at any depth, through the conjunction this amendment adds, is
+  omitted the same as a directly skipped field type. That constructor is the
+  other amendment's own, not built here.
+
+### Landing obligations
+
+None. HLD row 17 already names `RECORDED` as part of the recording surface
+this slice delivers (`lid-rs/docs/intent/hld.md`, the "docs: vocab —
+recording landing" commit `9de0965`); this amendment corrects a forwarding
+gap inside that already-delivered surface without adding a new named item,
+so the row's own text does not change.
+
+### Deferred
+
+None.
+
 ## Shape
 
 | Item | Role |
@@ -1266,7 +1778,7 @@ either.
 | `lid_rs::vocab::Traceable` | The recording trait: `const NOUN: &'static str`, the type's own name, plus (Amendment 2026-09-26) two provided members — `record`, a formatter method defaulting to `Self::NOUN`, and `const RECORDED: bool`. What a span reads; what a primitive gets and a policy does not come with. |
 | `lid_rs::vocab::Traceable::NOUN` | The recorded name. Data on every impl, uncited: the claims about what a primitive records are cited on `noun_of`, which reads it, so that Phase 5 has a reachable red. |
 | `lid_rs::vocab::Traceable::record` (the trait's own default) | Provided method, writes `Self::NOUN`. `todo!()`'d at Phase 3, cited on `recorded` (below), not on the trait declaration. |
-| `lid_rs::vocab::Traceable::RECORDED` | Data on every impl, provided `true`, uncited in this amendment — `noun_assertion`'s derive sets it `false` under `#[trace(skip)]`, and R4 reads it; nothing here reads it yet. |
+| `lid_rs::vocab::Traceable::RECORDED` | Data on every impl, provided `true` by default. Every impl in this slice with a type parameter overrides it (Amendment 2026-09-26, recorded forwarding): the nine one-parameter impls with `T::RECORDED`, the four two-or-more-parameter impls with the conjunction of their own; every other impl's own default is now cited too, since `is_recorded` (below) reads it the way `NOUN` is read through `noun_of`. `noun_assertion`'s derive sets it `false` under `#[trace(skip)]`, and the parameter-recording change reads the const directly, not through `is_recorded`. |
 | `lid_rs::vocab::Declared` | The seal: `#[doc(hidden)]`, empty, public because a consumer's expansion must be able to name it. Implementing it is the deliberate act that makes a type eligible to be a noun. |
 | `lid_rs::vocab::Noun` | `Traceable + Declared`, empty, carrying `#[diagnostic::on_unimplemented]`. What a claim may name, and the one item whose failure message is this slice's to shape. |
 | `lid_rs::implements_module!` in `lid-rs/src/vocab/mod.rs` | The citation site for the three claims about the traits. `#[implements]` dispatches over a fn, a struct or an enum and nothing else (`lid-rs-macros/src/expand.rs:205-222`), so a trait declaration and a supertrait list cannot carry one; the module is cited by containment, as the registry slice's presence claim is (`lid-rs/src/registry/mod.rs:54`). The hand commit writes a bare `mod.rs`; **Phase 3 adds this invocation to it**, `mod.rs` being inside the module directory that Phase 3's row grants. |
@@ -1302,6 +1814,13 @@ either.
 | `lid_rs::vocab::tests::option_records_the_text_none_when_none_is_given` | Amendment 2026-09-26, Phase 5: `None::<u8>` `recorded` as `"None"`. |
 | `lid_rs::vocab::tests::result_records_the_ok_value_when_ok_is_given` | Amendment 2026-09-26, Phase 5: `Ok(5u8)` `recorded` as `"Ok(5)"`. |
 | `lid_rs::vocab::tests::result_records_the_err_value_when_err_is_given` | Amendment 2026-09-26, Phase 5: `Err(9u8)` `recorded` as `"Err(9)"`. |
+| `RECORDED`, on `&T`, `&mut T`, `Box<T>`, `Arc<T>`, `Vec<T>`, `[T]`, `BTreeSet<T>`, `Range<T>`, `Option<T>` (nine occurrences) | Forwarding (Amendment 2026-09-26, recorded forwarding): `const RECORDED: bool = T::RECORDED;`, added beside each impl's existing body; no mutant of its own, measured. |
+| `RECORDED`, on `(A, B)`, `(A, B, C)`, `BTreeMap<K, V>`, `Result<T, E>` (four occurrences) | Forwarding, conjunctively (Amendment 2026-09-26, recorded forwarding): `const RECORDED: bool` is the logical AND of every one of the impl's own type parameters' `RECORDED`, added beside each impl's existing body; each `&&` carries one untraced mutant, killed by the two-or-more-parameter validator's own position cases (Check 12, above). |
+| `lid_rs::vocab::is_recorded` | Public reader (Amendment 2026-09-26, recorded forwarding): `is_recorded<T: Traceable + ?Sized>(value: &T) -> bool`, answering `T::RECORDED` with the value accepted only so its calling convention matches `recorded`'s. Carries `#[leaf]`, and unlike `recorded`'s own mark this one is load-bearing: without it, rule B fires (`` a leaf under F1 ``) and refuses. The item all three new claims are cited on. |
+| `lid_rs::vocab::tests::Skipped` | Amendment 2026-09-26, Phase 5: the hand-declared type whose own `RECORDED` is `false`, standing in for what `#[trace(skip)]` will produce once `derive(Traceable)` reads it. Carries `#[derive(PartialEq, Eq, PartialOrd, Ord)]` so a value of it can stand as a `BTreeSet` element and a `BTreeMap` key. |
+| `lid_rs::vocab::tests::a_type_that_keeps_the_default_is_recorded` | Amendment 2026-09-26, Phase 5: a primitive, an owned string, and `Recorded` (already declared, overriding `NOUN` alone), each `is_recorded` `true` through the trait's own default. |
+| `lid_rs::vocab::tests::a_one_parameter_type_forwards_whether_it_is_recorded` | Amendment 2026-09-26, Phase 5: `&T`, `&mut T`, `Box<T>`, `Arc<T>`, `Vec<T>`, `[T]`, `BTreeSet<T>`, `Range<T>`, `Option<T>`, each `is_recorded` the same as its own parameter's `RECORDED`, for both a recorded and a skipped parameter. |
+| `lid_rs::vocab::tests::a_type_with_two_or_more_parameters_is_recorded_exactly_when_every_parameter_is` | Amendment 2026-09-26, Phase 5: `(A, B)`, `(A, B, C)`, `BTreeMap<K, V>`, `Result<T, E>`, each `is_recorded` `true` exactly when every one of its own parameters' `RECORDED` is, with a skipped type in every position separately. |
 
 Every item above is a type, an impl, a const, one `macro_rules!` over a list,
 or one function. There is no dispatch anywhere in the slice, so the

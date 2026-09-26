@@ -5,9 +5,10 @@
 //! `Traceable` impls, `noun_of`, and the crate-root re-exports — the half of HLD
 //! row 17 that is ordinary Rust. `derive(Traceable)`, the target reading and the
 //! noun assertion are the other half, `noun_assertion` in `lid-rs-macros`, and
-//! nothing below is about them. The fifteen claims fall in three groups: what
-//! `noun_of` answers, what `Noun` admits, and what `recorded` — the reader of a
-//! value's own `Traceable::record` — carries for a value.
+//! nothing below is about them. The eighteen claims fall in four groups: what
+//! `noun_of` answers, what `Noun` admits, what `recorded` — the reader of a
+//! value's own `Traceable::record` — carries for a value, and what
+//! `is_recorded` carries for a value's own `RECORDED`.
 //!
 //! **Every claim here is cited on an item a test can catch being wrong.**
 //! [`Traceable::NOUN`](crate::vocab::Traceable::NOUN) is data on every impl, and
@@ -183,3 +184,22 @@ pub struct ResultRecordsTheOkValueWhenOkIsGiven;
 /// value's own recorded text.
 #[derive(Spec)]
 pub struct ResultRecordsTheErrValueWhenErrIsGiven;
+
+// ---- `is_recorded`: whether a value is recorded at all -----------------------
+
+/// When [`is_recorded`](fn@crate::vocab::is_recorded) is called on a value
+/// whose type leaves `RECORDED` unoverridden, it shall carry `true`.
+#[derive(Spec)]
+pub struct ATypeThatKeepsTheDefaultIsRecorded;
+
+/// When [`is_recorded`](fn@crate::vocab::is_recorded) is called on a
+/// standard-library type with exactly one type parameter, it shall carry
+/// the parameter type's own `RECORDED`.
+#[derive(Spec)]
+pub struct AOneParameterTypeForwardsWhetherItIsRecorded;
+
+/// When [`is_recorded`](fn@crate::vocab::is_recorded) is called on a
+/// standard-library type with two or more type parameters, it shall carry
+/// `true` exactly when every parameter type's own `RECORDED` is `true`.
+#[derive(Spec)]
+pub struct ATypeWithTwoOrMoreParametersIsRecordedExactlyWhenEveryParameterIs;

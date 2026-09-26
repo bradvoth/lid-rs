@@ -36,10 +36,12 @@ pub trait Traceable {
 
     /// Whether a value of this type is recorded at all: provided `true`.
     ///
-    /// Data, and uncited, for the reason [`NOUN`](Traceable::NOUN) is. It is
-    /// the switch a skipped field turns off — `#[trace(skip)]`, once
+    /// The switch a skipped field turns off — `#[trace(skip)]`, once
     /// `derive(Traceable)` reads it — and the one a span's emission consults to
-    /// leave that field absent; nothing in this crate reads it yet.
+    /// leave that field absent. Every forwarding impl's own `RECORDED`
+    /// (Amendment 2026-09-26, recorded forwarding) reads this constant through
+    /// its own type parameter to compute its answer, and [`is_recorded`] reads
+    /// it directly, carrying the claim about what the default itself answers.
     const RECORDED: bool = true;
 }
 
@@ -184,6 +186,7 @@ impl Traceable for std::ffi::OsStr {
 /// no [`Traceable`] impl, so this impl's bound is never met for `T = str`.
 impl<T: Traceable + ?Sized> Traceable for &T {
     const NOUN: &'static str = T::NOUN;
+    const RECORDED: bool = T::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         (**self).record(f)
@@ -194,6 +197,7 @@ impl<T: Traceable + ?Sized> Traceable for &T {
 /// name, recording what the referenced value records.
 impl<T: Traceable + ?Sized> Traceable for &mut T {
     const NOUN: &'static str = T::NOUN;
+    const RECORDED: bool = T::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         (**self).record(f)
@@ -204,6 +208,7 @@ impl<T: Traceable + ?Sized> Traceable for &mut T {
 /// records.
 impl<T: Traceable + ?Sized> Traceable for Box<T> {
     const NOUN: &'static str = T::NOUN;
+    const RECORDED: bool = T::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         (**self).record(f)
@@ -214,6 +219,7 @@ impl<T: Traceable + ?Sized> Traceable for Box<T> {
 /// shared value records.
 impl<T: Traceable + ?Sized> Traceable for std::sync::Arc<T> {
     const NOUN: &'static str = T::NOUN;
+    const RECORDED: bool = T::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         (**self).record(f)
@@ -225,6 +231,7 @@ impl<T: Traceable + ?Sized> Traceable for std::sync::Arc<T> {
 /// A vector, recording `[{len} × {Noun}]` of its element type.
 impl<T: Traceable> Traceable for Vec<T> {
     const NOUN: &'static str = "Vec";
+    const RECORDED: bool = T::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "[{} × {}]", self.len(), T::NOUN)
@@ -235,6 +242,7 @@ impl<T: Traceable> Traceable for Vec<T> {
 /// is recorded through the shared-reference impl above.
 impl<T: Traceable> Traceable for [T] {
     const NOUN: &'static str = "[T]";
+    const RECORDED: bool = T::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "[{} × {}]", self.len(), T::NOUN)
@@ -244,6 +252,7 @@ impl<T: Traceable> Traceable for [T] {
 /// An ordered set, recording `[{len} × {Noun}]` of its element type.
 impl<T: Traceable> Traceable for std::collections::BTreeSet<T> {
     const NOUN: &'static str = "BTreeSet";
+    const RECORDED: bool = T::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "[{} × {}]", self.len(), T::NOUN)
@@ -254,6 +263,7 @@ impl<T: Traceable> Traceable for std::collections::BTreeSet<T> {
 /// and its value type.
 impl<K: Traceable, V: Traceable> Traceable for std::collections::BTreeMap<K, V> {
     const NOUN: &'static str = "BTreeMap";
+    const RECORDED: bool = K::RECORDED && V::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "[{} × ({}, {})]", self.len(), K::NOUN, V::NOUN)
@@ -266,6 +276,7 @@ impl<K: Traceable, V: Traceable> Traceable for std::collections::BTreeMap<K, V> 
 /// [`record`](Traceable::record).
 impl<A: Traceable, B: Traceable> Traceable for (A, B) {
     const NOUN: &'static str = "(A, B)";
+    const RECORDED: bool = A::RECORDED && B::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "(")?;
@@ -280,6 +291,7 @@ impl<A: Traceable, B: Traceable> Traceable for (A, B) {
 /// [`record`](Traceable::record).
 impl<A: Traceable, B: Traceable, C: Traceable> Traceable for (A, B, C) {
     const NOUN: &'static str = "(A, B, C)";
+    const RECORDED: bool = A::RECORDED && B::RECORDED && C::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "(")?;
@@ -296,6 +308,7 @@ impl<A: Traceable, B: Traceable, C: Traceable> Traceable for (A, B, C) {
 /// [`record`](Traceable::record).
 impl<T: Traceable> Traceable for core::ops::Range<T> {
     const NOUN: &'static str = "Range";
+    const RECORDED: bool = T::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         self.start.record(f)?;
@@ -310,6 +323,7 @@ impl<T: Traceable> Traceable for core::ops::Range<T> {
 /// `None` for `None`.
 impl<T: Traceable> Traceable for Option<T> {
     const NOUN: &'static str = "Option";
+    const RECORDED: bool = T::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -326,6 +340,7 @@ impl<T: Traceable> Traceable for Option<T> {
 /// documentation is rendered on a public page.
 impl<T: Traceable, E: Traceable> Traceable for Result<T, E> {
     const NOUN: &'static str = "Result";
+    const RECORDED: bool = T::RECORDED && E::RECORDED;
 
     fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -448,6 +463,30 @@ pub fn recorded<T: Traceable + ?Sized>(value: &T) -> String {
     Recording(value).to_string()
 }
 
+/// Whether a value is recorded at all: its type's own
+/// [`Traceable::RECORDED`].
+///
+/// The value is accepted only so that a caller asks `is_recorded(&x)` the way
+/// it asks [`recorded`]`(&x)`, with no turbofish; the answer is a fact about
+/// the type alone and the value is never read. The claims about what the
+/// default and each forwarding impl answer are cited here rather than on the
+/// impls, because [`Traceable::RECORDED`] is data and an associated const
+/// cannot carry a citation.
+///
+/// Not for a span's emission, which reads the const directly: this function's
+/// own citation opens a span, and asking whether a parameter is recorded must
+/// not open one.
+#[implements(
+    spec::ATypeThatKeepsTheDefaultIsRecorded,
+    spec::AOneParameterTypeForwardsWhetherItIsRecorded,
+    spec::ATypeWithTwoOrMoreParametersIsRecordedExactlyWhenEveryParameterIs,
+)]
+#[leaf]
+pub fn is_recorded<T: Traceable + ?Sized>(value: &T) -> bool {
+    let _ = value;
+    T::RECORDED
+}
+
 #[cfg(test)]
 mod tests {
     //! What [`noun_of`](super::noun_of) answers, what [`Noun`](super::Noun)
@@ -461,10 +500,12 @@ mod tests {
     //! only implementer is data is true from the Phase 3 skeleton onward: a case
     //! reading `<u8 as Traceable>::NOUN` directly would be green before any leaf
     //! existed, which is a validator that can never have been
-    //! red. [`noun_of`](super::noun_of) reads the const, so a type's name is
-    //! asserted through it; [`recorded`](super::recorded) reads a value's own
-    //! `record`, so what a value records is asserted through it, and never
-    //! through `noun_of`, which reads the name and not the value.
+    //! red. [`noun_of`](super::noun_of) reads the const `NOUN`, so a type's name
+    //! is asserted through it; [`recorded`](super::recorded) reads a value's own
+    //! `record`, so what a value records is asserted through it;
+    //! [`is_recorded`](super::is_recorded) reads the const `RECORDED`, so
+    //! whether a type is recorded at all is asserted through it — none of the
+    //! three reads what either of the other two reads.
     //!
     //! **The type-level facts are asserted by bounds, not by values.** A type is
     //! a [`Noun`](super::Noun) or it is not, and nothing about that is
@@ -481,16 +522,19 @@ mod tests {
     //! would want `derive(Traceable)`, which is the other half of HLD row 17,
     //! and the positive case is [`a_hand_declared_type_is_a_noun`] instead.
     //!
-    //! **Every assertion names an exact string.** The mutation gate substitutes
+    //! **Every assertion names an exact value.** The mutation gate substitutes
     //! `""` for the body of anything returning `&'static str`, `String::new()`
-    //! and `"xyzzy"` for the body of anything returning `String`, and `Ok(())`
-    //! — which writes nothing — for a `record` body, so a case asserting only
-    //! that a name or a recording was non-empty hands it a survivor. The
-    //! primitives' names are asserted one by one and the list of them is the
-    //! specification; each recording claim is asserted on every type, or kind
-    //! of type, its trigger names.
+    //! and `"xyzzy"` for the body of anything returning `String`, `true` and
+    //! `false` for the body of anything returning `bool`, and `Ok(())` — which
+    //! writes nothing — for a `record` body, so a case asserting only that a
+    //! name, a recording, or an `is_recorded` answer was merely plausible hands
+    //! it a survivor. The primitives' names are asserted one by one and the
+    //! list of them is the specification; each recording claim is asserted on
+    //! every type, or kind of type, its trigger names; each `is_recorded` claim
+    //! is asserted with a skipped type in every parameter position separately,
+    //! so a partial read cannot pass by accident.
 
-    use super::{Declared, Noun, Traceable, noun_of, recorded, spec};
+    use super::{Declared, Noun, Traceable, is_recorded, noun_of, recorded, spec};
     use lid_rs::validates;
 
     /// The name [`Recorded`] records, deliberately unlike that type's own
@@ -528,6 +572,16 @@ mod tests {
     impl Declared for HandDeclared {}
 
     impl Noun for HandDeclared {}
+
+    /// A type whose own `RECORDED` is `false`, standing in for what
+    /// `#[trace(skip)]` will produce once `derive(Traceable)` reads it.
+    #[derive(PartialEq, Eq, PartialOrd, Ord)]
+    struct Skipped;
+
+    impl Traceable for Skipped {
+        const NOUN: &'static str = "Skipped";
+        const RECORDED: bool = false;
+    }
 
     /// The recorded name of a type the compiler accepted as a
     /// [`Noun`](super::Noun).
@@ -831,6 +885,77 @@ mod tests {
             "Err(9)",
             "`Err` records its tag around the held value's own recording"
         );
+    }
+
+    /// A primitive, an owned string, and a type that overrides `NOUN` alone are
+    /// each recorded, through the provided default of `RECORDED`.
+    ///
+    /// [`Recorded`] is the case no standard-library impl stands behind: it
+    /// overrides `NOUN` alone, so its answer is the trait's own default and
+    /// nothing else.
+    #[test]
+    #[validates(spec::ATypeThatKeepsTheDefaultIsRecorded)]
+    fn a_type_that_keeps_the_default_is_recorded() {
+        assert!(is_recorded(&0u32));
+        assert!(is_recorded(&String::new()));
+        assert!(is_recorded(&Recorded));
+    }
+
+    /// Each of the nine standard-library families with exactly one type
+    /// parameter is recorded exactly when its parameter is: false with
+    /// [`Skipped`], true with a recorded type.
+    ///
+    /// Both halves per family, so that an impl left on the provided default
+    /// fails its `Skipped` case and an impl answering `false` outright fails
+    /// its recorded case. `Some(Skipped)` and `None::<Skipped>` are one type,
+    /// and `RECORDED` is read from the type alone, so the two agree.
+    #[test]
+    #[validates(spec::AOneParameterTypeForwardsWhetherItIsRecorded)]
+    fn a_one_parameter_type_forwards_whether_it_is_recorded() {
+        assert!(!is_recorded(&(&Skipped)));                 // forwarding
+        assert!(is_recorded(&(&42u32)));
+        assert!(!is_recorded(&(&mut Skipped)));
+        assert!(is_recorded(&(&mut 42u32)));
+        assert!(!is_recorded(&Box::new(Skipped)));
+        assert!(is_recorded(&Box::new(42u32)));
+        assert!(!is_recorded(&std::sync::Arc::new(Skipped)));
+        assert!(is_recorded(&std::sync::Arc::new(42u32)));
+        assert!(!is_recorded(&vec![Skipped]));              // bounded summaries
+        assert!(is_recorded(&vec![42u32]));
+        assert!(!is_recorded(&[Skipped][..]));
+        assert!(is_recorded(&[42u32][..]));
+        assert!(!is_recorded(&std::collections::BTreeSet::from([Skipped])));
+        assert!(is_recorded(&std::collections::BTreeSet::from([42u32])));
+        assert!(!is_recorded(&(Skipped..Skipped)));         // a part
+        assert!(is_recorded(&(1u8..3u8)));
+        assert!(!is_recorded(&Some(Skipped)));              // a decision
+        assert!(!is_recorded(&None::<Skipped>));
+        assert!(is_recorded(&Some(42u8)));
+    }
+
+    /// Each of the four standard-library families with two or more type
+    /// parameters is recorded exactly when every parameter is: false with
+    /// [`Skipped`] in any one position, true when every position is recorded.
+    ///
+    /// Every position is skipped on its own and never all at once, so an impl
+    /// that read only some of its parameters passes the case for a position it
+    /// reads and fails the case for one it dropped.
+    #[test]
+    #[validates(spec::ATypeWithTwoOrMoreParametersIsRecordedExactlyWhenEveryParameterIs)]
+    fn a_type_with_two_or_more_parameters_is_recorded_exactly_when_every_parameter_is() {
+        assert!(!is_recorded(&(Skipped, 1u8)));
+        assert!(!is_recorded(&(1u8, Skipped)));
+        assert!(is_recorded(&(1u8, 2u8)));
+        assert!(!is_recorded(&(Skipped, 1u8, 2u8)));
+        assert!(!is_recorded(&(1u8, Skipped, 2u8)));
+        assert!(!is_recorded(&(1u8, 2u8, Skipped)));
+        assert!(is_recorded(&(1u8, 2u8, 3u8)));
+        assert!(!is_recorded(&Ok::<Skipped, u8>(Skipped)));
+        assert!(!is_recorded(&Ok::<u8, Skipped>(1)));
+        assert!(is_recorded(&Ok::<u8, u8>(1)));
+        assert!(!is_recorded(&std::collections::BTreeMap::from([(Skipped, 1u8)])));
+        assert!(!is_recorded(&std::collections::BTreeMap::from([(1u8, Skipped)])));
+        assert!(is_recorded(&std::collections::BTreeMap::from([(1u8, 2u8)])));
     }
 }
 

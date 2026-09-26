@@ -8,7 +8,7 @@ sentence. For a claim marked free the registry holds none of its parts, so a cha
 to a free claim's wording changes no row here; for a claim held to the controlled
 language it changes the row that claim stands in.
 
-Claims: 238 controlled, 0 free, 238 total.
+Claims: 241 controlled, 0 free, 241 total.
 
 ## claim
 
@@ -291,22 +291,25 @@ Claims: 75 controlled, 0 free, 75 total.
 
 ## vocab
 
-Claims: 15 controlled, 0 free, 15 total.
+Claims: 18 controlled, 0 free, 18 total.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
-| `lid_rs::vocab::spec::ACollectionRecordsABoundedSummary` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:434) | lid_rs::vocab::tests::a_collection_records_a_bounded_summary (lid-rs/src/vocab/mod.rs:733) |
-| `lid_rs::vocab::spec::AHandDeclaredTypeIsANoun` | EventDriven | held | lid_rs::vocab (lid-rs/src/vocab/mod.rs:87) | lid_rs::vocab::tests::a_hand_declared_type_is_a_noun (lid-rs/src/vocab/mod.rs:602) |
-| `lid_rs::vocab::spec::APrimitiveRecordsItsValueAsPlainText` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:434) | lid_rs::vocab::tests::a_primitive_records_its_value_as_plain_text (lid-rs/src/vocab/mod.rs:659) |
-| `lid_rs::vocab::spec::APrimitiveRecordsTheSpellingOfItsOwnType` | EventDriven | held | lid_rs::vocab::noun_of (lid-rs/src/vocab/mod.rs:411) | lid_rs::vocab::tests::a_primitive_records_the_spelling_of_its_own_type (lid-rs/src/vocab/mod.rs:567) |
-| `lid_rs::vocab::spec::AReferenceOrSmartPointerForwardsItsRecording` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:434) | lid_rs::vocab::tests::a_reference_or_smart_pointer_forwards_its_recording (lid-rs/src/vocab/mod.rs:708) |
-| `lid_rs::vocab::spec::AStringOrPathRecordsItsValueQuoted` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:434) | lid_rs::vocab::tests::a_string_or_path_records_its_value_quoted (lid-rs/src/vocab/mod.rs:682) |
-| `lid_rs::vocab::spec::ATupleOrRangeRecordsEachOfItsParts` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:434) | lid_rs::vocab::tests::a_tuple_or_range_records_each_of_its_parts (lid-rs/src/vocab/mod.rs:771) |
-| `lid_rs::vocab::spec::NoPrimitiveIsANoun` | EventDriven | held | lid_rs::vocab (lid-rs/src/vocab/mod.rs:87) | lid_rs::vocab::tests::no_primitive_is_a_noun (lid-rs/src/vocab/mod.rs:627) |
-| `lid_rs::vocab::spec::NounOfCarriesTheNameItsTypeRecords` | EventDriven | held | lid_rs::vocab::noun_of (lid-rs/src/vocab/mod.rs:411) | lid_rs::vocab::tests::noun_of_carries_the_name_its_type_records (lid-rs/src/vocab/mod.rs:551) |
-| `lid_rs::vocab::spec::OptionRecordsTheInnerValueWhenSomeIsGiven` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:434) | lid_rs::vocab::tests::option_records_the_inner_value_when_some_is_given (lid-rs/src/vocab/mod.rs:786) |
-| `lid_rs::vocab::spec::OptionRecordsTheTextNoneWhenNoneIsGiven` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:434) | lid_rs::vocab::tests::option_records_the_text_none_when_none_is_given (lid-rs/src/vocab/mod.rs:797) |
-| `lid_rs::vocab::spec::RecordCarriesTheNounByDefault` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:434) | lid_rs::vocab::tests::record_carries_the_noun_by_default (lid-rs/src/vocab/mod.rs:643) |
-| `lid_rs::vocab::spec::ResultRecordsTheErrValueWhenErrIsGiven` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:434) | lid_rs::vocab::tests::result_records_the_err_value_when_err_is_given (lid-rs/src/vocab/mod.rs:827) |
-| `lid_rs::vocab::spec::ResultRecordsTheOkValueWhenOkIsGiven` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:434) | lid_rs::vocab::tests::result_records_the_ok_value_when_ok_is_given (lid-rs/src/vocab/mod.rs:812) |
-| `lid_rs::vocab::spec::TheNounRefusalNamesTheTypeAsNotAVocabularyNoun` | EventDriven | held | lid_rs::vocab (lid-rs/src/vocab/mod.rs:87) | lid_rs::vocab::tests::no_primitive_is_a_noun (lid-rs/src/vocab/mod.rs:627) |
+| `lid_rs::vocab::spec::ACollectionRecordsABoundedSummary` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:449) | lid_rs::vocab::tests::a_collection_records_a_bounded_summary (lid-rs/src/vocab/mod.rs:787) |
+| `lid_rs::vocab::spec::AHandDeclaredTypeIsANoun` | EventDriven | held | lid_rs::vocab (lid-rs/src/vocab/mod.rs:89) | lid_rs::vocab::tests::a_hand_declared_type_is_a_noun (lid-rs/src/vocab/mod.rs:656) |
+| `lid_rs::vocab::spec::AOneParameterTypeForwardsWhetherItIsRecorded` | EventDriven | held | lid_rs::vocab::is_recorded (lid-rs/src/vocab/mod.rs:479) | lid_rs::vocab::tests::a_one_parameter_type_forwards_whether_it_is_recorded (lid-rs/src/vocab/mod.rs:913) |
+| `lid_rs::vocab::spec::APrimitiveRecordsItsValueAsPlainText` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:449) | lid_rs::vocab::tests::a_primitive_records_its_value_as_plain_text (lid-rs/src/vocab/mod.rs:713) |
+| `lid_rs::vocab::spec::APrimitiveRecordsTheSpellingOfItsOwnType` | EventDriven | held | lid_rs::vocab::noun_of (lid-rs/src/vocab/mod.rs:426) | lid_rs::vocab::tests::a_primitive_records_the_spelling_of_its_own_type (lid-rs/src/vocab/mod.rs:621) |
+| `lid_rs::vocab::spec::AReferenceOrSmartPointerForwardsItsRecording` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:449) | lid_rs::vocab::tests::a_reference_or_smart_pointer_forwards_its_recording (lid-rs/src/vocab/mod.rs:762) |
+| `lid_rs::vocab::spec::AStringOrPathRecordsItsValueQuoted` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:449) | lid_rs::vocab::tests::a_string_or_path_records_its_value_quoted (lid-rs/src/vocab/mod.rs:736) |
+| `lid_rs::vocab::spec::ATupleOrRangeRecordsEachOfItsParts` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:449) | lid_rs::vocab::tests::a_tuple_or_range_records_each_of_its_parts (lid-rs/src/vocab/mod.rs:825) |
+| `lid_rs::vocab::spec::ATypeThatKeepsTheDefaultIsRecorded` | EventDriven | held | lid_rs::vocab::is_recorded (lid-rs/src/vocab/mod.rs:479) | lid_rs::vocab::tests::a_type_that_keeps_the_default_is_recorded (lid-rs/src/vocab/mod.rs:897) |
+| `lid_rs::vocab::spec::ATypeWithTwoOrMoreParametersIsRecordedExactlyWhenEveryParameterIs` | EventDriven | held | lid_rs::vocab::is_recorded (lid-rs/src/vocab/mod.rs:479) | lid_rs::vocab::tests::a_type_with_two_or_more_parameters_is_recorded_exactly_when_every_parameter_is (lid-rs/src/vocab/mod.rs:944) |
+| `lid_rs::vocab::spec::NoPrimitiveIsANoun` | EventDriven | held | lid_rs::vocab (lid-rs/src/vocab/mod.rs:89) | lid_rs::vocab::tests::no_primitive_is_a_noun (lid-rs/src/vocab/mod.rs:681) |
+| `lid_rs::vocab::spec::NounOfCarriesTheNameItsTypeRecords` | EventDriven | held | lid_rs::vocab::noun_of (lid-rs/src/vocab/mod.rs:426) | lid_rs::vocab::tests::noun_of_carries_the_name_its_type_records (lid-rs/src/vocab/mod.rs:605) |
+| `lid_rs::vocab::spec::OptionRecordsTheInnerValueWhenSomeIsGiven` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:449) | lid_rs::vocab::tests::option_records_the_inner_value_when_some_is_given (lid-rs/src/vocab/mod.rs:840) |
+| `lid_rs::vocab::spec::OptionRecordsTheTextNoneWhenNoneIsGiven` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:449) | lid_rs::vocab::tests::option_records_the_text_none_when_none_is_given (lid-rs/src/vocab/mod.rs:851) |
+| `lid_rs::vocab::spec::RecordCarriesTheNounByDefault` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:449) | lid_rs::vocab::tests::record_carries_the_noun_by_default (lid-rs/src/vocab/mod.rs:697) |
+| `lid_rs::vocab::spec::ResultRecordsTheErrValueWhenErrIsGiven` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:449) | lid_rs::vocab::tests::result_records_the_err_value_when_err_is_given (lid-rs/src/vocab/mod.rs:881) |
+| `lid_rs::vocab::spec::ResultRecordsTheOkValueWhenOkIsGiven` | EventDriven | held | lid_rs::vocab::recorded (lid-rs/src/vocab/mod.rs:449) | lid_rs::vocab::tests::result_records_the_ok_value_when_ok_is_given (lid-rs/src/vocab/mod.rs:866) |
+| `lid_rs::vocab::spec::TheNounRefusalNamesTheTypeAsNotAVocabularyNoun` | EventDriven | held | lid_rs::vocab (lid-rs/src/vocab/mod.rs:89) | lid_rs::vocab::tests::no_primitive_is_a_noun (lid-rs/src/vocab/mod.rs:681) |
