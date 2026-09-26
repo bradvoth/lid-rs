@@ -9,11 +9,11 @@ use lid_rs::{implements, leaf};
 /// identity is a second trait, [`Noun`], and this one only says how a recorded
 /// value is named.
 ///
-/// Its recording surface is one associated const today. Slice 20 builds the
-/// spans that read it, and adding a required method to a published trait is a
-/// breaking change that only `cargo package` reports; shipping the const alone
-/// is the constrained-first choice and names that cost where slice 20 will meet
-/// it.
+/// Its recording surface is `record`, a provided method defaulting to
+/// `Self::NOUN`, and `RECORDED`, a provided const. Both are additive: the 76
+/// `derive(Traceable)` sites and the hand impls elsewhere in this crate need no
+/// edit. `lid-rs/src/vocab/lld.md`, 'Amendment 2026-09-26 (recording),' states
+/// the family-by-family convention every non-default impl follows.
 pub trait Traceable {
     /// The name this type is recorded under: the type's own spelling.
     ///
@@ -22,6 +22,25 @@ pub trait Traceable {
     /// leaf exists (`cargo-lid-rs/src/phase/mod.rs:912-919`) — the claims about
     /// what a type records are cited on [`noun_of`], which reads this.
     const NOUN: &'static str;
+
+    /// Writes what a value of this type records into `f`.
+    ///
+    /// The default writes [`NOUN`](Traceable::NOUN) and nothing of the value,
+    /// so a type with no rendering of its own is recorded by name alone. A
+    /// plain formatter method, so that no `tracing` type enters the trait's
+    /// signature. The claims about what each family records are cited on
+    /// [`recorded`], which reads this, and not on the trait or its impls.
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}", Self::NOUN)
+    }
+
+    /// Whether a value of this type is recorded at all: provided `true`.
+    ///
+    /// Data, and uncited, for the reason [`NOUN`](Traceable::NOUN) is. It is
+    /// the switch a skipped field turns off — `#[trace(skip)]`, once
+    /// `derive(Traceable)` reads it — and the one a span's emission consults to
+    /// leave that field absent; nothing in this crate reads it yet.
+    const RECORDED: bool = true;
 }
 
 /// The seal: implementing it is the deliberate act that makes a type eligible
@@ -71,36 +90,310 @@ lid_rs::implements_module!(
     spec::AHandDeclaredTypeIsANoun,
 );
 
-/// One [`Traceable`] impl per primitive named, each recording that type's own
-/// identifier and none of them carrying the seal.
+/// One [`Traceable`] impl per primitive named, each recorded under that type's
+/// own identifier, each recording a value as its own unquoted text, and none of
+/// them carrying the seal.
 ///
-/// A macro over the list rather than seventeen hand-written impls: rule V's
-/// list is one decision (`README.md:513-516`), and seventeen copies of it are
-/// seventeen chances to disagree. The recorded name is the identifier, which is
-/// the only spelling `u8` has — the convention for a *derived* noun's name is
-/// the other half's to settle.
+/// A macro over the list rather than sixteen hand-written impls: rule V's list
+/// is one decision (`README.md:513-516`), and sixteen copies of it are sixteen
+/// chances to disagree. The recorded name is the identifier, which is the only
+/// spelling `u8` has — the convention for a *derived* noun's name is the other
+/// half's to settle. `String` and `&str`, the rest of rule V's list, are written
+/// out below: they record a value quoted, which none of these does.
 macro_rules! records_its_own_spelling {
     ($($ty:ty),+ $(,)?) => {
         $(
             impl Traceable for $ty {
                 const NOUN: &'static str = stringify!($ty);
+
+                fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                    core::fmt::Display::fmt(self, f)
+                }
             }
         )+
     };
 }
 
 records_its_own_spelling!(
-    String, bool, char, u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize, f32, f64,
+    bool, char, u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize, f32, f64,
 );
+
+// ---- Text, quoted: rule V's two string primitives, and the path types --------
 
 /// The one primitive of rule V's list whose spelling is not a single
 /// identifier, recorded as the list writes it (`README.md:513-516`).
 ///
 /// Outside the macro because `stringify!` over a reference type reproduces a
 /// token sequence rather than the source spelling, and this const is what a
-/// test of a primitive's recorded name compares against.
+/// test of a primitive's recorded name compares against. A value records
+/// quoted, as `String`'s does.
 impl Traceable for &str {
     const NOUN: &'static str = "&str";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(self, f)
+    }
+}
+
+/// Rule V's owned string, recorded under `String` and recording a value
+/// quoted.
+///
+/// Beside `&str` rather than in the macro over the other primitives, because
+/// its value records quoted and theirs do not.
+impl Traceable for String {
+    const NOUN: &'static str = "String";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(self, f)
+    }
+}
+
+/// A borrowed path, recording its value quoted, as `String` does.
+impl Traceable for std::path::Path {
+    const NOUN: &'static str = "Path";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(self, f)
+    }
+}
+
+/// An owned path, recording its value quoted, as `Path` does.
+impl Traceable for std::path::PathBuf {
+    const NOUN: &'static str = "PathBuf";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(self, f)
+    }
+}
+
+/// A borrowed platform string, recording its value quoted, as `String` does.
+impl Traceable for std::ffi::OsStr {
+    const NOUN: &'static str = "OsStr";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(self, f)
+    }
+}
+
+// ---- Forwarding: a reference or a smart pointer records what it points at ----
+
+/// A shared reference: recorded under the referenced type's name, recording
+/// what the referenced value records.
+///
+/// `&str` keeps its own impl above without overlapping this one: `str` carries
+/// no [`Traceable`] impl, so this impl's bound is never met for `T = str`.
+impl<T: Traceable + ?Sized> Traceable for &T {
+    const NOUN: &'static str = T::NOUN;
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        (**self).record(f)
+    }
+}
+
+/// A mutable reference, read immutably: recorded under the referenced type's
+/// name, recording what the referenced value records.
+impl<T: Traceable + ?Sized> Traceable for &mut T {
+    const NOUN: &'static str = T::NOUN;
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        (**self).record(f)
+    }
+}
+
+/// A box: recorded under the boxed type's name, recording what the boxed value
+/// records.
+impl<T: Traceable + ?Sized> Traceable for Box<T> {
+    const NOUN: &'static str = T::NOUN;
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        (**self).record(f)
+    }
+}
+
+/// A shared pointer: recorded under the shared type's name, recording what the
+/// shared value records.
+impl<T: Traceable + ?Sized> Traceable for std::sync::Arc<T> {
+    const NOUN: &'static str = T::NOUN;
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        (**self).record(f)
+    }
+}
+
+// ---- Bounded summaries: a collection records its length, never its elements --
+
+/// A vector, recording `[{len} × {Noun}]` of its element type.
+impl<T: Traceable> Traceable for Vec<T> {
+    const NOUN: &'static str = "Vec";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "[{} × {}]", self.len(), T::NOUN)
+    }
+}
+
+/// A slice, recording `[{len} × {Noun}]` of its element type; a borrowed slice
+/// is recorded through the shared-reference impl above.
+impl<T: Traceable> Traceable for [T] {
+    const NOUN: &'static str = "[T]";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "[{} × {}]", self.len(), T::NOUN)
+    }
+}
+
+/// An ordered set, recording `[{len} × {Noun}]` of its element type.
+impl<T: Traceable> Traceable for std::collections::BTreeSet<T> {
+    const NOUN: &'static str = "BTreeSet";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "[{} × {}]", self.len(), T::NOUN)
+    }
+}
+
+/// An ordered map, recording `[{len} × ({Key}, {Value})]`, naming both its key
+/// and its value type.
+impl<K: Traceable, V: Traceable> Traceable for std::collections::BTreeMap<K, V> {
+    const NOUN: &'static str = "BTreeMap";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "[{} × ({}, {})]", self.len(), K::NOUN, V::NOUN)
+    }
+}
+
+// ---- Parts, recorded in turn -------------------------------------------------
+
+/// A pair, recording `(a, b)`, each part through its own
+/// [`record`](Traceable::record).
+impl<A: Traceable, B: Traceable> Traceable for (A, B) {
+    const NOUN: &'static str = "(A, B)";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "(")?;
+        self.0.record(f)?;
+        write!(f, ", ")?;
+        self.1.record(f)?;
+        write!(f, ")")
+    }
+}
+
+/// A triple, recording `(a, b, c)`, each part through its own
+/// [`record`](Traceable::record).
+impl<A: Traceable, B: Traceable, C: Traceable> Traceable for (A, B, C) {
+    const NOUN: &'static str = "(A, B, C)";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "(")?;
+        self.0.record(f)?;
+        write!(f, ", ")?;
+        self.1.record(f)?;
+        write!(f, ", ")?;
+        self.2.record(f)?;
+        write!(f, ")")
+    }
+}
+
+/// A half-open range, recording `a..b`, each bound through its own
+/// [`record`](Traceable::record).
+impl<T: Traceable> Traceable for core::ops::Range<T> {
+    const NOUN: &'static str = "Range";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.start.record(f)?;
+        write!(f, "..")?;
+        self.end.record(f)
+    }
+}
+
+// ---- A decision per family: which variant is held ----------------------------
+
+/// An option, recording the held value's own record for `Some` and the text
+/// `None` for `None`.
+impl<T: Traceable> Traceable for Option<T> {
+    const NOUN: &'static str = "Option";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Some(value) => value.record(f),
+            None => write!(f, "None"),
+        }
+    }
+}
+
+/// A result, recording `Ok(…)` or `Err(…)` around the held value's own record,
+/// both arms through one private adaptor, `record_wrapped`.
+///
+/// Named in backticks and not linked: the adaptor is private, and this impl's
+/// documentation is rendered on a public page.
+impl<T: Traceable, E: Traceable> Traceable for Result<T, E> {
+    const NOUN: &'static str = "Result";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Ok(value) => record_wrapped("Ok", value, f),
+            Err(error) => record_wrapped("Err", error, f),
+        }
+    }
+}
+
+/// Writes the literal `tag`, then `value`'s own [`Traceable::record`] in
+/// parentheses after it: the `Ok(5)` and `Err(9)` a `Result` records.
+///
+/// One adaptor shared by both of the `Result` impl's arms, so that the two
+/// cannot disagree about the punctuation around the value they wrap.
+fn record_wrapped<T: Traceable>(
+    tag: &str,
+    value: &T,
+    f: &mut core::fmt::Formatter<'_>,
+) -> core::fmt::Result {
+    write!(f, "{tag}(")?;
+    value.record(f)?;
+    write!(f, ")")
+}
+
+// ---- Default only: recorded by name, with no rendering of their own ----------
+
+/// The unit type, recorded by its name `()`, which is all the default writes.
+impl Traceable for () {
+    const NOUN: &'static str = "()";
+}
+
+/// A process builder, recorded by name alone.
+impl Traceable for std::process::Command {
+    const NOUN: &'static str = "Command";
+}
+
+/// A process's exit status, recorded by name alone.
+impl Traceable for std::process::ExitStatus {
+    const NOUN: &'static str = "ExitStatus";
+}
+
+/// A monotonic instant, recorded by name alone.
+impl Traceable for std::time::Instant {
+    const NOUN: &'static str = "Instant";
+}
+
+/// A `tracing` span's identifier, recorded by name alone: a subscriber's own
+/// methods take it, and their signatures are `tracing`'s.
+impl Traceable for tracing::span::Id {
+    const NOUN: &'static str = "Id";
+}
+
+/// A `tracing` callsite's metadata, recorded by name alone, for the reason
+/// `Id` is.
+impl Traceable for tracing::Metadata<'_> {
+    const NOUN: &'static str = "Metadata";
+}
+
+/// A new `tracing` span's attributes, recorded by name alone, for the reason
+/// `Id` is.
+impl Traceable for tracing::span::Attributes<'_> {
+    const NOUN: &'static str = "Attributes";
+}
+
+/// A `tracing` span's recorded values, recorded by name alone, for the reason
+/// `Id` is.
+impl Traceable for tracing::span::Record<'_> {
+    const NOUN: &'static str = "Record";
 }
 
 /// The name a type is recorded under, read from the type with no value of it in
@@ -124,19 +417,53 @@ pub fn noun_of<T: Traceable + ?Sized>() -> &'static str {
     T::NOUN
 }
 
+/// The bridge between [`Traceable::record`] and a [`Display`] context: wraps
+/// a value and calls its own `record` from `fmt`.
+///
+/// [`Display`]: core::fmt::Display
+struct Recording<'a, T: ?Sized>(&'a T);
+
+impl<T: Traceable + ?Sized> core::fmt::Display for Recording<'_, T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.record(f)
+    }
+}
+
+/// What a value's own [`Traceable::record`] carries, formatted inside
+/// `recorded`'s own span.
+#[implements(
+    spec::RecordCarriesTheNounByDefault,
+    spec::APrimitiveRecordsItsValueAsPlainText,
+    spec::AStringOrPathRecordsItsValueQuoted,
+    spec::AReferenceOrSmartPointerForwardsItsRecording,
+    spec::ACollectionRecordsABoundedSummary,
+    spec::ATupleOrRangeRecordsEachOfItsParts,
+    spec::OptionRecordsTheInnerValueWhenSomeIsGiven,
+    spec::OptionRecordsTheTextNoneWhenNoneIsGiven,
+    spec::ResultRecordsTheOkValueWhenOkIsGiven,
+    spec::ResultRecordsTheErrValueWhenErrIsGiven,
+)]
+#[leaf]
+pub fn recorded<T: Traceable + ?Sized>(value: &T) -> String {
+    Recording(value).to_string()
+}
+
 #[cfg(test)]
 mod tests {
     //! What [`noun_of`](super::noun_of) answers, what [`Noun`](super::Noun)
-    //! admits, and the two refusals only a compile failure can state.
+    //! admits, the two refusals only a compile failure can state, and what
+    //! [`recorded`](super::recorded) carries for a value of each family of
+    //! [`Traceable`](super::Traceable) impls.
     //!
-    //! **Every case that can be read at runtime is read through
-    //! [`noun_of`](super::noun_of).** This slice is traits, impls and one
-    //! associated const per primitive, and a claim whose only implementer is
-    //! data is true from the Phase 3 skeleton onward: a case reading `<u8 as
-    //! Traceable>::NOUN` directly would be green before any leaf existed, which
-    //! is a validator that can never have been red. The function reads the
-    //! const, so the same fact is asserted through the one item of the slice
-    //! that is work.
+    //! **Every case that can be read at runtime is read through a function.**
+    //! This slice is traits, impls and one associated const per primitive, and
+    //! a claim whose only implementer is data is true from the Phase 3 skeleton
+    //! onward: a case reading `<u8 as Traceable>::NOUN` directly would be green
+    //! before any leaf existed, which is a validator that can never have been
+    //! red. [`noun_of`](super::noun_of) reads the const, so a type's name is
+    //! asserted through it; [`recorded`](super::recorded) reads a value's own
+    //! `record`, so what a value records is asserted through it, and never
+    //! through `noun_of`, which reads the name and not the value.
     //!
     //! **The type-level facts are asserted by bounds, not by values.** A type is
     //! a [`Noun`](super::Noun) or it is not, and nothing about that is
@@ -154,27 +481,33 @@ mod tests {
     //! and the positive case is [`a_hand_declared_type_is_a_noun`] instead.
     //!
     //! **Every assertion names an exact string.** The mutation gate substitutes
-    //! `""` for the body of anything returning `&'static str`, so a case
-    //! asserting only that a name was non-empty hands it a survivor; the
-    //! primitives are asserted one by one and the list of them is the
-    //! specification.
+    //! `""` for the body of anything returning `&'static str`, `String::new()`
+    //! and `"xyzzy"` for the body of anything returning `String`, and `Ok(())`
+    //! — which writes nothing — for a `record` body, so a case asserting only
+    //! that a name or a recording was non-empty hands it a survivor. The
+    //! primitives' names are asserted one by one and the list of them is the
+    //! specification; each recording claim is asserted on every type, or kind
+    //! of type, its trigger names.
 
-    use super::{Declared, Noun, Traceable, noun_of, spec};
+    use super::{Declared, Noun, Traceable, noun_of, recorded, spec};
     use lid_rs::validates;
 
     /// The name [`Recorded`] records, deliberately unlike that type's own
     /// spelling.
     ///
-    /// What [`noun_of`](super::noun_of) carries is the const the impl declared
-    /// and not the type's identifier, and the two are only distinguishable on a
-    /// type whose const disagrees with its name.
-    const RECORDED: &str = "a name of its own";
+    /// What [`noun_of`](super::noun_of) carries, and what
+    /// [`recorded`](super::recorded) carries for a type that leaves `record`
+    /// unoverridden, is the const the impl declared and not the type's
+    /// identifier, and the two are only distinguishable on a type whose const
+    /// disagrees with its name.
+    const SPELLING_DIFFERS: &str = "a name of its own";
 
-    /// A type that records under [`RECORDED`], and carries no seal.
+    /// A type that records under [`SPELLING_DIFFERS`], leaves `record`
+    /// unoverridden, and carries no seal.
     struct Recorded;
 
     impl Traceable for Recorded {
-        const NOUN: &'static str = RECORDED;
+        const NOUN: &'static str = SPELLING_DIFFERS;
     }
 
     /// A type declared a noun by hand: it records, it carries the seal, and it
@@ -218,7 +551,7 @@ mod tests {
     fn noun_of_carries_the_name_its_type_records() {
         assert_eq!(
             noun_of::<Recorded>(),
-            RECORDED,
+            SPELLING_DIFFERS,
             "the name carried is the one the type's impl declared"
         );
     }
@@ -297,6 +630,206 @@ mod tests {
     fn no_primitive_is_a_noun() {
         let t = trybuild::TestCases::new();
         t.compile_fail("tests/ui/vocab/fail/*.rs");
+    }
+
+    /// A value whose type leaves `record` unoverridden records the `NOUN` its
+    /// impl declared, carried back by [`recorded`](super::recorded).
+    ///
+    /// Asserted on [`Recorded`] and not on [`HandDeclared`]: `Recorded`'s const
+    /// is not its identifier, so a default writing the type's spelling rather
+    /// than its `NOUN` fails here, where on `HandDeclared` the two agree.
+    #[test]
+    #[validates(spec::RecordCarriesTheNounByDefault)]
+    fn record_carries_the_noun_by_default() {
+        assert_eq!(
+            recorded(&Recorded),
+            SPELLING_DIFFERS,
+            "a type with no rendering of its own records the name its impl declared"
+        );
+    }
+
+    /// `bool`, an integer, `char` and a float each record their value as its
+    /// own unquoted text.
+    ///
+    /// `char` and a whole-valued float are the cases that separate `Display`
+    /// from `Debug`: `'x'` records `x`, where `Debug` would quote it, and
+    /// `1.0` records `1`, where `Debug` would write `1.0`.
+    #[test]
+    #[validates(spec::APrimitiveRecordsItsValueAsPlainText)]
+    fn a_primitive_records_its_value_as_plain_text() {
+        let cases = [
+            ("bool", recorded(&true), "true"),
+            ("u32", recorded(&42u32), "42"),
+            ("char", recorded(&'x'), "x"),
+            ("f64", recorded(&1.0f64), "1"),
+        ];
+        for (ty, carried, text) in cases {
+            assert_eq!(carried, text, "a `{ty}` records its value unquoted");
+        }
+    }
+
+    /// `String`, `&str`, `Path`, `PathBuf` and `OsStr` each record their value
+    /// quoted.
+    ///
+    /// `Path` and `OsStr` are recorded as the unsized types themselves, reached
+    /// through the `&Path` and `&OsStr` their constructors return; `&str` is
+    /// recorded as the reference type rule V names, not as `str`. A `String`
+    /// holding a quote records it escaped, as `Debug` escapes it, so a body
+    /// that wrapped the text in quotes by hand fails here while every
+    /// quote-free case still agreed.
+    #[test]
+    #[validates(spec::AStringOrPathRecordsItsValueQuoted)]
+    fn a_string_or_path_records_its_value_quoted() {
+        let cases = [
+            ("String", recorded(&String::from("brad")), "\"brad\""),
+            ("&str", recorded(&"brad"), "\"brad\""),
+            ("String", recorded(&String::from("a\"b")), "\"a\\\"b\""),
+            ("Path", recorded(std::path::Path::new("a b")), "\"a b\""),
+            (
+                "PathBuf",
+                recorded(&std::path::PathBuf::from("a b")),
+                "\"a b\"",
+            ),
+            ("OsStr", recorded(std::ffi::OsStr::new("a b")), "\"a b\""),
+        ];
+        for (ty, carried, text) in cases {
+            assert_eq!(carried, text, "a `{ty}` records its value quoted");
+        }
+    }
+
+    /// A shared reference, a mutable reference, a `Box` and an `Arc` each
+    /// record what the value they point at records.
+    ///
+    /// The pointee is a `u32`, whose own recording is its unquoted text, so a
+    /// forwarding impl that recorded the pointee's name (`u32`) rather than its
+    /// value fails here as surely as one that recorded nothing.
+    #[test]
+    #[validates(spec::AReferenceOrSmartPointerForwardsItsRecording)]
+    fn a_reference_or_smart_pointer_forwards_its_recording() {
+        let cases = [
+            ("&u32", recorded(&(&42u32)), "42"),
+            ("&mut u32", recorded(&(&mut 42u32)), "42"),
+            ("Box<u32>", recorded(&Box::new(42u32)), "42"),
+            ("Arc<u32>", recorded(&std::sync::Arc::new(42u32)), "42"),
+        ];
+        for (ty, carried, text) in cases {
+            assert_eq!(carried, text, "a `{ty}` records what its `u32` records");
+        }
+    }
+
+    /// A `Vec`, a slice, a `BTreeSet` and a `BTreeMap` each record their length
+    /// and element noun, `[{len} × {Noun}]`, rather than their elements.
+    ///
+    /// The map's element noun is its key's and its value's together.
+    ///
+    /// The elements are two distinct `String`s, not `u8`s: `u8`'s `NOUN` is
+    /// also what `core::any::type_name` spells for it, so a body naming the
+    /// element by its type name rather than its `NOUN` agrees on a `u8` and
+    /// fails on a `String`, whose type name is its full path. Two
+    /// elements, none of whose values is `2`, keep the length from being read
+    /// off an element.
+    #[test]
+    #[validates(spec::ACollectionRecordsABoundedSummary)]
+    fn a_collection_records_a_bounded_summary() {
+        let cases = [
+            (
+                "Vec<String>",
+                recorded(&vec![String::from("a"), String::from("b")]),
+                "[2 × String]",
+            ),
+            (
+                "[String]",
+                recorded(&[String::from("a"), String::from("b")][..]),
+                "[2 × String]",
+            ),
+            (
+                "BTreeSet<String>",
+                recorded(&std::collections::BTreeSet::from([
+                    String::from("a"),
+                    String::from("b"),
+                ])),
+                "[2 × String]",
+            ),
+            (
+                "BTreeMap<u8, String>",
+                recorded(&std::collections::BTreeMap::from([
+                    (7u8, String::from("x")),
+                    (9u8, String::from("y")),
+                ])),
+                "[2 × (u8, String)]",
+            ),
+        ];
+        for (ty, carried, text) in cases {
+            assert_eq!(carried, text, "a `{ty}` records a bounded summary");
+        }
+    }
+
+    /// A 2-tuple, a 3-tuple and a `Range` each record every one of their parts,
+    /// in turn, through the part's own recording.
+    #[test]
+    #[validates(spec::ATupleOrRangeRecordsEachOfItsParts)]
+    fn a_tuple_or_range_records_each_of_its_parts() {
+        let cases = [
+            ("(u8, u8)", recorded(&(1u8, 2u8)), "(1, 2)"),
+            ("(u8, u8, u8)", recorded(&(1u8, 2u8, 3u8)), "(1, 2, 3)"),
+            ("Range<u8>", recorded(&(1u8..3u8)), "1..3"),
+        ];
+        for (ty, carried, text) in cases {
+            assert_eq!(carried, text, "a `{ty}` records each of its parts in turn");
+        }
+    }
+
+    /// An `Option` holding `Some` records what the held value records, and
+    /// nothing of the `Some` around it.
+    #[test]
+    #[validates(spec::OptionRecordsTheInnerValueWhenSomeIsGiven)]
+    fn option_records_the_inner_value_when_some_is_given() {
+        assert_eq!(
+            recorded(&Some(7u8)),
+            "7",
+            "`Some` records the held value's own recording"
+        );
+    }
+
+    /// An `Option` holding `None` records the text `None`.
+    #[test]
+    #[validates(spec::OptionRecordsTheTextNoneWhenNoneIsGiven)]
+    fn option_records_the_text_none_when_none_is_given() {
+        assert_eq!(
+            recorded(&None::<u8>),
+            "None",
+            "`None` records the text `None`"
+        );
+    }
+
+    /// A `Result` holding `Ok` records `Ok` wrapping what the held value
+    /// records.
+    ///
+    /// Both sides are `u8`, so the tag alone is what distinguishes this case
+    /// from its `Err` sibling.
+    #[test]
+    #[validates(spec::ResultRecordsTheOkValueWhenOkIsGiven)]
+    fn result_records_the_ok_value_when_ok_is_given() {
+        assert_eq!(
+            recorded(&Ok::<u8, u8>(5)),
+            "Ok(5)",
+            "`Ok` records its tag around the held value's own recording"
+        );
+    }
+
+    /// A `Result` holding `Err` records `Err` wrapping what the held value
+    /// records.
+    ///
+    /// Both sides are `u8`, so the tag alone is what distinguishes this case
+    /// from its `Ok` sibling.
+    #[test]
+    #[validates(spec::ResultRecordsTheErrValueWhenErrIsGiven)]
+    fn result_records_the_err_value_when_err_is_given() {
+        assert_eq!(
+            recorded(&Err::<u8, u8>(9)),
+            "Err(9)",
+            "`Err` records its tag around the held value's own recording"
+        );
     }
 }
 

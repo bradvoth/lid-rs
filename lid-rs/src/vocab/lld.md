@@ -125,11 +125,13 @@ README owes an amendment (Deferred 4).
 Three types, in a fixed relation:
 
 - **`lid_rs::vocab::Traceable`** — the recording trait, carrying `const NOUN:
-  &'static str`, the type's own name. README §6.5's recording surface is what a
-  *span* reads, and there are no spans until slice 20. Adding a method to a
-  published trait is a breaking change, and `cargo package` is the only gate
-  step that says so; that cost is slice 20's, stated here so it meets it as a
-  known one rather than a surprise.
+  &'static str`, the type's own name, plus (Amendment 2026-09-26) two provided
+  members, `record` and `const RECORDED: bool`, which every existing
+  implementer inherits with no edit. README §6.5's recording surface is what a
+  *span* reads. A **required** method or const would be a breaking change only
+  `cargo package` reports; a **provided** one is not, which is why the
+  amendment below adds `record` and `RECORDED` now rather than waiting on
+  slice 20 to force the question.
 - **`lid_rs::vocab::Declared`** — the seal. `#[doc(hidden)]`, and re-exported
   through the existing `#[doc(hidden)] pub mod __private`
   (`lid-rs/src/lib.rs:245-248`) so that a derive expanding in a consumer's
@@ -242,7 +244,9 @@ item 2 of "What lands by hand" below.
   functions, modules and disambiguated paths are broken by the *assertion*, not
   by these traits, and the plan for them is in the other document.
 - **Not the policy attributes.** `#[trace(redact)]`, `#[trace(skip)]` and
-  §6.5's field selection say what a **span** records; slice 20 builds spans.
+  §6.5's field selection choose which of a struct's own fields a span
+  records; that needs `derive(Traceable)` to read the struct, which is
+  `noun-assertion`'s job, not this slice's blanket and primitive impls.
   Deferred 1.
 - **Not the seventeen LLDs' prose links.** No LLD links a type today. A rewrite
   from nothing, landing per slice as each is next touched. Deferred 2.
@@ -375,6 +379,10 @@ method's shape now is a signature written against spans that do not exist. Not
 a blocker for any phase of this slice, and named so that slice 20 meets it as a
 known cost.
 
+**Closed 2026-09-26.** `Traceable` gained `record` and `RECORDED` as provided
+members (the "recording" amendment, below); the breaking-release cost this
+question named does not apply, because neither is required.
+
 **2. Whether the `NOUN` const should be the type's identifier or its full
 path.** `Spec::NAME` is `module_path!()` plus the identifier
 (`lid-rs/src/lib.rs:229-233`), and a span field named `Username` is more
@@ -391,8 +399,14 @@ slice 20's.
 ### Deferred
 
 1. `#[trace(redact)]`, `#[trace(skip)]` and README §6.5's field selection.
-   Cause: they describe what a **span** records, and there are no spans until
-   slice 20.
+   Cause: they choose which of a struct's *own fields* the derive's
+   expansion records, which needs `derive(Traceable)` to read the struct —
+   `noun_assertion`'s job, not this slice's blanket and primitive impls,
+   which take no per-field policy at all (below, "Amendment 2026-09-26
+   (recording)"). The "there are no spans until slice 20" framing is
+   retired: spans have existed since slice 20 landed (`hld.md` row 20); what
+   is still missing is a *derive* that reads field-level policy, not a place
+   to record into.
 2. The seventeen LLDs' prose vocabulary links, and which slices gain a
    vocabulary file. Cause: a rewrite from zero, per slice as each is next
    touched. The ledger is the trace document
@@ -509,34 +523,785 @@ Six things a red test of this slice gets wrong by default.
 
 7. **Claim names beginning with `A` may re-bless a fixture that has nothing to
    do with this slice.** `lid-rs/tests/ui/fail/not_a_spec.stderr` pins rustc's
-   alphabetically-truncated eight-name list of `Spec` implementors, whose
-   eighth entry today is `ACrateRootClaimsSliceIsEmpty`
-   (`not_a_spec.stderr:12-20`). A new `lid-rs` claim sorting before it displaces
-   a name and fails that fixture at Phase 7. It is re-blessed with
+   alphabetically-truncated eight-name list of `Spec` implementors. A new
+   `lid-rs` claim sorting before the current eighth entry displaces a name
+   and fails that fixture at Phase 7. It is re-blessed with
    `TRYBUILD=overwrite`, never hand-edited; slice 21 did exactly this at
    `2c9c59d`.
+
+   **Superseded, 2026-09-26:** the eighth entry named above
+   (`ACrateRootClaimsSliceIsEmpty`) is stale; today's eighth entry is
+   `AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound` (below, "### Claims").
+   The mechanism this item names is unchanged, only the name.
+
+## Amendment 2026-09-26 (recording)
+
+Burn-down 4.1's first step (R1 of the measured plan for recording and check
+25). Owner decision Q13 = A binds every parameter at a traced boundary
+through its `Traceable` policy; Q18 = A is the bundle this amendment builds —
+a provided `record` method and a provided `RECORDED` const, the twenty-four
+listed impls, and the conventions each family follows. Q14 = A (name only by
+default, fields by selection, `redact` prints `[redacted]`, `skip` leaves the
+field absent) is the default this amendment ships and the policy
+`noun_assertion` attaches later. Nothing here is wired into a span: R4 reads
+`record` from inside the emission, `noun_assertion`'s `#[trace(..)]`
+attributes choose `redact`/`skip`/field selection, and both are later
+changes.
+
+This closes Open 1 above: `Traceable` now carries a method, not only
+`const NOUN`, ahead of slice 20 — the slice Open 1 expected to be the one
+forced to answer it. The cost it named — one breaking release "on a crate
+with one consumer" — does not apply, because the method and the const are
+**provided**, not required: verified below, not assumed.
+
+### Facts, verified 2026-09-26
+
+Measured in the `vocab-recording` worktree, branch `lld/vocab--recording`, at
+main `f2206f0`. Every edit below was made to `lid-rs/src/vocab/mod.rs` and
+`lid-rs/src/vocab/spec.rs`, checked, and reverted with `git checkout --`;
+`git status --short` was empty before and after each spike.
+
+| Question | Answer, measured |
+|---|---|
+| Is `Traceable` sealed? | No. It is a plain `pub trait` with one required const; nothing gates who may implement it, which is what lets this amendment write the standard-library impls and what already let the derive write generic ones |
+| Does every `Traceable` have a `NOUN`? | Yes, required, no default. All twenty-four new impls supply one; `noun_of`'s existing claims already cover any `Traceable` type in general, so no new claim is needed for a wrapper's own `NOUN` |
+| What does `NOUN` mean for a wrapper? | A fixed string naming the wrapper, not the wrapped type: `"Vec"`, `"Option"`, `"(A, B)"`, and so on. `const NOUN` cannot format `T::NOUN` into a new string at compile time without a dependency this workspace does not take (tenet 3), so a generic impl's `NOUN` is one literal regardless of `T`. The four forwarding impls (`&T`, `&mut T`, `Box<T>`, `Arc<T>`) are the one exception: `const NOUN: &'static str = T::NOUN;` forwards the constant itself, which is legal because it copies an existing `&'static str`, not builds one |
+| Coherence: `&T` alongside `&str` | `impl<T: Traceable + ?Sized> Traceable for &T` and the existing `impl Traceable for &str` do not conflict. Verified by adding the blanket impl beside the untouched `&str` impl and running `cargo check -q -p lid-rs --all-targets`: exit 0, no E0119. The reason is structural: `&str` unifies the blanket's `T` with `str`, and `str` itself carries no `Traceable` impl (only `&str` does, by hand) and never will under this design, so the blanket's own bound `T: Traceable` is never satisfied for `T = str` and the two impls do not overlap. The same reasoning is why `[T]` gets a direct impl (`impl<T: Traceable> Traceable for [T]`) rather than reusing the blanket: `&[T]` is then covered by the blanket for free, verified by recording a `&[u8]` value directly (below) |
+| Must a wrapper avoid becoming a `Noun`? | Yes, and it does, structurally rather than by a new rule. `Noun: Traceable + Declared`, and `Declared` is `#[doc(hidden)]` and implemented only by the derive and by hand — never blanket-implemented for any wrapper. Verified: `fn assert_noun<T: Noun>() {} assert_noun::<Vec<u8>>();` fails with `` error[E0277]: `Vec<u8>` is not a vocabulary noun: a claim may name only a type carrying `derive(Traceable)` `` — the identical shaped message that `NoPrimitiveIsANoun`'s own fixture pins for a primitive, extended to a wrapper with no new code. `NoPrimitiveIsANoun` itself is unchanged and stays true: it names the eighteen primitives, not wrappers, and nothing here writes `Declared` for either |
+| Do the five existing hand impls keep compiling? | Three of the five — the test-local `Recorded`, `HandDeclared` (`vocab/mod.rs`'s own `#[cfg(test)]` module) and the fixture `Forged` (`tests/ui/vocab/fail/no_seal.rs`) — need zero edits, each still supplying only `const NOUN`. They are the direct evidence that a provided method and a provided const are additive. The other two — the `records_its_own_spelling!` macro and the hand `&str` impl — are edited to add `record`, but that is this amendment's own work (primitives recording their value), not a compatibility requirement |
+| Does the derive need to change? | No. `lid-rs-macros/src/noun_assertion/mod.rs:59-69`'s `noun_impls` still emits exactly three impls (`Traceable` with `NOUN`, `Declared`, `Noun`) and nothing about `record`/`RECORDED`. Measured directly: `grep -rn '^\s*#\[derive(.*Traceable' --include="*.rs" .`, excluding `target/`, finds 76 derive sites workspace-wide — `lid-rs` 54 (mostly `tests/ui/` fixtures), `cargo-lid-rs` 18, `lid-rs-pipeline` 2, `lid-rs-shape` 2 — every one keeps the name-only default with zero edits. Verified: `cargo check -q --workspace --all-targets` with the full trait change and all twenty-four impls in place — exit 0, every crate |
+| Public-API change | Additive. `cargo package -p lid-rs --allow-dirty` is unaffected by an additive trait member the same way `cargo check` is: it builds the crate as a standalone tarball and would only fail if something stopped compiling, which nothing does. This workspace has no semver-diff tool (`cargo-semver-checks` is not a dependency, tenet 3), so the only mechanical evidence "additive" gets is a clean build — which the workspace-wide check above already gives, at a strictly wider scope than `cargo package`'s own crate-by-crate build |
+
+### Design
+
+**The trait**, exactly as Q18 specifies:
+
+```rust,ignore
+pub trait Traceable {
+    const NOUN: &'static str;
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}", Self::NOUN)
+    }
+
+    const RECORDED: bool = true;
+}
+```
+
+`record` stays a plain formatter method: no `tracing` type in its signature,
+matching the trait's own existing doc comment's constraint and the plan's
+`O3(a)`. `RECORDED` is written but not read anywhere in this change — R2's
+derive sets it `false` under `#[trace(skip)]`, and R4's emission reads it to
+leave that field absent. No claim is written for `RECORDED` alone, the same
+reason none was written for `NOUN` alone: a bare provided-default const is
+data, uncited, until something reads it — and nothing does yet.
+
+**The twenty-four impls**, by family:
+
+- **Forwarding (the owner's `&`, `Box`, `Arc`, plus `&mut`; four impls).**
+  `&T`, `&mut T`, `Box<T>`, `Arc<T>`, each `T: Traceable + ?Sized`. `NOUN`
+  forwards `T::NOUN`; `record` forwards to `T`'s own `record` through a
+  double deref and reborrow, `(**self).record(f)`, the one form that
+  type-checks uniformly across a shared reference, a mutable one read
+  immutably, and the two smart pointers' `Deref`.
+- **Text, unquoted (the sixteen non-string primitives; no new impl, `record`
+  added to the existing macro).** `bool`, `char`, the six unsigned and six
+  signed integer types, `usize`, `isize`, `f32`, `f64` — `record` is
+  `core::fmt::Display::fmt(self, f)`.
+- **Text, quoted (`String`, `&str`, `Path`, `PathBuf`, `OsStr`; five
+  impls, two of them edits to existing ones).** `record` is
+  `core::fmt::Debug::fmt(self, f)` on all five, called with no adaptor:
+  `Path` and `OsStr` implement `Debug` directly, and `PathBuf`'s own `Debug`
+  impl already forwards to `Path`'s through `Deref` internally, so
+  `core::fmt::Debug::fmt(self, f)` is the whole body for each — verified by
+  compiling a standalone check calling it on both `&Path` and `&PathBuf` and
+  asserting `"\"a b\""` from each. `String` moves out of
+  `records_its_own_spelling!` into its own impl, beside `&str`, because it
+  needs the quoted body and the macro's other sixteen types do not.
+- **Bounded summaries (`Vec<T>`, `[T]`, `BTreeSet<T>`, `BTreeMap<K, V>`; four
+  impls).** `record` writes `[{len} × {Noun}]` (`BTreeMap` names both
+  `K::NOUN` and `V::NOUN`), never the elements. `NOUN` is `"Vec"`, `"[T]"`,
+  `"BTreeSet"`, `"BTreeMap"`.
+- **Parts, rendered in turn (2-tuple, 3-tuple, `Range<T>`; three impls).**
+  Each field or bound recorded through its own `record`, joined by literal
+  punctuation the design specifies (`(a, b)`, `(a, b, c)`, `a..b`).
+- **A decision, per family (`Option<T>`, `Result<T, E>`; two impls, each with
+  an internal match).** `Option` records `None`'s literal text or the inner
+  value's own `record`; `Result` records `Ok(...)`/`Err(...)` wrapping the
+  inner value's own `record` through the same `Ok`/`Err` adaptor,
+  `` fn record_wrapped<T: Traceable>(tag: &str, value: &T, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result ``:
+  it writes the literal tag, then the wrapped value's own `record`, in three
+  `?`-guarded statements, one copy per arm.
+- **Default only, no override (`()`, `Command`, `ExitStatus`, `Instant`; four
+  impls carrying `NOUN` alone).** `()`'s `NOUN` is `"()"` and needs no
+  override, since the default already writes it. `Command`, `ExitStatus` and
+  `Instant` have no value this design chooses to render — they exist only to
+  clear a std leaf type the parameter census names (`stage4-probe`'s M2
+  column) — so they carry `NOUN` and take the default.
+- **The four `tracing` types (`span::Id`, `Metadata`, `Attributes`,
+  `Record`; four impls, `NOUN` alone, default `record`).** They exist solely
+  because `impl tracing::Subscriber for Capture`'s own methods
+  (`validate/mod.rs:304`, `:327`) take them by reference and that signature
+  cannot change; nothing chooses a richer rendering for them.
+
+Twenty-four new impls in total, matching the plan's own count exactly: the
+owner's eight (`&T`, `Option`, `Vec`, `[T]`, `Box`, `Arc`, `Path`,
+`PathBuf`), the twelve more std (`&mut T`, the 2- and 3-tuples, `BTreeMap`,
+`BTreeSet`, `Result`, `Range`, `()`, `OsStr`, `Command`, `ExitStatus`,
+`Instant`), and the four `tracing` types. Two more sites are *edited*, not
+added — the `records_its_own_spelling!` macro (loses `String`, gains
+`record` on its remaining sixteen types) and the hand `&str` impl (gains
+`record`) — because primitives recording their value, not merely their
+name, is this amendment's own work, not a new impl the plan's count
+includes.
+
+### Claims
+
+Ten. Five families forward or render straight-line, with no internal
+decision — the dispatch/work rule's own test is whether a *function* branches,
+and delegation, `Display`/`Debug` forwarding, and a fixed-shape join of
+already-recorded parts are none of those, so no claim is invented for them
+beyond the two that already state the general and the primitive-specific
+fact about what a type records (`NounOfCarriesTheNameItsTypeRecords`,
+`APrimitiveRecordsTheSpellingOfItsOwnType`, both unchanged, both about `NOUN`
+not `record`). The ten below are the *new* facts: what the **default**
+records, and the two families whose `record` body genuinely branches
+(`Option`, `Result`), split one claim per branch as `Returned`'s own
+two-outcome pair already is (`validate/mod.rs`,
+`TheReturnedGuardRecordsAnOutcomeWhenItsBodyReturns`/
+`TheReturnedGuardRecordsNoOutcomeWhileItsBodyUnwinds`) — plus one claim per
+remaining family. Only two of the ten families' bodies branch, but check 12's
+own mechanics (below) make every family need a validator that observes its
+exact text regardless, and a claim is what gives that validator something to
+cite; see the Decisions row.
+
+Every trigger links the same actor — `recorded`, the public reader below,
+not `Traceable::record` — marked `fn@` so it binds no subject, the same
+shape the async amendment's five claims use for `implements`/`validates`
+(`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)"). No claim links
+`Option<T>`, `Result<T, E>`, `Vec<T>` or any other generic type by name: none
+of them is definable as a rustdoc target inside this crate (they are
+foreign, and a generic impl is not a page rustdoc renders), so each is named
+in plain backticks in the response, never a link. Verified: pasting the
+trigger link into a scratch claim and running `cargo doc` with
+broken-intra-doc-links denied resolves clean, and
+`cargo check` afterward shows the `fn@` mark keeps `derive(Spec)`'s subject
+extraction from binding anything; an unmarked link is read as a subject and
+bound on `Noun`, producing `expected a type, found a trait`.
+
+None of the five claim names beginning with `A` displaces
+`lid-rs/tests/ui/fail/not_a_spec.stderr`'s pinned eight-name list ("Notes for
+Phase 5's red set," item 7, above): `ACollectionRecordsABoundedSummary`,
+`AReferenceOrSmartPointerForwardsItsRecording`,
+`APrimitiveRecordsItsValueAsPlainText`, `AStringOrPathRecordsItsValueQuoted`
+and `ATupleOrRangeRecordsEachOfItsParts` all sort, character by character,
+after `AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound` (today's eighth
+entry) — `"ACl"` precedes `"ACo"`, `"AP"`, `"AR"` and `"AS"` — so none enters
+rustc's alphabetically-truncated top eight. Verified by compiling: all ten
+claims plus a trait `record` stub were added and the `not_a_spec.rs`
+trybuild fixture's own test passed with no `.stderr` mismatch, no re-bless
+needed.
+
+```rust,ignore
+/// When [`recorded`](fn@crate::vocab::recorded) is called on a value whose
+/// type leaves it unoverridden, it shall carry that type's own `NOUN`.
+#[derive(Spec)]
+pub struct RecordCarriesTheNounByDefault;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on `bool` or
+/// `char` or one of Rust's integer or floating-point types, it shall carry
+/// that value's own text unquoted.
+#[derive(Spec)]
+pub struct APrimitiveRecordsItsValueAsPlainText;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on `String` or
+/// `&str` or `Path` or `PathBuf` or `OsStr`, it shall carry that value's own
+/// text quoted.
+#[derive(Spec)]
+pub struct AStringOrPathRecordsItsValueQuoted;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on `&T` or
+/// `&mut T` or `Box<T>` or `Arc<T>`, it shall carry the same text the
+/// referenced value's own implementation carries.
+#[derive(Spec)]
+pub struct AReferenceOrSmartPointerForwardsItsRecording;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on `Vec<T>` or
+/// `[T]` or `BTreeSet<T>` or `BTreeMap<K, V>`, it shall carry a bounded
+/// summary of its length and element noun rather than its elements.
+#[derive(Spec)]
+pub struct ACollectionRecordsABoundedSummary;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on a 2-tuple or a
+/// 3-tuple or `Range<T>`, it shall carry each of its parts recorded in
+/// turn.
+#[derive(Spec)]
+pub struct ATupleOrRangeRecordsEachOfItsParts;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on an `Option<T>`
+/// holding `Some`, it shall carry that value's own recorded text.
+#[derive(Spec)]
+pub struct OptionRecordsTheInnerValueWhenSomeIsGiven;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on an `Option<T>`
+/// holding `None`, it shall carry the text `None`.
+#[derive(Spec)]
+pub struct OptionRecordsTheTextNoneWhenNoneIsGiven;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on a
+/// `Result<T, E>` holding `Ok`, it shall carry the text `Ok` wrapping that
+/// value's own recorded text.
+#[derive(Spec)]
+pub struct ResultRecordsTheOkValueWhenOkIsGiven;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on a
+/// `Result<T, E>` holding `Err`, it shall carry the text `Err` wrapping that
+/// value's own recorded text.
+#[derive(Spec)]
+pub struct ResultRecordsTheErrValueWhenErrIsGiven;
+```
+
+All ten verified together: pasted into a scratch copy of `spec.rs` beside the
+five existing claims, `cargo check -q -p lid-rs --all-targets` exits 0.
+
+### Citations: a public reader, not the module
+
+**Containment is rejected.** Citing all ten claims on the module through a
+second `lid_rs::implements_module!` invocation was measured against
+`cargo-lid-rs`'s own conformance mapping and found to fail S2-op.
+`cargo-lid-rs/src/conformance/mod.rs`'s `resolved_actor` strips a method
+actor's capitalised owner segment (`without_method_owner`) and then
+crate-roots it: `` `Traceable::record` `` (marked `fn@`) resolves to
+`` `lid_rs::vocab::record` ``. No citing edge has that as its `item` — a
+containment edge's item is the module path, `` `lid_rs::vocab` `` itself — so
+`actor_join` reports every one of the ten claims `Unmatched`, exactly the
+outcome `lid-rs/docs/intent/conformance.md:32-35` already records for
+validate's four `render` claims, cited the same way. `vocab`'s conformance
+count would rise from 3 to 13 and `Step::ConformCounts` refuses any per-slice
+rise, so Phase 7 would refuse.
+
+**Chosen: the `noun_of` precedent.** A public reader, carrying the
+citations, the same shape `noun_of` already carries them for the two
+`NOUN` claims — `#[leaf]` included, on this reader as on `noun_of`
+(below, "Rule B, and `#[leaf]` anyway"):
+
+```rust,ignore
+/// The bridge between [`Traceable::record`] and a [`Display`] context: wraps
+/// a value and calls its own `record` from `fmt`.
+///
+/// [`Display`]: core::fmt::Display
+struct Recording<'a, T: ?Sized>(&'a T);
+
+impl<T: Traceable + ?Sized> core::fmt::Display for Recording<'_, T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.record(f)
+    }
+}
+
+/// What a value's own [`Traceable::record`] carries, formatted inside
+/// `recorded`'s own span.
+#[implements(
+    spec::RecordCarriesTheNounByDefault,
+    spec::APrimitiveRecordsItsValueAsPlainText,
+    spec::AStringOrPathRecordsItsValueQuoted,
+    spec::AReferenceOrSmartPointerForwardsItsRecording,
+    spec::ACollectionRecordsABoundedSummary,
+    spec::ATupleOrRangeRecordsEachOfItsParts,
+    spec::OptionRecordsTheInnerValueWhenSomeIsGiven,
+    spec::OptionRecordsTheTextNoneWhenNoneIsGiven,
+    spec::ResultRecordsTheOkValueWhenOkIsGiven,
+    spec::ResultRecordsTheErrValueWhenErrIsGiven,
+)]
+#[leaf]
+pub fn recorded<T: Traceable + ?Sized>(value: &T) -> String {
+    Recording(value).to_string()
+}
+```
+
+`recorded`'s actor resolves cleanly: a free function has no owner segment for
+`without_method_owner` to strip, so `` `crate::vocab::recorded` `` (marked
+`fn@`) crate-roots straight to `` `lid_rs::vocab::recorded` `` — exactly the
+`item` an ordinary `#[implements]` edge on a free function registers
+(`module_path!()` plus the identifier, the same shape `noun_of`'s own two
+claims already resolve through). `actor_join` finds it, `S2-op` is satisfied,
+and `vocab`'s conformance count stays at 3.
+
+**`Recording` is private and named, not anonymous.** A later change (R4)
+re-exports it under `lid_rs::__private` for the span emission to construct
+directly and hand to `tracing::field::display(...)` — **not** by calling
+`recorded`, because `recorded` now carries `#[implements]` and is
+span-instrumented like any other cited function; calling it from inside the
+span already open for the parameter being recorded would open a second,
+nested span merely to format one field, for every parameter that takes the
+default. This is stated here as a constraint on R4, not built now.
+
+**Rule B, and `#[leaf]` anyway.** `recorded` is `pub` (the claims' triggers
+must resolve from the public `spec` module, so every item they name ends up
+public, same as `noun_of`), which is what makes `noun_of` need `#[leaf]`.
+`recorded`'s own body, `Recording(value).to_string()`, is one admitted method
+call, passing F1 through F6 on its own — F3 never reads a method call's
+receiver, so a call whose receiver is the very value being recorded reads no
+differently to the shape pass than any other one-call forwarder. Measured,
+not assumed: adding `#[leaf]` and re-reading `shape.md` left `vocab`'s Pinned
+count at 1, unchanged; removing the mark again and re-reading left it at 1
+again and Findings still 0 — `is_pinned`
+(`cargo-lid-rs/src/shape_report/mod.rs:346`) requires `!shape.flow`, and
+`recorded`'s own shape is flow, mark or no mark (`function.rs`'s reading of a
+body's shape is untouched by either mark). Against today's rule B the mark is
+inert, not a fix for anything it currently fires on.
+
+It is carried anyway. `recorded` renders one value — a unit of work by the
+same reading `noun_of`'s own leaf mark states — and the mark says that,
+rather than deferring to what F3 happens to measure this month. It is inert
+protection: if F3 is ever taught to read a method call's receiver,
+`recorded`'s own receiver is the value being recorded, and rule B would then
+have something to ask about a function this document already calls a leaf.
+The rejected alternative — no mark, relying on the flow verdict alone — costs
+nothing today and forfeits that protection for nothing; carrying the mark
+costs nothing either (Pinned stays 1 either way), so there is no reason to
+take the alternative (Decisions, below).
+
+**Check 23** has nothing to warn about for these ten claims: a citation on a
+real function reaches a runtime span, the same reason `noun_of`'s own two
+claims raise no check-23 warning today.
+
+**Rejected, and why:**
+
+- **Cite `record` directly on each of the 24 impls (and the trait's own
+  default), or on a private per-family helper.** Both were spiked and
+  compile, and both resolve cleanly for S2-op: a method's actor, stripped of
+  its owner and crate-rooted, is a real edge, not the module-containment
+  failure above. Rejected anyway, for two reasons: it is 24+1 separate
+  citation sites for one convention rather than one, and — measured
+  separately, below under Check 12 — it buys no mutation precision either
+  way, since `cargo-mutants` never names a method actor in the
+  `module_path!()::ident` shape `#[implements]` registers regardless of
+  citation style, while paying for a provided-default span on each of those
+  24+1 sites plus one nested span per recorded parameter that takes the
+  default.
+- **Accept the conformance rise.** `docs/intent/conformance.md` is a gate
+  artefact `Step::Conform` regenerates every Phase 7; the ratchet
+  (`Step::ConformCounts`) has no path for a deliberate per-slice rise other
+  than hand-seeding the file, which would be editing the gate's own record
+  of itself rather than making the claims conform.
+
+### Validation
+
+Ten validators, one per claim, each asserting the exact recorded text — not
+"non-empty" — because check 12's own mutant for every one of these bodies is
+`replace .. -> core::fmt::Result with Ok(Default::default())` (`()` is
+`Default`), which prints nothing and would satisfy a non-empty check just as
+badly as the vocab slice's existing primitive test already refuses to accept
+`assert!(!name.is_empty())` for the same reason. `recorded` itself is the
+reader every assertion below calls; no second helper is needed, and none of
+these assertions goes through `noun_of`, which reads `NOUN` and not
+`record`.
+
+```rust,ignore
+assert_eq!(recorded(&Recorded), "a name of its own");                     // default; NOUN differs from spelling
+assert_eq!(recorded(&true), "true");                                       // plain text
+assert_eq!(recorded(&42u32), "42");
+assert_eq!(recorded(&'x'), "x");                                           // char: Display, not Debug's "'x'"
+assert_eq!(recorded(&1.0f64), "1");                                        // float: Display's "1", not Debug's "1.0"
+assert_eq!(recorded(&String::from("brad")), "\"brad\"");                  // quoted
+assert_eq!(recorded(&"brad"), "\"brad\"");
+assert_eq!(recorded(&String::from("a\"b")), "\"a\\\"b\"");                // Debug's own escaping, embedded quote included
+assert_eq!(recorded(std::path::Path::new("a b")), "\"a b\"");
+assert_eq!(recorded(&std::path::PathBuf::from("a b")), "\"a b\"");
+assert_eq!(recorded(std::ffi::OsStr::new("a b")), "\"a b\"");
+assert_eq!(recorded(&(&42u32)), "42");                                     // forwarding
+assert_eq!(recorded(&(&mut 42u32)), "42");
+assert_eq!(recorded(&Box::new(42u32)), "42");
+assert_eq!(recorded(&std::sync::Arc::new(42u32)), "42");
+assert_eq!(recorded(&vec![String::from("a"), String::from("b")]), "[2 × String]"); // bounded summary
+assert_eq!(recorded(&[String::from("a"), String::from("b")][..]), "[2 × String]");
+assert_eq!(recorded(&std::collections::BTreeSet::from([String::from("a"), String::from("b")])), "[2 × String]");
+assert_eq!(recorded(&std::collections::BTreeMap::from([(7u8, String::from("x")), (9u8, String::from("y"))])), "[2 × (u8, String)]");
+assert_eq!(recorded(&(1u8, 2u8)), "(1, 2)");                               // parts
+assert_eq!(recorded(&(1u8, 2u8, 3u8)), "(1, 2, 3)");
+assert_eq!(recorded(&(1u8..3u8)), "1..3");
+assert_eq!(recorded(&Some(7u8)), "7");                                     // Option
+assert_eq!(recorded(&None::<u8>), "None");
+assert_eq!(recorded(&(Ok(5u8) as Result<u8, u8>)), "Ok(5)");               // Result
+assert_eq!(recorded(&(Err(9u8) as Result<u8, u8>)), "Err(9)");
+```
+
+`Recorded` (`vocab/mod.rs`'s own `#[cfg(test)]` module) is the default's
+case, not `HandDeclared`: `Recorded`'s `NOUN` is `"a name of its own"`, a
+value deliberately unlike its own identifier, so a default reading
+`Self::NOUN` is distinguished from a hypothetical default reading
+`stringify!(Self)` — asserting through `HandDeclared`, whose `NOUN` happens
+to equal its spelling, would leave the two indistinguishable.
+
+Nineteen of the twenty-six assertions above are unchanged since the spike
+and ran green there, against the real impls (no `todo!()` in that tree).
+Seven were changed or added afterward, against no built implementation: the
+float case (`1.0f64`, replacing a spiked `3.5f64`), the string case with an
+embedded quote, the `bool` case, and the four collection inputs
+(`Vec<String>`, `[String]`, `BTreeSet<String>`, `BTreeMap<u8, String>`,
+replacing spiked `u8`-element inputs). Phase 5 is these seven's first red
+run, Phase 7 their first green one. Clippy and the doc build (`-D warnings`,
+`-D rustdoc::broken_intra_doc_links`) both exited 0 over the spiked tree,
+and a workspace-wide `cargo check` confirmed no other crate needs an edit.
+
+### The red set
+
+All ten claims are new (`#[derive(Spec)]` struct lines added since the last
+`phase 7:` commit, `4d1aab5`). Every one is red the ordinary way, through a
+`todo!()` leaf — unlike `noun_of`'s own claims, `record` is a runtime
+function, not a `const`, so the spike above's E0080 concern (an associated
+`const` panicking at the first real build, `vocab/lld.md`'s own
+"Why there is a function in a slice made of traits") does not apply here: a
+`todo!()`-bodied `record` compiles clean under `cargo check --all-targets`
+and only panics when a test actually calls it.
+
+**Every new or edited function this amendment touches is `todo!()`'d at
+Phase 3, with no exception for a body that looks trivial.** Phase 3's row is
+signatures, citations and `todo!()`; Phase 6 is where a leaf's body is
+written, and a forwarding one-liner is still a leaf. That is: the trait's
+own default `record`, the sixteen-type macro's `record`, `&str`'s edited
+`record`, `String`'s new `record`, all sixteen new overriding impls'
+`record` (`&T`, `&mut T`, `Box<T>`, `Arc<T>`, `Vec<T>`, `[T]`,
+`BTreeSet<T>`, `BTreeMap<K, V>`, `Option<T>`, `Result<T, E>`, `(A, B)`,
+`(A, B, C)`, `Range<T>`, `Path`, `PathBuf`, `OsStr`), and `recorded` itself
+— every one is `let _ = f; todo!("record")` (or, for `recorded`,
+`let _ = value; todo!("recorded")`), naming the parameter besides `&self` so
+`-D warnings`' `unused_variables` does not fire before Phase 6 replaces the
+body. The eight impls that take no override at all — `()`, `Command`,
+`ExitStatus`, `Instant`, and the four `tracing` types — need no skeleton:
+they carry only `NOUN` and inherit the trait's own (also `todo!()`'d)
+default until Phase 6.
+
+Between Phase 3 and Phase 6, `Recording` and `record_wrapped` are expected
+dead code: `recorded`'s own `todo!()` body never constructs a `Recording`,
+and `Result`'s `todo!()`'d `record` never calls `record_wrapped`, so
+`dead_code` fires on both the same way an entry composition's reset-to-
+`todo!()` subtree does (`a86f3e7`). No phase agent suppresses either warning
+or removes the `todo!()` that causes it; both clear the moment Phase 6 wires
+the real bodies through.
+
+Phase 5's ten validators (`### Validation`) go red through `recorded`'s own
+`todo!()` directly: `recorded` is the one function every assertion calls, and
+it stays `todo!()`'d until Phase 6 regardless of which impl its argument's
+type carries. This is the same granularity as `noun_of`'s own two claims,
+which redden the same way — through `noun_of`'s own `todo!()` alone, not
+through any specific impl's `NOUN`. With no lower layer to descend into
+(below, "Per-phase sequence," Phase 4), the mutation gate — not the red
+run — is what proves each family's own body once Phase 6 replaces it.
+
+### Shape classification of the new items
+
+`vocab` is `deny`-level with a Findings count of 0
+(`lid-rs/docs/intent/shape.md`). `lid-rs-shape/src/lib.rs`'s `Shape` struct
+(`:36-40`) keys a finding by `file` and `function` alone — the bare
+identifier as written, e.g. `` `record` `` — with no owner field; a
+function's *owner* (an impl block's self type as written, or a trait's name
+for a bodied trait method, `function.rs:106-122`) exists in the separate
+`Signature` reading `cargo-lid-rs`'s conformance pass uses, not in the one
+`Shape`'s own findings are keyed by. So every occurrence below keys
+identically as `` (vocab/mod.rs, record) `` to the shape pass, and the table
+groups occurrences by their written body rather than by an owner the tool
+itself does not carry into a finding.
+
+Confirmed by adding every impl and re-reading `shape.public` in a scratch
+test: `functions_of` (`function.rs:78-122`) reaches all nineteen `record`
+bodies through two branches, both landing on `false`. Eighteen are `impl`
+block methods, whose `Item::Impl` branch reads `method.vis` as written —
+never `pub` inside a trait impl, since Rust's grammar refuses that keyword
+there. The one remaining occurrence, the trait's own default `record`,
+comes through the separate `Item::Trait` branch, which does not read a
+visibility at all: it passes `syn::Visibility::Inherited` outright for
+every trait method (`function.rs:115`), default or not. **`shape.public` is
+`false` for all nineteen**, before rule B's other two terms are even asked.
+Rule B therefore cannot fire on any `record` body (the other eight new
+impls carry only `NOUN`, no `fn` of their own, so shape has nothing new to
+classify there).
+
+| Occurrence (as written) | Role | Verdict, F-rule, findings |
+|---|---|---|
+| The trait's own default `record` | Provided method, writes `Self::NOUN` | Leaf, fails F6 (`write!`); `dispatch_arity` 0; no finding |
+| `String`, `&str`, `Path`, `PathBuf`, `OsStr` — five occurrences | Quoted text via `core::fmt::Debug::fmt(self, f)` | **Flow** — a plain `Expr::Call`, not a method call, passes F1 through F6 (no macro, no literal, one call); `denied_parameters`/`denied_ok_type` (rule V) read the receiver's type as the literal token `Self`, never a concrete name, and the return as `core::fmt::Result` (no `Result<..>` text), so rule V finds nothing either |
+| `&T`, `&mut T`, `Box<T>`, `Arc<T>` — four occurrences | Forwarding via `(**self).record(f)` | **Flow** — one method call, admitted argument (`f`), same rule V reasoning as above; zero findings |
+| `Vec<T>`, `[T]`, `BTreeSet<T>`, `BTreeMap<K, V>` — four occurrences | Bounded summary via one `write!` | Leaf, fails F6; `dispatch_arity` 0 (no decision structure); no finding |
+| `(A, B)`, `(A, B, C)`, `Range<T>` — three occurrences | Parts joined by several `?`-guarded `write!`/method-call statements | Leaf, fails F6; every statement is individually an admitted call form (F1 passes in full), so the only failing rule is F6; `dispatch_arity` 0; no finding |
+| `Option<T>`, `Result<T, E>` — two occurrences | One inline `match`; `Option`'s two arms are each a single call, `Result`'s two arms each call the private `record_wrapped` adaptor with a literal tag argument | Leaf either way, but not for the same rule: `Option`'s `None` arm fails F6 (its own `write!`); `Result`'s arms fail F3 instead (the literal tag argument to `record_wrapped`, not a macro) — not F2, every arm *is* a single call; `dispatch_arity` 2; below `dispatch_arms = 3`, so rule A does not fire either |
+
+That is nineteen `record`-family occurrences (1 + 5 + 4 + 4 + 3 + 2), all
+private-owner methods or the trait's own default. Three more functions this
+amendment adds sit outside that family and were classified the same way,
+measured, not assumed, against the built implementation:
+
+| Item | Role | Verdict, findings |
+|---|---|---|
+| `record_wrapped` | Private helper: writes the literal tag, then the wrapped value's own `record`, in three `?`-guarded statements | Leaf, fails F6, `dispatch_arity` 0; private (`shape.public` false), so rule B has nothing to ask regardless |
+| `Recording`'s own `Display::fmt` | Private bridge type's `fmt`: one method call, `self.0.record(f)` | Flow — same one-call shape as the forwarding impls; private, so moot for rule B either way |
+| `recorded` | Public reader: one method call, `Recording(value).to_string()` | **Flow**, measured — carries `#[leaf]` anyway (below, "Rule B, and `#[leaf]` anyway") |
+
+Net effect on `lid-rs/docs/intent/shape.md`'s `vocab` row: Findings stays 0
+(confirmed by rerunning `cargo lid-rs shape` over the built implementation
+in a throwaway worktree), Pinned stays 1 (`noun_of`'s own mark, unchanged —
+measured with and without `#[leaf]` on `recorded`: `is_pinned` requires
+`!shape.flow`, and `recorded`'s own shape is flow either way, so its own mark
+is inert against Pinned regardless of whether it is carried; see "Rule B, and
+`#[leaf]` anyway" above).
+
+### Check 12
+
+Twenty-five viable mutants in `vocab/mod.rs`, measured against the
+**built** implementation (not `todo!()`) with `cargo mutants --list` scoped
+to the file, in the throwaway end-to-end spike
+(`lld/vocab--recording--spike`, off `lld/vocab--recording` at `f2206f0`):
+two are `noun_of`'s own pre-existing pair (`""`, `"xyzzy"`), unaffected;
+twenty-three are new. Nineteen are the whole-body replacement
+`Ok(Default::default())` (`()` is `Default`) on the `record` family the
+Shape table above lists — one on the trait's own default, one per
+overriding impl (`String`, `&str`, `Path`, `PathBuf`, `OsStr`, `&T`,
+`&mut T`, `Box<T>`, `Arc<T>`, `Vec<T>`, `[T]`, `BTreeSet<T>`,
+`BTreeMap<K, V>`, `(A, B)`, `(A, B, C)`, `Range<T>`, `Option<T>`,
+`Result<T, E>`) — plus one on `record_wrapped`, the same replacement.
+`Recording`'s own `Display::fmt` gets one `Ok(Default::default())` mutant
+of its own. `recorded` gets two, both whole-body replacements of its
+`String` return: `String::new()` and `"xyzzy".into()`. The macro's sixteen
+non-string primitives contribute **no** mutants at all: `cargo-mutants`
+reads source before macro expansion, so a `macro_rules!` invocation is one
+opaque call site to it, never sixteen bodies — measured, not assumed, by
+the same `--list` run showing zero entries for `bool`, `u8`..`f64`.
+
+Every `record`-body mutant, `record_wrapped`'s own mutant, and
+`Recording::fmt`'s own mutant all fall back to `ModuleFallback` (`###
+Citations` above: `specs_for_fn` matches `item.ends_with("::record")` or
+`item.ends_with("::fmt")`, and none of these spells its own `function` as
+`recorded`), so the tests that can kill any of them are the union of every
+claim's validator cited anywhere in `vocab/mod.rs` — the four existing plus
+these ten. `recorded`'s own two mutants alone are **Traced**: `recorded`'s
+own `function` field is exactly `` `lid_rs::vocab::recorded` ``, matched by
+the bare function name through the `::recorded` suffix, which `specs_for_fn`
+matches directly against the ten claims cited on it. A killer is any
+validator in that union whose assertion the mutant's output (`Ok(())` prints
+nothing; `recorded`'s two mutants return `""` or `"xyzzy"`) would fail:
+
+| Mutant | Killer |
+|---|---|
+| The trait's own default `record` | `record_carries_the_noun_by_default` — `Recorded` records `"a name of its own"`, not `""` (this mutant's own output; `"xyzzy"` is `recorded`'s mutant, below) |
+| `String::record`, `&str::record` | `a_string_or_path_records_its_value_quoted` — both asserted, `"\"brad\""` each |
+| `Path::record`, `PathBuf::record`, `OsStr::record` | the same validator, extended to a `Path`, a `PathBuf` and an `OsStr` value, each `"\"a b\""` |
+| `&T::record`, `&mut T::record`, `Box<T>::record`, `Arc<T>::record` | `a_reference_or_smart_pointer_forwards_its_recording` — all four asserted `"42"` |
+| `Vec<T>::record`, `[T]::record` | `a_collection_records_a_bounded_summary` — both asserted `"[2 × String]"` |
+| `BTreeSet<T>::record`, `BTreeMap<K, V>::record` | the same validator, extended — `"[2 × String]"`, `"[2 × (u8, String)]"` |
+| `(A, B)::record`, `(A, B, C)::record`, `Range<T>::record` | `a_tuple_or_range_records_each_of_its_parts` — `"(1, 2)"`, `"(1, 2, 3)"`, `"1..3"` |
+| `Option<T>::record` | either `option_records_the_inner_value_when_some_is_given` or `option_records_the_text_none_when_none_is_given` — the whole-body mutant collapses both arms to `""`, so either alone kills it; both are kept because they are separate specification facts |
+| `Result<T, E>::record`, `record_wrapped` | either `result_records_the_ok_value_when_ok_is_given` or `result_records_the_err_value_when_err_is_given` — both arms of `Result::record` call `record_wrapped`, so either validator kills both mutants |
+| `Recording`'s own `Display::fmt` | any of the ten new validators — every one of them reaches its assertion through `recorded`, which reaches it through this one `fmt` |
+| `recorded` itself (both mutants) | any of the ten new validators — neither `""` nor `"xyzzy"` matches any asserted text |
+
+All twenty-three have a named killer; none is left unaccounted. **Measured,
+not estimated:** running `cargo mutants` scoped to this file, filtered to
+the fourteen validator names the `ModuleFallback` mapping selects, reported
+`25 mutants tested in 63s: 25 caught`, zero missed and zero unviable, timed
+with the wall clock around the same invocation. `noun_of`'s own two
+mutants were caught in the same run, confirmed unaffected by this
+amendment.
+
+Two counts, two methods. The spike's 25 is `cargo mutants --list` scoped to
+the whole file, including `noun_of`'s own untouched pair. The real gate's
+check 12 scopes mutants to the diff against `main` ("Gate mutation scope
+anchored to main"), and this amendment changes nothing about `noun_of`'s own
+two mutants, so they sit outside that diff: the gate itself is expected to
+list 23, not 25, when this amendment lands, with the same 23 killers named
+above.
+
+### Per-phase sequence
+
+**1** (this amendment).
+
+**2** (`lid-rs/src/vocab/spec.rs`): add the ten claims above, after the
+existing five. No existing claim's doc comment changes. The module doc
+comment's own "The five claims" (`:8-9`) and "slice 20's (Deferred 1)"
+(`:69-70`) both become stale the moment these ten land; Phase 2 corrects
+them in the same commit, since it is the phase that owns this file.
+
+**3** (`lid-rs/src/vocab/mod.rs`): add `record` and `RECORDED` to the trait,
+`todo!()`'d per `### The red set`; add the private `Recording` bridge type
+and its `Display` impl, and the private `record_wrapped` helper, both
+`todo!()`'d like every other new function this phase adds — "The red set"
+above applies to all of them alike, trivial-looking bodies included; add
+`pub fn recorded`, `todo!()`'d, carrying the ten claims and `#[leaf]`
+(below, "Rule B, and `#[leaf]` anyway"); add all sixteen new
+overriding impls with `record` bodies `todo!()`'d (`&T`, `&mut T`, `Box<T>`,
+`Arc<T>`, `Vec<T>`, `[T]`, `BTreeSet<T>`, `BTreeMap<K, V>`, `Option<T>`,
+`Result<T, E>`, `(A, B)`, `(A, B, C)`, `Range<T>`, `Path`, `PathBuf`,
+`OsStr`) and `NOUN`-only where the design takes the default (`()`,
+`Command`, `ExitStatus`, `Instant`, the four `tracing` types); edit
+`records_its_own_spelling!` to add a `todo!()`'d `record`; move `String`
+out of the macro into its own `todo!()`'d impl beside `&str`, whose own
+`record` is also `todo!()`'d. Rewrite the trait's own doc comment (exact
+text, `### Landing obligations` below). A plain `cargo check` over all
+targets passes: nothing calls `.record()` or `recorded()` anywhere yet
+except the ten new validators (not written until Phase 5).
+
+**4**: none. Every new function's callees are either siblings this same
+phase adds (other `Traceable::record` impls, `record_wrapped`, `Recording`)
+or external `core`/`std` formatting calls, so there is no lower layer of
+this slice's own to descend into, whether the function's own shape reads
+leaf (the trait default, the bounded summaries, the parts joins,
+`record_wrapped`, `Option`'s and `Result`'s match arms) or flow (the quoted-
+text impls, the forwarding impls, `Recording::fmt`, `recorded` itself). The
+Phase 4 stop refuses an empty commit.
+
+**5** (`lid-rs/src/vocab/mod.rs`'s `#[cfg(test)]` module): add the ten
+validators, each asserting one family (widened to every type the claim's
+trigger names, per `### Validation`, including the `char` and `f64` cases).
+Confirm red: every one panics through `recorded`'s own `todo!()`, per "The
+red set" above. Rename the test module's const declared at `mod.rs:171`
+today (`const RECORDED: &str = "a name of its own";`) to `SPELLING_DIFFERS`,
+discharging the homonym with `Traceable::RECORDED`.
+
+**6**: implement every `todo!()` body to what `### Design` specifies.
+
+**7**: the gate. `cargo lid-rs shape` is re-read, expecting `vocab`'s row
+unchanged at Findings 0, Pinned 1 (`### Shape classification of the new
+items`). `cargo lid-rs mutants` is expected to report the twenty-three new
+mutants of `### Check 12`, all caught; `noun_of`'s own two are outside the
+diff against main and are not listed.
+`cargo lid-rs conform` is expected to leave `vocab`'s conformance count
+unchanged at 3: all ten claims are actor-only, resolved through `recorded`
+(`### Citations`), and none binds a subject, so S2-noun has nothing to check
+either.
+
+### Decisions & Alternatives
+
+| Decision | Chosen | Alternatives Considered | Rationale |
+|---|---|---|---|
+| The recording surface is a provided method plus a provided const | `fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result` defaulting to `Self::NOUN`; `const RECORDED: bool = true` | A required method (Open 1's own framing); `-> String`; a `tracing_core::field::Value` return | A required method breaks the seventy-six existing `derive(Traceable)` sites and this slice's own three test-local/fixture hand impls in one commit, forcing `noun_assertion` into the same landing. `-> String` allocates on every enabled span, for every recorded parameter. `tracing_core::field::Value` is sealed outside `tracing_core` and would put `tracing` in the trait's own signature, which the plan and Open 1 both rule out |
+| The ten claims cite a public reader, `recorded`, not `Traceable::record` on each impl or through module containment | `pub fn recorded<T: Traceable + ?Sized>(value: &T) -> String`, carrying all ten `#[implements]` and `#[leaf]`, following the `noun_of` precedent for both the citation and the mark | Direct `#[implements]` on each impl's `record`; a second `lid_rs::implements_module!` invocation citing the module by containment | Measured against `cargo-lid-rs/src/conformance/mod.rs`: a containment edge's item is the module path, which no claim's method-stripped, crate-rooted actor ever equals, so all ten fail S2-op and `vocab`'s conformance count would rise from 3 to 13, refusing Phase 7 (`Step::ConformCounts`). A direct per-impl citation resolves S2-op cleanly, but it is 24+1 separate citation sites for one convention, and — measured separately — buys check 12 no precision either way, since `cargo-mutants`' own `function_name` for a method never matches the `module_path!()::ident` shape `#[implements]` registers regardless of citation style, while paying for a provided-default span on each of those 24+1 sites. A free function's actor has no owner segment to strip and resolves directly, and its own span is the *only* one opened, matching `noun_of`'s existing precedent exactly |
+| `recorded` carries `#[leaf]` although its own shape measures as flow | `#[leaf]` on `recorded`, matching `noun_of`'s own mark | No mark, relying on the flow verdict alone | Measured: `is_pinned` requires `!shape.flow`, and `recorded`'s own shape is flow with or without the mark (`function.rs`'s reading is untouched by either), so the mark is inert against today's rule B — Findings stays 0 and Pinned stays 1 either way. Carried anyway because the measurement is a fact about F3, not about `recorded`: F3 never reads a method call's receiver, so a function whose whole body is one call on the value it renders reads as flow no matter how much work that call does. `recorded` renders one value — a unit of work by the same reading `noun_of`'s own leaf mark states — and the mark protects rule B if F3 is ever taught to read a receiver, at zero cost today |
+| `String` moves out of `records_its_own_spelling!`; `&str` keeps its own hand impl | Two separate one-off impls, both quoting via `Debug` | Keep `String` in the macro with a second, quoting variant of the macro; give the macro a per-invocation formatting flag | The macro's whole value is "seventeen impls as one statement of one decision" (`vocab/mod.rs`'s own comment) for types that share **the same** convention; splitting it by a formatting flag reintroduces exactly the "seventeen chances to disagree" the macro exists to avoid, for a distinction (quoted vs not) that already has a natural home beside `&str`'s own hand impl |
+| Only two of the ten families' `record` bodies branch (`Option`, `Result`); whether the other eight, straight-line families still get a claim each | Every family gets a claim, branching or not | Claim only the two branching families, per the dispatch/work rule's own text | Measured, not assumed: `plan_for_mutant`'s file-level fallback means an unclaimed family's mutant is checked only against whichever *other* claims happen to be cited in the same file — none of which exercises that family — so it would survive uncaught and fail the gate. The dispatch/work rule governs when a *function* needs a claim for making a decision; it does not exempt a straight-line function from needing *some* validator once check 12's own mechanics are read, and a validator needs a claim to be admitted at all (check 14) |
+| No claim links `Option<T>`, `Result<T, E>`, `Vec<T>`, or any other generic type by name | Plain backticks in every response and in the trigger's own narrowing clause | Link one instantiation, e.g. `Option<u8>` | None of these types is defined in this crate or re-exported from it, so no intra-doc path resolves to them; `rustdoc::broken_intra_doc_links` is denied crate-wide (`lib.rs:3`) and would refuse the doc build the first time any of these claims compiled into the crate's own docs |
+| `Command`, `ExitStatus`, `Instant`, `()`, and the four `tracing` types take the default recording | No override, `NOUN` only (`()` needs neither) | Design a rendering for each | The plan adds these purely to clear a std-leaf-type obligation the parameter census names (`M2` column); none of them has a design-specified rendering in Q18's bundle, and inventing one now would be a decision this document has no evidence for. Named so a later change meets it as a known gap, not a surprise |
+| The collection validation inputs use `String` elements, not `u8` | `Vec<String>`, `[String]`, `BTreeSet<String>`, `BTreeMap<u8, String>`, each with two distinct elements | `u8` elements | `core::any::type_name::<u8>()` equals `u8::NOUN` ("u8"), so a body reading the type name instead of `NOUN` would still pass; a length equal to an element's own value is separately ambiguous between the two |
+
+### Not in this change
+
+- **Nothing calls `record` or `recorded` in production.** R4 wires `record`
+  into the span emission through the re-exported `Recording` bridge; this
+  change is the surface alone.
+- **The compile-time `Traceable` bound on every parameter.** Also R4 —
+  today's `#[implements]` still accepts an unbound parameter.
+- **`#[trace(redact)]`, `#[trace(skip)]`, field selection.** `noun_assertion`'s
+  derive, not this slice's.
+- **The counted `#[lid(untraced)]` mark and its ratchet.** R3/R4.
+- **`lid.outcome`'s value, and the typed-error bound.** R5.
+- **Check 25 and trace persistence.** K1/K2, unrelated to recording; they
+  need span presence and a file, not a value.
+- **The `wrappers` list in `Cargo.toml`'s `[workspace.metadata.lid_rs.shape]`**
+  (rule V's own unwrap list, used for a *different* purpose — denying a flow
+  function's signature, not choosing what `Traceable::record` prints).
+  Unaffected: none of this amendment's items is a flow function whose
+  signature rule V examines with a denied name (`### Shape classification of
+  the new items` above), so there is no new finding to accommodate and no
+  reason to widen or narrow that list here.
+
+### Landing obligations
+
+- **`Traceable`'s own doc comment**, above `pub trait Traceable` in
+  `vocab/mod.rs`, loses its "Its recording surface is one associated const
+  today... adding a required method... is the constrained-first choice"
+  paragraph. Phase 3 replaces it with: "Its recording surface is `record`, a
+  provided method defaulting to `Self::NOUN`, and `RECORDED`, a provided
+  const. Both are additive: the 76 `derive(Traceable)` sites and the
+  hand impls elsewhere in this crate need no edit. `lid-rs/src/vocab/lld.md`,
+  'Amendment 2026-09-26 (recording),' states the family-by-family
+  convention every non-default impl follows."
+- **HLD row 17** (`lid-rs/docs/intent/hld.md:197`) — its `**Deferred:**`
+  clause narrows, keeping its closing sentence. Replacement clause:
+  "**Deferred:** the policy attributes `#[trace(redact)]`/`#[trace(skip)]`
+  and field selection, which `noun_assertion`'s derive still has to read off
+  a struct or an enum's own fields. `Traceable`'s recording surface itself —
+  the provided `record` method, `RECORDED`, and the standard-library,
+  collection and `tracing` impls — is delivered (`lid-rs/src/vocab/lld.md`).
+  Rule V is slice 18's." A main-session `docs:` commit after Phase 7, since
+  `hld.md` is outside every crate and `seat_of` refuses it before any table
+  is consulted, the same reason this slice's own Deferred 4 states for
+  README.
+- **README §12**'s "Exists but does not yet gate" clause gains a name:
+  change the sentence ending "...parameter recording not built)." to
+  "...parameter recording not built); the vocab LLD's recording surface
+  (`record`, `RECORDED`, and its standard-library, collection and `tracing`
+  impls) exists, but nothing calls it until the parameter bound on
+  `#[implements]` lands." — one sentence, one period, replacing the original
+  rather than following it. Filed there, not in "Built and gating today,"
+  because nothing gates on it yet. A main-session `docs:` commit after Phase
+  7, for the reason HLD row 17's bullet above states.
+- **Cross-slice stale text, named for the same `docs:` commit** (none of it
+  this slice's own file): `validate/lld.md:119-122` and `:622-626` describe
+  `Traceable` as const-only; `validate/spec.rs:122-125` states the same
+  stale claim (that a recording method would be a breaking change), but it
+  is prose inside a `//!` module doc, not any claim's own text, so the
+  landing `docs:` commit above covers it the same as the LLD prose beside
+  it — no validate Phase 8 note needed; `noun_assertion/lld.md:425-427`
+  carries the same stale framing.
+- **`Cargo.toml`'s `tracing` dependency comment** is unaffected: `record`'s
+  signature already avoids naming `tracing`, so nothing about this change
+  touches why `tracing-attributes` stays off.
+
+### Deferred
+
+1. **Whether a struct's derived `NOUN` is the identifier or the full path**
+   (this document's own Open 2, unchanged — `noun_assertion`'s call, not
+   this amendment's).
+2. **A richer rendering for `Command`, `ExitStatus`, `Instant`, and the four
+   `tracing` types.** Cause: no design exists for one yet (`### Decisions`
+   above); named so a later change meets it as a known gap.
+3. **A completion flag distinguishing a genuinely bounded collection summary
+   from one whose `len()` changed mid-format.** Not a concern measured
+   today — `record` takes `&self`, so nothing can mutate the collection
+   between reading its length and recording it — named only because a
+   reader of "bounded summary" might otherwise wonder.
 
 ## Shape
 
 | Item | Role |
 |---|---|
-| `lid_rs::vocab::Traceable` | The recording trait: `const NOUN: &'static str`, the type's own name. What a span will read (slice 20); what a primitive gets and a policy does not come with. |
+| `lid_rs::vocab::Traceable` | The recording trait: `const NOUN: &'static str`, the type's own name, plus (Amendment 2026-09-26) two provided members — `record`, a formatter method defaulting to `Self::NOUN`, and `const RECORDED: bool`. What a span reads; what a primitive gets and a policy does not come with. |
 | `lid_rs::vocab::Traceable::NOUN` | The recorded name. Data on every impl, uncited: the claims about what a primitive records are cited on `noun_of`, which reads it, so that Phase 5 has a reachable red. |
+| `lid_rs::vocab::Traceable::record` (the trait's own default) | Provided method, writes `Self::NOUN`. `todo!()`'d at Phase 3, cited on `recorded` (below), not on the trait declaration. |
+| `lid_rs::vocab::Traceable::RECORDED` | Data on every impl, provided `true`, uncited in this amendment — `noun_assertion`'s derive sets it `false` under `#[trace(skip)]`, and R4 reads it; nothing here reads it yet. |
 | `lid_rs::vocab::Declared` | The seal: `#[doc(hidden)]`, empty, public because a consumer's expansion must be able to name it. Implementing it is the deliberate act that makes a type eligible to be a noun. |
 | `lid_rs::vocab::Noun` | `Traceable + Declared`, empty, carrying `#[diagnostic::on_unimplemented]`. What a claim may name, and the one item whose failure message is this slice's to shape. |
 | `lid_rs::implements_module!` in `lid-rs/src/vocab/mod.rs` | The citation site for the three claims about the traits. `#[implements]` dispatches over a fn, a struct or an enum and nothing else (`lid-rs-macros/src/expand.rs:205-222`), so a trait declaration and a supertrait list cannot carry one; the module is cited by containment, as the registry slice's presence claim is (`lid-rs/src/registry/mod.rs:54`). The hand commit writes a bare `mod.rs`; **Phase 3 adds this invocation to it**, `mod.rs` being inside the module directory that Phase 3's row grants. |
 | `lid_rs::vocab::noun_of` | Work leaf: `noun_of::<T>() -> &'static str` for `T: Traceable + ?Sized`, answering `T::NOUN` with no value in hand. The item every data-shaped claim of this slice is cited on, and the surface slice 20 reads a noun's name through. |
-| `records_its_own_spelling!` | The `macro_rules!` over rule V's list, expanding one `impl Traceable` per type with `const NOUN = stringify!($ty)`. Seventeen impls as one statement of one decision, rather than seventeen chances to disagree: `String`, `bool`, `char`, `u8 … u128`, `usize`, `i8 … i128`, `isize`, `f32`, `f64` (`README.md:513-516`). None of them is `Declared`, which is rule V's whole point. |
-| `impl Traceable for &str` | Rule V's one primitive whose spelling is not a single identifier, written out by hand with `const NOUN = "&str"`. Outside the macro because `stringify!` over a reference type reproduces a token sequence and not the source spelling, and the recorded name is what a test compares exactly. |
+| `records_its_own_spelling!` | The `macro_rules!` over rule V's list, expanding one `impl Traceable` per type with `const NOUN = stringify!($ty)` and (Amendment 2026-09-26) `record` writing `core::fmt::Display::fmt(self, f)`. Sixteen impls as one statement of one decision, rather than sixteen chances to disagree: `bool`, `char`, `u8 … u128`, `usize`, `i8 … i128`, `isize`, `f32`, `f64` (`README.md:513-516`). `String` moved out into its own impl (below) once it needed the quoted `record` body the other sixteen do not share. None of them is `Declared`, which is rule V's whole point. |
+| `impl Traceable for &str` | Rule V's one primitive whose spelling is not a single identifier, written out by hand with `const NOUN = "&str"` and (Amendment 2026-09-26) `record` writing `core::fmt::Debug::fmt(self, f)`, quoted. Outside the macro because `stringify!` over a reference type reproduces a token sequence and not the source spelling, and the recorded name is what a test compares exactly. |
+| `impl Traceable for String` | Moved out of `records_its_own_spelling!` (Amendment 2026-09-26) into its own impl beside `&str`, for the same quoted `record` body; `NOUN` unchanged (`stringify!` still gives `"String"`). |
+| `recorded` | Work function (Amendment 2026-09-26): `recorded<T: Traceable + ?Sized>(value: &T) -> String`, reading a value's own `record` through the private `Recording` bridge. The item all ten new claims are cited on, following the `noun_of` precedent for both the citation and the mark: its own body is one admitted method call and shapes as flow, not leaf, by the tool's own measure, but it carries `#[leaf]` anyway, since F3 never reads a method call's receiver and `recorded` is genuinely a unit of work ("Rule B, and `#[leaf]` anyway"). |
+| `Recording` | Private bridge type (Amendment 2026-09-26): wraps a `&T` and implements `core::fmt::Display` by calling `self.0.record(f)`, one admitted method call — flow, and private, so shape has nothing to classify it under regardless. `todo!()`'d at Phase 3 like every other new function here. A later change (R4) re-exports it under `lid_rs::__private` for the span emission to use directly. |
+| `record_wrapped` | Private helper (Amendment 2026-09-26): `` fn record_wrapped<T: Traceable>(tag: &str, value: &T, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result ``; writes the literal tag, then the wrapped value's own `record`, in three `?`-guarded statements — a leaf, but private, so shape has nothing to classify it under either. Shared by `Result`'s `Ok` and `Err` arms. |
+| `record`, on `&T`, `&mut T`, `Box<T>`, `Arc<T>` (keyed by the shape pass as `(vocab/mod.rs, record)`, four occurrences) | Forwarding (Amendment 2026-09-26): `NOUN` forwards `T::NOUN`; `record` forwards through `(**self).record(f)`. |
+| `record`, on `Path`, `PathBuf`, `OsStr` (keyed as `(vocab/mod.rs, record)`, three occurrences) | Quoted text (Amendment 2026-09-26), new impls: `core::fmt::Debug::fmt(self, f)`, same body as `String`'s and `&str`'s. |
+| `record`, on `Vec<T>`, `[T]`, `BTreeSet<T>`, `BTreeMap<K, V>` (keyed as `(vocab/mod.rs, record)`, four occurrences) | Bounded summaries (Amendment 2026-09-26): `[{len} × {Noun}]`, never the elements. |
+| `record`, on the 2-tuple, the 3-tuple, `Range<T>` (keyed as `(vocab/mod.rs, record)`, three occurrences) | Parts, rendered in turn (Amendment 2026-09-26): each field or bound recorded through its own `record`, joined by literal punctuation. |
+| `record`, on `Option<T>`, `Result<T, E>` (keyed as `(vocab/mod.rs, record)`, two occurrences) | A decision per family (Amendment 2026-09-26): the one inline `match` each of these two carries. |
+| `impl Traceable for ()`, `Command`, `ExitStatus`, `Instant`, and the four `tracing` types (`Id`, `Metadata`, `Attributes`, `Record`) | Default only (Amendment 2026-09-26): `NOUN` alone, no `record` of their own — eight impls carrying no `fn`, so shape has nothing to classify for them. |
 | `lid_rs::Traceable`, `lid_rs::Noun` | The crate-root re-exports, as `lid_rs::Outcome` is (`lid-rs/src/lib.rs:40-42`): without them `derive(Traceable)` is unusable from inside `lid-rs`. Land in `src/lib.rs` at Phase 3 or 4, which is in that row. |
 | `lid_rs::__private::Declared` | The seal's public address, beside the existing `linkme` re-export (`lid-rs/src/lib.rs:245-248`). A consumer's expansion writes `impl ::lid_rs::__private::Declared for TheirType`; nothing else names this path. |
 | `lid_rs::vocab::tests::noun_of_carries_the_name_its_type_records` | Phase 5's case for what a type records: asks `noun_of` for the name of a test-local type whose const disagrees with its identifier, so an answer taken from the spelling fails while every primitive still agreed. |
 | `lid_rs::vocab::tests::a_primitive_records_the_spelling_of_its_own_type` | All eighteen of rule V's primitives, one exact string each. Pairwise rather than "non-empty", because check 12 substitutes `""` for the body of anything returning `&'static str` and a weaker assertion hands it a survivor. |
-| `lid_rs::vocab::tests::Recorded`, `RECORDED` | The test-local type whose recorded name is deliberately unlike its own spelling, and the const it records under. What separates the claim about what a type records from the claim about what a primitive records: without it, one `noun_of` answering the type's spelling satisfies both. |
+| `lid_rs::vocab::tests::Recorded`, `SPELLING_DIFFERS` | The test-local type whose recorded name is deliberately unlike its own spelling, and the const it records under (renamed from `RECORDED`, Phase 5, to avoid a homonym with `Traceable::RECORDED`). What separates the claim about what a type records from the claim about what a primitive records: without it, one `noun_of` answering the type's spelling satisfies both. |
 | `lid_rs::vocab::tests::HandDeclared` | The test-local type carrying all three impls by hand — the positive half of the seal, whose negative half is `tests/ui/vocab/fail/no_seal.rs`. |
 | `lid_rs::vocab::tests::noun_name` | `noun_name::<T: Noun>() -> &'static str`, a test-local wrapper over `noun_of`. The bound is the type-level assertion and the compiler discharges it; the name carried back is what gives that assertion something to be wrong about, since a bound alone is green from the skeleton onward. |
 | `lid_rs::vocab::tests::a_hand_declared_type_is_a_noun` | Phase 5's positive case: a test-local type implementing all three traits by hand. Also the demonstration that the seal is deliberate and not unforgeable, which is the one claim about the seal this slice makes. |
 | `lid_rs::vocab::tests::no_primitive_is_a_noun` | The trybuild harness over `lid-rs/tests/ui/vocab/fail/`, a `#[cfg(test)]` unit test in the lib as check 14 and README §5.2 require. It validates both negative claims, and check 14 is a **naming** rule: a validator is admitted when named for the `snake_case` of any one claim it cites, optionally `_suffix`ed (`lid-rs/src/claim/spec.rs:219-229`). `not_a_noun`, which this row said in its first draft, is the `snake_case` of no claim of this slice and would be refused. Its fixtures are a hand commit; see "What lands by hand". |
+| `lid_rs::vocab::tests::record_carries_the_noun_by_default` | Amendment 2026-09-26, Phase 5: asserts `recorded(&Recorded)` is `"a name of its own"`, `Recorded`'s own `NOUN` and not its spelling. |
+| `lid_rs::vocab::tests::a_primitive_records_its_value_as_plain_text` | Amendment 2026-09-26, Phase 5: `bool`, an integer, `char` (proving `Display`, not `Debug`'s quoting) and `f64`, each `recorded` as its own unquoted text. |
+| `lid_rs::vocab::tests::a_string_or_path_records_its_value_quoted` | Amendment 2026-09-26, Phase 5: `String`, `&str`, `Path`, `PathBuf`, `OsStr`, each `recorded` quoted via `Debug`. |
+| `lid_rs::vocab::tests::a_reference_or_smart_pointer_forwards_its_recording` | Amendment 2026-09-26, Phase 5: `&T`, `&mut T`, `Box<T>`, `Arc<T>`, each `recorded` identically to the referenced value. |
+| `lid_rs::vocab::tests::a_collection_records_a_bounded_summary` | Amendment 2026-09-26, Phase 5: `Vec<T>`, `[T]`, `BTreeSet<T>`, `BTreeMap<K, V>`, each `recorded` as `[{len} × {Noun}]`. |
+| `lid_rs::vocab::tests::a_tuple_or_range_records_each_of_its_parts` | Amendment 2026-09-26, Phase 5: the 2-tuple, the 3-tuple, `Range<T>`, each part `recorded` in turn. |
+| `lid_rs::vocab::tests::option_records_the_inner_value_when_some_is_given` | Amendment 2026-09-26, Phase 5: `Some(7u8)` `recorded` as `"7"`. |
+| `lid_rs::vocab::tests::option_records_the_text_none_when_none_is_given` | Amendment 2026-09-26, Phase 5: `None::<u8>` `recorded` as `"None"`. |
+| `lid_rs::vocab::tests::result_records_the_ok_value_when_ok_is_given` | Amendment 2026-09-26, Phase 5: `Ok(5u8)` `recorded` as `"Ok(5)"`. |
+| `lid_rs::vocab::tests::result_records_the_err_value_when_err_is_given` | Amendment 2026-09-26, Phase 5: `Err(9u8)` `recorded` as `"Err(9)"`. |
 
 Every item above is a type, an impl, a const, one `macro_rules!` over a list,
 or one function. There is no dispatch anywhere in the slice, so the

@@ -5,8 +5,9 @@
 //! `Traceable` impls, `noun_of`, and the crate-root re-exports — the half of HLD
 //! row 17 that is ordinary Rust. `derive(Traceable)`, the target reading and the
 //! noun assertion are the other half, `noun-assertion` in `lid-rs-macros`, and
-//! nothing below is about them. The five claims fall in two groups: what
-//! `noun_of` answers, and what `Noun` admits.
+//! nothing below is about them. The fifteen claims fall in three groups: what
+//! `noun_of` answers, what `Noun` admits, and what `recorded` — the reader of a
+//! value's own `Traceable::record` — carries for a value.
 //!
 //! **Every claim here is cited on an item a test can catch being wrong.**
 //! [`Traceable::NOUN`](crate::vocab::Traceable::NOUN) is data on every impl, and
@@ -66,9 +67,13 @@
 //! Nothing here claims a derive, a target form, an assertion or the burn-down of
 //! held claims: they are `noun-assertion`'s, and a claim about them would be an
 //! orphan in a crate no phase of this branch may write. No claim states a policy
-//! attribute or a span's fields, which describe what a span records and are
-//! slice 20's (Deferred 1), and none asks that an LLD link its nouns, which needs
-//! `lld-check` to read the document (Deferred 3). No claim fixes whether a
+//! attribute or a struct's field selection, which choose which of a struct's own
+//! fields are recorded and need `derive(Traceable)` to read the struct, so are
+//! `noun-assertion`'s (Deferred 1); none states what a span carries, because the
+//! recording claims below are about what `recorded` carries for a value and
+//! nothing reads `record` from a span until the emission is wired to it; and
+//! none asks that an LLD link its nouns, which needs `lld-check` to read the
+//! document (Deferred 3). No claim fixes whether a
 //! *derived* noun's `NOUN` is an identifier or a full path, which is the
 //! document's second open question: [`APrimitiveRecordsTheSpellingOfItsOwnType`]
 //! settles it for the primitives alone, which have no module path to choose.
@@ -119,3 +124,62 @@ pub struct TheNounRefusalNamesTheTypeAsNotAVocabularyNoun;
 /// the seal `Declared`, it shall be a [`Noun`](crate::vocab::Noun).
 #[derive(Spec)]
 pub struct AHandDeclaredTypeIsANoun;
+
+// ---- `recorded`: what a value records, family by family ----------------------
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on a value whose
+/// type leaves it unoverridden, it shall carry that type's own `NOUN`.
+#[derive(Spec)]
+pub struct RecordCarriesTheNounByDefault;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on `bool` or
+/// `char` or one of Rust's integer or floating-point types, it shall carry
+/// that value's own text unquoted.
+#[derive(Spec)]
+pub struct APrimitiveRecordsItsValueAsPlainText;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on `String` or
+/// `&str` or `Path` or `PathBuf` or `OsStr`, it shall carry that value's own
+/// text quoted.
+#[derive(Spec)]
+pub struct AStringOrPathRecordsItsValueQuoted;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on `&T` or
+/// `&mut T` or `Box<T>` or `Arc<T>`, it shall carry the same text the
+/// referenced value's own implementation carries.
+#[derive(Spec)]
+pub struct AReferenceOrSmartPointerForwardsItsRecording;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on `Vec<T>` or
+/// `[T]` or `BTreeSet<T>` or `BTreeMap<K, V>`, it shall carry a bounded
+/// summary of its length and element noun rather than its elements.
+#[derive(Spec)]
+pub struct ACollectionRecordsABoundedSummary;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on a 2-tuple or a
+/// 3-tuple or `Range<T>`, it shall carry each of its parts recorded in
+/// turn.
+#[derive(Spec)]
+pub struct ATupleOrRangeRecordsEachOfItsParts;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on an `Option<T>`
+/// holding `Some`, it shall carry that value's own recorded text.
+#[derive(Spec)]
+pub struct OptionRecordsTheInnerValueWhenSomeIsGiven;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on an `Option<T>`
+/// holding `None`, it shall carry the text `None`.
+#[derive(Spec)]
+pub struct OptionRecordsTheTextNoneWhenNoneIsGiven;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on a
+/// `Result<T, E>` holding `Ok`, it shall carry the text `Ok` wrapping that
+/// value's own recorded text.
+#[derive(Spec)]
+pub struct ResultRecordsTheOkValueWhenOkIsGiven;
+
+/// When [`recorded`](fn@crate::vocab::recorded) is called on a
+/// `Result<T, E>` holding `Err`, it shall carry the text `Err` wrapping that
+/// value's own recorded text.
+#[derive(Spec)]
+pub struct ResultRecordsTheErrValueWhenErrIsGiven;
