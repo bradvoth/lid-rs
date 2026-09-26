@@ -24,16 +24,21 @@
 //! `SpecMeta::claim` is where they live.
 //!
 //! **Two words are used throughout and mean one thing each.** A rule is
-//! *satisfied* by a trace when the pattern's required trace is exhibited —
-//! [`event_driven`](crate::validate::event_driven) and its six siblings answer
-//! that question and nothing else. A *finding* is a check firing:
+//! *satisfied* by a trace when the pattern's required trace is exhibited, and
+//! eleven functions answer that question and nothing else, all of them under
+//! [`wrong_outcome`](crate::validate::wrong_outcome): eight rules that each read
+//! the trace for one property; two dispatches over them,
+//! [`event_driven`](crate::validate::event_driven) and
+//! [`unwanted`](crate::validate::unwanted), each choosing between two of the
+//! eight; and [`ubiquitous`](crate::validate::ubiquitous), the conjunction of
+//! three of the eight. A *finding* is a check firing:
 //! [`unreached`](crate::validate::unreached) carries check 23's and
 //! [`wrong_outcome`](crate::validate::wrong_outcome) carries check 24's, so a
 //! finding is the absence of satisfaction and the two polarities are opposite on
-//! purpose. Fixing that here rather than at Phase 3 is what stops the dispatch
-//! and the rules under it from being written to disagree, since the LLD names
-//! both `wrong_outcome` — check 24's own name, which is a failure — and seven
-//! rules named for the property they hold.
+//! purpose. Fixing that here rather than at Phase 3 is what stops the dispatches
+//! and the rules under them from being written to disagree, since the LLD names
+//! both `wrong_outcome` — check 24's own name, which is a failure — and eleven
+//! functions under it named for the property they hold.
 //!
 //! **No claim below is about the emission, which is the LLD's Open question 2
 //! answered no.** `#[implements]`'s span and `#[validates]`'s capture land in
@@ -62,24 +67,40 @@
 //! `Traceable::NOUN` and slice 21 for `DOCUMENT`.
 //!
 //! **`SPAN_LEVEL` and `LEVEL` carry no claim, because nothing in this slice
-//! reads them.** The level a span opens at is read by the emission, and the ramp
-//! level is read by `#[validates]`, and both of those are in `lid-rs-macros`. A
-//! claim about either would be cited on the constant itself — the one thing the
-//! paragraph above rules out — so the ramp is documented in the LLD's decisions
-//! table and Deferred 8 rather than asserted here. It is the one part of the
-//! slice's behaviour no claim of this branch holds.
+//! reads them.** The level a span opens at is read by the emission, in
+//! `lid-rs-macros`. The ramp level is read by nothing at all: `#[validates]`'s
+//! expansion prints a finding and never fails the test for it, and neither that
+//! expansion nor [`report`](crate::validate::report) names `LEVEL`, so the ramp
+//! is `Warn` whatever the constant holds. A claim about either would be cited on
+//! the constant itself — the one thing the paragraph above rules out — so the
+//! ramp is documented in the LLD's decisions table and Deferred 8 rather than
+//! asserted here. It is the one part of the slice's behaviour no claim of this
+//! branch holds.
 //!
-//! **Each arm of check 24's dispatch is a claim, and so is the conjunction under
-//! it.** [`wrong_outcome`](crate::validate::wrong_outcome) is the slice's one
-//! flow node and every branch of it is a decision, so five claims name which
-//! rule reads the trace for which [`Pattern`](crate::claim::Pattern), and
-//! [`ASatisfiedRuleIsNoFinding`] holds the other direction for all five at once
-//! — without it, a dispatch that always found something would keep every one of
-//! them. The seven rules get two claims apiece, one per direction, because a
-//! rule answering a constant keeps whichever direction its constant agrees with;
-//! [`ubiquitous`](crate::validate::ubiquitous) gets the same two over the
-//! conjunction of its three, which is what makes dropping one conjunct
-//! falsifiable.
+//! **Each arm of check 24's three dispatches is a claim, and so is its one
+//! conjunction.** Every branch of a dispatch is a decision.
+//! [`wrong_outcome`](crate::validate::wrong_outcome) is one of the three, over
+//! [`Pattern`](crate::claim::Pattern), so five claims name which rule reads the
+//! trace for which pattern, and [`ASatisfiedRuleIsNoFinding`] holds the other
+//! direction for all five at once — without it, a dispatch that always found
+//! something would keep every one of them.
+//! [`event_driven`](crate::validate::event_driven) and
+//! [`unwanted`](crate::validate::unwanted) are the other two, each over whether
+//! the claim carries an [`object`](crate::claim::ClaimMeta::object), and each
+//! gets three claims: a pair over a claim that carries one, one per direction,
+//! and a third over a claim that carries none, satisfied by a citing span that
+//! returned. That third is positive only, because a dispatch that sent the
+//! no-object arm to `closed_ok` or `closed_err` instead would keep a negative
+//! there as well; the negative is
+//! [`AnyReturnedIsNotSatisfiedWithoutACitingSpanThatReturned`], over
+//! [`any_returned`](crate::validate::any_returned), the rule that arm reaches.
+//! Six of the eight rules get two claims apiece, one per direction, because a
+//! rule answering a constant keeps whichever direction its constant agrees with.
+//! The other two, `closed_ok` and `closed_err`, get none of their own: each
+//! answers exactly what its dispatch's pair over a claim with an object states,
+//! and is cited by that pair. [`ubiquitous`](crate::validate::ubiquitous) gets
+//! two over the conjunction of its three, which is what makes dropping one
+//! conjunct falsifiable.
 //!
 //! **The `✓ promised` mark is claimed as the absence of a finding, which the LLD
 //! left unsaid.** README's worked output puts the mark on one span's line and
@@ -321,11 +342,18 @@ pub struct ASatisfiedRuleIsNoFinding;
 pub struct TheEventDrivenRuleIsSatisfiedByAnOkOutcome;
 
 /// When [`event_driven`](fn@crate::validate::event_driven) is given a
-/// [`Trace`](crate::validate::Trace) in which no span citing the claim closed
-/// `Ok` of the claim's [`object`](crate::claim::ClaimMeta::object), it shall
-/// not be satisfied.
+/// [`SpecMeta`](crate::registry::SpecMeta) whose claim carries an object, and
+/// a [`Trace`](crate::validate::Trace) in which no span citing the claim
+/// closed `Ok` of that object, it shall not be satisfied.
 #[derive(Spec)]
 pub struct TheEventDrivenRuleIsNotSatisfiedWithoutAnOkOutcome;
+
+/// When [`event_driven`](fn@crate::validate::event_driven) is given a
+/// [`SpecMeta`](crate::registry::SpecMeta) whose claim carries no object, and
+/// a [`Trace`](crate::validate::Trace) in which a span citing the claim
+/// recorded an outcome, it shall be satisfied.
+#[derive(Spec)]
+pub struct TheEventDrivenRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan;
 
 // ---- Check 24's unwanted rule ------------------------------------------------
 
@@ -337,11 +365,32 @@ pub struct TheEventDrivenRuleIsNotSatisfiedWithoutAnOkOutcome;
 pub struct TheUnwantedRuleIsSatisfiedByAnErrOutcome;
 
 /// When [`unwanted`](fn@crate::validate::unwanted) is given a
-/// [`Trace`](crate::validate::Trace) in which no span citing the claim closed
-/// `Err` of the claim's [`object`](crate::claim::ClaimMeta::object), it shall
-/// not be satisfied.
+/// [`SpecMeta`](crate::registry::SpecMeta) whose claim carries an object, and
+/// a [`Trace`](crate::validate::Trace) in which no span citing the claim
+/// closed `Err` of that object, it shall not be satisfied.
 #[derive(Spec)]
 pub struct TheUnwantedRuleIsNotSatisfiedWithoutAnErrOutcome;
+
+/// When [`unwanted`](fn@crate::validate::unwanted) is given a
+/// [`SpecMeta`](crate::registry::SpecMeta) whose claim carries no object, and
+/// a [`Trace`](crate::validate::Trace) in which a span citing the claim
+/// recorded an outcome, it shall be satisfied.
+#[derive(Spec)]
+pub struct TheUnwantedRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan;
+
+// ---- Check 24's no-object rule, shared by the two above ----------------------
+
+/// When [`any_returned`](fn@crate::validate::any_returned) is given a
+/// [`Trace`](crate::validate::Trace) in which a span citing the claim
+/// recorded an outcome, it shall be satisfied.
+#[derive(Spec)]
+pub struct AnyReturnedIsSatisfiedByACitingSpanThatReturned;
+
+/// When [`any_returned`](fn@crate::validate::any_returned) is given a
+/// [`Trace`](crate::validate::Trace) in which no span citing the claim
+/// recorded an outcome, it shall not be satisfied.
+#[derive(Spec)]
+pub struct AnyReturnedIsNotSatisfiedWithoutACitingSpanThatReturned;
 
 // ---- Check 24's optional rule ------------------------------------------------
 

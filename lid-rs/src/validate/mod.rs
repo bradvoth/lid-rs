@@ -385,7 +385,7 @@ pub fn captured<T>(body: impl FnOnce() -> T) -> (Trace, std::thread::Result<T>) 
 }
 
 /// The spans of the trace that cite the claim: the selection every check makes
-/// before it reads anything, spelled once for all eight of them.
+/// before it reads anything, spelled once for the nine functions that make it.
 ///
 /// The join is [`SpecMeta::name`] against each [`Span::claims`] entry, both of
 /// which are produced from one `<Path as Spec>::NAME`, so the two sides cannot
@@ -415,11 +415,12 @@ pub fn unreached(trace: &Trace, spec: &SpecMeta) -> bool {
 
 /// Check 24: whether the claim's pattern wants a trace this one is not.
 ///
-/// The slice's one flow node — five arms over
+/// One of check 24's three dispatches — five arms over
 /// [`ClaimMeta::pattern`](crate::claim::ClaimMeta::pattern), one rule each, and
-/// no wildcard, since [`Pattern`] has exactly five
-/// variants. `true` is the finding, so each arm answers the negation of its
-/// rule.
+/// no wildcard, since [`Pattern`] has exactly five variants. [`event_driven`]
+/// and [`unwanted`] are the other two, one level down, each over whether the
+/// claim carries an object. `true` is the finding, so each arm answers the
+/// negation of its rule.
 #[implements(
     spec::TheEventDrivenRuleDecidesAnEventDrivenClaim,
     spec::TheUnwantedRuleDecidesAnUnwantedClaim,
@@ -439,32 +440,94 @@ pub fn wrong_outcome(trace: &Trace, spec: &SpecMeta) -> bool {
     }
 }
 
-/// Check 24's event-driven rule: whether a span citing the claim closed `Ok` of
-/// the response object the claim names.
+/// Check 24's event-driven rule: a claim with no
+/// [`object`](crate::claim::ClaimMeta::object) has nothing to compare, so it is
+/// satisfied by a citing span that returned at all; a claim with one is
+/// satisfied by a citing span that closed `Ok` of it.
 ///
-/// The expected value is [`ClaimMeta::object`](crate::claim::ClaimMeta::object)
-/// — the response type as the claim's author wrote it — read against
-/// [`Span::outcome`].
+/// One decision, on whether the claim's object is empty: `any_returned`
+/// answers the first arm and `closed_ok` the second.
+#[implements(
+    spec::TheEventDrivenRuleIsSatisfiedByAnOkOutcome,
+    spec::TheEventDrivenRuleIsNotSatisfiedWithoutAnOkOutcome,
+    spec::TheEventDrivenRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan,
+)]
+pub fn event_driven(trace: &Trace, spec: &SpecMeta) -> bool {
+    if spec.claim.object.is_empty() {
+        any_returned(trace, spec)
+    } else {
+        closed_ok(trace, spec)
+    }
+}
+
+/// Whether a span citing the claim closed `Ok` of the claim's
+/// [`object`](crate::claim::ClaimMeta::object) — the response type as the
+/// claim's author wrote it — read against [`Span::outcome`].
+///
+/// The arm of [`event_driven`] for a claim that carries an object. Private,
+/// because no claim links it by name: the pair it answers names
+/// `event_driven` as its actor.
 #[implements(
     spec::TheEventDrivenRuleIsSatisfiedByAnOkOutcome,
     spec::TheEventDrivenRuleIsNotSatisfiedWithoutAnOkOutcome,
 )]
-#[leaf]
-pub fn event_driven(trace: &Trace, spec: &SpecMeta) -> bool {
+fn closed_ok(trace: &Trace, spec: &SpecMeta) -> bool {
     let closes = format!("Ok({})", spec.claim.object);
     citing(trace, spec).iter().any(|span| span.outcome.as_deref() == Some(closes.as_str()))
 }
 
-/// Check 24's unwanted rule: whether a span citing the claim closed `Err` of
-/// the response variant the claim names.
+/// Check 24's unwanted rule: a claim with no
+/// [`object`](crate::claim::ClaimMeta::object) has nothing to compare, so it is
+/// satisfied by a citing span that returned at all; a claim with one is
+/// satisfied by a citing span that closed `Err` of it.
+///
+/// One decision, on whether the claim's object is empty: `any_returned`
+/// answers the first arm and `closed_err` the second.
+#[implements(
+    spec::TheUnwantedRuleIsSatisfiedByAnErrOutcome,
+    spec::TheUnwantedRuleIsNotSatisfiedWithoutAnErrOutcome,
+    spec::TheUnwantedRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan,
+)]
+pub fn unwanted(trace: &Trace, spec: &SpecMeta) -> bool {
+    if spec.claim.object.is_empty() {
+        any_returned(trace, spec)
+    } else {
+        closed_err(trace, spec)
+    }
+}
+
+/// Whether a span citing the claim closed `Err` of the claim's
+/// [`object`](crate::claim::ClaimMeta::object) — the response variant as the
+/// claim's author wrote it — read against [`Span::outcome`].
+///
+/// The arm of [`unwanted`] for a claim that carries an object. Private for
+/// `closed_ok`'s reason: the pair it answers names `unwanted` as its actor.
 #[implements(
     spec::TheUnwantedRuleIsSatisfiedByAnErrOutcome,
     spec::TheUnwantedRuleIsNotSatisfiedWithoutAnErrOutcome,
 )]
-#[leaf]
-pub fn unwanted(trace: &Trace, spec: &SpecMeta) -> bool {
+fn closed_err(trace: &Trace, spec: &SpecMeta) -> bool {
     let closes = format!("Err({})", spec.claim.object);
     citing(trace, spec).iter().any(|span| span.outcome.as_deref() == Some(closes.as_str()))
+}
+
+/// Whether a span citing the claim recorded an outcome — closed without a
+/// panic, whatever it closed as.
+///
+/// The arm of both [`event_driven`] and [`unwanted`] for a claim with no
+/// object, where there is nothing to compare and one closing without a panic
+/// suffices. One rule for both patterns, because README states the same
+/// requirement for both. Where [`no_panics`] asks that every citing span
+/// recorded an outcome, this asks that one did.
+#[implements(
+    spec::AnyReturnedIsSatisfiedByACitingSpanThatReturned,
+    spec::AnyReturnedIsNotSatisfiedWithoutACitingSpanThatReturned,
+    spec::TheEventDrivenRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan,
+    spec::TheUnwantedRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan,
+)]
+#[leaf]
+pub fn any_returned(trace: &Trace, spec: &SpecMeta) -> bool {
+    citing(trace, spec).iter().any(|span| span.outcome.is_some())
 }
 
 /// Check 24's optional rule: whether a span citing the claim carries a
@@ -484,8 +547,9 @@ pub fn optional(trace: &Trace, spec: &SpecMeta) -> bool {
 /// Check 24's state-driven rule: whether the spans citing the claim carry at
 /// least two distinct `lid.state` values — a transition actually occurred.
 ///
-/// The one rule with no expected value to read, which is why every rule takes
-/// the whole [`SpecMeta`] rather than a string extracted for it.
+/// It has no expected value to read — nor has [`any_returned`], nor any of the
+/// three rules under [`ubiquitous`] — which is why every rule takes the whole
+/// [`SpecMeta`] rather than a string extracted for it.
 #[implements(
     spec::TheStateDrivenRuleIsSatisfiedByTwoDistinctStates,
     spec::TheStateDrivenRuleIsNotSatisfiedByOneState,
@@ -804,7 +868,7 @@ mod tests {
     //!
     //! **Every fixture claim carries its own name.** A rule selects its spans by
     //! [`SpecMeta::name`], so two fixtures sharing a name would leave every
-    //! selection vacuously right; the five below name five different claims, and
+    //! selection vacuously right; the seven below name seven different claims, and
     //! [`OTHER`] is the claim no rule here is asked about, so that a body which
     //! read every span rather than the citing ones answers differently.
     //!
@@ -820,9 +884,10 @@ mod tests {
     //! the tree and the one below it are `#[validates]`'s to print.
 
     use super::{
-        Capture, MIN_INPUTS, Returned, SPAN_LEVEL, Span, TARGET, Trace, captured, cited_claims,
-        distinct_inputs, enough_spans, event_driven, min_inputs_from, no_panics, optional,
-        render, spec, report, state_driven, ubiquitous, unreached, unwanted, wrong_outcome,
+        Capture, MIN_INPUTS, Returned, SPAN_LEVEL, Span, TARGET, Trace, any_returned, captured,
+        cited_claims, distinct_inputs, enough_spans, event_driven, min_inputs_from, no_panics,
+        optional, render, spec, report, state_driven, ubiquitous, unreached, unwanted,
+        wrong_outcome,
     };
     use crate::claim::{ClaimMeta, Language, Pattern};
     use crate::registry::SpecMeta;
@@ -880,6 +945,17 @@ mod tests {
     /// The ubiquitous fixture, whose rule is a count, a distinctness and an
     /// absence of panics.
     const UBIQUITOUS: SpecMeta = fixture("fixture::EveryReadIsChecked", Pattern::Ubiquitous, "");
+
+    /// The event-driven fixture with no object: there is nothing to compare a
+    /// recorded value against, so a citing span that returned at all is the
+    /// whole of the rule.
+    const EVENT_DRIVEN_NO_OBJECT: SpecMeta =
+        fixture("fixture::ANotificationIsSent", Pattern::EventDriven, "");
+
+    /// The unwanted fixture with no object: the same rule, reached through the
+    /// other pattern that states it.
+    const UNWANTED_NO_OBJECT: SpecMeta =
+        fixture("fixture::ARetryIsAttempted", Pattern::Unwanted, "");
 
     /// A claim no case asks a rule about, cited by the spans that must not be
     /// selected.
@@ -1448,6 +1524,54 @@ mod tests {
         let (satisfied, unsatisfied) = unwanted_traces();
         assert!(unwanted(&satisfied, &UNWANTED));
         assert!(!unwanted(&unsatisfied, &UNWANTED), "Err(Timeout) is not the variant claimed");
+    }
+
+    /// The no-object rule from both sides: a citing span that returned — the
+    /// `()` a unit return records — satisfies it, and a citing span that
+    /// unwound does not, though another claim's span beside it returned.
+    #[test]
+    #[validates(
+        spec::AnyReturnedIsSatisfiedByACitingSpanThatReturned,
+        spec::AnyReturnedIsNotSatisfiedWithoutACitingSpanThatReturned
+    )]
+    fn any_returned_is_satisfied_by_a_citing_span_that_returned() {
+        let returned = trace(vec![closed(span("notify", &[EVENT_DRIVEN_NO_OBJECT.name]), "()")]);
+        let unwound = trace(vec![
+            span("notify", &[EVENT_DRIVEN_NO_OBJECT.name]),
+            closed(span("notify", &[OTHER]), "()"),
+        ]);
+        assert!(any_returned(&returned, &EVENT_DRIVEN_NO_OBJECT), "the citing span returned");
+        assert!(!any_returned(&unwound, &EVENT_DRIVEN_NO_OBJECT), "the citing span unwound");
+    }
+
+    /// The event-driven rule of a claim with no object: there is nothing to
+    /// compare, so a citing span that returned `()` satisfies it though it
+    /// closed no `Ok()` — and a citing span that unwound still does not.
+    #[test]
+    #[validates(spec::TheEventDrivenRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan)]
+    fn the_event_driven_rule_of_a_claim_with_no_object_is_satisfied_by_a_returned_span() {
+        let returned = trace(vec![closed(span("notify", &[EVENT_DRIVEN_NO_OBJECT.name]), "()")]);
+        let unwound = trace(vec![
+            span("notify", &[EVENT_DRIVEN_NO_OBJECT.name]),
+            closed(span("notify", &[OTHER]), "()"),
+        ]);
+        assert!(event_driven(&returned, &EVENT_DRIVEN_NO_OBJECT), "() returned, though not Ok()");
+        assert!(!event_driven(&unwound, &EVENT_DRIVEN_NO_OBJECT), "the citing span unwound");
+    }
+
+    /// The unwanted rule of a claim with no object, in the same shape: a
+    /// citing span that returned `()` — which no reading makes `Err()` —
+    /// satisfies it, and a citing span that unwound does not.
+    #[test]
+    #[validates(spec::TheUnwantedRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan)]
+    fn the_unwanted_rule_of_a_claim_with_no_object_is_satisfied_by_a_returned_span() {
+        let returned = trace(vec![closed(span("retry", &[UNWANTED_NO_OBJECT.name]), "()")]);
+        let unwound = trace(vec![
+            span("retry", &[UNWANTED_NO_OBJECT.name]),
+            closed(span("retry", &[OTHER]), "()"),
+        ]);
+        assert!(unwanted(&returned, &UNWANTED_NO_OBJECT), "() returned, though not Err()");
+        assert!(!unwanted(&unwound, &UNWANTED_NO_OBJECT), "the citing span unwound");
     }
 
     /// The optional rule from both sides.

@@ -168,7 +168,7 @@ A span opened by `#[implements]` carries these fields and no others:
 | Field | Grammar | Read by |
 |---|---|---|
 | `lid.claims` | the cited claims' `Spec::NAME`s, `'\x1f'`-separated — the same `<Path as Spec>::NAME` form `Edge.spec` already uses (`expand.rs:365`), so the two sides of the join can never disagree about naming. A unit separator rather than a comma because a `NAME` is a path and may not contain one | check 23, and every rule of check 24 to find its citing spans |
-| `lid.outcome` | reserved with `field::Empty` at creation and recorded as `()` when the body returns, by a `Returned` guard whose `Drop` checks `std::thread::panicking()`. **Present means returned, absent means unwound**, and today that is all it means: the `Outcome`-derived rendering README §6.4 asks for needs a bound on every cited fn's return type, which the workspace's 549 citation sites do not carry. Deferred 11 | `no_panics` today; `event_driven` and `unwanted` once the bound exists |
+| `lid.outcome` | reserved with `field::Empty` at creation and recorded as `()` when the body returns, by a `Returned` guard whose `Drop` checks `std::thread::panicking()`. **Present means returned, absent means unwound**, and today that is all it means: the `Outcome`-derived rendering README §6.4 asks for needs a bound on every cited fn's return type, which the workspace's 549 citation sites do not carry. Deferred 11 | `no_panics` today; `any_returned`, for presence alone, since the 2026-09-25 no-object amendment below; `closed_ok`/`closed_err`, comparing its value against the claim's object — the typed rendering still waits on the bound |
 | `lid.noun.<n>` | for each parameter position `n`, `noun_of::<T>()` — the parameter's **noun name**, not its value. See the decision below on why no value is recorded | `distinct_inputs`, once values are recorded |
 | `lid.feature` | the `feature` gate the item stands behind, absent when there is none | `optional` |
 | `lid.state` | the state the span observed, absent when the claim is not state-driven | `state_driven` |
@@ -198,11 +198,19 @@ in.
 
 The expected value each rule compares against comes from `SpecMeta::claim`:
 `event_driven` and `unwanted` compare `lid.outcome` against
-`ClaimMeta::object` (the response object as written), `optional` compares
-`lid.feature` against `ClaimMeta::object`, and `state_driven` needs no expected
-value because its rule is "at least two distinct". Every rule therefore has the
-signature `fn(&Trace, &SpecMeta) -> bool` — one shape for all seven, one thing
-for Phase 3 to get right, and one fixture shape for Phase 5.
+`ClaimMeta::object` (the response object as written) when the claim carries
+one, `optional` compares `lid.feature` against `ClaimMeta::object`, and
+`state_driven` needs no expected value because its rule is "at least two
+distinct". **Amendment 2026-09-25**: when a claim's object is empty,
+`event_driven` and `unwanted` compare nothing and ask only whether a citing
+span returned — README's own words for that case, "with no object there is
+nothing to compare, and one closing without a panic suffices"
+(`README.md:923-926`), which the code did not implement until that amendment.
+Every rule still has the signature `fn(&Trace, &SpecMeta) -> bool` — one shape
+for all seven, and one fixture shape for Phase 5. **Amendment 2026-09-25**:
+the count is no longer seven once `any_returned`, `closed_ok` and `closed_err`
+join them below, all three the same shape, and `event_driven`/`unwanted`
+answer through a dispatch onto that shape rather than a single comparison.
 
 **A span that unwound is a span with no `lid.outcome`.** The emission cannot
 record it with a statement after the body: a body wrapped in `let value = {
@@ -245,7 +253,9 @@ Check 24 reads `ClaimMeta::pattern` and dispatches to one rule per pattern.
 Five arms, one call each: cognitive complexity 2 against a threshold of 4, and
 `Pattern` has exactly five variants so no wildcard arm is needed and
 `wildcard_enum_match_arm` is not at risk. Each rule below it is a leaf that
-branches on nothing.
+branches on nothing — **until the 2026-09-25 amendment**, whose
+`event_driven`/`unwanted` become one-decision dispatchers of their own, over
+whether the claim carries an object.
 
 **The ubiquitous row is three promises, and it gets three leaves.** README
 writes "at least `min_inputs` spans with distinct recorded inputs, none
@@ -507,6 +517,15 @@ and not the flip from `warn` to `deny` — all in Deferred below.
 | The span level and the ramp level are constants | `SPAN_LEVEL: tracing::Level = DEBUG` (README §7's own default), and `LEVEL: Ramp = Ramp::Warn` | Read them from workspace metadata; read them from an environment variable the gate sets; widen `project.rs` to expose nested settings | `Project::workspace_setting` is private to `cargo-lid-rs`, which `lid-rs` cannot depend on, and `setting_in` reads only flat keys — a nested `runtime.level` is not expressible through it at all. Slices 18, 19 and 21 each met this wall and declined; slice 19's wording is "Severity is fixed, not read from `conformance.level`". Widening `project.rs` is a second slice's work and would unblock three other slices' levels, which is an argument for doing it deliberately and not inside this one. **`min_inputs` no longer shares this row**, having become the one setting of the three with a route that does not need `project.rs` widened at all — see the row below, and burn-down 3.1's amendment above. |
 | `min_inputs` is read at call time from `LID_RS_MIN_INPUTS`, defaulting to the constant, and `enough_spans` takes it as a parameter rather than reading the constant itself | `pub fn min_inputs_from(value: Option<&str>) -> usize` carries the claims; `fn min_inputs() -> usize` (private as of the shape ramp burn-down below) wires it to `std::env::var("LID_RS_MIN_INPUTS")` and carries none; `MIN_INPUTS: usize = 16` stays as the default `min_inputs_from(None)` answers; `enough_spans(trace: &Trace, spec: &SpecMeta, minimum: usize) -> bool` gains a third parameter, its caller `ubiquitous` passing `min_inputs()` | `lid-rs` reading `Cargo.toml` itself; a build script baking the value in; leaving `min_inputs` unreachable, as it was before this amendment; rewording `enough_spans`'s claims without changing its signature | A second metadata reader inside `lid-rs` duplicates `cargo-lid-rs`'s own, and `cargo metadata` is not cheaply available inside a test binary. A build script would read the *consumer's* manifest from inside a published dependency and would need to rerun on every configuration edit. `cargo-lid-rs` (the `phase` change, Deferred below) writes `LID_RS_MIN_INPUTS` from the TOML table on the child process it spawns; `lid-rs` only ever reads it. This is not the environment variable this document's own earlier row rejected: that rejection was of a second place *users* write configuration, and README §7 still names none — the variable is a transport between two halves of the toolchain, one process's argument to another, not a documented surface of its own. A reworded claim over an unchanged signature is this workspace's own known trap — every fixture would still read `MIN_INPUTS` with the variable unset, so a Phase 6 that never wires `min_inputs()` in passes both validators and check 12 — so the parameter is the fix, not the wording alone. The residual — that `ubiquitous` passing `min_inputs()` to `enough_spans` cannot itself be validated inside `lid-rs` without setting a process-global variable Phase 5's notes forbid setting — is carried forward as an obligation on Deferred 12's `phase` half, not silently dropped. |
 | The capture is thread-local, scoped by `dispatcher::with_default` | One capture per validator, for the closure's duration | README §6.8's root-keyed global layer | The global layer exists to key an *async* validator's tree by the test that opened it. Nothing here is `async`, `spawn` is deferred with it, and a global layer shared across `cargo test`'s parallel threads is a synchronisation problem bought for a case that cannot arise. Deferred 2 records it so the async slice does not rediscover it as a bug. |
+| **2026-09-25.** The no-object half of checks 24's event-driven and unwanted rows is built by splitting, not by branching in place | `any_returned`, `closed_ok` and `closed_err` as new leaves; `event_driven` and `unwanted` become two-arm dispatches over `spec.claim.object.is_empty()` | Add the `if` inline in `event_driven`/`unwanted`'s existing bodies, leaving each a leaf with a branch in it; pass the side (`"Ok"`/`"Err"`) as a string-literal argument to one shared `closed` leaf | The dispatch/work rule: a function makes one flow decision or does one unit of work, never both — the two functions already did work (the comparison), so adding a branch without extracting it makes each a leaf with a branch nobody wrote a claim for. A literal `"Ok"`/`"Err"` argument fails F3 and F5 (`lid-rs-shape/src/rule.rs:201-212`, `:246-249`), which would keep the dispatcher classified leaf and reopen the same objection one layer down; two named leaves keep every call's arguments to paths (`trace`, `spec`), which is what lets the split satisfy F1 through F6 and become genuine flow. |
+| **2026-09-25.** Visibility of the three new leaves | `any_returned` `pub`, marked `#[leaf]`; `closed_ok` and `closed_err` private, unpinned | All three `pub` and `#[leaf]`, for uniformity; all three private | Two claims doc-link `any_returned` directly (`fn@crate::validate::any_returned`), so a private `any_returned` would fail `lib.rs:3`'s `#![deny(rustdoc::private_intra_doc_links)]` — which fires on a `pub` claim's `fn@` link to a private item even under `--document-private-items`, the lint's own message noting the link "resolves only because you passed" that flag — the moment either claim linked it, and `#[leaf]` is what a `pub` leaf needs to answer rule B. No claim links `closed_ok` or `closed_err` by name: each is cited only by `#[implements]` on the has-object pair, whose actor (the claim's own `fn@` link) is `event_driven`/`unwanted`, not the leaf, so neither needs to resolve a doc link and neither is `shape.public` — rule B's own first test (`lid-rs-shape/src/violations.rs:68-75`) is false before its other two terms are asked, regardless of a pin. `event_driven`'s and `unwanted`'s own doc comments name `closed_ok`/`closed_err` in plain code spans rather than intra-doc links, for the same reason a `pub` item may not doc-link a private one. Pinning all three for uniformity was rejected: `validate/mod.rs` already carries nine private fns behind `#[implements]` this way (`line`, `mark`, `decimal`, among others), so a private leaf with no pin is this module's own established pattern, and pinning two leaves no rule reaches would publish a surface nothing needs. |
+| **2026-09-25.** When the three new leaves are wired into `event_driven`/`unwanted` | Phase 7, together with implementing the leaves and rewriting the two dispatchers, in one run before its own gate | Wire at Phase 3 over `todo!()` leaves, the panic window named rather than closed; a hand `swap:` commit outside any phase, as the 4(c) change used | `report` → `finding` → `wrong_outcome` → `event_driven` runs for every cited claim of every `#[validates]` test in the workspace (`expand.rs:338`; `mod.rs:722-727`, `:749-760`), and nearly every claim is event-driven with no object — a dispatch wired at Phase 3 over `todo!()` leaves would panic every such validator, in every crate, from Phase 3 to Phase 7, reopening the objection in the row titled "The emission lands after the leaves and before the gate, in a main-session sequence" ("every `#[validates]` test in five crates would panic … for a reason no check can name") one amendment later, and "a red must come from an unimplemented check" would not hold either: the red would come from an absent wiring, not from a check. A hand `swap:` commit answered the 4(c) change's wiring lying outside any phase's path row; here every edit lands in `lid-rs/src/validate/mod.rs`, which Phase 7 may write, so no hand commit is needed. |
+| **2026-09-25.** Whether the two negative has-object claims are renamed or narrowed in place | Narrowed in place, same struct names | Rename plus a `#[deprecated]` alias | Today's implementation already satisfies the narrowed sentence — the existing validators' unsatisfied traces return with the wrong value rather than never returning (`mod.rs:1291`, `:1302`) — so a rename's red run would have nothing to prove: `phase-check 5`'s red set is claims whose `struct` line was added since the last `phase 7:` commit, and a renamed struct's existing validator would pass against today's unchanged body, forcing a refusal or a manufactured red. Phase 2 also cannot repoint `mod.rs`'s citations of the old names (`Step::ForcedEdits`, `cargo-lid-rs/src/phase/policy.rs:1489-1493`, `:1673-1675`), which is in no phase's row for a claims-only Phase 2. A narrowing reword that today's implementation already satisfies adds no requirement, so it is not a new claim and the rename discipline has nothing to prove for it. |
+| **2026-09-25.** Whether the no-object branch at the dispatcher gets its own claim, or is covered by `any_returned`'s alone | Two new claims, positive only, actor `event_driven`/`unwanted` | No dispatcher-level claim, relying on `any_returned`'s pair alone; a negative dispatcher claim alongside the positive | Every branch is a decision that needs a claim, and `any_returned`'s pair is about `any_returned`, not about which branch `event_driven`/`unwanted` take to reach it — without a claim naming the dispatcher's own no-object arm, a mutant that made `event_driven` always call `closed_ok` would have no claim naming the branch itself to catch it. A negative dispatcher claim would be satisfied by today's *unrewritten* body, which already answers `false` for every empty-object trace, so it could not go red — exactly the kind of claim this workspace already rejects elsewhere; the negative belongs to `any_returned`, whose `todo!()` gives it a real one. |
+| **2026-09-25.** Whether promoting `event_driven`/`unwanted` to flow trips rule V (check 18) over their `-> bool` return | No — verified by reading `lid-rs-shape/src/violations.rs:104-153` rather than assumed: `denied_ok_type` tests only the first type argument of a written `Result<...>` return, answering `None` for a bare `bool`, so the deny list is never consulted | Assume it does, and either keep both functions leaf or wrap the return in a project-local alias solely to dodge rule V | Wrapping a return type to escape a check that was never going to fire would be exactly the kind of workaround `CLAUDE.md` forbids, over a problem that does not exist. |
+| **2026-09-25.** Whether the no-object rule is one shared leaf or one per pattern | One, `any_returned`, called by both `event_driven` and `unwanted` | Two copies of the same body, `event_driven_returned` and `unwanted_returned` | README states the requirement once — "with no object there is nothing to compare, and one closing without a panic suffices" — for both rows of the same table; it is one fact about outcome presence, not two facts that happen to coincide. Duplicating the body under two names is what "define the set, do not enumerate it" warns against, and it would double check 12's surface for one behaviour. |
+| **2026-09-25.** Where each claim is cited once the branch is split three ways | The has-object pair on both `event_driven`/`unwanted` and `closed_ok`/`closed_err`; the two new dispatcher claims on both `event_driven`/`unwanted` and `any_returned`; `any_returned`'s own pair only on `any_returned` | By-containment citation of `any_returned`'s pair on the dispatchers too; citing the dispatcher claims only on `event_driven`/`unwanted`, not on `any_returned` | Check 12 runs only the validators of a *mutated function's own* cited claims. A validator that calls `event_driven`/`unwanted` with a no-object fixture is tagged with the dispatcher claims, not `any_returned`'s — so `any_returned` must carry the dispatcher claims itself, or a mutant in its body (the function that actually answers both dispatchers' no-object arm) would have no validator to re-run and survive uncaught, "a narrow citation narrows the mutant plan." The reverse — `any_returned`'s own pair cited on the dispatchers by containment — is no longer needed once the dispatchers carry a claim of their own for that arm; keeping it would only add citations no validator's tag needs. |
+| **2026-09-25.** Whether the `#[leaf]` pin on `event_driven`/`unwanted` is kept or dropped once Phase 7 makes them flow | Dropped | Kept, on the premise that no rule currently reads it as wrong | Verified against `lid-rs-shape/src/violations.rs:93-99`: rule P's predicate is `shape.marked_flow && !shape.flow`, which never reads `#[leaf]` at all, so a stale `#[leaf]` on a function that turns out to be flow trips no rule today. Keeping it anyway would leave a pin asserting the opposite of what the shape pass finds, true only because no check happens to read that mismatch yet. |
 
 ## Open Questions & Future Decisions
 
@@ -622,9 +641,12 @@ it is closed, and the flip is what makes the slice's checks gate anything.
     return type, `Traceable` on every parameter — which the workspace's 549
     citation sites do not carry and cannot be given until `derive(Traceable)`
     and `derive(Outcome)` are usable on a consumer's own types. Until then
-    `event_driven`, `unwanted`, `optional`, `state_driven` and `distinct_inputs`
-    are validated against hand-built traces and warn against real ones, which is
-    what the ramp is for.
+    `optional`, `state_driven` and `distinct_inputs`, and `event_driven`/
+    `unwanted`'s has-object arm, are validated against hand-built traces and
+    warn against real ones, which is what the ramp is for. **Amendment
+    2026-09-25**: `event_driven`/`unwanted`'s no-object arm is the exception —
+    `any_returned` reads only whether `lid.outcome` is present, needs no typed
+    bound, and can pass honestly against a real trace today.
 
 11. **The README and HLD reconciliation.** README §6.4's parameter recording,
     §6.5's policy, §6.8's global layer and §7's runtime table all now differ
@@ -658,11 +680,10 @@ it is closed, and the flip is what makes the slice's checks gate anything.
 13. **The false statement in `spec.rs`'s module doc, "the ramp level is read by
     `#[validates]`."** Cause: nothing reads `LEVEL` anywhere in the tree today
     — confirmed by grep, listed in this amendment's Facts — and no phase since
-    Phase 2 wrote that sentence has revisited it. This amendment found the
-    defect while confirming what `LEVEL` and `SPAN_LEVEL` still cannot reach;
-    it is out of scope here because fixing it means editing `spec.rs`, which is
-    Phase 2's file, and this change touches `MIN_INPUTS` alone. Corrected the
-    next time `spec.rs`'s module doc is touched.
+    Phase 2 wrote that sentence had revisited it. **Closed by the 2026-09-25
+    no-object amendment's own Phase 2**, which touches `spec.rs`'s module doc
+    for its own reasons (see "Phase 2: claims" below) and corrects this
+    sentence in the same pass, rather than waiting for a further change.
 
 ## What lands by hand, and in what order
 
@@ -866,7 +887,7 @@ narrowing, rather than pinning.
 | `captured` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:8,227,233,239`. Also called directly from `lid-rs-macros/src/expand.rs:334` (`::lid_rs::validate::captured(\|\| #body)`, `#[validates]`'s expansion) and from a generated fixture, `cargo-lid-rs/src/phase/mod.rs:3624`. |
 | `distinct_inputs` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:381,390,408,414`. |
 | `enough_spans` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:60,380,389,396,402`. |
-| `event_driven` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:28,265,316,323`. |
+| `event_driven` | stays `pub`; **superseded 2026-09-25** — `#[leaf]` is dropped, not kept, because the no-object amendment below turns it into a two-arm dispatch that satisfies F1 through F6 on its own, so it is flow and rule B no longer reaches it at all | Doc-linked `spec.rs:28,265,316,323`; the amendment adds more. |
 | `min_inputs` | **becomes private** (`pub` dropped) | No doc link in `spec.rs` (only `min_inputs_from` is linked, e.g. `spec.rs:58,434-446`). `grep -rn 'validate::min_inputs\b\|min_inputs()' --include='*.rs'` outside `mod.rs` finds only comments in `cargo-lid-rs/src/phase/mod.rs:3637,3642`, never a call; `cargo-lid-rs` sets `LID_RS_MIN_INPUTS` and lets `min_inputs_from` read it, it never calls `min_inputs` itself. The function's own doc already says so: "Wiring only, and carries no claim" (`mod.rs:93-94`). Its one caller is `ubiquitous` (`mod.rs:510`), inside the same module. README's own uses of the word `min_inputs` (`README.md:928,936,1251,1944`) name the *configuration key*, never `lid_rs::validate::min_inputs` the function. |
 | `no_panics` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:382,391,420,426`. |
 | `Returned::of` | stays `pub`, `#[leaf]` | Not doc-linked from `spec.rs`, but called directly from the emission: `lid-rs-macros/src/expand.rs:319`, `::lid_rs::validate::Returned::of(&__lid_span)`. |
@@ -875,7 +896,7 @@ narrowing, rather than pinning.
 | `report` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:495,497,504,511,519,525`. Also called directly from `lid-rs-macros/src/expand.rs:335` (`#[validates]`'s expansion) and from the same generated fixture, `cargo-lid-rs/src/phase/mod.rs:3626`. |
 | `state_driven` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:292,364,370`. |
 | `ubiquitous` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:80,301,378,387`. |
-| `unwanted` | stays `pub`, `#[leaf]` | Doc-linked `spec.rs:274,332,339`. |
+| `unwanted` | stays `pub`; **superseded 2026-09-25** — `#[leaf]` is dropped, not kept, for the same reason `event_driven`'s row gives | Doc-linked `spec.rs:274,332,339`; the amendment adds more. |
 | `wrong_outcome` | stays `pub`, `#[leaf]` | Doc-linked heavily, `spec.rs:10,31,35,73,89,261-306,481-514`. Its separate rule-A finding (the dispatch itself) is the out-of-scope restructuring named above; the leaf mark answers rule B only, which fires on the same function independently. |
 
 Every `README.md` and `book/src/` search for `lid_rs::validate::<name>` came
@@ -991,6 +1012,532 @@ work. `validate` stays under the workspace's `warn` default in
 `[workspace.metadata.lid_rs.shape.slices]` (it is not listed there today)
 until those findings clear too.
 
+## Amendment 2026-09-25 (no-object)
+
+README's check-24 table has always read, for the event-driven and unwanted
+rows, "with no object there is nothing to compare, and one closing without a
+panic suffices" (`README.md:923-926`). The code never implemented that half:
+`event_driven` and `unwanted` (`mod.rs:453-456`, `:465-468`) unconditionally
+build `format!("Ok({})", spec.claim.object)` / `format!("Err({})", ...)` and
+test a citing span's outcome against it, so a reached event-driven or
+unwanted claim with an empty `ClaimMeta::object` is reported as a check-24
+finding it should not be. This amendment closes that gap alone. The
+fail/refuse half of the same table row ("`Err(<object variant>)` for a
+failure verb"), recording real outcome values, and the `warn`-to-`deny` flip
+are untouched — see "Not in this change" below.
+
+### The design
+
+Two things change, and they land on different phases: three new leaves at
+Phase 3, wired into `event_driven`/`unwanted` only at Phase 7 (the Decisions
+row for this choice gives the panic this avoids).
+
+**Three new leaves**, beside `event_driven` and `unwanted` in the check-24
+section of `mod.rs`. Only `any_returned` is `pub` and marked `#[leaf]`:
+`spec.rs` doc-links it directly from two claims (`fn@crate::validate::any_returned`)
+— one of fifteen distinct `fn@crate::validate::…` targets in `spec.rs` once
+this amendment lands, up from fourteen today (grepped for
+`fn@crate::validate::` across `spec.rs`) — and `lib.rs:3`'s
+`#![deny(rustdoc::private_intra_doc_links)]` fires on a `pub` claim's `fn@`
+link to a private item even under `--document-private-items` — the lint's own
+message says the link "resolves only because you passed" that flag — so a
+private `any_returned` would fail the gate's doc step the moment either claim
+linked it, and `#[leaf]` is what a `pub` leaf needs to answer rule B (below).
+`closed_ok` and `closed_err` are private, with no pin: no claim links either
+of them by name — each is cited only by `#[implements]` on the has-object
+pair, whose actor (the claim's own `fn@` link) is `event_driven`/`unwanted`,
+not the leaf — so neither needs to resolve a doc link and neither is
+`shape.public`, rule B's own first test. `event_driven`'s and `unwanted`'s own
+doc comments below name `closed_ok`/`closed_err` in plain code spans rather
+than intra-doc links, for the same reason a `pub` item may not doc-link a
+private one. `validate/mod.rs` already carries nine private fns behind
+`#[implements]` this way (`line`, `mark`, `decimal`, among others), so a
+private leaf with no pin is this module's existing pattern, not a new one:
+
+```rust,ignore
+/// Whether a span citing the claim recorded an outcome — closed without a
+/// panic, whatever it closed as. The rule for a claim with no object, shared
+/// by the event-driven and unwanted patterns because README states the same
+/// requirement for both.
+#[leaf]
+pub fn any_returned(trace: &Trace, spec: &SpecMeta) -> bool {
+    citing(trace, spec).iter().any(|span| span.outcome.is_some())
+}
+
+/// Whether a citing span closed `Ok` of the claim's object — `event_driven`'s
+/// whole body before Phase 7 moves it here so `event_driven` can become a
+/// two-arm dispatch. Private: no claim links `closed_ok` by name.
+fn closed_ok(trace: &Trace, spec: &SpecMeta) -> bool {
+    let closes = format!("Ok({})", spec.claim.object);
+    citing(trace, spec).iter().any(|span| span.outcome.as_deref() == Some(closes.as_str()))
+}
+
+/// Whether a citing span closed `Err` of the claim's object — `unwanted`'s
+/// whole body before Phase 7, for the same reason. Private for the same
+/// reason too.
+fn closed_err(trace: &Trace, spec: &SpecMeta) -> bool {
+    let closes = format!("Err({})", spec.claim.object);
+    citing(trace, spec).iter().any(|span| span.outcome.as_deref() == Some(closes.as_str()))
+}
+```
+
+**`event_driven` and `unwanted` keep today's bodies through Phase 3, Phase 4
+and Phase 5.** Nothing calls the three leaves above until Phase 7: the two
+functions still build `format!("Ok({})"/"Err({})", spec.claim.object)` and
+compare it against a citing span's outcome, exactly as they do today,
+whatever the object. Phase 7 rewrites both into one decision each, in the
+same run that implements the three leaves and before its own gate:
+
+```rust,ignore
+pub fn event_driven(trace: &Trace, spec: &SpecMeta) -> bool {
+    if spec.claim.object.is_empty() { any_returned(trace, spec) } else { closed_ok(trace, spec) }
+}
+
+pub fn unwanted(trace: &Trace, spec: &SpecMeta) -> bool {
+    if spec.claim.object.is_empty() { any_returned(trace, spec) } else { closed_err(trace, spec) }
+}
+```
+
+The block above shows the body only. Both functions keep their `pub fn` and
+their existing three-claim `#[implements]` lists (the has-object pair plus the
+new dispatcher claim, added at Phase 3), and keep their doc comments —
+`missing_docs` is deny — rewritten to describe the dispatch rather than the
+single comparison, naming `any_returned`, `closed_ok` and `closed_err` in
+plain code spans, not intra-doc links, since a `pub` item's doc may not link a
+private one. Both drop `#[leaf]` once this lands, and are then
+flow, checked against `lid-rs-shape/src/rule.rs`'s F1 through F6 by reading
+the source: the body is one statement, a two-way `if` (`is_decision_structure`,
+`rule.rs:33-39`, admits it as F2's one decision structure); each arm is a
+block holding exactly one call (`arms_are_single_calls`, `rule.rs:96-106`);
+the condition `spec.claim.object.is_empty()` is a zero-argument method call on
+a field-access chain, which contributes no call of its own needing an
+argument F3 would deny (`is_admitted_argument`, `rule.rs:201-212`, is never
+reached because `is_empty` passes no arguments); each arm's argument list is
+`trace, spec`, two paths (`is_admitted_argument` again); neither arm holds a
+closure or a bare block (F4, `rule.rs:220-230`); no literal appears anywhere
+in the body (F5, `rule.rs:246-249`); and no macro is invoked (F6).
+
+The three new leaves fail F3 first, not F4: the closure passed to
+`.iter().any(...)` is the argument `is_admitted_argument` (`rule.rs:201-212`)
+denies — it admits a path, a field access, a reference, or a no-argument
+accessor chain, and a closure is none of those — so all three are leaves for
+that reason before any other rule is asked.
+
+### Rule V does not fire on the new flow functions
+
+The design must not raise `validate`'s ratcheted shape-findings count, nor its
+separate conformance count (below). `event_driven` and `unwanted` becoming
+flow at Phase 7 puts their signatures in front of rule V (check 18) for the
+first time. Before that they were leaf under F1 through F6 on their own
+bodies' shape alone — an admitted `let` plus a tail method call, no decision
+structure — which is what kept them out of rule V's reach; the `#[leaf]` pin
+they carried was rule B's escape and changes no verdict
+(`lid-rs-shape/src/lib.rs:210`), not the reason rule V could not see them.
+Read against the rule's own implementation rather than assumed: `rule_v`
+calls `denied_parameters` (`violations.rs:127-134`) and `denied_ok_type`
+(`:142-146`). `denied_parameters` tests each parameter's written name against
+the deny list `String`, `&str`, `bool`, the integer and float types, and
+`char` (`is_denied_name` and `DENIED`, `:211-225`); `&Trace` and `&SpecMeta`
+are neither, so neither parameter is denied. `denied_ok_type` calls `ok_type`
+(`:151-154`), which answers `None` unless the written return, trimmed, is of
+the form `Result<...>`; `event_driven` and `unwanted` are written `-> bool`,
+so `ok_type` never runs the deny-list test at all — a bare `bool` return is
+not examined by rule V, only the `Ok` type of a `Result` return is. So
+neither function's promotion to flow adds a finding: `-> bool` does not by
+itself trip rule V, because rule V never looks at a return that is not
+written as `Result<...>`.
+
+Rule A does not fire either, since it is conditioned on `!shape.flow`
+(`violations.rs:44-54`) and both functions are now flow. Rule B does not fire
+on `event_driven`/`unwanted` for the same reason (`violations.rs:68-75`). Rule
+P is unaffected by dropping their `#[leaf]`: it reads `#[flow]` pins, never
+`#[leaf]` ones (`violations.rs:93-99`), so a stale `#[leaf]` on a function
+that turns out to be flow would trip no rule either way. The pin is dropped
+anyway, because leaving it would misdescribe a function that now genuinely
+routes, and because a public flow function needs no rule-B escape in the
+first place.
+
+The three new leaves are not pinned alike, once their visibility settles:
+`any_returned` is `pub` (the doc-link constraint above), which puts it in
+front of rule B — "an unmarked public leaf in a slice `mod.rs` is a finding"
+— and it carries `#[leaf]`, rule B's escape
+(`APublicLeafMarkedLeafIsNoFindingUnderRuleB`, `violations.rs:59-70`), so it
+is no finding. `closed_ok` and `closed_err` are private, so rule B's own first
+term, `shape.public`, is false for both before its other two terms are asked
+(`rule_b`, `violations.rs:68-75`) — they need no pin at all. None of the three
+holds a decision structure, so rule A does not reach any of them either — rule
+A tests no visibility (`rule_a`, `violations.rs:44-51`), only
+`!shape.flow && shape.dispatch_arity >= dispatch_arms`, and F3 already made
+every one of the three a leaf with no dispatch arity to speak of. Net effect
+on `lid-rs/docs/intent/shape.md`'s `validate` row, read after Phase 7: the
+Findings count (7, all three rule-A and four rule-V, both already out of
+scope) is unchanged; the Pinned count for the slice falls from 13 to 12 — −2
+for `event_driven`/`unwanted` losing their pin, +1 for `any_returned`, the
+only one of the three that needs one. `Step::ShapeCounts` reads only the
+findings table (`cargo-lid-rs/src/shape_report/lld.md:666`), so the Pinned
+table's fall is reported, not ratcheted, and does not block the gate.
+
+**The conformance ratchet is a separate gate step and a separate count.**
+`Step::ConformCounts` (landed `c39b5b5`) refuses any per-slice rise in
+`docs/intent/conformance.md`; `validate`'s count stays at 9
+(`conformance.md:14`). The two new dispatcher claims (Citations, below) add
+none: their actor, `event_driven`/`unwanted`, cites each (S2-op), and
+`SpecMeta`, the subject (`subject()` takes the clause's first unmarked link,
+`lid-rs-macros/src/claim/mod.rs:611`), is among that actor's parameters
+alongside `Trace` (S2-noun) — the same reading every other rule in this slice
+already satisfies.
+
+### Claims
+
+Two of the four existing claims survive unchanged, because they stay true
+regardless of whether the claim carries an object: a span that closed `Ok` of
+the claim's object always satisfies `event_driven`, and one that closed `Err`
+of it always satisfies `unwanted`.
+
+```rust,ignore
+/// When [`event_driven`](fn@crate::validate::event_driven) is given a
+/// [`Trace`](crate::validate::Trace) in which a span citing the claim closed
+/// `Ok` of the claim's [`object`](crate::claim::ClaimMeta::object), it shall
+/// be satisfied.
+#[derive(Spec)]
+pub struct TheEventDrivenRuleIsSatisfiedByAnOkOutcome;   // unchanged
+
+/// When [`unwanted`](fn@crate::validate::unwanted) is given a
+/// [`Trace`](crate::validate::Trace) in which a span citing the claim closed
+/// `Err` of the claim's [`object`](crate::claim::ClaimMeta::object), it shall
+/// be satisfied.
+#[derive(Spec)]
+pub struct TheUnwantedRuleIsSatisfiedByAnErrOutcome;   // unchanged
+```
+
+The two negative claims are false the moment an object can be empty — a
+trace where no span closed `Ok`/`Err` of the object no longer means
+`event_driven`/`unwanted` is unsatisfied, when the object is empty and some
+span returned. Neither is renamed: each keeps its struct name and only its
+doc text narrows to a claim that carries an object. The narrowed sentence is
+already what today's implementation satisfies — its own validator's
+unsatisfied trace returns the wrong value rather than never returning
+(`mod.rs:1291`, `:1302`) — so the struct line is not new and `phase-check 5`
+does not expect either to go red:
+
+```rust,ignore
+/// When [`event_driven`](fn@crate::validate::event_driven) is given a
+/// [`SpecMeta`](crate::registry::SpecMeta) whose claim carries an object, and
+/// a [`Trace`](crate::validate::Trace) in which no span citing the claim
+/// closed `Ok` of that object, it shall not be satisfied.
+#[derive(Spec)]
+pub struct TheEventDrivenRuleIsNotSatisfiedWithoutAnOkOutcome;   // doc text narrowed, name unchanged
+
+/// When [`unwanted`](fn@crate::validate::unwanted) is given a
+/// [`SpecMeta`](crate::registry::SpecMeta) whose claim carries an object, and
+/// a [`Trace`](crate::validate::Trace) in which no span citing the claim
+/// closed `Err` of that object, it shall not be satisfied.
+#[derive(Spec)]
+pub struct TheUnwantedRuleIsNotSatisfiedWithoutAnErrOutcome;   // doc text narrowed, name unchanged
+```
+
+Two new claims name the branch the old four never named — the decision that a
+claim with no object compares nothing and asks only whether a citing span
+returned. One pair, not two, because the rule is the same sentence for both
+patterns (README states it once and applies it to both rows), and "define
+the set, do not enumerate it" is this workspace's own standing lesson against
+writing the same fact twice under two names:
+
+```rust,ignore
+/// When [`any_returned`](fn@crate::validate::any_returned) is given a
+/// [`Trace`](crate::validate::Trace) in which a span citing the claim
+/// recorded an outcome, it shall be satisfied.
+#[derive(Spec)]
+pub struct AnyReturnedIsSatisfiedByACitingSpanThatReturned;
+
+/// When [`any_returned`](fn@crate::validate::any_returned) is given a
+/// [`Trace`](crate::validate::Trace) in which no span citing the claim
+/// recorded an outcome, it shall not be satisfied.
+#[derive(Spec)]
+pub struct AnyReturnedIsNotSatisfiedWithoutACitingSpanThatReturned;
+```
+
+Two more new claims name the dispatchers' own no-object arm — the decision
+that `event_driven`/`unwanted` take to reach `any_returned` at all, distinct
+from what `any_returned` answers once reached. Positive only: a negative
+dispatcher claim would be satisfied by today's *unrewritten* body, which
+already answers `false` for every empty-object trace, so it could never go
+red — the negative belongs to `any_returned`, whose `todo!()` gives it a real
+one:
+
+```rust,ignore
+/// When [`event_driven`](fn@crate::validate::event_driven) is given a
+/// [`SpecMeta`](crate::registry::SpecMeta) whose claim carries no object, and
+/// a [`Trace`](crate::validate::Trace) in which a span citing the claim
+/// recorded an outcome, it shall be satisfied.
+#[derive(Spec)]
+pub struct TheEventDrivenRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan;
+
+/// When [`unwanted`](fn@crate::validate::unwanted) is given a
+/// [`SpecMeta`](crate::registry::SpecMeta) whose claim carries no object, and
+/// a [`Trace`](crate::validate::Trace) in which a span citing the claim
+/// recorded an outcome, it shall be satisfied.
+#[derive(Spec)]
+pub struct TheUnwantedRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan;
+```
+
+### Citations
+
+Check 12 runs only the validators of a *mutated function's own* cited claims,
+so a leaf and every dispatcher that can reach it through a mutation both need
+the claim on their own `#[implements]` list — a narrow citation narrows the
+mutant plan, this workspace's own lesson:
+
+- `closed_ok` carries `TheEventDrivenRuleIsSatisfiedByAnOkOutcome` and
+  `TheEventDrivenRuleIsNotSatisfiedWithoutAnOkOutcome`.
+- `closed_err` carries `TheUnwantedRuleIsSatisfiedByAnErrOutcome` and
+  `TheUnwantedRuleIsNotSatisfiedWithoutAnErrOutcome`.
+- `any_returned` carries its own two claims
+  (`AnyReturnedIsSatisfiedByACitingSpanThatReturned`,
+  `AnyReturnedIsNotSatisfiedWithoutACitingSpanThatReturned`) **and** both new
+  dispatcher claims
+  (`TheEventDrivenRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan`,
+  `TheUnwantedRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan`) — four in
+  all. A validator that calls `event_driven`/`unwanted` with a no-object
+  fixture is tagged with the dispatcher claim, not `any_returned`'s own pair,
+  so `any_returned` must carry the dispatcher claims itself or a mutant inside
+  its body — the function that actually answers both dispatchers' no-object
+  arm — would have no validator re-run against it and survive uncaught.
+- `event_driven` carries its own has-object pair plus its own new dispatcher
+  claim, `TheEventDrivenRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan` —
+  three, not four: `any_returned`'s pair is not cited here by containment, now
+  that the dispatcher carries a claim of its own for that arm. Citing it
+  anyway would add a citation no validator's tag needs.
+- `unwanted` carries its own has-object pair plus
+  `TheUnwantedRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan`, by the same
+  reasoning — three.
+
+### Phase 2: claims
+
+No rename. `TheEventDrivenRuleIsNotSatisfiedWithoutAnOkOutcome` and
+`TheUnwantedRuleIsNotSatisfiedWithoutAnErrOutcome` keep their struct names;
+Phase 2 edits only their doc comments, narrowing each to a claim that carries
+an object. `AnyReturnedIsSatisfiedByACitingSpanThatReturned`,
+`AnyReturnedIsNotSatisfiedWithoutACitingSpanThatReturned`,
+`TheEventDrivenRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan` and
+`TheUnwantedRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan` are added as
+new structs.
+
+Phase 2 is the only phase of this change that may edit `validate/spec.rs`, so
+this is the complete list of its module doc's own sentences the amendment
+makes false, each checked against the source line it lives on:
+- line 28's "`event_driven` and its six siblings answer that question and
+  nothing else" — the sibling count goes false once `any_returned`,
+  `closed_ok` and `closed_err` join the rule set and `event_driven`/
+  `unwanted` stop being simple rules themselves; the corrected count is
+  Phase 2's own to derive against the source, not asserted here;
+- lines 35-36's "seven rules named for the property they hold" — the same
+  count, for the same reason;
+- line 78's "The seven rules get two claims apiece, one per direction" —
+  false in a different way: `event_driven` and `unwanted` now carry three
+  claims each, not two;
+- lines 73-74's naming `wrong_outcome` "the slice's one flow node" — becomes
+  one of three dispatches once Phase 7 lands; the shape pass classifies
+  `wrong_outcome` itself leaf (rule A, out of scope) and `event_driven`/
+  `unwanted` flow, so the replacement must not say "three flow nodes".
+
+A fifth sentence is false already, for a reason this amendment found rather
+than caused: lines 64-66's "the ramp level is read by `#[validates]`" —
+nothing reads `LEVEL` anywhere in the tree today, confirmed by grep and
+listed in this amendment's Facts. Deferred 13 named it corrected the next
+time `spec.rs`'s module doc is touched; this Phase 2 is that time, so
+Deferred 13 closes here.
+
+All five are Phase 2's own file and Phase 2's own path row; none is edited
+by this document.
+
+### Phase 3: skeleton
+
+`any_returned` lands as a `pub fn`, `#[leaf]`, `todo!()` leaf; `closed_ok` and
+`closed_err` land as private `fn`, `todo!()` leaves — each of the three with
+the `#[implements]` list Citations gives it, wired into nothing. `event_driven`
+and `unwanted` keep today's bodies unchanged: still one `format!` and one
+comparison each, whatever the claim's object. The only edit to either function
+at this phase is adding its own new dispatcher claim to its existing
+`#[implements]` list. This is deliberate, not an oversight: wiring the
+dispatch at Phase 3 over `todo!()` leaves would make `event_driven`/`unwanted`
+panic for every claim with no object, on every `#[validates]` test in every
+crate that cites an event-driven or unwanted pattern with no object —
+`report` → `finding` → `wrong_outcome` → `event_driven` runs for every cited
+claim of every such test (`expand.rs:338`; `mod.rs:722-727`, `:749-760`) —
+from Phase 3 until Phase 7 closed that window, reopening the objection in the
+row titled "The emission lands after the leaves and before the gate, in a
+main-session sequence" to exactly this shape of red. `cargo check` passes
+because both functions compile unchanged and the three new leaves type-check
+with a `todo!()` body; nothing about this phase's skeleton is itself a
+decision requiring a claim, since the decision (the dispatch) has not been
+written yet.
+
+### Phase 4
+
+None. Phase 3's skeleton leaves nothing to descend — three leaves and the
+dispatchers untouched until Phase 7 — so no phase-4 agent runs: the Phase 4
+stop hook refuses an empty commit (`cargo-lid-rs/src/phase/mod.rs:769-771`).
+
+### Phase 5: validators, and the fixtures that must vary both dimensions
+
+Two existing tests are untouched: `the_event_driven_rule_is_satisfied_by_an_ok_outcome`
+and `the_unwanted_rule_is_satisfied_by_an_err_outcome` keep their bodies,
+their `event_driven_traces()` / `unwanted_traces()` fixtures, and their
+`#[validates]` lists exactly as they stand today — neither claim they cite was
+renamed, so nothing here needs repointing. Their `unsatisfied` trace already
+carries a span that *returned* with the wrong outcome — `mod.rs:1291`,
+`closed(..., "Ok(Session)")` over a span citing `EVENT_DRIVEN`, and the
+`unwanted` fixture's analogue at `:1302` — rather than one that never closed
+at all, checked against vacuity before relying on it: a mutant that made
+`event_driven` always defer to `any_returned` would see that span as
+"returned" and wrongly report satisfied, so this existing fixture already
+distinguishes the real dispatch from that mutant without any change.
+
+The no-object arm needs its own fixtures, because nothing existing carries an
+empty object. Two new `SpecMeta` constants, each its own name per this
+document's own Phase 5 note 7:
+
+```rust,ignore
+const EVENT_DRIVEN_NO_OBJECT: SpecMeta =
+    fixture("fixture::ANotificationIsSent", Pattern::EventDriven, "");
+const UNWANTED_NO_OBJECT: SpecMeta =
+    fixture("fixture::ARetryIsAttempted", Pattern::Unwanted, "");
+```
+
+Both traces are built inline from `span`, `closed` and `trace` — no new
+helper is added for them, because a helper's own parameter must avoid rule
+V's denied types (`&str`, `bool`, the integer and float types, `char`;
+`ubiquitous_spans`'s `usize` is already one of the slice's four out-of-scope
+rule-V findings, `shape.md:26`, and a new helper must not add a fifth).
+
+And exactly three validators, covering the four claims above (`any_returned`'s
+pair, both cited by its one direct case below; the two new dispatcher
+claims, each cited by its own through-the-dispatcher case), each named as its
+own claim's snake case with a distinguishing suffix — `admits`
+(`lid-rs-macros/src/claim/mod.rs:355-359`) accepts an identifier equal to a
+cited claim's expected name, or one that has it as a prefix before an
+underscore, never the reverse, which is what already lets
+`the_captured_trace_carries_the_spans_opened_in_the_closure_that_panicked`
+share a claim with a shorter-named sibling test. All three go red at Phase 5:
+`any_returned_...` reds through `any_returned`'s own `todo!()`; the two
+through-the-dispatcher cases red because today's unrewritten `event_driven`/
+`unwanted` still compare against `format!("Ok()"/"Err()", "")` rather than
+calling `any_returned`, so a trace whose only citing span returned `"()"`
+without closing `Ok()`/`Err()` of the empty object reports unsatisfied — the
+old behaviour failing the new requirement, a genuine failing-first red:
+
+- `any_returned_is_satisfied_by_a_citing_span_that_returned` — calls
+  `any_returned` directly with `EVENT_DRIVEN_NO_OBJECT` as the spec. Two
+  traces distinguish both dimensions: one citing span closed with some
+  outcome (`closed`, over `span`, pinned to the literal value `"()"` — what
+  `Returned`'s guard records for a unit return, per the wire contract's
+  `lid.outcome` row above, rather than an arbitrary string) is satisfied; one
+  citing span built with `span` alone, recording no outcome (an unwound
+  span), is not. The unwound trace also
+  carries a second, closed span citing `OTHER`, so a mutant that read every
+  span in the trace instead of only the ones `citing` selects would wrongly
+  see a returned span and answer satisfied — this case would catch it.
+- `the_event_driven_rule_of_a_claim_with_no_object_is_satisfied_by_a_returned_span`
+  — the same two traces, `EVENT_DRIVEN_NO_OBJECT` as the spec, calling
+  `event_driven`. Named for its own cited claim's exact snake case, so
+  `admits` accepts it on the `written == name` branch, with no shared-prefix
+  reasoning needed. Proves the dispatch's own `if`, not only the leaf: a
+  mutant that made `event_driven` always call `closed_ok` would answer `false`
+  for the "returned" trace, since no span in it closes `Ok()`, and this case
+  would catch it. Cited claim:
+  `TheEventDrivenRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan`.
+- `the_unwanted_rule_of_a_claim_with_no_object_is_satisfied_by_a_returned_span`
+  — the same shape, `UNWANTED_NO_OBJECT` and `unwanted`; its returned span is
+  pinned to `"()"` and must not also read as `"Err()"`, which a literal unit
+  value cannot. Cited claim:
+  `TheUnwantedRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan`.
+
+### Phase 7: leaves
+
+One seat, one run, before its own gate: `any_returned`, `closed_ok` and
+`closed_err` are implemented to the bodies "The design" shows, and
+`event_driven`/`unwanted` are rewritten from today's single comparison into
+the two-arm dispatch shown there, together — the dispatch cannot be proven
+without the leaves it calls, and the leaves have no caller until the dispatch
+exists, so the same run does both.
+
+**The phase-6/7 discipline's "a new decision is about to appear → Stop" does
+not apply to this rewrite.** The dispatch decision was written into this LLD
+at Phase 1, claimed at Phase 2 and cited at Phase 3 — nothing about it is new
+at Phase 7, only its implementation. `event_driven` and `unwanted` keep the
+three-claim `#[implements]` lists Phase 3 gave them (the has-object pair
+unchanged plus the new dispatcher claim) and keep their doc comments —
+`missing_docs` is deny — rewritten rather than removed, and both drop
+`#[leaf]`.
+
+This is also where every doc comment the rewrite itself makes false is fixed,
+each named by the item it sits on rather than by a line this rewrite moves:
+- `event_driven`'s and `unwanted`'s own doc comments, which describe the
+  pre-amendment single comparison and must describe the dispatch instead,
+  naming `any_returned`, `closed_ok` and `closed_err` in plain code spans, not
+  intra-doc links;
+- `citing`'s doc, "spelled once for all eight of them" — becomes nine, once
+  `closed_ok`, `closed_err` and `any_returned` replace `event_driven` and
+  `unwanted` as `citing`'s callers (nine call sites once the dispatch lands,
+  against eight today);
+- `state_driven`'s doc, "The one rule with no expected value to read" — false
+  once `any_returned` reads none either;
+- `wrong_outcome`'s own doc, naming it "the slice's one flow node" — false
+  once `event_driven`/`unwanted` become dispatches of their own beside it,
+  and become flow themselves; the shape pass keeps classifying `wrong_outcome`
+  itself leaf (rule A, out of scope), so the replacement must not call it a
+  flow node too;
+- the new leaves' own Phase 3 docs on `closed_ok` and `closed_err`, whose
+  "until Phase 7 moves it here" wording is no longer future tense once Phase 7
+  has moved it there.
+
+`cargo lid-rs shape` is re-read after landing, expecting the `validate` row's
+Findings count unchanged at 7 and its Pinned count at 12 (down from 13), per
+the measurement above; `cargo lid-rs conform` is expected to leave `validate`'s
+conformance count at 9 (`conformance.md:14`), per the ratchet paragraph above.
+
+### Not in this change
+
+- **The failure-verb half of the same table row** ("`Err(<object variant>)`
+  for a failure verb"). That is the fail/refuse flip the owner excluded from
+  this burn-down, decision Q5 = B.
+- **Recording real outcome values.** Burn-down 4.1, pending owner decisions
+  Q13 through Q15; `any_returned`, `closed_ok` and `closed_err` all still read
+  only presence and the string `lid.outcome` already carries.
+- **The `warn`-to-`deny` flip.** Deferred 8, unaffected: this amendment adds
+  claims and narrows two others but changes nothing about when a finding
+  fails a test.
+- **`validate`'s existing three rule-A and four rule-V findings.** Untouched,
+  as the burn-down above already recorded; they need the `wrong_outcome`/
+  `finding`/`take` dispatcher restructuring and Stage 4's noun types.
+
+### Landing obligations
+
+README's own check-24 table (`README.md:923-926`) already states the
+no-object rule this amendment implements — grepped for "no object" and for
+`event_driven`/`unwanted` across README and the HLD, and neither describes
+the code as always comparing, so no README sentence is made false by the gap
+closing. HLD row 20 (`hld.md:200`) goes false in one clause: its parenthetical
+"(so check 24 cannot yet pass honestly)" is no longer true of the no-object
+arm, which passes without `Traceable` recording, because `any_returned` reads
+only whether `lid.outcome` is present. A main-session `docs:` commit after
+Phase 7 narrows that clause to name its remaining scope — the ubiquitous
+rule's `distinct_inputs`, still blocked on `Traceable`.
+
+Every sentence inside this document that described an unconditional
+comparison is listed here: the wire-contract table's `lid.outcome` row, the
+"expected value" paragraph under "The wire contract, spelled once because two
+crates must agree on it", the two 2026-09-23 burn-down table rows for
+`event_driven` and `unwanted` (each carrying its own "superseded 2026-09-25"
+note), Deferred 10, the Behaviour section's paragraph on the rule signatures,
+and the Shape table's `wrong_outcome` row and closing paragraph (below).
+
+Two obligations belong to later phases of this same change, not to this
+document: `validate/spec.rs`'s own sentences are Phase 2's to fix, enumerated
+under "Phase 2: claims" above; `mod.rs`'s own doc comments the rewrite makes
+false are the Phase 7 seat's to fix, enumerated under "Phase 7: leaves" above.
+
 ## Shape
 
 | Item | Role |
@@ -1020,11 +1567,14 @@ until those findings clear too.
 | `lid_rs::validate::Returned` | The guard that records a span's outcome when its body returns and does not when it unwinds. It exists because the outcome cannot be recorded by a statement after the body without costing the body its tail-expression position, and with it the coercion to the fn's return type — which broke three consumer crates before it was written. `Drop` in reverse declaration order puts it after the value is produced and before the span's guard, which is exactly when the outcome is known. **Its `Drop` holds the slice's other branch, and it arrived in the cascade with no claim over either direction** — check 12 found that, and both directions are claims now, cited by containment because `#[implements]` on this `drop` would construct a `Returned` inside every drop of a `Returned`. |
 | `Returned::of` | The guard for one span, `const` and held for the length of the body it watches. |
 | `lid_rs::validate::captured` | Work leaf: runs a closure under a fresh `Capture` scoped by `dispatcher::with_default`, **catching an unwinding body with `catch_unwind(AssertUnwindSafe(..))`** so the trace survives the failure that made it worth reading, and answering the `Trace` alongside what the body did. Its caller resumes the unwind after the checks have printed. What `#[validates]` expands to, and the seam between the emission and everything this slice can test without it. |
-| `lid_rs::validate::citing` | The spans of a trace that cite one claim: the selection all eight checks make before they read anything, spelled once. Uncited, because every question it answers belongs to its caller — check 23 is its empty case and each rule reads what it selected. |
+| `lid_rs::validate::citing` | The spans of a trace that cite one claim: the selection every check makes before it reads anything, spelled once — nine call sites once the 2026-09-25 amendment lands (`closed_ok`, `closed_err` and `any_returned` replacing `event_driven`/`unwanted` as callers), up from eight today. Uncited, because every question it answers belongs to its caller — check 23 is its empty case and each rule reads what it selected. |
 | `lid_rs::validate::unreached` | Check 23: `unreached(&Trace, &SpecMeta) -> bool` — whether no span in the trace cites the claim's `SpecMeta::name`. A registry join with one runtime side, and the same signature as every rule below it. |
-| `lid_rs::validate::wrong_outcome` | Check 24's dispatch over `SpecMeta::claim`'s `pattern` — five arms, one call each, cognitive complexity 2 against a threshold of 4. The slice's one flow node. |
-| `lid_rs::validate::event_driven` | Check 24's event-driven rule: at least one citing span's `lid.outcome` closes `Ok(<response type>)`, the type read from `SpecMeta::claim`'s `object`. |
-| `lid_rs::validate::unwanted` | Check 24's unwanted rule: at least one citing span's `lid.outcome` closes `Err(<response variant>)`, the variant read from `SpecMeta::claim`'s `object`. |
+| `lid_rs::validate::wrong_outcome` | Check 24's dispatch over `SpecMeta::claim`'s `pattern` — five arms, one call each, cognitive complexity 2 against a threshold of 4. Through Phase 5 of the 2026-09-25 amendment it is still the slice's one dispatch; Phase 7 makes `event_driven` and `unwanted` dispatches of their own beside it, and flow ones — the shape pass classifies `wrong_outcome` itself leaf (rule A, out of scope: `shape.md:18`, `#[leaf]` at `mod.rs:431`), unlike the two Phase 7 promotes. |
+| `lid_rs::validate::event_driven` | Check 24's event-driven rule. Through Phase 5 of the 2026-09-25 amendment its body is unchanged from today's single comparison; Phase 7 rewrites it into a two-arm dispatch on whether `SpecMeta::claim`'s `object` is empty, deferring to `any_returned` when it is and to `closed_ok` when it is not, making it flow. `#[leaf]` is dropped at that phase; rule B no longer reaches a flow function regardless. |
+| `lid_rs::validate::unwanted` | Check 24's unwanted rule, unchanged through Phase 5 and rewritten at Phase 7 for the same reason: dispatches to `any_returned` or to `closed_err`. |
+| `lid_rs::validate::closed_ok` | Work leaf, private, no pin; lands as an unwired `todo!()` at Phase 3 and is implemented at Phase 7 by the 2026-09-25 amendment: whether a citing span closed `Ok(<response type>)`, the type read from `SpecMeta::claim`'s `object` — `event_driven`'s whole body before that amendment. Private because no claim links it by name: it is cited only by `#[implements]` on the has-object pair, whose actor is `event_driven`, so it is never `shape.public` and rule B never reaches it. |
+| `lid_rs::validate::closed_err` | Work leaf, private, no pin; lands as an unwired `todo!()` at Phase 3 and is implemented at Phase 7 for the same reason: whether a citing span closed `Err(<response variant>)` — `unwanted`'s whole body before it. Private for the same reason `closed_ok` is. |
+| `lid_rs::validate::any_returned` | Work leaf, `pub`, `#[leaf]`; lands as an unwired `todo!()` at Phase 3 and is implemented at Phase 7: whether a citing span recorded an outcome at all, regardless of what it closed as — the rule for a claim with no object, README's "one closing without a panic suffices", shared by both patterns. |
 | `lid_rs::validate::optional` | Check 24's optional rule: at least one citing span carries `lid.feature` matching `SpecMeta::claim`'s `object`. |
 | `lid_rs::validate::state_driven` | Check 24's state-driven rule: at least two distinct `lid.state` values across the citing spans — a transition actually occurred. Needs no expected value, which is why every rule takes `&SpecMeta` rather than a pre-extracted string. |
 | `lid_rs::validate::ubiquitous` | Check 24's ubiquitous rule, the conjunction of the three below. A leaf that calls leaves and makes no decision: README writes the row as one sentence, but a count, a distinctness and an absence of panics are independently falsifiable and one leaf holding all three is two free mutants. It is `enough_spans`'s one caller, passing `min_inputs()` rather than letting `enough_spans` read a constant itself; `ubiquitous` gains no claim over the value it hands along, since which minimum applies is not a decision it makes. |
@@ -1045,11 +1595,15 @@ until those findings clear too.
 | `names`, `parents` | Test support: the two projections a case asserts a recorded tree through, so an assertion names what it is about instead of indexing twice. |
 | `recorded` | Test support: installs a `Capture` under `dispatcher::with_default`, runs a body that opens real spans, and hands back what the capture recorded. The one helper that exercises `tracing`'s protocol rather than this module's data. |
 | `FixtureCallsite`, `LID_CALLSITE`, `LID_META`, `APP_CALLSITE`, `APP_META` | Test support: a `Callsite` and two `&'static Metadata<'static>` values, one at `TARGET` and one not. `register_callsite` takes a `'static` metadata that no `span!` macro hands a caller and no borrow of a local can be, so its two cases need callsites declared beside them — still `tracing`'s own types, and still not a mock. |
-| `event_driven_traces`, `unwanted_traces`, `optional_traces`, `state_driven_traces`, `ubiquitous_spans`, `ubiquitous_traces` | Test support: one satisfied and one unsatisfied trace per rule, built once and read by both the rule's own case and the dispatch's. The dispatch's five negative cases and its one all-satisfied case share these, which is what stops a rule and the arm that calls it from being tested against different trees. |
+| `event_driven_traces`, `unwanted_traces`, `optional_traces`, `state_driven_traces`, `ubiquitous_spans`, `ubiquitous_traces` | Test support: one satisfied and one unsatisfied trace per rule, built once and read by both the rule's own case and the dispatch's. The dispatch's five negative cases and its one all-satisfied case share these, which is what stops a rule and the arm that calls it from being tested against different trees. Reused unchanged by the 2026-09-25 no-object amendment's has-object cases. |
+| `EVENT_DRIVEN_NO_OBJECT`, `UNWANTED_NO_OBJECT` | Test support, added by the 2026-09-25 amendment: one fixture per pattern with an empty object, each its own claim name, for the cases that exercise `event_driven` and `unwanted`'s no-object arm through `any_returned`. |
 
-Every item above is a type, a const, one dispatch, one conjunction, or one
-leaf. The dispatch is `wrong_outcome` and it makes exactly one decision; the
-conjunction is `ubiquitous` and it makes none. `Capture`'s **eight** trait methods
+Every item above is a type, a const, a dispatch, one conjunction, or one leaf.
+Through Phase 5 of the 2026-09-25 amendment, `wrong_outcome` is still the one
+dispatch, making its one decision; from Phase 7 onward `event_driven` and
+`unwanted` are dispatches too, each making the one decision "The design"
+describes. The conjunction is `ubiquitous` and it makes none. `Capture`'s
+**eight** trait methods
 are listed individually because each is a place a claim would be cited and a
 one-line summary of an eight-method impl is how a Phase 3 agent comes to invent
 its own shape. Seven are `tracing::Subscriber`'s required set and the eighth is
