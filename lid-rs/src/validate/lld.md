@@ -598,32 +598,35 @@ it is closed, and the flip is what makes the slice's checks gate anything.
    future reader finding `with_default` here should find the reason rather than
    a divergence from the README.
 
-3. **Check 25, the unreached flow node.** Cause: it needs the union of every
-   validator's trace and the flow/leaf classification, which is `lid-rs-shape`'s
-   — a crate that depends on `lid-rs`, so the edge is `error: cyclic package
-   dependency`, spiked at `trace/lld.md:323`. **Narrowed by the 2026-09-26 (K1)
-   amendment below**: the persisted files item 4 named are what the union now
-   reads from, so the remaining cause is only the rule itself, the reader and
-   the join, all three K2's — `cargo-lid-rs`'s own new slice (Q20), placed
-   directly after `Step::LibTests` in the phase-7 floor. **Two consequences that need an HLD
-   amendment and are not this document's to make:** the HLD's only stated home
-   for check 25 is "beside 18" (`hld.md:219`), and slice 18 has shipped, so on
-   this deferral check 25 has no owner slice at all; and `lid-rs-site` was told
-   it "needs slice 20's captured traces" (`trace/lld.md:322`), which it now has
-   (item 4, closed). Both belong in the documentation commit named below.
+3. **Narrowed by the `runtime` slice** (`cargo-lid-rs/src/runtime/lld.md`, HLD
+   row 24), not closed. Cause, originally: it needs the union of every
+   validator's trace and the flow/leaf classification, which is
+   `lid-rs-shape`'s — a crate that depends on `lid-rs`, so the edge is
+   `error: cyclic package dependency`, spiked at `trace/lld.md:323`. Narrowed
+   once already by the trace-persistence amendment: the persisted files item 4
+   named are what the union now reads from. Narrowed again, here: the rule, the
+   union and the join are now claimed and delivered in
+   `cargo-lid-rs/src/runtime/spec.rs` — HLD row 24 is check 25's own row,
+   discharging 'check 25 has no owner slice at all.' `lid-rs-site` was told it
+   'needs slice 20's captured traces' (`trace/lld.md:322`), which it has had
+   since the trace-persistence amendment (item 4, closed) — this slice changes
+   nothing about that consequence. What remains deferred: wiring
+   `cargo lid-rs runtime` into the phase-7 floor, so an unreached cited flow
+   node can eventually fail a gate — the floor's own list and its 600 s
+   watchdog budget are `phase`'s to change, not `runtime`'s own.
 
 4. **Persisting traces to `capture = "target/lid/traces"`.** Cause: separated
-   from 3 because it is a behaviour and 3 is a check. It is the precondition for
-   both check 25 and `lid-rs-site`'s worked examples, and it is a filesystem
-   write on every test in the workspace — which is a decision, not a detail.
-   **Closed by the 2026-09-26 (K1) amendment below**: `persist`, gated on
-   `LID_RS_CAPTURE`, is what a validator's own `report` call now does. A
-   filesystem write happens only once something sets `LID_RS_CAPTURE`, and
-   nothing does yet — K2 is what will set it, on the child process
-   `cargo-lid-rs` spawns, never on a plain `cargo test`, which is Q20's own
-   answer and not a relaxation of the cause above: an uninstrumented
-   `cargo test`, and every run of this slice's own gate before K2 lands,
-   still writes nothing.
+   from 3 because it is a behaviour and 3 is a check. It is the precondition
+   for both check 25 and `lid-rs-site`'s worked examples, and it is a
+   filesystem write on every test in the workspace — which is a decision, not a
+   detail. **Closed**: `persist`, gated on `LID_RS_CAPTURE`, is what a
+   validator's own `report` call does. The `runtime` slice
+   (`cargo-lid-rs/src/runtime/lld.md`, HLD row 24) is what sets
+   `LID_RS_CAPTURE`, on the child process it spawns, never on a plain
+   `cargo test` — an uninstrumented `cargo test` still writes nothing.
+   `runtime`'s own end-to-end validator exercises the whole path for real, over
+   a fixture crate's own nested `cargo test`, closing what item 14 below asked
+   for.
 
 5. **`[workspace.metadata.lid_rs.runtime]` as README §7 writes it.** Cause: the
    settings reader is private to `cargo-lid-rs` and handles only flat keys. This
@@ -707,20 +710,19 @@ it is closed, and the flip is what makes the slice's checks gate anything.
     sentence in the same pass, rather than waiting for a further change.
 
 14. **`report`'s own reads of `LID_RS_CAPTURE`, `CARGO_PKG_NAME` and the
-    running thread's name, and their wiring into `persist`, cannot be
-    validated end-to-end inside `lid-rs`.** Cause, from the 2026-09-26 (K1)
-    amendment below: all three are process-global state Phase 5's notes
-    forbid a case from setting — the same reasoning burn-down 3.1 already
-    gave for `LID_RS_MIN_INPUTS` (Deferred 12), extended here to the two
-    further reads this amendment adds. Every one of `persist`'s own claims is
-    validated against hand-built plain values passed directly, never against
-    what `report`'s own three inline reads actually answer under a real
-    `cargo test`, so the one statement that threads those answers through
-    `report` is asserted by reasoning alone. `cargo-lid-rs`'s K2 slice (item
-    3 above) owes the end-to-end check this reader cannot write: a gate run
-    with `LID_RS_CAPTURE` set over a fixture crate's own `cargo test`,
-    reading back a real file at the path this amendment's own claims
-    predict.
+    running thread's name, and their wiring into `persist`, could not be
+    validated end-to-end inside `lid-rs`.** Cause: all three are process-global
+    state Phase 5's notes forbid a case from setting — the same reasoning
+    burn-down 3.1 already gave for `LID_RS_MIN_INPUTS` (Deferred 12), extended
+    here to the two further reads this amendment added. Every one of
+    `persist`'s own claims was validated against hand-built plain values passed
+    directly, never against what `report`'s own three inline reads actually
+    answer under a real `cargo test`. **Closed by `cargo-lid-rs`'s `runtime`
+    slice** (HLD row 24): its own end-to-end validator,
+    `AMembersDocumentReflectsItsRealCollectingRunsFindings`, is exactly the
+    gate run this item asked for — `LID_RS_CAPTURE` set over a fixture crate's
+    own nested `cargo test`, reading back a real, persisted trace file at the
+    path this amendment's own claims predicted.
 
 15. **A `[lib] name` that differs from its package name breaks the
     `-`-to-`_` join.** Cause: `trace_file_name` maps `crate_name` — which is

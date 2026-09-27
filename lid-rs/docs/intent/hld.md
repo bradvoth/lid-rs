@@ -197,17 +197,20 @@ so the gate always exercises the working tree's tool.
 | 17 | "A slice's nouns are types the LLD links to" | **Delivered** (Phase 7 gated): the `Traceable` trait with its primitive impls, the `Declared` seal and `Noun`, `vocab` modules, LLDs rewritten with vocabulary links (check 2 enforces them); the `noun_assertion` slice's three steps — (a) `derive(Traceable)` for a struct or an enum with no type or const parameter, (b) the hand burn-down giving every workspace subject a noun (`1404509`), and (c) the subject assertion `derive(Spec)`'s expansion now emits, and the type-level policy attributes `derive(Traceable)` reads — `#[trace(redact)]`, `#[trace(skip)]`, and `#[trace(fields(a, b))]` on a struct with named fields. `Traceable`'s recording surface itself — the provided `record` method, `RECORDED`, and the standard-library, collection and `tracing` impls — is delivered (`lid-rs/src/vocab/lld.md`). Rule V is slice 18's |
 | 18 | "A function is flow or leaf by its shape" | **Delivered** (Phase 7 gated): `lid-rs-shape` as a library — F1–F6, rules A, B, P and V (V as a primitive deny-list), `signatures()`; the `#[flow]`/`#[leaf]` pins; `cargo lid-rs shape` and `shape.level`, gating checks 15, 16, 17 and 18; and the complexity threshold, re-measured with the classification in hand |
 | 19 | "A signature keeps the promise its claim makes" | **Delivered** (Phase 7 gated): `derive(Outcome)`, `OUTCOMES`, `CLAIMED_OWNERS`, E1 (check 21) as a compile-time bound keyed to the verb whose template binds `{owner}` (today `reject`), whatever the claim's pattern, E2 (check 22) emitted by `intent_graph!`, and S1 (check 19) and S2 (check 20) as `cargo lid-rs conform` at `conformance.level`, with no gate step yet — S1 matching an implementer's return type structurally against its claim verb's templates, with `{object}`/`{owner}` bound, and S2 in two halves, S2-op, the claim's actor among the edges citing it, and S2-noun, its subject among that actor's parameter or receiver types — a `derive@`/`macro@` actor's S2-op unjoinable until the companion-edge gap closes; the derive also extracts the three roles — actor, subject and object — and records each claim's `actor` and `subject` in `ClaimMeta`. **Not delivered:** `aliases`, and the rest of the three-role claim (README [§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) — `fail` and `refuse` as failure verbs |
-| 20 | "A claim's satisfaction is observable at runtime" | **Delivered** through Phase 8, gated by hand (the record is on `lld/validate` at 8464f36): the `tracing` span opened by `#[implements]`, the capturing subscriber in `#[validates]`, checks 23–24 printed at warn; check 24's rule for an event-driven or unwanted claim with no object, satisfied by one citing span that returned (0.3.64); every `#[validates]` run's trace persisted as one JSON file per validator under the directory `LID_RS_CAPTURE` names, with each span's callsite file and line (0.3.67). **Not delivered:** `Traceable` recording on spans (check 24's ubiquitous rule, whose distinct recorded inputs wait on it), check 25, `lid_rs::spawn`, `runtime.level`, and check 25's reader of those files, which a later `cargo-lid-rs` slice writes |
+| 20 | "A claim's satisfaction is observable at runtime" | **Delivered** through Phase 8, gated by hand (the record is on `lld/validate` at 8464f36): the `tracing` span opened by `#[implements]`, the capturing subscriber in `#[validates]`, checks 23–24 printed at warn; check 24's rule for an event-driven or unwanted claim with no object, satisfied by one citing span that returned (0.3.64); every `#[validates]` run's trace persisted as one JSON file per validator under the directory `LID_RS_CAPTURE` names, with each span's callsite file and line (0.3.67). **Not delivered:** `Traceable` recording on spans (check 24's ubiquitous rule, whose distinct recorded inputs wait on it), `lid_rs::spawn`, and `runtime.level` — check 25's rule, union and join are `cargo lid-rs runtime` (row 24). |
 | 21 | "The intent graph is readable as a page" | **Delivered as `trace` only**: the generator, the committed page and check 26, gating from the commit that regenerated the first five documents (`d547110`); each crate's own page also names its own marks, the canary excluded, beside its free-claim ledger. `lid-rs-site` — claim cards, the observed flow graph, the trace matrix, the glossary — is a later slice |
 | 23 | "A slice builds itself from a draft PR" | `lid-rs-pipeline`: sessions from the canopy client, `fast`/`gate` dispatch, state and resumption, the phase reviewers' rubrics, adjudication and the registered question, publication, `CODEOWNERS` and the rulesets, the squash message |
+| 24 | "A cited flow node no validator's trace reaches is a finding" | `cargo lid-rs runtime` — clears and re-runs the collecting suite (`cargo test --lib --workspace --no-fail-fast --locked` under `LID_RS_CAPTURE`), reads every `*.json` trace file naming a registered validator (refusing, naming each one, where any registered validator has none), joins the registry's cited functions against the shape pass's flow set by file and function name, and writes each library member's own `docs/intent/runtime.md`: a per-slice count of checks 23, 24 and 25 and the sorted list of unreached cited flow nodes. **Not delivered:** gate-step integration (`phase-check 7`'s floor does not yet run it, Deferred 1), a per-claim-pattern split of checks 23/24 (Deferred 3), a warn-to-deny ramp (Deferred 2), `FlowJoin::Many` exercised by live data (Deferred 4), and `runtime::document_path`'s own tolerance at a phase stop (Deferred 6). |
 
-Slices 1–22 are delivered, each with the deferrals its row names; 23 is delivered as `status` alone. Slices 16–23 are the convergence of this
-workspace with the design it was forked from and then outgrew — the README's
-unbuilt ledger (README [§12](https://bradvoth.github.io/lid-rs/spec/limits.html))
-names the same work from the specification's side. **The rows are in delivery
-order and the numbers are stable**, which is why 22 now sits third: a slice's
-number is its name, and the seam rule that kept checks 10–12 in place keeps
-these too — renumbering to close the gap would rename six slices to move one.
+Slices 1–22 are delivered, each with the deferrals its row names; 23 is
+delivered as `status` alone; 24 is delivered as `cargo lid-rs runtime`, its own
+deferrals named in its row. Slices 16–24 are the convergence of this workspace
+with the design it was forked from and then outgrew — the README's unbuilt
+ledger (README [§12](https://bradvoth.github.io/lid-rs/spec/limits.html)) names
+the same work from the specification's side. **The rows are in delivery order
+and the numbers are stable**, which is why 22 now sits third: a slice's number
+is its name, and the seam rule that kept checks 10–12 in place keeps these too
+— renumbering to close the gap would rename six slices to move one.
 
 In dependency order: the layout (16) moves every claim's path before the
 burn-down of 15's marks rewrites any claim's text; the catalog (22) wraps
@@ -217,11 +220,13 @@ runtime (20) needs 15 and 17 **built**, not merely designed — a span's
 parameter recording is a compile-time bound against `Traceable`, and a macro
 cannot bound on a trait with no definition — and it may be pulled ahead of 18
 but **not** of 19, since `lid.outcome` is recorded through the return type's
-`Outcome` impl, with check 25 then landing beside 18; the page (21) needs
-everything it renders, and check 26 compares `trace.md` against the registry
-*and* the shape pass, so a registry-only document would ship a check gating
-half of what it names; the pipeline (23) runs the catalog, and only its
-`fast`/`gate` dispatch waits on the composites slice 22 deferred.
+`Outcome` impl. Check 25 itself did not land beside 18: deferred out of
+validate's own row 20 for the cyclic-dependency reason its Deferred item 3
+states, it landed only as `runtime` (24), once 19 through 23 already had. The
+page (21) needs everything it renders, and check 26 compares `trace.md` against
+the registry *and* the shape pass, so a registry-only document would ship a
+check gating half of what it names; the pipeline (23) runs the catalog, and
+only its `fast`/`gate` dispatch waits on the composites slice 22 deferred.
 
 Each slice runs Phases 0–7 (README [§8](https://bradvoth.github.io/lid-rs/spec/flow.html); Phase 8 is the post-slice change loop) with stops at every phase boundary.
 
