@@ -2,9 +2,9 @@
 use crate::canary;
 use crate::claim::Language;
 use crate::graph::CanaryStripped;
-use crate::registry::{Edge, SpecMeta};
+use crate::registry::{Edge, Mark, MarkKind, SpecMeta};
 use lid_rs::{Traceable, implements, leaf};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Where a package's generated trace document stands, relative to that
@@ -34,6 +34,22 @@ pub struct Ledger {
     pub free: usize,
 }
 
+/// One count line's mark-side material: how many of a crate's own marks carry
+/// each [`MarkKind`], the canary mark always excluded.
+///
+/// A sibling of [`Ledger`], not a widening of it: `Ledger`'s own count line
+/// already means "claims, by language," with `total = controlled + free`, and
+/// the two mark kinds are counted and burned down independently (owner
+/// decision Q17 A) — a third field on `Ledger` would either redefine `total`
+/// or add a number nothing reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MarkLedger {
+    /// How many of the marks carry [`MarkKind::Untraced`].
+    pub untraced: usize,
+    /// How many of the marks carry [`MarkKind::UntypedError`].
+    pub untyped_error: usize,
+}
+
 /// One slice's part of the document: the section's name, the claims it holds in
 /// the order their rows are written, and the section's own [`Ledger`].
 ///
@@ -54,6 +70,10 @@ pub struct Section<'a> {
     pub claims: Vec<&'a SpecMeta>,
     /// The [`ledger`] of exactly the claims above.
     pub ledger: Ledger,
+    /// The marks `sections` placed in this section.
+    pub marks: Vec<&'a Mark>,
+    /// The `mark_ledger` of exactly the marks above.
+    pub mark_ledger: MarkLedger,
 }
 
 /// Where the invoking package's document stands: [`DOCUMENT`] joined onto that
@@ -87,9 +107,13 @@ pub fn document_path(manifest_dir: &str) -> PathBuf {
 /// makes an absent document a passing state for a freshly scaffolded package
 /// rather than a special case written into the check.
 ///
-/// Parameterized over the slices as the graph slice's checks are, so every
-/// branch is reachable from synthetic registrations while the emitted tests
-/// apply this same function to the real registries.
+/// Parameterized over the claim, implementation and validation slices as the
+/// graph slice's checks are, so every branch but one is reachable from
+/// synthetic registrations while the emitted tests apply this same function
+/// to the real registries. The one exception is the marks: `render` reads
+/// `crate::MARKS` itself rather than taking it as a parameter, so its own
+/// tests reach that one branch through a mark this slice's own test module
+/// hand-registers, on the mark canary's own precedent.
 #[implements(
     spec::RenderRefusesAStrippedRegistry,
     spec::ACrateWithNoClaimsRendersTheEmptyDocument,
@@ -98,6 +122,9 @@ pub fn document_path(manifest_dir: &str) -> PathBuf {
     spec::TheDocumentCarriesTheRowOfEveryClaimOfTheCrate,
     spec::TheDocumentNamesEachSectionsLedgerBelowThatSectionsName,
     spec::TheDocumentNamesTheLedgerOfAllItsClaimsAboveItsSections,
+    spec::TheDocumentNamesTheCratesMarksAboveItsSections,
+    spec::TheDocumentNamesEachSectionsMarksDirectlyBelowItsClaimLedger,
+    spec::RenderComposesFromTheMarksLinkedIntoTheBinary,
     spec::OneRegistryRendersOneDocumentWhateverItsOrder,
 )]
 #[leaf]
@@ -107,34 +134,27 @@ pub fn render(
     impls: &[Edge],
     validations: &[Edge],
 ) -> Result<String, CanaryStripped> {
-    trusted(specs, impls, validations)?;
-    let parts = sections(crate_name, specs);
-    if parts.is_empty() {
+    trusted(specs, impls, validations, &crate::MARKS)?;
+    let parts = sections(crate_name, specs, &crate::MARKS);
+    if parts.iter().all(|part| part.claims.is_empty()) {
         return Ok(String::new());
     }
     Ok(document_text(&parts, impls, validations))
 }
 
-/// Whether the registrations [`render`] was given may be rendered from at all,
-/// carried as the refusal [`render`] answers with.
-///
-/// A registry whose canary triple is absent was stripped by the linker or never
-/// populated, and it is indistinguishable from a crate that registered nothing:
-/// it renders as the empty document, regeneration then erases every row of a
-/// committed file, and the freshness check demands the erasure. So the question
-/// is settled before anything is grouped or rendered.
-///
-/// It carries [`CanaryStripped`] rather than a `bool` because the answer this
-/// leaf gives is the answer [`render`] returns — a `bool` would leave the
-/// refusal itself written in the composition, where no test could tell a wrong
-/// answer from a missing one.
-#[implements(spec::RenderRefusesAStrippedRegistry)]
+/// A registry whose spec/impl/validation triple, or whose mark, is absent was
+/// stripped by the linker or never populated. Settled over both canaries at
+/// once.
+#[implements(spec::RenderRefusesAStrippedRegistry, spec::MarksWithoutTheCanaryAreRefused)]
 fn trusted(
     specs: &[SpecMeta],
     impls: &[Edge],
     validations: &[Edge],
+    marks: &[Mark],
 ) -> Result<(), CanaryStripped> {
-    canary::triple_is_present(specs, impls, validations).then_some(()).ok_or(CanaryStripped)
+    (canary::triple_is_present(specs, impls, validations) && canary::mark_is_present(marks))
+        .then_some(())
+        .ok_or(CanaryStripped)
 }
 
 /// The document's opening: what a reader of it is looking at, and the one
@@ -174,13 +194,21 @@ fn header() -> &'static str {
 #[implements(
     spec::TheHeaderNamesThatAFreeClaimsRowHoldsNoWording,
     spec::TheDocumentNamesTheLedgerOfAllItsClaimsAboveItsSections,
+    spec::TheDocumentNamesTheCratesMarksAboveItsSections,
     spec::TheDocumentNamesEverySectionItsClaimsFallInto,
     spec::TheDocumentCarriesTheRowOfEveryClaimOfTheCrate,
 )]
 fn document_text(parts: &[Section<'_>], impls: &[Edge], validations: &[Edge]) -> String {
     let claims: Vec<&SpecMeta> = parts.iter().flat_map(|part| part.claims.iter().copied()).collect();
+    let marks: Vec<&Mark> = parts.iter().flat_map(|part| part.marks.iter().copied()).collect();
     let body: Vec<String> = parts.iter().map(|part| section_text(part, impls, validations)).collect();
-    format!("{}\n{}\n\n{}", header(), ledger_line(ledger(&claims)), body.join("\n"))
+    format!(
+        "{}\n{}\n{}\n\n{}",
+        header(),
+        ledger_line(ledger(&claims)),
+        marks_line(mark_ledger(&marks)),
+        body.join("\n"),
+    )
 }
 
 /// One [`Section`]'s part of the document: its name, its own [`Ledger`] below
@@ -193,15 +221,17 @@ fn document_text(parts: &[Section<'_>], impls: &[Edge], validations: &[Edge]) ->
 #[implements(
     spec::TheDocumentNamesEverySectionItsClaimsFallInto,
     spec::TheDocumentNamesEachSectionsLedgerBelowThatSectionsName,
+    spec::TheDocumentNamesEachSectionsMarksDirectlyBelowItsClaimLedger,
     spec::TheDocumentCarriesTheRowOfEveryClaimOfTheCrate,
 )]
 fn section_text(part: &Section<'_>, impls: &[Edge], validations: &[Edge]) -> String {
     let rows: Vec<String> = part.claims.iter().map(|meta| row(meta, impls, validations)).collect();
     format!(
-        "## {}\n\n{}\n\n| Claim | Pattern | Language | Implemented by | Validated by |\n\
+        "## {}\n\n{}\n{}\n\n| Claim | Pattern | Language | Implemented by | Validated by |\n\
          | --- | --- | --- | --- | --- |\n{}\n",
         part.name,
         ledger_line(part.ledger),
+        marks_line(part.mark_ledger),
         rows.join("\n"),
     )
 }
@@ -219,6 +249,18 @@ fn section_text(part: &Section<'_>, impls: &[Edge], validations: &[Edge]) -> Str
 fn ledger_line(counts: Ledger) -> String {
     let total: usize = [counts.controlled, counts.free].iter().sum();
     format!("Claims: {} controlled, {} free, {total} total.", counts.controlled, counts.free)
+}
+
+/// Mirrors [`ledger_line`]'s own shape rather than sharing it: the two counts
+/// are never read together. Rendered with the zero count included, never a
+/// line whose absence could mean either "no marks" or "not generated by a
+/// version of this slice that counts them."
+#[implements(
+    spec::TheDocumentNamesEachSectionsMarksDirectlyBelowItsClaimLedger,
+    spec::TheDocumentNamesTheCratesMarksAboveItsSections,
+)]
+fn marks_line(counts: MarkLedger) -> String {
+    format!("Marks: {} untraced, {} untyped-error.", counts.untraced, counts.untyped_error)
 }
 
 /// The invoking crate's claims, grouped into the sections their names spell.
@@ -242,16 +284,43 @@ fn ledger_line(counts: Ledger) -> String {
     spec::SectionsScopeToTheCrateTheyWereGiven,
     spec::ACrateRootSlicesSectionIsNamedForTheCrate,
     spec::EachSectionCarriesTheLedgerOfItsOwnClaims,
+    spec::MarksAreScopedToTheCrateTheyWereGiven,
+    spec::TheCanaryMarkIsExcludedFromEveryCount,
+    spec::ANestedSectionsMarkOutranksItsParent,
+    spec::AMarkMatchingNoSectionFallsToTheCrateSection,
+    spec::AMarkAtTheCrateRootFallsToTheCrateSection,
+    spec::EachSectionCarriesTheMarkLedgerOfItsOwnMarks,
     spec::OneRegistryRendersOneDocumentWhateverItsOrder,
 )]
 #[leaf]
-pub fn sections<'a>(crate_name: &str, specs: &'a [SpecMeta]) -> Vec<Section<'a>> {
+pub fn sections<'a>(crate_name: &str, specs: &'a [SpecMeta], marks: &'a [Mark]) -> Vec<Section<'a>> {
     let prefix = format!("{crate_name}::");
-    let mut grouped: BTreeMap<&str, Vec<&'a SpecMeta>> = BTreeMap::new();
+    let mut claim_groups: BTreeMap<&str, Vec<&'a SpecMeta>> = BTreeMap::new();
     for meta in specs.iter().filter(|meta| meta.name.starts_with(&prefix)) {
-        grouped.entry(section_name(crate_name, meta.name)).or_default().push(meta);
+        claim_groups.entry(section_name(crate_name, meta.name)).or_default().push(meta);
     }
-    grouped.into_iter().map(|(name, claims)| section(name, claims)).collect()
+    let known: BTreeSet<&str> = claim_groups.keys().copied().collect();
+    let mut mark_groups: BTreeMap<&str, Vec<&'a Mark>> = BTreeMap::new();
+    for mark in marks.iter().filter(|m| m.item.starts_with(&prefix) && m.item != canary::CANARY_MARK_ITEM) {
+        let after_crate = mark.item.strip_prefix(crate_name).and_then(|rest| rest.strip_prefix("::")).unwrap_or_default();
+        let mark_section = known
+            .iter()
+            .copied()
+            .filter(|&known_section| after_crate.starts_with(&format!("{known_section}::")))
+            .max_by_key(|known_section| known_section.len())
+            .unwrap_or(crate_name);
+        mark_groups.entry(mark_section).or_default().push(mark);
+    }
+    for &name in mark_groups.keys() {
+        claim_groups.entry(name).or_default();
+    }
+    claim_groups
+        .into_iter()
+        .map(|(name, claims)| {
+            let marks = mark_groups.remove(name).unwrap_or_default();
+            section(name, claims, marks)
+        })
+        .collect()
 }
 
 /// The name of the [`Section`] a claim falls into: the slice its name spells,
@@ -277,12 +346,28 @@ fn section_name<'a>(crate_name: &'a str, spec_name: &'a str) -> &'a str {
 /// freshness comparison requires that one registry render one byte sequence.
 #[implements(
     spec::EachSectionCarriesTheLedgerOfItsOwnClaims,
+    spec::EachSectionCarriesTheMarkLedgerOfItsOwnMarks,
     spec::OneRegistryRendersOneDocumentWhateverItsOrder,
 )]
-fn section<'a>(name: &str, mut claims: Vec<&'a SpecMeta>) -> Section<'a> {
+fn section<'a>(name: &str, mut claims: Vec<&'a SpecMeta>, marks: Vec<&'a Mark>) -> Section<'a> {
     claims.sort_by_key(|meta| meta.name);
     let counts = ledger(&claims);
-    Section { name: name.to_string(), claims, ledger: counts }
+    let mark_counts = mark_ledger(&marks);
+    Section { name: name.to_string(), claims, ledger: counts, marks, mark_ledger: mark_counts }
+}
+
+/// Mirrors [`ledger`]'s own count over claims, and its own visibility and
+/// `#[leaf]` mark: a single struct-literal tail statement fails F1
+/// unconditionally (a struct literal is not a call form F1 admits) — the
+/// same structural reason [`ledger`] itself is already marked, not a construct
+/// chosen for the reason.
+#[implements(spec::TheUntracedCountIsTheMarksOfThatKind, spec::TheUntypedErrorCountIsTheMarksOfThatKind)]
+#[leaf]
+pub fn mark_ledger(marks: &[&Mark]) -> MarkLedger {
+    MarkLedger {
+        untraced: marks.iter().filter(|m| m.kind == MarkKind::Untraced).count(),
+        untyped_error: marks.iter().filter(|m| m.kind == MarkKind::UntypedError).count(),
+    }
 }
 
 /// The slice a claim's name spells: the segments between the crate segment and
@@ -479,8 +564,12 @@ mod tests {
     //! Every case builds its own registry — a [`SpecMeta`] per claim, an
     //! [`Edge`] per citation — and every case that renders carries the canary
     //! triple, since a registry without it is refused before anything is
-    //! grouped. Nothing here reads the real registries: that is the emitted
-    //! tests' job, and they land after this slice's Phase 7.
+    //! grouped. Almost nothing here reads the real registries: that is the
+    //! emitted tests' job, and they land after this slice's Phase 7. The one
+    //! exception is `render`'s own reading of `crate::MARKS`, which no
+    //! longer takes marks as a parameter — proving it composes from that
+    //! real static needs a real mark, so this module hand-registers exactly
+    //! one, under a crate prefix no real document renders.
     //!
     //! Three habits are deliberate.
     //!
@@ -502,12 +591,12 @@ mod tests {
     //! so a document whose wording changes still answers the same question.
 
     use super::{
-        Ledger, citations, committed, document_path, ledger, ledger_line, render, row, sections,
-        slice_of, spec, stale,
+        Ledger, MarkLedger, citations, committed, document_path, document_text, ledger,
+        ledger_line, mark_ledger, render, row, sections, slice_of, spec, stale, trusted,
     };
     use crate::claim::{ClaimMeta, Language, Pattern};
     use crate::graph::CanaryStripped;
-    use crate::registry::{Edge, SpecMeta};
+    use crate::registry::{Edge, Mark, MarkKind, SpecMeta};
     use lid_rs::validates;
     use std::path::{Path, PathBuf};
 
@@ -642,6 +731,48 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         dir
     }
+
+    /// A mark's own item under [`three_sections`]'s `greeter` slice, for a
+    /// mark that lands in that section.
+    const GREETER_MARK: &str = "lid_rs::greeter::marked";
+
+    /// A mark's own item under [`three_sections`]'s `counter` slice, for a
+    /// mark that lands in that section.
+    const COUNTER_MARK: &str = "lid_rs::counter::marked";
+
+    /// The item the fixture mark below is hand-registered under: a crate
+    /// prefix no real workspace member is named, so it never reaches any of
+    /// the five committed documents — only this crate's own test binary.
+    const FIXTURE_MARK_ITEM: &str = "fixture_crate::greeter::marked";
+
+    /// A claim of the same crate prefix as [`FIXTURE_MARK_ITEM`], so `render`
+    /// has a claim of its own to compose a non-empty document from.
+    const FIXTURE_CLAIM: &str = "fixture_crate::greeter::spec::AFixtureClaim";
+
+    /// A synthetic mark of `kind`, registered at `item`. The parameter name
+    /// is immaterial to every count and mapping this slice reads, so it is
+    /// always the empty string.
+    fn mark(kind: MarkKind, item: &'static str) -> Mark {
+        Mark { kind, item, param: "", file: SITE, line: 1 }
+    }
+
+    // The one hand-registered fixture mark this slice's own tests need:
+    // `render`'s signature does not take marks as a parameter, so proving it
+    // actually composes from `crate::MARKS` needs a real mark linked into
+    // this test binary. Hand-registered on the mark canary's own precedent
+    // (`registry/canary.rs`), under `FIXTURE_MARK_ITEM`'s crate prefix.
+    const _: () = {
+        #[allow(missing_docs, clippy::missing_docs_in_private_items)]
+        #[::lid_rs::__private::linkme::distributed_slice(::lid_rs::MARKS)]
+        #[linkme(crate = ::lid_rs::__private::linkme)]
+        static FIXTURE_MARK: ::lid_rs::Mark = ::lid_rs::Mark {
+            kind: ::lid_rs::MarkKind::Untraced,
+            item: FIXTURE_MARK_ITEM,
+            param: "",
+            file: file!(),
+            line: line!(),
+        };
+    };
 
     /// The document of a package is the intent document of that package's own
     /// root, which is what makes it per-package without any setting being read.
@@ -797,7 +928,7 @@ mod tests {
     #[validates(spec::SectionsGroupTheCratesClaimsByTheirSlice)]
     fn sections_group_the_crates_claims_by_their_slice() {
         let specs = [held(GREETING), held(FAREWELL), free_claim(COUNT)];
-        let parts = sections(CRATE, &specs);
+        let parts = sections(CRATE, &specs, &[]);
         let grouped: Vec<(&str, usize)> =
             parts.iter().map(|part| (part.name.as_str(), part.claims.len())).collect();
         assert_eq!(grouped, [("counter", 1), ("greeter", 2)], "one section per slice, holding its own claims");
@@ -813,7 +944,7 @@ mod tests {
     #[validates(spec::SectionsScopeToTheCrateTheyWereGiven)]
     fn sections_scope_to_the_crate_they_were_given() {
         let specs = [held(FOREIGN), held(GREETING)];
-        let named: Vec<&str> = sections(CRATE, &specs)
+        let named: Vec<&str> = sections(CRATE, &specs, &[])
             .iter()
             .flat_map(|part| part.claims.iter().map(|meta| meta.name))
             .collect();
@@ -827,7 +958,8 @@ mod tests {
     #[validates(spec::ACrateRootSlicesSectionIsNamedForTheCrate)]
     fn a_crate_root_slices_section_is_named_for_the_crate() {
         let specs = [held(ROOT_CLAIM)];
-        let named: Vec<String> = sections(CRATE, &specs).into_iter().map(|part| part.name).collect();
+        let named: Vec<String> =
+            sections(CRATE, &specs, &[]).into_iter().map(|part| part.name).collect();
         assert_eq!(named, [CRATE], "a crate-root claim's section is named for its crate");
     }
 
@@ -840,7 +972,8 @@ mod tests {
     #[validates(spec::EachSectionCarriesTheLedgerOfItsOwnClaims)]
     fn each_section_carries_the_ledger_of_its_own_claims() {
         let specs = [held(GREETING), free_claim(FAREWELL), held(COUNT)];
-        let ledgers: Vec<Ledger> = sections(CRATE, &specs).iter().map(|part| part.ledger).collect();
+        let ledgers: Vec<Ledger> =
+            sections(CRATE, &specs, &[]).iter().map(|part| part.ledger).collect();
         assert_eq!(
             ledgers,
             [Ledger { controlled: 1, free: 0 }, Ledger { controlled: 1, free: 1 }],
@@ -1048,6 +1181,250 @@ mod tests {
     fn a_stale_documents_message_names_the_regen_command() {
         let message = stale(GENERATED, COMMITTED).expect("a differing document is stale");
         assert!(message.contains(REGEN), "the verdict names `{REGEN}`: {message}");
+    }
+
+    /// `render`'s own signature never changes, so it always reads the real
+    /// `crate::MARKS` rather than being handed synthetic marks. Proving it
+    /// actually composes from that static, rather than merely tolerating the
+    /// mark canary being the only thing in it, needs a real mark this
+    /// slice's own tests put there: [`FIXTURE_MARK_ITEM`]'s hand-registered
+    /// mark, under a crate prefix no real workspace member is named.
+    #[test]
+    #[validates(spec::RenderComposesFromTheMarksLinkedIntoTheBinary)]
+    fn render_composes_from_the_marks_linked_into_the_binary() {
+        let specs = [free_claim(CANARY), held(FIXTURE_CLAIM)];
+        let edges = canary_edges();
+        let document = render("fixture_crate", &specs, &edges, &edges)
+            .expect("the canary stands in the synthetic registry");
+        assert!(
+            document.contains("Marks: 1 untraced, 0 untyped-error."),
+            "the document counts the one mark actually linked into this binary: {document}"
+        );
+    }
+
+    /// `trusted`, not `render`, is what refuses over an absent mark canary:
+    /// the real canary is permanent in every binary this crate links, so
+    /// `render`'s own trigger can never occur through any test that calls
+    /// `render` itself — only through `trusted`, called directly, with the
+    /// founding triple present and no marks at all.
+    #[test]
+    #[validates(spec::MarksWithoutTheCanaryAreRefused)]
+    fn marks_without_the_canary_are_refused() {
+        let specs = [free_claim(CANARY)];
+        let edges = canary_edges();
+        let refused = trusted(&specs, &edges, &edges, &[]);
+        assert!(
+            matches!(refused, Err(CanaryStripped)),
+            "marks without the mark canary must be refused"
+        );
+    }
+
+    /// The crate's own mark count stands above its first section, mirroring
+    /// where the crate's own claim ledger already stands.
+    #[test]
+    #[validates(spec::TheDocumentNamesTheCratesMarksAboveItsSections)]
+    fn the_document_names_the_crates_marks_above_its_sections() {
+        let specs = three_sections();
+        let greeter = mark(MarkKind::Untraced, GREETER_MARK);
+        let also_greeter = Mark { item: "lid_rs::greeter::also_marked", ..greeter };
+        let marks = [greeter, also_greeter, mark(MarkKind::UntypedError, COUNTER_MARK)];
+        let edges = canary_edges();
+        let parts = sections(CRATE, &specs, &marks);
+        let document = document_text(&parts, &edges, &edges);
+        let crate_line = document
+            .find("Marks: 2 untraced, 1 untyped-error.")
+            .expect("the crate's own mark line");
+        let first_section = document.find(HEADINGS[0]).expect("the document names its first section");
+        assert!(crate_line < first_section, "the crate's mark line stands above its sections: {document}");
+    }
+
+    /// A section's own mark line stands directly below that section's claim
+    /// ledger, with nothing but one line break between them; a section with
+    /// no marks still names the pair rather than omitting the line.
+    #[test]
+    #[validates(spec::TheDocumentNamesEachSectionsMarksDirectlyBelowItsClaimLedger)]
+    fn the_document_names_each_sections_marks_directly_below_its_claim_ledger() {
+        let specs = three_sections();
+        let marks =
+            [mark(MarkKind::Untraced, GREETER_MARK), mark(MarkKind::UntypedError, COUNTER_MARK)];
+        let edges = canary_edges();
+        let parts = sections(CRATE, &specs, &marks);
+        let document = document_text(&parts, &edges, &edges);
+        let greeter_ledger = ledger_line(Ledger { controlled: 2, free: 0 });
+        let ledger_offset =
+            document.find(&greeter_ledger).expect("the greeter section's own claim ledger");
+        let after_ledger = ledger_offset + greeter_ledger.len();
+        assert_eq!(
+            &document[after_ledger..after_ledger + 1],
+            "\n",
+            "one line break separates the claim ledger from what follows it: {document}"
+        );
+        let marks_offset = document
+            .find("Marks: 1 untraced, 0 untyped-error.")
+            .expect("the greeter section's own mark line");
+        assert_eq!(
+            marks_offset,
+            after_ledger + 1,
+            "a section's mark line stands directly below its claim ledger: {document}"
+        );
+        let registry_heading =
+            document.find("## registry").expect("the document names the registry section");
+        let registry_section = &document[registry_heading..];
+        assert!(
+            registry_section.contains("Marks: 0 untraced, 0 untyped-error."),
+            "a section with no marks still names the pair: {document}"
+        );
+    }
+
+    /// A consumer's binary links this crate's registrations beside its own,
+    /// so a section's own marks are the crate's it was given and no other's.
+    ///
+    /// The foreign mark is built by struct update from a counted one, `item`
+    /// the only field that differs.
+    #[test]
+    #[validates(spec::MarksAreScopedToTheCrateTheyWereGiven)]
+    fn marks_are_scoped_to_the_crate_they_were_given() {
+        let counted = mark(MarkKind::Untraced, GREETER_MARK);
+        let foreign = Mark { item: "other_crate::greeter::marked", ..counted };
+        let marks = [counted, foreign];
+        let specs = three_sections();
+        let items: Vec<&str> = sections(CRATE, &specs, &marks)
+            .iter()
+            .flat_map(|part| part.marks.iter().map(|m| m.item))
+            .collect();
+        assert_eq!(items, [GREETER_MARK], "another crate's mark is not this document's");
+    }
+
+    /// The mark canary is a real, permanent registration, and it is excluded
+    /// from every count by identity — never by kind.
+    ///
+    /// The canary mark is built by struct update from a counted mark of the
+    /// same kind, so only identity, never kind, tells them apart.
+    #[test]
+    #[validates(spec::TheCanaryMarkIsExcludedFromEveryCount)]
+    fn the_canary_mark_is_excluded_from_every_count() {
+        let counted = mark(MarkKind::Untraced, GREETER_MARK);
+        let canary_mark = Mark { item: crate::canary::CANARY_MARK_ITEM, ..counted };
+        let marks = [counted, canary_mark];
+        let specs = three_sections();
+        let items: Vec<&str> = sections(CRATE, &specs, &marks)
+            .iter()
+            .flat_map(|part| part.marks.iter().map(|m| m.item))
+            .collect();
+        assert_eq!(items, [GREETER_MARK], "the mark canary is excluded from every count");
+    }
+
+    /// A mark under a nested slice's own module lands in that nested section
+    /// and not its parent's, the longest matching name winning.
+    #[test]
+    #[validates(spec::ANestedSectionsMarkOutranksItsParent)]
+    fn a_nested_sections_mark_outranks_its_parent() {
+        let specs = [held("lid_rs::vocab::spec::AVocabClaim"), held(SLICES[1].0)];
+        let marks = [mark(MarkKind::Untraced, "lid_rs::vocab::lexicon::marked")];
+        let parts = sections(CRATE, &specs, &marks);
+        let vocab = parts.iter().find(|part| part.name == "vocab").expect("the vocab section");
+        let lexicon =
+            parts.iter().find(|part| part.name == "vocab::lexicon").expect("the nested section");
+        assert!(vocab.marks.is_empty(), "the parent section carries none of the nested mark: {vocab:?}");
+        let lexicon_items: Vec<&str> = lexicon.marks.iter().map(|m| m.item).collect();
+        assert_eq!(
+            lexicon_items,
+            ["lid_rs::vocab::lexicon::marked"],
+            "the nested section carries its own mark"
+        );
+    }
+
+    /// A mark below the crate's root matching none of the crate's own section
+    /// names falls to the section named for the crate, which `sections`
+    /// seeds for exactly this reason.
+    ///
+    /// Built without a crate-root claim, so the crate-named section exists
+    /// only if `sections` seeds it.
+    #[test]
+    #[validates(spec::AMarkMatchingNoSectionFallsToTheCrateSection)]
+    fn a_mark_matching_no_section_falls_to_the_crate_section() {
+        let specs = [held(GREETING)];
+        let marks = [mark(MarkKind::Untraced, "lid_rs::no_such_slice::marked")];
+        let parts = sections(CRATE, &specs, &marks);
+        let crate_section =
+            parts.iter().find(|part| part.name == CRATE).expect("the crate-named section was seeded");
+        assert!(
+            crate_section.claims.is_empty(),
+            "the seeded section holds no claim of its own: {crate_section:?}"
+        );
+        let items: Vec<&str> = crate_section.marks.iter().map(|m| m.item).collect();
+        assert_eq!(
+            items,
+            ["lid_rs::no_such_slice::marked"],
+            "the seeded section holds exactly the fallback mark"
+        );
+    }
+
+    /// A mark registered directly in the crate's own root module also falls
+    /// to the section named for the crate.
+    ///
+    /// Built without a crate-root claim, so the crate-named section exists
+    /// only if `sections` seeds it.
+    #[test]
+    #[validates(spec::AMarkAtTheCrateRootFallsToTheCrateSection)]
+    fn a_mark_at_the_crate_root_falls_to_the_crate_section() {
+        let specs = [held(GREETING)];
+        let marks = [mark(MarkKind::Untraced, "lid_rs::marked")];
+        let parts = sections(CRATE, &specs, &marks);
+        let crate_section =
+            parts.iter().find(|part| part.name == CRATE).expect("the crate-named section was seeded");
+        assert!(
+            crate_section.claims.is_empty(),
+            "the seeded section holds no claim of its own: {crate_section:?}"
+        );
+        let items: Vec<&str> = crate_section.marks.iter().map(|m| m.item).collect();
+        assert_eq!(items, ["lid_rs::marked"], "the seeded section holds exactly the fallback mark");
+    }
+
+    /// Each section's own mark ledger counts exactly its own marks, and no
+    /// other section's.
+    #[test]
+    #[validates(spec::EachSectionCarriesTheMarkLedgerOfItsOwnMarks)]
+    fn each_section_carries_the_mark_ledger_of_its_own_marks() {
+        let specs = three_sections();
+        let marks =
+            [mark(MarkKind::Untraced, GREETER_MARK), mark(MarkKind::UntypedError, COUNTER_MARK)];
+        let parts = sections(CRATE, &specs, &marks);
+        let ledgers: Vec<(&str, MarkLedger)> =
+            parts.iter().map(|part| (part.name.as_str(), part.mark_ledger)).collect();
+        assert_eq!(
+            ledgers,
+            [
+                ("counter", MarkLedger { untraced: 0, untyped_error: 1 }),
+                ("greeter", MarkLedger { untraced: 1, untyped_error: 0 }),
+                ("registry", MarkLedger::default()),
+            ],
+            "each section counts its own marks and no others"
+        );
+    }
+
+    /// The untraced count is how many of the marks carry that kind.
+    #[test]
+    #[validates(spec::TheUntracedCountIsTheMarksOfThatKind)]
+    fn the_untraced_count_is_the_marks_of_that_kind() {
+        let a = mark(MarkKind::Untraced, GREETER_MARK);
+        let b = mark(MarkKind::Untraced, COUNTER_MARK);
+        let c = mark(MarkKind::UntypedError, GREETER_MARK);
+        let marks = [&a, &b, &c];
+        assert_eq!(mark_ledger(&marks).untraced, 2, "two of the three carry the untraced kind");
+    }
+
+    /// The untyped-error count is how many of the marks carry that kind, the
+    /// imbalance reversed from the untraced case so an even split could not
+    /// let `==` and `!=` agree by accident on the count.
+    #[test]
+    #[validates(spec::TheUntypedErrorCountIsTheMarksOfThatKind)]
+    fn the_untyped_error_count_is_the_marks_of_that_kind() {
+        let a = mark(MarkKind::Untraced, GREETER_MARK);
+        let b = mark(MarkKind::UntypedError, COUNTER_MARK);
+        let c = mark(MarkKind::UntypedError, GREETER_MARK);
+        let marks = [&a, &b, &c];
+        assert_eq!(mark_ledger(&marks).untyped_error, 2, "two of the three carry the untyped-error kind");
     }
 }
 

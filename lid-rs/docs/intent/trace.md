@@ -8,11 +8,13 @@ sentence. For a claim marked free the registry holds none of its parts, so a cha
 to a free claim's wording changes no row here; for a claim held to the controlled
 language it changes the row that claim stands in.
 
-Claims: 263 controlled, 0 free, 263 total.
+Claims: 275 controlled, 0 free, 275 total.
+Marks: 0 untraced, 0 untyped-error.
 
 ## claim
 
 Claims: 63 controlled, 0 free, 63 total.
+Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -83,6 +85,7 @@ Claims: 63 controlled, 0 free, 63 total.
 ## graph
 
 Claims: 12 controlled, 0 free, 12 total.
+Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -102,6 +105,7 @@ Claims: 12 controlled, 0 free, 12 total.
 ## lid_rs_macros
 
 Claims: 25 controlled, 0 free, 25 total.
+Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -134,6 +138,7 @@ Claims: 25 controlled, 0 free, 25 total.
 ## noun_assertion
 
 Claims: 19 controlled, 0 free, 19 total.
+Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -160,6 +165,7 @@ Claims: 19 controlled, 0 free, 19 total.
 ## outcome
 
 Claims: 17 controlled, 0 free, 17 total.
+Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -184,6 +190,7 @@ Claims: 17 controlled, 0 free, 17 total.
 ## registry
 
 Claims: 4 controlled, 0 free, 4 total.
+Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -194,44 +201,58 @@ Claims: 4 controlled, 0 free, 4 total.
 
 ## trace
 
-Claims: 30 controlled, 0 free, 30 total.
+Claims: 42 controlled, 0 free, 42 total.
+Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
-| `lid_rs::trace::spec::ACitationIsNotMadeForAnotherClaimsEdge` | EventDriven | held | lid_rs::trace::citations (lid-rs/src/trace/mod.rs:360) | lid_rs::trace::tests::a_citation_is_not_made_for_another_claims_edge (lid-rs/src/trace/mod.rs:960) |
-| `lid_rs::trace::spec::ACitationNamesTheCitingItemWithItsSite` | EventDriven | held | lid_rs::trace::citations (lid-rs/src/trace/mod.rs:360) | lid_rs::trace::tests::a_citation_names_the_citing_item_with_its_site (lid-rs/src/trace/mod.rs:943) |
-| `lid_rs::trace::spec::ACrateRootClaimsSliceIsEmpty` | EventDriven | held | lid_rs::trace::slice_of (lid-rs/src/trace/mod.rs:296) | lid_rs::trace::tests::a_crate_root_claims_slice_is_empty (lid-rs/src/trace/mod.rs:865) |
-| `lid_rs::trace::spec::ACrateRootSlicesSectionIsNamedForTheCrate` | EventDriven | held | lid_rs::trace::section_name (lid-rs/src/trace/mod.rs:264), lid_rs::trace::sections (lid-rs/src/trace/mod.rs:240) | lid_rs::trace::tests::a_crate_root_slices_section_is_named_for_the_crate (lid-rs/src/trace/mod.rs:827) |
-| `lid_rs::trace::spec::ACrateWithNoClaimsRendersTheEmptyDocument` | EventDriven | held | lid_rs::trace::render (lid-rs/src/trace/mod.rs:93) | lid_rs::trace::tests::a_crate_with_no_claims_renders_the_empty_document (lid-rs/src/trace/mod.rs:683) |
-| `lid_rs::trace::spec::ARowCarriesItsClaimsImplementingItems` | EventDriven | held | lid_rs::trace::row (lid-rs/src/trace/mod.rs:316) | lid_rs::trace::tests::a_row_carries_its_claims_implementing_items (lid-rs/src/trace/mod.rs:921) |
-| `lid_rs::trace::spec::ARowCarriesItsClaimsValidatingItems` | EventDriven | held | lid_rs::trace::row (lid-rs/src/trace/mod.rs:316) | lid_rs::trace::tests::a_row_carries_its_claims_validating_items (lid-rs/src/trace/mod.rs:931) |
-| `lid_rs::trace::spec::ARowDoesNotNameAHeldClaimAsFree` | EventDriven | held | lid_rs::trace::language_mark (lid-rs/src/trace/mod.rs:342), lid_rs::trace::row (lid-rs/src/trace/mod.rs:316) | lid_rs::trace::tests::a_row_does_not_name_a_held_claim_as_free (lid-rs/src/trace/mod.rs:910) |
-| `lid_rs::trace::spec::ARowNamesAFreeClaimAsFree` | EventDriven | held | lid_rs::trace::language_mark (lid-rs/src/trace/mod.rs:342), lid_rs::trace::row (lid-rs/src/trace/mod.rs:316) | lid_rs::trace::tests::a_row_names_a_free_claim_as_free (lid-rs/src/trace/mod.rs:897) |
-| `lid_rs::trace::spec::ARowNamesItsClaim` | EventDriven | held | lid_rs::trace::row (lid-rs/src/trace/mod.rs:316) | lid_rs::trace::tests::a_row_names_its_claim (lid-rs/src/trace/mod.rs:877) |
-| `lid_rs::trace::spec::ARowNamesItsClaimsPattern` | EventDriven | held | lid_rs::trace::row (lid-rs/src/trace/mod.rs:316) | lid_rs::trace::tests::a_row_names_its_claims_pattern (lid-rs/src/trace/mod.rs:887) |
-| `lid_rs::trace::spec::AStaleDocumentIsNamedByItsFirstDifferingLine` | EventDriven | held | lid_rs::trace::first_difference (lid-rs/src/trace/mod.rs:444), lid_rs::trace::repair_message (lid-rs/src/trace/mod.rs:463), lid_rs::trace::stale (lid-rs/src/trace/mod.rs:425) | lid_rs::trace::tests::a_stale_document_is_named_by_its_first_differing_line (lid-rs/src/trace/mod.rs:1037) |
-| `lid_rs::trace::spec::AStaleDocumentsMessageNamesTheRegenCommand` | EventDriven | held | lid_rs::trace::repair_message (lid-rs/src/trace/mod.rs:463), lid_rs::trace::stale (lid-rs/src/trace/mod.rs:425) | lid_rs::trace::tests::a_stale_documents_message_names_the_regen_command (lid-rs/src/trace/mod.rs:1047) |
-| `lid_rs::trace::spec::AnAbsentDocumentIsTheEmptyDocument` | EventDriven | held | lid_rs::trace::committed (lid-rs/src/trace/mod.rs:406) | lid_rs::trace::tests::an_absent_document_is_the_empty_document (lid-rs/src/trace/mod.rs:1015) |
-| `lid_rs::trace::spec::AnAgreeingDocumentIsNotStale` | EventDriven | held | lid_rs::trace::first_difference (lid-rs/src/trace/mod.rs:444), lid_rs::trace::stale (lid-rs/src/trace/mod.rs:425) | lid_rs::trace::tests::an_agreeing_document_is_not_stale (lid-rs/src/trace/mod.rs:1025) |
-| `lid_rs::trace::spec::EachSectionCarriesTheLedgerOfItsOwnClaims` | EventDriven | held | lid_rs::trace::section (lid-rs/src/trace/mod.rs:278), lid_rs::trace::sections (lid-rs/src/trace/mod.rs:240) | lid_rs::trace::tests::each_section_carries_the_ledger_of_its_own_claims (lid-rs/src/trace/mod.rs:840) |
-| `lid_rs::trace::spec::OneRegistryRendersOneDocumentWhateverItsOrder` | EventDriven | held | lid_rs::trace::citations (lid-rs/src/trace/mod.rs:360), lid_rs::trace::render (lid-rs/src/trace/mod.rs:93), lid_rs::trace::section (lid-rs/src/trace/mod.rs:278), lid_rs::trace::sections (lid-rs/src/trace/mod.rs:240) | lid_rs::trace::tests::one_registry_renders_one_document_whatever_its_order (lid-rs/src/trace/mod.rs:782) |
-| `lid_rs::trace::spec::RenderRefusesAStrippedRegistry` | EventDriven | held | lid_rs::trace::render (lid-rs/src/trace/mod.rs:93), lid_rs::trace::trusted (lid-rs/src/trace/mod.rs:131) | lid_rs::trace::tests::render_refuses_a_stripped_registry (lid-rs/src/trace/mod.rs:665) |
-| `lid_rs::trace::spec::SectionsGroupTheCratesClaimsByTheirSlice` | EventDriven | held | lid_rs::trace::section_name (lid-rs/src/trace/mod.rs:264), lid_rs::trace::sections (lid-rs/src/trace/mod.rs:240) | lid_rs::trace::tests::sections_group_the_crates_claims_by_their_slice (lid-rs/src/trace/mod.rs:797) |
-| `lid_rs::trace::spec::SectionsScopeToTheCrateTheyWereGiven` | EventDriven | held | lid_rs::trace::sections (lid-rs/src/trace/mod.rs:240) | lid_rs::trace::tests::sections_scope_to_the_crate_they_were_given (lid-rs/src/trace/mod.rs:813) |
-| `lid_rs::trace::spec::TheCommittedDocumentIsTheFilesText` | EventDriven | held | lid_rs::trace::committed (lid-rs/src/trace/mod.rs:406) | lid_rs::trace::tests::the_committed_document_is_the_files_text (lid-rs/src/trace/mod.rs:1002) |
-| `lid_rs::trace::spec::TheControlledCountIsTheClaimsHeldToTheLanguage` | EventDriven | held | lid_rs::trace::ledger (lid-rs/src/trace/mod.rs:387) | lid_rs::trace::tests::the_controlled_count_is_the_claims_held_to_the_language (lid-rs/src/trace/mod.rs:972) |
-| `lid_rs::trace::spec::TheDocumentCarriesTheRowOfEveryClaimOfTheCrate` | EventDriven | held | lid_rs::trace::document_text (lid-rs/src/trace/mod.rs:174), lid_rs::trace::render (lid-rs/src/trace/mod.rs:93), lid_rs::trace::section_text (lid-rs/src/trace/mod.rs:193) | lid_rs::trace::tests::the_document_carries_the_row_of_every_claim_of_the_crate (lid-rs/src/trace/mod.rs:728) |
-| `lid_rs::trace::spec::TheDocumentNamesEachSectionsLedgerBelowThatSectionsName` | EventDriven | held | lid_rs::trace::ledger_line (lid-rs/src/trace/mod.rs:215), lid_rs::trace::render (lid-rs/src/trace/mod.rs:93), lid_rs::trace::section_text (lid-rs/src/trace/mod.rs:193) | lid_rs::trace::tests::the_document_names_each_sections_ledger_below_that_sections_name (lid-rs/src/trace/mod.rs:746) |
-| `lid_rs::trace::spec::TheDocumentNamesEverySectionItsClaimsFallInto` | EventDriven | held | lid_rs::trace::document_text (lid-rs/src/trace/mod.rs:174), lid_rs::trace::render (lid-rs/src/trace/mod.rs:93), lid_rs::trace::section_text (lid-rs/src/trace/mod.rs:193) | lid_rs::trace::tests::the_document_names_every_section_its_claims_fall_into (lid-rs/src/trace/mod.rs:715) |
-| `lid_rs::trace::spec::TheDocumentNamesTheLedgerOfAllItsClaimsAboveItsSections` | EventDriven | held | lid_rs::trace::document_text (lid-rs/src/trace/mod.rs:174), lid_rs::trace::ledger_line (lid-rs/src/trace/mod.rs:215), lid_rs::trace::render (lid-rs/src/trace/mod.rs:93) | lid_rs::trace::tests::the_document_names_the_ledger_of_all_its_claims_above_its_sections (lid-rs/src/trace/mod.rs:761) |
-| `lid_rs::trace::spec::TheDocumentPathIsTheIntentDocumentOfTheManifestDirectory` | EventDriven | held | lid_rs::trace::document_path (lid-rs/src/trace/mod.rs:65) | lid_rs::trace::tests::the_document_path_is_the_intent_document_of_the_manifest_directory (lid-rs/src/trace/mod.rs:649) |
-| `lid_rs::trace::spec::TheFreeCountIsTheClaimsMarkedFree` | EventDriven | held | lid_rs::trace::ledger (lid-rs/src/trace/mod.rs:387) | lid_rs::trace::tests::the_free_count_is_the_claims_marked_free (lid-rs/src/trace/mod.rs:987) |
-| `lid_rs::trace::spec::TheHeaderNamesThatAFreeClaimsRowHoldsNoWording` | EventDriven | held | lid_rs::trace::document_text (lid-rs/src/trace/mod.rs:174), lid_rs::trace::header (lid-rs/src/trace/mod.rs:153), lid_rs::trace::render (lid-rs/src/trace/mod.rs:93) | lid_rs::trace::tests::the_header_names_that_a_free_claims_row_holds_no_wording (lid-rs/src/trace/mod.rs:701) |
-| `lid_rs::trace::spec::TheSliceIsTheSegmentsBetweenTheCrateAndTheSpecModule` | EventDriven | held | lid_rs::trace::slice_of (lid-rs/src/trace/mod.rs:296) | lid_rs::trace::tests::the_slice_is_the_segments_between_the_crate_and_the_spec_module (lid-rs/src/trace/mod.rs:855) |
+| `lid_rs::trace::spec::ACitationIsNotMadeForAnotherClaimsEdge` | EventDriven | held | lid_rs::trace::citations (lid-rs/src/trace/mod.rs:445) | lid_rs::trace::tests::a_citation_is_not_made_for_another_claims_edge (lid-rs/src/trace/mod.rs:1093) |
+| `lid_rs::trace::spec::ACitationNamesTheCitingItemWithItsSite` | EventDriven | held | lid_rs::trace::citations (lid-rs/src/trace/mod.rs:445) | lid_rs::trace::tests::a_citation_names_the_citing_item_with_its_site (lid-rs/src/trace/mod.rs:1076) |
+| `lid_rs::trace::spec::ACrateRootClaimsSliceIsEmpty` | EventDriven | held | lid_rs::trace::slice_of (lid-rs/src/trace/mod.rs:381) | lid_rs::trace::tests::a_crate_root_claims_slice_is_empty (lid-rs/src/trace/mod.rs:998) |
+| `lid_rs::trace::spec::ACrateRootSlicesSectionIsNamedForTheCrate` | EventDriven | held | lid_rs::trace::section_name (lid-rs/src/trace/mod.rs:333), lid_rs::trace::sections (lid-rs/src/trace/mod.rs:282) | lid_rs::trace::tests::a_crate_root_slices_section_is_named_for_the_crate (lid-rs/src/trace/mod.rs:958) |
+| `lid_rs::trace::spec::ACrateWithNoClaimsRendersTheEmptyDocument` | EventDriven | held | lid_rs::trace::render (lid-rs/src/trace/mod.rs:117) | lid_rs::trace::tests::a_crate_with_no_claims_renders_the_empty_document (lid-rs/src/trace/mod.rs:814) |
+| `lid_rs::trace::spec::AMarkAtTheCrateRootFallsToTheCrateSection` | EventDriven | held | lid_rs::trace::sections (lid-rs/src/trace/mod.rs:282) | lid_rs::trace::tests::a_mark_at_the_crate_root_falls_to_the_crate_section (lid-rs/src/trace/mod.rs:1369) |
+| `lid_rs::trace::spec::AMarkMatchingNoSectionFallsToTheCrateSection` | EventDriven | held | lid_rs::trace::sections (lid-rs/src/trace/mod.rs:282) | lid_rs::trace::tests::a_mark_matching_no_section_falls_to_the_crate_section (lid-rs/src/trace/mod.rs:1344) |
+| `lid_rs::trace::spec::ANestedSectionsMarkOutranksItsParent` | EventDriven | held | lid_rs::trace::sections (lid-rs/src/trace/mod.rs:282) | lid_rs::trace::tests::a_nested_sections_mark_outranks_its_parent (lid-rs/src/trace/mod.rs:1320) |
+| `lid_rs::trace::spec::ARowCarriesItsClaimsImplementingItems` | EventDriven | held | lid_rs::trace::row (lid-rs/src/trace/mod.rs:401) | lid_rs::trace::tests::a_row_carries_its_claims_implementing_items (lid-rs/src/trace/mod.rs:1054) |
+| `lid_rs::trace::spec::ARowCarriesItsClaimsValidatingItems` | EventDriven | held | lid_rs::trace::row (lid-rs/src/trace/mod.rs:401) | lid_rs::trace::tests::a_row_carries_its_claims_validating_items (lid-rs/src/trace/mod.rs:1064) |
+| `lid_rs::trace::spec::ARowDoesNotNameAHeldClaimAsFree` | EventDriven | held | lid_rs::trace::language_mark (lid-rs/src/trace/mod.rs:427), lid_rs::trace::row (lid-rs/src/trace/mod.rs:401) | lid_rs::trace::tests::a_row_does_not_name_a_held_claim_as_free (lid-rs/src/trace/mod.rs:1043) |
+| `lid_rs::trace::spec::ARowNamesAFreeClaimAsFree` | EventDriven | held | lid_rs::trace::language_mark (lid-rs/src/trace/mod.rs:427), lid_rs::trace::row (lid-rs/src/trace/mod.rs:401) | lid_rs::trace::tests::a_row_names_a_free_claim_as_free (lid-rs/src/trace/mod.rs:1030) |
+| `lid_rs::trace::spec::ARowNamesItsClaim` | EventDriven | held | lid_rs::trace::row (lid-rs/src/trace/mod.rs:401) | lid_rs::trace::tests::a_row_names_its_claim (lid-rs/src/trace/mod.rs:1010) |
+| `lid_rs::trace::spec::ARowNamesItsClaimsPattern` | EventDriven | held | lid_rs::trace::row (lid-rs/src/trace/mod.rs:401) | lid_rs::trace::tests::a_row_names_its_claims_pattern (lid-rs/src/trace/mod.rs:1020) |
+| `lid_rs::trace::spec::AStaleDocumentIsNamedByItsFirstDifferingLine` | EventDriven | held | lid_rs::trace::first_difference (lid-rs/src/trace/mod.rs:529), lid_rs::trace::repair_message (lid-rs/src/trace/mod.rs:548), lid_rs::trace::stale (lid-rs/src/trace/mod.rs:510) | lid_rs::trace::tests::a_stale_document_is_named_by_its_first_differing_line (lid-rs/src/trace/mod.rs:1170) |
+| `lid_rs::trace::spec::AStaleDocumentsMessageNamesTheRegenCommand` | EventDriven | held | lid_rs::trace::repair_message (lid-rs/src/trace/mod.rs:548), lid_rs::trace::stale (lid-rs/src/trace/mod.rs:510) | lid_rs::trace::tests::a_stale_documents_message_names_the_regen_command (lid-rs/src/trace/mod.rs:1180) |
+| `lid_rs::trace::spec::AnAbsentDocumentIsTheEmptyDocument` | EventDriven | held | lid_rs::trace::committed (lid-rs/src/trace/mod.rs:491) | lid_rs::trace::tests::an_absent_document_is_the_empty_document (lid-rs/src/trace/mod.rs:1148) |
+| `lid_rs::trace::spec::AnAgreeingDocumentIsNotStale` | EventDriven | held | lid_rs::trace::first_difference (lid-rs/src/trace/mod.rs:529), lid_rs::trace::stale (lid-rs/src/trace/mod.rs:510) | lid_rs::trace::tests::an_agreeing_document_is_not_stale (lid-rs/src/trace/mod.rs:1158) |
+| `lid_rs::trace::spec::EachSectionCarriesTheLedgerOfItsOwnClaims` | EventDriven | held | lid_rs::trace::section (lid-rs/src/trace/mod.rs:347), lid_rs::trace::sections (lid-rs/src/trace/mod.rs:282) | lid_rs::trace::tests::each_section_carries_the_ledger_of_its_own_claims (lid-rs/src/trace/mod.rs:972) |
+| `lid_rs::trace::spec::EachSectionCarriesTheMarkLedgerOfItsOwnMarks` | EventDriven | held | lid_rs::trace::section (lid-rs/src/trace/mod.rs:347), lid_rs::trace::sections (lid-rs/src/trace/mod.rs:282) | lid_rs::trace::tests::each_section_carries_the_mark_ledger_of_its_own_marks (lid-rs/src/trace/mod.rs:1387) |
+| `lid_rs::trace::spec::MarksAreScopedToTheCrateTheyWereGiven` | EventDriven | held | lid_rs::trace::sections (lid-rs/src/trace/mod.rs:282) | lid_rs::trace::tests::marks_are_scoped_to_the_crate_they_were_given (lid-rs/src/trace/mod.rs:1285) |
+| `lid_rs::trace::spec::MarksWithoutTheCanaryAreRefused` | EventDriven | held | lid_rs::trace::trusted (lid-rs/src/trace/mod.rs:148) | lid_rs::trace::tests::marks_without_the_canary_are_refused (lid-rs/src/trace/mod.rs:1211) |
+| `lid_rs::trace::spec::OneRegistryRendersOneDocumentWhateverItsOrder` | EventDriven | held | lid_rs::trace::citations (lid-rs/src/trace/mod.rs:445), lid_rs::trace::render (lid-rs/src/trace/mod.rs:117), lid_rs::trace::section (lid-rs/src/trace/mod.rs:347), lid_rs::trace::sections (lid-rs/src/trace/mod.rs:282) | lid_rs::trace::tests::one_registry_renders_one_document_whatever_its_order (lid-rs/src/trace/mod.rs:913) |
+| `lid_rs::trace::spec::RenderComposesFromTheMarksLinkedIntoTheBinary` | EventDriven | held | lid_rs::trace::render (lid-rs/src/trace/mod.rs:117) | lid_rs::trace::tests::render_composes_from_the_marks_linked_into_the_binary (lid-rs/src/trace/mod.rs:1193) |
+| `lid_rs::trace::spec::RenderRefusesAStrippedRegistry` | EventDriven | held | lid_rs::trace::render (lid-rs/src/trace/mod.rs:117), lid_rs::trace::trusted (lid-rs/src/trace/mod.rs:148) | lid_rs::trace::tests::render_refuses_a_stripped_registry (lid-rs/src/trace/mod.rs:796) |
+| `lid_rs::trace::spec::SectionsGroupTheCratesClaimsByTheirSlice` | EventDriven | held | lid_rs::trace::section_name (lid-rs/src/trace/mod.rs:333), lid_rs::trace::sections (lid-rs/src/trace/mod.rs:282) | lid_rs::trace::tests::sections_group_the_crates_claims_by_their_slice (lid-rs/src/trace/mod.rs:928) |
+| `lid_rs::trace::spec::SectionsScopeToTheCrateTheyWereGiven` | EventDriven | held | lid_rs::trace::sections (lid-rs/src/trace/mod.rs:282) | lid_rs::trace::tests::sections_scope_to_the_crate_they_were_given (lid-rs/src/trace/mod.rs:944) |
+| `lid_rs::trace::spec::TheCanaryMarkIsExcludedFromEveryCount` | EventDriven | held | lid_rs::trace::sections (lid-rs/src/trace/mod.rs:282) | lid_rs::trace::tests::the_canary_mark_is_excluded_from_every_count (lid-rs/src/trace/mod.rs:1304) |
+| `lid_rs::trace::spec::TheCommittedDocumentIsTheFilesText` | EventDriven | held | lid_rs::trace::committed (lid-rs/src/trace/mod.rs:491) | lid_rs::trace::tests::the_committed_document_is_the_files_text (lid-rs/src/trace/mod.rs:1135) |
+| `lid_rs::trace::spec::TheControlledCountIsTheClaimsHeldToTheLanguage` | EventDriven | held | lid_rs::trace::ledger (lid-rs/src/trace/mod.rs:472) | lid_rs::trace::tests::the_controlled_count_is_the_claims_held_to_the_language (lid-rs/src/trace/mod.rs:1105) |
+| `lid_rs::trace::spec::TheDocumentCarriesTheRowOfEveryClaimOfTheCrate` | EventDriven | held | lid_rs::trace::document_text (lid-rs/src/trace/mod.rs:194), lid_rs::trace::render (lid-rs/src/trace/mod.rs:117), lid_rs::trace::section_text (lid-rs/src/trace/mod.rs:221) | lid_rs::trace::tests::the_document_carries_the_row_of_every_claim_of_the_crate (lid-rs/src/trace/mod.rs:859) |
+| `lid_rs::trace::spec::TheDocumentNamesEachSectionsLedgerBelowThatSectionsName` | EventDriven | held | lid_rs::trace::ledger_line (lid-rs/src/trace/mod.rs:245), lid_rs::trace::render (lid-rs/src/trace/mod.rs:117), lid_rs::trace::section_text (lid-rs/src/trace/mod.rs:221) | lid_rs::trace::tests::the_document_names_each_sections_ledger_below_that_sections_name (lid-rs/src/trace/mod.rs:877) |
+| `lid_rs::trace::spec::TheDocumentNamesEachSectionsMarksDirectlyBelowItsClaimLedger` | EventDriven | held | lid_rs::trace::marks_line (lid-rs/src/trace/mod.rs:258), lid_rs::trace::render (lid-rs/src/trace/mod.rs:117), lid_rs::trace::section_text (lid-rs/src/trace/mod.rs:221) | lid_rs::trace::tests::the_document_names_each_sections_marks_directly_below_its_claim_ledger (lid-rs/src/trace/mod.rs:1245) |
+| `lid_rs::trace::spec::TheDocumentNamesEverySectionItsClaimsFallInto` | EventDriven | held | lid_rs::trace::document_text (lid-rs/src/trace/mod.rs:194), lid_rs::trace::render (lid-rs/src/trace/mod.rs:117), lid_rs::trace::section_text (lid-rs/src/trace/mod.rs:221) | lid_rs::trace::tests::the_document_names_every_section_its_claims_fall_into (lid-rs/src/trace/mod.rs:846) |
+| `lid_rs::trace::spec::TheDocumentNamesTheCratesMarksAboveItsSections` | EventDriven | held | lid_rs::trace::document_text (lid-rs/src/trace/mod.rs:194), lid_rs::trace::marks_line (lid-rs/src/trace/mod.rs:258), lid_rs::trace::render (lid-rs/src/trace/mod.rs:117) | lid_rs::trace::tests::the_document_names_the_crates_marks_above_its_sections (lid-rs/src/trace/mod.rs:1225) |
+| `lid_rs::trace::spec::TheDocumentNamesTheLedgerOfAllItsClaimsAboveItsSections` | EventDriven | held | lid_rs::trace::document_text (lid-rs/src/trace/mod.rs:194), lid_rs::trace::ledger_line (lid-rs/src/trace/mod.rs:245), lid_rs::trace::render (lid-rs/src/trace/mod.rs:117) | lid_rs::trace::tests::the_document_names_the_ledger_of_all_its_claims_above_its_sections (lid-rs/src/trace/mod.rs:892) |
+| `lid_rs::trace::spec::TheDocumentPathIsTheIntentDocumentOfTheManifestDirectory` | EventDriven | held | lid_rs::trace::document_path (lid-rs/src/trace/mod.rs:85) | lid_rs::trace::tests::the_document_path_is_the_intent_document_of_the_manifest_directory (lid-rs/src/trace/mod.rs:780) |
+| `lid_rs::trace::spec::TheFreeCountIsTheClaimsMarkedFree` | EventDriven | held | lid_rs::trace::ledger (lid-rs/src/trace/mod.rs:472) | lid_rs::trace::tests::the_free_count_is_the_claims_marked_free (lid-rs/src/trace/mod.rs:1120) |
+| `lid_rs::trace::spec::TheHeaderNamesThatAFreeClaimsRowHoldsNoWording` | EventDriven | held | lid_rs::trace::document_text (lid-rs/src/trace/mod.rs:194), lid_rs::trace::header (lid-rs/src/trace/mod.rs:173), lid_rs::trace::render (lid-rs/src/trace/mod.rs:117) | lid_rs::trace::tests::the_header_names_that_a_free_claims_row_holds_no_wording (lid-rs/src/trace/mod.rs:832) |
+| `lid_rs::trace::spec::TheSliceIsTheSegmentsBetweenTheCrateAndTheSpecModule` | EventDriven | held | lid_rs::trace::slice_of (lid-rs/src/trace/mod.rs:381) | lid_rs::trace::tests::the_slice_is_the_segments_between_the_crate_and_the_spec_module (lid-rs/src/trace/mod.rs:988) |
+| `lid_rs::trace::spec::TheUntracedCountIsTheMarksOfThatKind` | EventDriven | held | lid_rs::trace::mark_ledger (lid-rs/src/trace/mod.rs:364) | lid_rs::trace::tests::the_untraced_count_is_the_marks_of_that_kind (lid-rs/src/trace/mod.rs:1408) |
+| `lid_rs::trace::spec::TheUntypedErrorCountIsTheMarksOfThatKind` | EventDriven | held | lid_rs::trace::mark_ledger (lid-rs/src/trace/mod.rs:364) | lid_rs::trace::tests::the_untyped_error_count_is_the_marks_of_that_kind (lid-rs/src/trace/mod.rs:1421) |
 
 ## validate
 
 Claims: 75 controlled, 0 free, 75 total.
+Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -314,6 +335,7 @@ Claims: 75 controlled, 0 free, 75 total.
 ## vocab
 
 Claims: 18 controlled, 0 free, 18 total.
+Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
