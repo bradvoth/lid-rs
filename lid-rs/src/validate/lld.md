@@ -636,14 +636,14 @@ it is closed, and the flip is what makes the slice's checks gate anything.
    column and the format is otherwise README's.
 
 7. **The policy attributes `#[trace(redact)]`, `#[trace(skip)]` and the field
-   selection (README §6.5), and wiring `Traceable`'s own `record` method into
-   a span.** Cause: vocab's Deferred 1 and Open 1 handed forward. `Traceable`
-   now has a provided `record` method and a provided `RECORDED` const —
-   additive, landed in the vocab slice's own 2026-09-26 (recording) amendment
-   — but nothing calls either from a span yet: there are no user nouns to
-   call it on until `derive(Traceable)` exists, which is `noun_assertion`'s
-   and blocked on a human's acceptance file, and the policy attributes that
-   would choose `redact`/`skip`/field selection are that same slice's.
+   selection (README §6.5), and wiring `Traceable`'s own `record` method into a
+   span.** Cause: vocab's Deferred 1 and Open 1 handed forward. `Traceable` now
+   has a provided `record` method and a provided `RECORDED` const — additive,
+   landed in the vocab slice's own 2026-09-26 (recording) amendment. The policy
+   attributes themselves are `noun_assertion`'s own, delivered by its "Amendment
+   2026-09-26 (trace policies)" — no longer blocked on a human's acceptance file.
+   What remains open: wiring `Traceable`'s own `record` method into a span, which
+   nothing calls yet, since no span-side caller exists for it to be wired into.
 
 8. **The flip from `warn` to `deny`.** Cause: it cannot happen until Open
    question 4 is closed — the ubiquitous rule needs recorded inputs, which need

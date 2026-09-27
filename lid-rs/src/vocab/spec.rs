@@ -68,16 +68,16 @@
 //! Nothing here claims a derive, a target form, an assertion or the burn-down of
 //! held claims: they are `noun_assertion`'s, and a claim about them would be an
 //! orphan in a crate no phase of this branch may write. No claim states a policy
-//! attribute or a struct's field selection, which choose which of a struct's own
-//! fields are recorded and need `derive(Traceable)` to read the struct, so are
+//! attribute — `#[trace(redact)]`, `#[trace(skip)]` or `#[trace(fields(...))]`,
+//! each read off the derived type by `derive(Traceable)` — because each is
 //! `noun_assertion`'s (Deferred 1); none states what a span carries, because the
 //! recording claims below are about what `recorded` carries for a value and
 //! nothing reads `record` from a span until the emission is wired to it; and
 //! none asks that an LLD link its nouns, which needs `lld-check` to read the
-//! document (Deferred 3). No claim fixes whether a
-//! *derived* noun's `NOUN` is an identifier or a full path, which is the
-//! document's second open question: [`APrimitiveRecordsTheSpellingOfItsOwnType`]
-//! settles it for the primitives alone, which have no module path to choose.
+//! document (Deferred 3). No claim fixes whether a *derived* noun's `NOUN` is an
+//! identifier or a full path, which is the document's second open question:
+//! [`APrimitiveRecordsTheSpellingOfItsOwnType`] settles it for the primitives
+//! alone, which have no module path to choose.
 //!
 //! **The controlled language was held by hand.** `lid-rs/src/lib.rs` declares no
 //! `pub mod vocab;` yet — the document lands that line between this phase and

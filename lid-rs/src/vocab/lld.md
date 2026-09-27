@@ -243,11 +243,11 @@ item 2 of "What lands by hand" below.
 - **Not the burn-down.** The 177 held claims whose triggers and objects are
   functions, modules and disambiguated paths are broken by the *assertion*, not
   by these traits, and the plan for them is in the other document.
-- **Not the policy attributes.** `#[trace(redact)]`, `#[trace(skip)]` and
-  §6.5's field selection choose which of a struct's own fields a span
-  records; that needs `derive(Traceable)` to read the struct, which is
-  `noun-assertion`'s job, not this slice's blanket and primitive impls.
-  Deferred 1.
+- **Not the policy attributes.** `#[trace(redact)]`,
+  `#[trace(skip)]` and `#[trace(fields(...))]` are type-level
+  attributes `derive(Traceable)` reads off the derived type —
+  `noun-assertion`'s, delivered by its "Amendment 2026-09-26 (trace
+  policies)". Deferred 1.
 - **Not the seventeen LLDs' prose links.** No LLD links a type today. A rewrite
   from nothing, landing per slice as each is next touched. Deferred 2.
 - **Not a rule that an LLD must link its nouns.** Check 2 is
@@ -398,15 +398,15 @@ slice 20's.
 
 ### Deferred
 
-1. `#[trace(redact)]`, `#[trace(skip)]` and README §6.5's field selection.
-   Cause: they choose which of a struct's *own fields* the derive's
-   expansion records, which needs `derive(Traceable)` to read the struct —
-   `noun_assertion`'s job, not this slice's blanket and primitive impls,
-   which take no per-field policy at all (below, "Amendment 2026-09-26
-   (recording)"). The "there are no spans until slice 20" framing is
-   retired: spans have existed since slice 20 landed (`hld.md` row 20); what
-   is still missing is a *derive* that reads field-level policy, not a place
-   to record into.
+1. Closed. `#[trace(redact)]`, `#[trace(skip)]` and README §6.5's field
+   selection, all type-level, are `noun_assertion`'s, gated through its
+   "Amendment 2026-09-26 (trace policies)"; this slice's part — `record`,
+   `RECORDED`, and `RECORDED`'s forwarding — is delivered above. `redact`
+   overrides `record`'s rendering to the literal `[redacted]`; `skip` sets
+   `RECORDED` to `false`; the field selection names fields in declaration
+   order, each field's own type deciding through `RECORDED` whether it is
+   present. None of the three reads a field- or variant-level marker: the
+   policy is the derived type's own, read once, not per field.
 2. The seventeen LLDs' prose vocabulary links, and which slices gain a
    vocabulary file. Cause: a rewrite from zero, per slice as each is next
    touched. The ledger is the trace document

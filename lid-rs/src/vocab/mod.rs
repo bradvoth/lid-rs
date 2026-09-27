@@ -36,9 +36,9 @@ pub trait Traceable {
 
     /// Whether a value of this type is recorded at all: provided `true`.
     ///
-    /// The switch a skipped field turns off — `#[trace(skip)]`, once
-    /// `derive(Traceable)` reads it — and the one a span's emission consults to
-    /// leave that field absent. Every forwarding impl's own `RECORDED`
+    /// The switch `#[trace(skip)]` turns off on the type it marks, and the one
+    /// a `#[trace(fields(...))]` selection and a span's emission consult to
+    /// leave a value of that type absent. Every forwarding impl's own `RECORDED`
     /// (Amendment 2026-09-26, recorded forwarding) reads this constant through
     /// its own type parameter to compute its answer, and [`is_recorded`] reads
     /// it directly, carrying the claim about what the default itself answers.
@@ -573,8 +573,8 @@ mod tests {
 
     impl Noun for HandDeclared {}
 
-    /// A type whose own `RECORDED` is `false`, standing in for what
-    /// `#[trace(skip)]` will produce once `derive(Traceable)` reads it.
+    /// A type whose own `RECORDED` is `false`, set by hand, as
+    /// `#[trace(skip)]` sets it on a type deriving `Traceable`.
     #[derive(PartialEq, Eq, PartialOrd, Ord)]
     struct Skipped;
 

@@ -425,14 +425,14 @@ land.
 
 ### Deferred
 
-1. `#[trace(redact)]`, `#[trace(skip)]` and README §6.5's field selection, all
-   type-level (Q14 = A). Closes once "Amendment 2026-09-26 (trace
-   policies)," below, gates through its own Phase 7 — not yet, while this
-   text is still Phase 1. The recording surface they build on —
-   `Traceable::record`, `RECORDED`, and the public `recorded` reader — is
-   already real, no longer future work: `lid-rs/src/vocab/lld.md`'s own
-   "Amendment 2026-09-26 (recording)" landed it (`cc19e45`), and the policy
-   attributes are this amendment's own subject.
+1. Closed: `#[trace(redact)]`, `#[trace(skip)]` and README §6.5's field
+   selection, all type-level (Q14 = A), gated by Amendment 2026-09-26 (trace
+   policies): `redact` renders the value as the literal `[redacted]`; `skip`
+   sets `RECORDED` to `false`; the field selection records the named fields
+   in declaration order, leaving out one whose type's `RECORDED` is `false`.
+   The recording surface they build on — `Traceable::record`, `RECORDED`,
+   and the public `recorded` reader — is real: `lid-rs/src/vocab/lld.md`'s
+   own "Amendment 2026-09-26 (recording)" landed it (`cc19e45`).
 2. The seventeen LLDs' prose vocabulary links, and which slices gain a
    vocabulary file. Cause: a rewrite from zero, per slice as each is next
    touched. Held on `vocab`'s own Deferred 2 (`lid-rs/src/vocab/lld.md`).

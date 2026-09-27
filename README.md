@@ -497,9 +497,9 @@ definition:
 
 ```rust
 // src/auth/vocab.rs
-#[derive(Traceable)]                   pub struct Credentials { username: Username, secret: Secret }
-#[derive(Traceable)] #[trace(redact)]  pub struct Secret(zeroize::Zeroizing<String>);
-#[derive(Traceable)]                   pub struct Session { /* ... */ }
+#[derive(Traceable)] #[trace(fields(username, secret))] pub struct Credentials { username: Username, secret: Secret }
+#[derive(Traceable)] #[trace(redact)]                   pub struct Secret(zeroize::Zeroizing<String>);
+#[derive(Traceable)]                                    pub struct Session { /* ... */ }
 ```
 
 The LLD is then written with intra-doc links — [`Credentials`], not "credentials" —
@@ -1150,7 +1150,7 @@ requirements it exercised, and the flow they took:
 
 ```
 unknown_credentials_are_rejected                       UnknownCredentialsAreRejected
-└─ authenticate                            [flow]      store = CredentialStore, creds = { username: "brad", secret: [redacted] }
+└─ authenticate                            [flow]      store = CredentialStore, creds = { username: Username, secret: [redacted] }
    ├─ load_account                                     → Ok(Account)
    └─ verify_password   UnknownCredentialsAreRejected  → Err(InvalidCredentials)   ✓ promised
 ```
@@ -1165,14 +1165,14 @@ still has a check that can fail.
 
 ### 6.5 `Traceable`: the logging policy lives with the noun
 
-A traced boundary records its parameters. What is recorded is decided where
-the noun is defined, not at every call site: `#[derive(Traceable)]` with
-`#[trace(redact)]`, `#[trace(skip)]`, or a field selection. The trait bound
-on traced parameters enforces the policy at compile time — an untraceable
-noun at a traced boundary does not compile — and rule V
-([§3.6](https://bradvoth.github.io/lid-rs/spec/mapping.html)) guarantees every
-field on a flow span is a noun with a policy, since primitives have
-`Traceable` impls with none.
+A traced boundary records its parameters, and the noun's definition, not the call site, fixes what
+is recorded: `#[derive(Traceable)]` reads one type-level `trace` attribute. On a struct with named
+fields, `#[trace(fields(a, b))]` records `{ a: <a>, b: <b> }` in declaration order, leaving out a
+field whose type's `RECORDED` is `false`, key included; a selected field that is not `Traceable`
+fails to compile. `#[trace(redact)]` records `[redacted]`, `#[trace(skip)]` sets `RECORDED` to
+`false`, and with no `trace` attribute a type records its name. A redacted noun's constructor takes
+its input already wrapped, or is not a traced boundary. The trait bound on traced parameters
+enforces the policy at compile time: an untraceable noun at a traced boundary does not compile.
 
 ### 6.6 The observed call graph
 
@@ -1998,33 +1998,33 @@ having independently of this system.
   own later; until it does, this document does not imply it.
 
 **What is built, and what is not.** This document is a living design (the workspace HLD's first
-tenet), and it describes the target. Built and gating today: checks 1–14, checks 15–18 (rules
-A/B/P/V: `cargo lid-rs shape` runs in the Phase 7 floor as `Step::Shape`, immediately before
-`Step::Conform`, writing and staging each crate's `docs/intent/shape.md` at every Phase 7;
-`Step::ShapeCounts` refuses any Findings-count rise. A workspace `level` and per-slice `slices`
-sub-table govern it — four slices, `graph`, `noun_assertion`, `registry`, `vocab` — flip to
-`deny`), checks 19–20 (`cargo lid-rs conform` runs as `Step::Conform` after `Step::Shape`, at
-`conformance.level` (`warn`), writing `docs/intent/conformance.md`; `Step::ConformCounts` refuses
-any per-slice rise. S1 matches implementers' return types against the verb's templates; S2 reads
-actor and subject. A `derive@`/`macro@` actor's S2-op is unjoinable until the companion-edge gap
-closes), the phase agents, the skill, the workflow, the book, the controlled language with its
-lexicon ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) — with every claim either
-written in the language or carrying a counted `#[lid(free)]` mark that the ramp burns down slice
-by slice — the colocated layout
-([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)), the three roles' extraction
-(actor, subject, object), `#[derive(Outcome)]` with E1 as a compile-time bound keyed to the verb
-that binds `{owner}` (check 21) and E2 emitted at link time (check 22), `Traceable` as a trait
-with primitive impls, `derive(Traceable)` for a struct or an enum with no type or const
-parameter, and the subject assertion `derive(Spec)` emits, the shape pass as a library
-(`lid-rs-shape`: F1–F6, rules A/B/V, `signatures()`), the `tracing` span opened by
-`#[implements]` and the capturing subscriber in `#[validates]`, and the `trace.md` generator,
-emitted and freshness-gated (check 26). Exists but does not yet gate, each waiting on the step named:
-checks 23–24 (printed at warn; parameter recording not built); the vocab LLD's recording surface
-(`record`, `RECORDED`, and its standard-library, collection and `tracing` impls) exists, but nothing calls
-it until the parameter bound on `#[implements]` lands; the registry's `MARKS` holds only its canary mark.
-Not built: `fail` and `refuse` as failure verbs (79 claims wait on them), check 25, `conformance.aliases`
-and `runtime.level` in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the
-pipeline beyond `status`.
+tenet), and it describes the target. Built and gating today: checks 1–14, checks 15–18 (rules A/B/P/V:
+`cargo lid-rs shape` runs in the Phase 7 floor as `Step::Shape`, immediately before `Step::Conform`,
+writing and staging each crate's `docs/intent/shape.md` at every Phase 7; `Step::ShapeCounts` refuses
+any Findings-count rise. A workspace `level` and per-slice `slices` sub-table govern it — four slices,
+`graph`, `noun_assertion`, `registry`, `vocab` — flip to `deny`), checks 19–20 (`cargo lid-rs conform`
+runs as `Step::Conform` after `Step::Shape`, at `conformance.level` (`warn`), writing
+`docs/intent/conformance.md`; `Step::ConformCounts` refuses any per-slice rise. S1 matches
+implementers' return types against the verb's templates; S2 reads actor and subject. A
+`derive@`/`macro@` actor's S2-op is unjoinable until the companion-edge gap closes), the phase agents,
+the skill, the workflow, the book, the controlled language with its lexicon
+([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) — with every claim either written in the
+language or carrying a counted `#[lid(free)]` mark that the ramp burns down slice by slice — the
+colocated layout ([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)), the three roles'
+extraction (actor, subject, object), `#[derive(Outcome)]` with E1 as a compile-time bound keyed to the
+verb that binds `{owner}` (check 21) and E2 emitted at link time (check 22), `Traceable` as a trait
+with primitive impls, `derive(Traceable)` for a struct or an enum with no type or const parameter, and
+the subject assertion `derive(Spec)` emits, the shape pass as a library (`lid-rs-shape`: F1–F6, rules
+A/B/V, `signatures()`), the `tracing` span opened by `#[implements]` and the capturing subscriber in
+`#[validates]`, and the `trace.md` generator, emitted and freshness-gated (check 26). Exists but does
+not yet gate, each waiting on the step named: checks 23–24 (printed at warn; parameter recording not
+built); the vocab LLD's recording surface (`record`, `RECORDED`, and its standard-library, collection
+and `tracing` impls) and the `#[trace(...)]` policies `derive(Traceable)` reads exist, but nothing
+calls `record` until the parameter bound on `#[implements]` lands; the registry's `MARKS` holds only
+its canary mark. Not built: `fail` and `refuse` as failure verbs (79 claims wait on them), check 25,
+`conformance.aliases` and `runtime.level` in
+[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline beyond
+`status`.
 <!-- ANCHOR_END: limits -->
 
 ---
