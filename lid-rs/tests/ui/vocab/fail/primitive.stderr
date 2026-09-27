@@ -10,9 +10,9 @@ error[E0277]: `String` is not a vocabulary noun: a claim may name only a type ca
              Edge
              EdgeKind
              Language
+             Mark
+             MarkKind
              OutcomeMeta
-             Returned<'a>
-             Section<'a>
            and $N others
 note: required by a bound in `assert_noun`
   --> tests/ui/vocab/fail/primitive.rs:13:19

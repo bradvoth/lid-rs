@@ -48,10 +48,42 @@ pub static IMPLEMENTATIONS: [Edge];
 #[distributed_slice]
 pub static VALIDATIONS: [Edge];
 
-// The slice declarations above are what deliver the enumeration claim, and
-// statics cannot carry `#[implements]` — the whole module is traced by
-// containment instead.
+// The three slice declarations above are what deliver the enumeration claim,
+// and statics cannot carry `#[implements]` — the whole module is traced by
+// containment instead. `LinkedRegistrationsAreEnumerable` names only those
+// three; `MARKS`'s presence is claimed separately, on `mark_is_present`.
 lid_rs::implements_module!(spec::LinkedRegistrationsAreEnumerable);
+
+/// Which of the two marks one `Mark` stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, crate::Traceable)]
+pub enum MarkKind {
+    /// `#[lid(untraced)]` on a parameter.
+    Untraced,
+    /// `#[lid(untyped_error)]` on a fn.
+    UntypedError,
+}
+
+/// One registered mark: a bound's counted, never-rising exemption from the
+/// ramp (owner decision Q17 A).
+#[derive(Debug, crate::Traceable)]
+pub struct Mark {
+    /// Which of the two marks this entry stands for.
+    pub kind: MarkKind,
+    /// Path of the marked item, for human-readable reports.
+    pub item: &'static str,
+    /// The marked parameter's identifier. The empty string for a
+    /// `MarkKind::UntypedError` mark, which sits on the fn and names no
+    /// parameter — the registry's established "empty means absent" idiom.
+    pub param: &'static str,
+    /// Source file of the registration site.
+    pub file: &'static str,
+    /// Source line of the registration site.
+    pub line: u32,
+}
+
+/// Every mark registered by `#[lid(untraced)]` and `#[lid(untyped_error)]`.
+#[distributed_slice]
+pub static MARKS: [Mark];
 
 pub mod spec;
 

@@ -28,7 +28,7 @@ mod intent_graph {
     lid_rs::intent_graph!();
 }
 
-pub use registry::{Edge, IMPLEMENTATIONS, SPECS, SpecMeta, VALIDATIONS};
+pub use registry::{Edge, IMPLEMENTATIONS, MARKS, Mark, MarkKind, SPECS, SpecMeta, VALIDATIONS};
 
 // The fourth and fifth distributed slices are declared in the slice that owns
 // them and re-exported here beside the triple, because the expansions that fill
