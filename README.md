@@ -964,14 +964,14 @@ them at link time.
 `linkme` uses linker sections. `lid-rs` declares the slices:
 
 ```rust
-#[distributed_slice]
-pub static SPECS: [SpecMeta] = [..];
-#[distributed_slice]
-pub static IMPLEMENTATIONS: [Edge] = [..];
-#[distributed_slice]
-pub static VALIDATIONS: [Edge] = [..];
-#[distributed_slice]
-pub static OUTCOMES: [Variant] = [..];     // registered by #[derive(Outcome)]
+#[distributed_slice] pub static SPECS: [SpecMeta] = [..];
+#[distributed_slice] pub static IMPLEMENTATIONS: [Edge] = [..];
+#[distributed_slice] pub static VALIDATIONS: [Edge] = [..];
+// registered by #[derive(Outcome)], and beside derive(Spec)'s E1 bound:
+#[distributed_slice] pub static OUTCOMES: [Variant] = [..];
+#[distributed_slice] pub static CLAIMED_OWNERS: [ClaimedOwner] = [..];
+// registered by #[implements]'s #[lid(untraced)] and #[lid(untyped_error)]:
+#[distributed_slice] pub static MARKS: [Mark] = [..];
 ```
 
 Each macro expansion emits a `static` placed into a specially-named section. The
@@ -2018,13 +2018,13 @@ with primitive impls, `derive(Traceable)` for a struct or an enum with no type o
 parameter, and the subject assertion `derive(Spec)` emits, the shape pass as a library
 (`lid-rs-shape`: F1–F6, rules A/B/V, `signatures()`), the `tracing` span opened by
 `#[implements]` and the capturing subscriber in `#[validates]`, and the `trace.md` generator,
-emitted and freshness-gated (check 26). Exists but does not yet gate, each waiting on the step
-named: checks 23–24 (printed at warn; parameter recording not built); the vocab LLD's recording
-surface (`record`, `RECORDED`, and its standard-library, collection and `tracing` impls) exists,
-but nothing calls it until the parameter bound on `#[implements]` lands. Not built: `fail` and
-`refuse` as failure verbs (79 claims wait on them), check 25, `conformance.aliases` and
-`runtime.level` in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site,
-and the pipeline beyond `status`.
+emitted and freshness-gated (check 26). Exists but does not yet gate, each waiting on the step named:
+checks 23–24 (printed at warn; parameter recording not built); the vocab LLD's recording surface
+(`record`, `RECORDED`, and its standard-library, collection and `tracing` impls) exists, but nothing calls
+it until the parameter bound on `#[implements]` lands; the registry's `MARKS` holds only its canary mark.
+Not built: `fail` and `refuse` as failure verbs (79 claims wait on them), check 25, `conformance.aliases`
+and `runtime.level` in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the
+pipeline beyond `status`.
 <!-- ANCHOR_END: limits -->
 
 ---
@@ -2038,7 +2038,7 @@ definition of what they do.
 
 1. `cargo new --lib` plus a thin `bin`.
 2. `lid-rs` support crate: `Spec` trait, `Edge`, `SpecMeta` (pattern, modal,
-   actor, subject, verb, object, owner), `Variant`, the four
+   actor, subject, verb, object, owner), `Variant`, the six
    `#[distributed_slice]` declarations, `canary`, `Traceable`, `Outcome`,
    the capturing layer, `spawn`, `__private` re-export.
 3. `lid-rs-macros`: `derive(Spec)` (enforcing the language, extracting
