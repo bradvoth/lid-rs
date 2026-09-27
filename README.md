@@ -1174,7 +1174,13 @@ field whose type's `RECORDED` is `false`, key included; a selected field that is
 fails to compile. `#[trace(redact)]` records `[redacted]`, `#[trace(skip)]` sets `RECORDED` to
 `false`, and with no `trace` attribute a type records its name. A redacted noun's constructor takes
 its input already wrapped, or is not a traced boundary. The trait bound on traced parameters
-enforces the policy at compile time: an untraceable noun at a traced boundary does not compile.
+enforces the policy at compile time: an untraceable noun at a traced boundary does not compile. A
+parameter marked `#[lid(untraced)]`, or one whose type is a closure or fn-value, is exempt from
+the bound: a counted, never-rising mark for the first, a structural exemption for the second. Any
+other argument-position `impl Trait` parameter meets the bound only when its own written bound names
+`Traceable` directly; otherwise, like any other non-`Traceable` type, it takes a mark
+(`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)" and "Amendment 2026-09-27 (the
+parameter bound)").
 
 ### 6.6 The observed call graph
 
@@ -2031,15 +2037,15 @@ with primitive impls, `derive(Traceable)` for a struct or an enum with no type o
 the subject assertion `derive(Spec)` emits, the shape pass as a library (`lid-rs-shape`: F1–F6, rules
 A/B/V, `signatures()`), the `tracing` span opened by `#[implements]` and the capturing subscriber in
 `#[validates]`, and the `trace.md` generator, emitted and freshness-gated (check 26). Exists but does
-not yet gate, each waiting on the step named: checks 23–24 (printed at warn; parameter recording not
-built); check 25 is wired into `phase-check 7`'s own floor as `Step::Runtime`, which keeps `runtime.md`
-fresh but does not fail on a finding, only on the command's own refusals; the vocab LLD's recording
-surface (`record`, `RECORDED`, and its standard-library, collection and `tracing` impls) and the
-`#[trace(...)]` policies `derive(Traceable)` reads exist, but nothing calls `record` until the parameter
-bound on `#[implements]` lands; `#[implements]` consumes and registers both marks, stale-checks only
-`#[lid(untraced)]`; `MARKS` holds only its canary mark; `trace.md` counts each slice's marks, the canary
-excluded. Not built: `fail` and `refuse` as failure verbs (79 claims wait on them),
-`conformance.aliases` and `runtime.level` in
+not yet gate, each waiting on the step named: checks 23–24 (printed at warn); check 25 is
+wired into `phase-check 7`'s own floor as `Step::Runtime`, which keeps `runtime.md` fresh but does not
+fail on a finding, only on the command's own refusals; the vocab LLD's recording surface (`record`,
+`RECORDED`, and its standard-library, collection and `tracing` impls), the `#[trace(...)]` policies
+`derive(Traceable)` reads, and the parameter bound on `#[implements]` all exist: every covered parameter's
+`record` is called from its span (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+bound)"); `#[implements]` consumes and registers both marks, stale-checks only `#[lid(untraced)]`; `MARKS`
+holds only its canary mark; `trace.md` counts each slice's marks, the canary excluded. Not built: `fail`
+and `refuse` as failure verbs (79 claims wait on them), `conformance.aliases` and `runtime.level` in
 [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline beyond
 `status`.
 <!-- ANCHOR_END: limits -->

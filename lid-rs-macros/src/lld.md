@@ -3722,7 +3722,9 @@ No existing `.stderr` anywhere in the tree pins text this change alters
 
 1. Owner decision Q13 A's own bound (every parameter and error type at a
    traced boundary must be `Traceable`) — a later, separate change, per
-   owner decision Q17 A's own text.
+   owner decision Q17 A's own text. The parameter half is built:
+   `lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+   bound)". The error-type half is not yet built.
 2. A stale mark on a parameter whose type `unascribable` rejects (an
    argument-position `impl Trait`, a type macro, or a type containing `!`)
    compiles unrefused — the probe cannot ascribe the type at all
@@ -3761,7 +3763,8 @@ No existing `.stderr` anywhere in the tree pins text this change alters
    ("Landing obligations", below). That later change must describe the
    exemption in §6.5 where it describes the bound itself, since the
    exemption is part of the bound's own design, not a separate fact bolted
-   on afterward.
+   on afterward. Built: README §6.5's own text, added by
+   `lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter bound)".
 
 ### Per-phase sequence
 
