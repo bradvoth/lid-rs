@@ -59,4 +59,13 @@ exclude_re = [
     # See `lid-rs-macros/src/noun_assertion/lld.md` § Decisions & Alternatives,
     # "`unbound`'s equivalent mutant".
     'noun_assertion/mod\.rs.*\bunbound\b',
+    # `runtime::run`: the collecting run's own entry point, holding no branch
+    # of its own (every decision it makes is delegated to `no_arguments` and
+    # `refuse_if_capturing`, each claimed and validated on its own). No test
+    # may call it — the no-recursion rule — so it carries no citation of its
+    # own either, following `conformance::dump`/`report`'s own precedent
+    # above for a subprocess composition no in-process test reaches.
+    # See `cargo-lid-rs/src/runtime/lld.md` § Decisions & Alternatives,
+    # "`run`'s own exemption".
+    'runtime/mod\.rs.*\brun\b',
 ]
