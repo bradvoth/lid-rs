@@ -3746,22 +3746,14 @@ No existing `.stderr` anywhere in the tree pins text this change alters
    mark once its burn-down count reaches 0 (owner decision Q17 A's own
    condition).
 5. The never-rising ratchet owner decision Q17 A's own condition requires on
-   per-slice mark counts — a later `cargo-lid-rs` **phase**-slice change, not
-   `trace`'s own rendering: `trace` only writes the per-slice counts into
-   `trace.md`; a phase agent may edit only its own slice's crates, and the
-   existing never-rising rule for `#[lid(free)]` is already enforced this
-   way, by the `phase` slice itself, not by whichever slice's own counts it
-   reads. `Step::FreeMarks` (`cargo-lid-rs/src/phase/mod.rs`/`spec.rs`) is
-   the exact precedent to follow: `free_count_in_section` parses a slice's
-   own claims line from a committed and a working `trace.md`,
-   `free_mark_rises` compares the two, and `free_marks_refusal` refuses a
-   rise across every library member, named at its own step in `run_step`.
-   The mark-count ratchet is the same shape, over the marks line item 4's
-   rendering adds rather than the claims line already there. Between this
-   change's own landing and that later phase-slice change's, a mark count is
-   unenforced — safe, because zero marks exist anywhere in the tree until
-   owner decision Q13 A's own bound (item 1, above) generates the first
-   one, and item 1's own change must not land before this ratchet does.
+   per-slice mark counts is built: `Step::MarkCounts`
+   (`cargo-lid-rs/src/phase/mod.rs`/`spec.rs`), immediately after
+   `Step::FreeMarks` in the Phase 7 floor, reads the `Marks: ` line item 4's
+   rendering adds and refuses any per-slice rise in either the untraced or
+   the untyped-error count, exactly the shape `Step::FreeMarks` already
+   reads the `Claims: ` line by (`cargo-lid-rs/src/phase/lld.md`, "Amendment
+   2026-09-27 (mark counts)"). Owner decision Q13 A's own bound (item 1,
+   above) may now land.
 6. README §6.5 ("`Traceable`: the logging policy lives with the noun")
    describes owner decision Q13 A's own bound but says nothing yet of the
    counted, never-rising marks that exempt a parameter from it — because

@@ -1549,10 +1549,8 @@ mutant at any of their lines.
 
 ### Deferred
 
-1. **The never-rising ratchet over the mark counts.** Cause: a `phase`-slice
-   change, not this one's — this change only renders. It reads the `Marks: `
-   line this change writes, the same way `Step::FreeMarks` already reads the
-   `Claims: ` line.
+1. **The never-rising ratchet over the mark counts.** Built:
+   `cargo-lid-rs/src/phase/lld.md`, "Amendment 2026-09-27 (mark counts)."
 2. **A `MARKS`/`LID-DUMP` line in `registry_dump_for_tooling`.** Cause:
    unchanged from the registry amendment's own Deferred 1 — follows the
    `OUTCOMES` precedent, which also shipped no dump line with its own slice.
