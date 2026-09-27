@@ -2020,11 +2020,11 @@ A/B/V, `signatures()`), the `tracing` span opened by `#[implements]` and the cap
 not yet gate, each waiting on the step named: checks 23–24 (printed at warn; parameter recording not
 built); the vocab LLD's recording surface (`record`, `RECORDED`, and its standard-library, collection
 and `tracing` impls) and the `#[trace(...)]` policies `derive(Traceable)` reads exist, but nothing
-calls `record` until the parameter bound on `#[implements]` lands; the registry's `MARKS` holds only
-its canary mark. Not built: `fail` and `refuse` as failure verbs (79 claims wait on them), check 25,
-`conformance.aliases` and `runtime.level` in
-[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline beyond
-`status`.
+calls `record` until the parameter bound on `#[implements]` lands; `#[implements]` consumes and
+registers both marks, stale-checks only `#[lid(untraced)]`; `MARKS` holds only its canary mark. Not
+built: `fail` and `refuse` as failure verbs (79 claims wait on them), check 25, `conformance.aliases`
+and `runtime.level` in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and
+the pipeline beyond `status`.
 <!-- ANCHOR_END: limits -->
 
 ---
