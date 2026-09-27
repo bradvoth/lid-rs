@@ -10996,6 +10996,491 @@ search performed against this change's own base, `74d2929`.
    public surface. Cause: that redesign belongs to `runtime`'s own reader, not
    this step's one-line addition.
 
+## Amendment 2026-09-27 (mark counts)
+
+### Context
+
+Owner decision Q17 A requires the per-slice mark counts — `#[lid(untraced)]`
+and `#[lid(untyped_error)]`, the counted exemptions from the parameter bound
+`lid-rs-macros`' next change adds — to never rise. `lid-rs/src/trace/lld.md`'s
+own "Amendment 2026-09-27 (mark counts)" already renders each slice's own
+`Marks: {untraced} untraced, {untyped_error} untyped-error.` line into
+`trace.md`, beside the existing `Claims: ` ledger line; that document's own
+Deferred item 1 names the ratchet over that line as "a `phase`-slice change,
+not this one's." `lid-rs-macros/src/lld.md`'s own "Amendment 2026-09-26 (mark
+vocabulary)" Deferred item 5 states the same fact from the other side, and
+adds the ordering constraint this change exists to satisfy: the parameter
+bound must not land before this ratchet does, since a bound landing first
+would create pressure to mark parameters with nothing yet stopping a marked
+slice's count from climbing unchecked. `Step::FreeMarks`
+(`cargo-lid-rs/src/phase/mod.rs`/`spec.rs`) is the exact precedent both
+documents point to: `free_count_in_section` parses a slice's own claims line
+from a committed and a working `trace.md`, `free_mark_rises` compares the
+two, and `free_marks_refusal` refuses a rise across every library member,
+named at its own step in `run_step`. The current seed is `cargo-lid-rs` 61
+untraced and `lid-rs-shape` 25, both from the cascade at `13e2a11`; every
+other library member's own count is zero.
+
+An end-to-end implementation of this design, on a throwaway branch since
+discarded, is the source of every measurement quoted below.
+
+### Decisions
+
+| Decision | Chosen | Rejected alternative | Rationale |
+|---|---|---|---|
+| One step or an extension | A new `Step::MarkCounts`, placed immediately after `Step::FreeMarks`, ahead of `Step::ShapeCounts` | Widen `Step::FreeMarks`'s own comparison to also read the `Marks: ` line | "Free marks" already names something else in this workspace — the `#[lid(free)]` ramp `Step::FreeMarks` ratchets — and "marks" here names `#[lid(untraced)]`/`#[lid(untyped_error)]`, an unrelated vocabulary that only happens to share the word. A refusal from a widened `Step::FreeMarks` would have to disambiguate two unrelated countable things inside one step's own name, where `Step::ShapeCounts` and `Step::ConformCounts` already establish, twice over, that each ratcheted document gets its own step. Check 12's scope is the second reason: widening would add the marks-line parser's own citations onto `free_marks_step`/`crate_free_mark_rises`/`free_count_in_section`, the exact functions the free-mark ratchet's own six claims already narrowly cite — a mutation of any of them would then need the marks-line validators run too, and README's own rule ("too broad is decorative … a citation no wrong answer can contradict adds a test to a plan that was never going to fail") argues directly against it, since a wrong answer in the free-mark path cannot make a marks-line claim false, or the reverse. A new step keeps every existing `Step::FreeMarks` citation exactly as narrow as it is today. |
+| Where in the floor order to place `Step::MarkCounts` | Immediately after `Step::FreeMarks`, ahead of `Step::ShapeCounts` — the floor reads `Step::FreeMarks` → `Step::MarkCounts` → `Step::ShapeCounts` → `Step::ConformCounts` | After `Step::ConformCounts`, so no existing adjacency claim needs renaming | Keeps the two ratchets that both read `trace.md` (`Step::FreeMarks`, `Step::MarkCounts`) next to each other, rather than separated by two unrelated documents' own ratchets standing between them. Moving the insertion point to the end of the floor does not remove the rename this insertion forces — it only relocates the same obligation onto whatever adjacency claim already names the step that runs immediately after `Step::ConformCounts` today, which would need renaming in its place. |
+| Two independent counts or one paired count | Two independent `BTreeMap<String, u32>` ratchets — one for the untraced count, one for the untyped-error count — each reusing `free_mark_rises` and `free_marks_refusal` unchanged, under its own noun | One `BTreeMap<String, (u32, u32)>` ratchet, with a new pair-aware rise type and a new comparison function | `lid-rs/src/trace/lld.md`'s own "Amendment 2026-09-27 (mark counts)" already states, of the same two counts, "the two counts are never read together." Reusing `free_mark_rises`/`free_marks_refusal` a fourth time (`Step::ShapeCounts` and `Step::ConformCounts` already reuse them a second and third time, with no new claim on either) needs no new comparison logic and no new claim on the shared functions; a paired type would need both, for a distinction (which count rose) the two-map design already gets from which map's rise it is. |
+| How the two nouns' own refusals combine | Inline, inside `mark_counts_step` itself: every untraced rise rendered by `free_mark_rise_line` under the noun `"untraced marks"`, crate by crate, followed by every untyped-error rise under `"untyped-error marks"`, crate by crate, the joined line list answering `Ok` only when empty — mirroring `free_marks_refusal`'s own one-line idiom without calling it | A separate `join_mark_refusals` function combining two calls to `free_marks_refusal` (one per noun) into one `Result` | Measured, not assumed: with the separate function, `cargo run -q -p cargo-lid-rs -- shape` moved the `phase` slice's own Findings row from 111 to 114 against `HEAD` — one new rule-A entry for the join function itself (`routing among 3 kinds as a leaf under F3`), plus the two parser functions a first design used before folding them inline (below), each contributing one new rule-V entry. `Step::ShapeCounts` would have refused this change's own gate outright. Inlining the same combination, with no separate function, measured flat: 111 both before and after. A single slice whose own two counts both rise still answers two lines, never one: the walkthrough's own last case (`app`'s slice `n`, Validators, below) rises on both counts at once, and its own refusal still names the untraced rise in the untraced block and the untyped-error rise in the untyped-error block, never both numbers in one sentence. `TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument`'s own sentence already states a rise in either count is "never named as the other"; a combined line naming both counts together would be a new rendering decision with no claim of its own to license it. |
+| The parser: two extractors or one paired extractor | Two functions, `untraced_count_in_section` and `untyped_error_count_in_section`, each `Result<u32, String>`, each reading the same `Marks: ` line and taking its own field | One function, `Result<(u32, u32), String>`, reading both fields at once | Mirrors `free_count_in_section`'s own shape exactly — one count in, one count out — rather than inventing a paired return type nothing else in this ratchet family uses. Each extractor is independently citable and independently mutatable: a claim about the untraced count's own well-formedness names one actor, not a function that also answers a count the claim says nothing about. The parsing itself is cheap and pure, so reading the same line twice costs nothing a shared struct would recover. |
+| Where a slice's own committed sections come from, once, or twice | `crate_mark_count_rises` splits `committed`/`working` into sections once each (`slice_sections`, reused unchanged), then maps every section through both extractors | Calling two `*_counts_by_slice` wrapper functions, each re-splitting the same text into sections | The two wrapper functions were the parser functions "too broad" measurement above found: each took a bare `&str`, denied under rule V, mirroring `free_marks_by_slice`/`shape_counts_by_slice`'s own pre-existing findings — correctly shaped, but two more of them than the ratchet needs. Splitting once per document side and reusing the section list for both extractors removes both findings with no loss: `slice_sections` already carries its own claims, unaffected by how many times its answer is consumed. A document whose own section list comes back empty — present but carrying no `## ` heading at all — needs no claim of its own either: iterating zero sections is not a decision, since nothing branches on the count being zero rather than one or many, so CLAUDE.md's dispatch/work rule finds no branch here to own. It is simply the empty list `slice_sections` already answers for it, folded the same way any populated document's own list is; the precedents' own `*_by_slice` functions, which this design's own inlining above already rejects, were the only place a separate function — and so a separate claim — could have lived. |
+| Comparing the crate-wide `Marks: ` line | Never | A fourth comparison, over the document's own crate-wide line | `slice_sections` already excludes every line before the first `## ` heading — the crate-wide preamble, `Claims: ` line and `Marks: ` line alike — a property its own existing claim, `ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble`, already states and already covers for any consumer, marks included. Since every slice's own count sums to the crate-wide one, a crate-wide rise is implied by some slice's rise; a fourth comparison would refuse nothing a slice-level rise does not already refuse, and would need new parsing machinery of its own, since the preamble carries no `## ` heading to key a section by. |
+| A slice section present but missing its `Marks: ` line | Malformed: refuse, naming the file and the slice, never read as a seed | Read as a seed — a slice not yet counting marks — compared against zero | `lid-rs/src/trace/lld.md`'s own "Amendment 2026-09-27 (mark counts)" states the line is "rendered with the zero count included, never a line whose absence could mean either 'no marks' or 'not generated by a version of this slice that counts them.'" Once that rendering has run, every slice section this workspace can produce carries the line, zero-valued where a slice has no mark of either kind; an absent line in a present section signals a malformed or hand-edited document, the same reading `free_count_in_section` already gives a section missing its `Claims: ` line. A whole slice section, or a whole `trace.md`, that `HEAD` lacks remains a seed exactly as it already is for the free-mark ratchet: `working_document`/`policy::document_at_head` answer `None` for either, read as the empty document, and `free_mark_rises` already compares an absent slice against zero. |
+| The now-false adjacency claim `TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor` | Renamed to `TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor`, the old name kept as a `#[deprecated]` type alias, never chained | Leave the claim under its old name, since `Step::ShapeCounts` still runs after `Step::FreeMarks` in the wider sense of "somewhere behind it" | The claim's own sentence names *immediately* after `Step::FreeMarks`; once `Step::MarkCounts` sits between them, that sentence is false the moment the insertion lands, not merely imprecise. `TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`'s own rename, when `Step::Runtime` inserted itself between `Step::Conform` and `Step::Regen`, is the exact, already-landed precedent for this shape of insertion. The placement decision above already rejects moving the insertion point after `Step::ConformCounts` to avoid this rename; that alternative does not avoid it, it only moves the same obligation onto a different claim. |
+
+### Claims: Phase 2, sketch
+
+Five new claims, one rename. Every actor below already cites its own claim in
+the implementation this sketch was measured against, so `cargo run -q -p
+cargo-lid-rs -- conform` reports the `phase` slice's own Findings row
+unchanged (Conformance, below).
+
+```rust,ignore
+/// When [`untraced_count_in_section`](fn@crate::phase::untraced_count_in_section)
+/// is handed a `Path`, a slice and a section body whose first line beginning
+/// `Marks: ` has the shape `Marks: {untraced} untraced, {untyped_error}
+/// untyped-error.` that `marks_line` renders, its answer shall be `Ok`
+/// carrying that line's `{untraced}` count, the first of its two `", "`-
+/// separated fields stripped of `" untraced"` and parsed as `u32`.
+#[derive(Spec)]
+pub struct AWellFormedMarksLineAnswersItsSlicesUntracedCount;
+
+/// When
+/// [`untyped_error_count_in_section`](fn@crate::phase::untyped_error_count_in_section)
+/// is handed a `Path`, a slice and a section body whose first line beginning
+/// `Marks: ` has the shape `Marks: {untraced} untraced, {untyped_error}
+/// untyped-error.` that `marks_line` renders, its answer shall be `Ok`
+/// carrying that line's `{untyped_error}` count, the second of its two `",
+/// "`-separated fields stripped of `" untyped-error."` and parsed as `u32`.
+#[derive(Spec)]
+pub struct AWellFormedMarksLineAnswersItsSlicesUntypedErrorCount;
+
+/// When [`untraced_count_in_section`](fn@crate::phase::untraced_count_in_section)
+/// or
+/// [`untyped_error_count_in_section`](fn@crate::phase::untyped_error_count_in_section)
+/// is handed a `Path`, a slice and a section body with no line beginning
+/// `Marks: `, or whose first such line does not split into two `", "`-
+/// separated fields, or whose relevant field does not end in the suffix that
+/// function reads, or whose count does not parse as `u32`, it shall refuse
+/// naming that path and that slice, never reading the section's count as
+/// zero.
+#[derive(Spec)]
+pub struct AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice;
+
+/// When [`run_step`](fn@crate::phase::run_step) reaches `Step::MarkCounts` for
+/// a [`Project`](crate::project::Project), the step's answer shall be `Ok(())`
+/// exactly when neither the untraced count nor the untyped-error count rose
+/// for any library member's `docs/intent/trace.md`, each compared per slice
+/// against its committed copy at `HEAD` (an absent copy on either side read
+/// as the empty document), and otherwise `Err` joining, by a newline, every
+/// untraced rise's own line under the noun `"untraced marks"` followed by
+/// every untyped-error rise's own line under the noun `"untyped-error
+/// marks"`, each block sorted by crate name — so a rise in either count is
+/// never named as the other, nor as free marks.
+#[derive(Spec)]
+pub struct TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument;
+
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
+/// answers with shall carry `Step::MarkCounts` immediately after
+/// [`Step::FreeMarks`](crate::phase::Step::FreeMarks), ahead of the package,
+/// `sync --check` and mutation steps, so a rise refuses the gate before the
+/// tarball build and the mutation run are paid for.
+#[derive(Spec)]
+pub struct TheMarkCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor;
+```
+
+The rename: `TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`
+becomes `TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor`,
+its doc comment's own sentence repointed from `Step::FreeMarks` to
+`Step::MarkCounts`; the old name is kept as a `#[deprecated]` type alias,
+never chained, mirroring `TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`'s
+own precedent. `plan`'s and `gate`'s own `#[implements]` lists both gain
+`TheMarkCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`
+and repoint their citation of the renamed claim, beside
+`TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor` and
+`TheConformCountsStepRunsImmediatelyAfterTheShapeCountsStepInThePhaseSevenFloor`,
+which neither list loses. `run_step`'s own `#[implements]` list gains
+`TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument`, beside
+the existing `TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember` and
+`TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument` its own
+list already carries. No claim is written for `gate_job::job_step`'s own
+exhaustive match gaining `Step::MarkCounts` on its existing delegating arm:
+mechanism only, the same standing every other undiverted step's own arm
+already has (row `TheJobsRunnerDivertsTheMutationStepAloneToTheKeyedPaths`'s
+own doc comment already states this generically, and needs no repoint).
+
+### Parser
+
+`lid-rs/src/trace/mod.rs:263` renders the line this ratchet reads:
+
+```rust,ignore
+format!("Marks: {} untraced, {} untyped-error.", counts.untraced, counts.untyped_error)
+```
+
+`untraced_count_in_section`/`untyped_error_count_in_section` each find the
+first line of a section's own body beginning `Marks: `, split what follows on
+`", "` into exactly two fields, and read the field that is theirs: the first,
+stripped of its trailing `" untraced"`, for the untraced count; the second,
+stripped of its trailing `" untyped-error."` (the sentence's own closing
+period included in the suffix), for the untyped-error count. Either function
+refuses, naming the path and the slice, when the line is absent, splits into a
+count of fields other than two, the relevant field lacks its own suffix, or
+what remains does not parse as `u32` — never reading the count as zero. Both
+extractors share `crate_mark_count_rises`'s own call to `slice_sections`
+(reused unchanged), so a section's committed and working bodies are each
+split once, not once per extractor.
+
+A slice section `HEAD` lacks, or a whole `trace.md` `HEAD` lacks, is a seed:
+`working_document`/`policy::document_at_head` already answer `None` for
+either, read as the empty document by `crate_mark_count_rises`, and
+`free_mark_rises` already compares an absent slice's implicit zero against
+the working count. A slice section that *exists* but carries no well-formed
+`Marks: ` line is not a seed — it is refused, since every slice section this
+workspace can produce, once the rendering that introduced this line has run,
+carries it unconditionally (Decisions, above).
+
+### Validators
+
+One test function per new claim, plus the renamed claim's own test, renamed
+and repointed to match:
+
+- `a_well_formed_marks_line_answers_its_slices_untraced_count` — reddens
+  `AWellFormedMarksLineAnswersItsSlicesUntracedCount` against
+  `untraced_count_in_section`'s own `todo!()`.
+- `a_well_formed_marks_line_answers_its_slices_untyped_error_count` —
+  reddens `AWellFormedMarksLineAnswersItsSlicesUntypedErrorCount` against
+  `untyped_error_count_in_section`'s own `todo!()`.
+- `a_missing_or_malformed_marks_line_refuses_naming_the_file_and_slice` —
+  reddens `AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice` against
+  both extractors' `todo!()`s at once, covering: no `Marks: ` line at all; one
+  field, not two; three fields, not two — each shared, since neither
+  extractor can read a count from any of them; then, once each extractor is
+  the only one broken by it, its own field missing its own suffix, and its
+  own field not a number — the other extractor's own field untouched and
+  still well-formed, so a negative that broke both fields at once could not
+  show one extractor answering correctly while the other refuses.
+- `the_mark_counts_step_runs_the_ratchet_over_every_library_members_trace_document`
+  — reddens `TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument`
+  against `mark_counts_step`'s own `todo!()`, walking one two-member
+  workspace through every case the ratchet must cover, each a struct update
+  or a one-number edit from the case before it:
+  - as committed, nothing rises (`app`'s whole `trace.md` absent is a seed,
+    not a rise) — passes;
+  - a present `trace.md` carrying no `## ` section at all (only its own
+    crate-wide preamble, deliberately given huge, unrelated counts — `999
+    untraced, 999 untyped-error` — to prove they are never read) answers no
+    rise, since `slice_sections` finds zero sections and every working
+    slice then compares as a seed; restored to its committed shape before
+    the next case, so no later case's own counts are disturbed by it;
+  - the untraced count alone rises (`2 → 5`), the untyped-error count
+    unmoved (`1 → 1`) — refused under `"untraced marks"` alone;
+  - the untyped-error count alone rises (`1 → 4`), the untraced count back
+    at its committed value (`5 → 2`) — refused under `"untyped-error
+    marks"` alone;
+  - both counts fall (`2 → 1`, `1 → 0`), and a slice `HEAD` lacks appears in
+    the working copy at zero (`q`, absent → `0`) — both pass, the second
+    because a seed compared against zero is no rise;
+  - `owner`'s untraced count rises again (`2 → 4`, its own committed
+    baseline unchanged throughout the test) and `app` gains its own first
+    working copy, a slice `HEAD` lacks entirely, with both counts positive
+    (`n`, `0 → 3` untraced, `0 → 2` untyped-error) — both crates refuse,
+    the untraced block (`app`, then `owner`, sorted by crate name) joined by
+    a newline to the untyped-error block (`app` alone).
+- `the_mark_counts_step_runs_immediately_after_the_free_marks_step_in_the_phase_seven_floor`
+  — reddens `TheMarkCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`
+  against `gate`'s own floor literal before `Step::MarkCounts` is inserted
+  into it, the identical adjacency-test form `the_free_marks_step_runs_…`/`the_shape_counts_step_runs_…`
+  already use.
+- `the_shape_counts_step_runs_immediately_after_the_mark_counts_step_in_the_phase_seven_floor`
+  (renamed from `the_shape_counts_step_runs_immediately_after_the_free_marks_step_in_the_phase_seven_floor`,
+  its own `#[validates]` repointed to the renamed claim) — reddens the
+  renamed claim the same way, its own assertion changed from "the step
+  immediately before `Step::ShapeCounts` is `Step::FreeMarks`" to "… is
+  `Step::MarkCounts`."
+
+Three existing, untouched tests needed a one-line addition, not a new claim:
+`phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once` and
+`a_gate_with_nothing_to_package_names_no_package_step` each assert the whole
+floor as one literal `Vec<Step>`, and `Step::MarkCounts` widens that literal
+in both places; `every_cargo_step_is_locked`'s own no-cargo loop hand-lists
+`Step::FreeMarks`, `Step::ShapeCounts`, `Step::ConformCounts` and the others,
+asserting `args_of(&step).is_empty()` for each, and `Step::MarkCounts` joins
+that loop the same way. None of the three tests' own claim changes.
+
+### Shape
+
+Every new function classified, and the two counts measured against `HEAD`:
+
+| Item | Verdict | Why |
+|---|---|---|
+| `mark_counts_step` | leaf | Straight-line composition — fetch, map, sort, build two line lists, join — ending in the same non-branching `is_empty().then_some(()).ok_or_else(…)` idiom `free_marks_refusal` already uses unflagged; no routing among kinds. |
+| `crate_mark_count_rises` | leaf | Straight-line composition with `?`, the same shape `crate_free_mark_rises`/`crate_shape_count_rises`/`crate_conform_count_rises` already carry, unflagged. |
+| `untraced_count_in_section` | leaf, one rule-V finding | Pure parse; flagged for its `&str` parameter, the same finding `free_count_in_section` already carries. |
+| `untyped_error_count_in_section` | leaf, one rule-V finding | Same shape, same pre-existing kind of finding. |
+| `Step::MarkCounts` | data | A new enum variant, no function of its own. |
+| `run_step`'s own match | unchanged verdict | Already rule-A, already a leaf under F2; its own bullet's text widens from "routing among 15 kinds" to "routing among 16," the same finding, not a new one. |
+| `args_of`'s own match, `gate_job::job_step`'s own match | unchanged | `Step::MarkCounts` joins an existing wildcard/delegating arm each already carries; measured, neither function's own row in `docs/intent/shape.md` changed at all. |
+
+Measured on the implementation this sketch was drawn from, `cargo run -q -p
+cargo-lid-rs -- shape`: the `phase` slice's own Findings row is 111 both
+before and after (`git show HEAD:cargo-lid-rs/docs/intent/shape.md` against
+the working copy); the workspace-wide `A` row moves 94 → 95 and `V` moves 92
+→ 94, wholly accounted for by the two new leaf-classified `A` findings
+(`join_mark_refusals` in a rejected design, `run_step`'s own count) plus the
+two new rule-V findings just above — folded, in the design actually chosen,
+into the `phase` slice's own unchanged row. `Step::ShapeCounts` therefore
+passes on this change's own gate.
+
+### Conformance
+
+Measured the same way, `cargo run -q -p cargo-lid-rs -- conform`: the `phase`
+slice's own Findings row is 32 both before and after
+(`git show HEAD:cargo-lid-rs/docs/intent/conformance.md` against the working
+copy), and the tool's own stderr, scanned for every actor this change adds,
+names none of them — every new function cites its own claim, so no S2-op
+finding was added. `Step::ConformCounts` therefore passes on this change's
+own gate too.
+
+### Mutants
+
+Measured with the gate's own step, `cargo lid-rs mutants`, not the raw
+`cargo mutants` binary. cargo-mutants' own scratch copy of this workspace
+has a red baseline for cargo-lid-rs: one unscoped run showed 130 failing
+tests there, while the same tree passes in place. Under `--baseline
+skip`, a red copy counts every mutant as caught, whatever its validators
+assert.
+
+On a committed throwaway branch off `13e2a11`, in its own worktree, with a
+freshly deleted-and-recreated private `TMPDIR`:
+`cargo test --lib -p cargo-lid-rs --locked` in that same `TMPDIR`, run first
+and confirmed green (918 passed, 0 failed) after regenerating
+`docs/intent/trace.md` in the spike so the new claims' own baseline carried
+no staleness; then
+`cargo run -q -p cargo-lid-rs --locked -- mutants --diff-base main` in
+that same worktree and `TMPDIR` — the gate's own check 12, which builds
+each mutant's own traced group from the registry and runs only that
+group's own validators, never the whole suite. Its output, in full:
+
+```text
+group 0 (Traced(["phase::gate_job::tests::the_jobs_runner_diverts_the_mutation_step_alone_to_the_keyed_paths"])): 1 caught, 0 unviable, 0 survived
+group 1 (Traced(["phase::tests::a_detached_head_names_no_slice", "phase::tests::a_given_slice_wins_over_the_branchs", "phase::tests::an_extra_step_runs_its_entry_as_a_program_at_the_workspace_root_through_no_shell", "phase::tests::an_extra_step_that_exits_non_zero_or_cannot_run_fails_the_gate_naming_the_entry", "phase::tests::phase_check_rejects_other_flags_by_name", "phase::tests::phase_check_requires_a_phase_number", "phase::tests::phase_check_takes_the_phase_and_an_optional_slice", "phase::tests::phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once", "phase::tests::the_conform_counts_step_runs_the_ratchet_over_every_library_members_conformance_document", "phase::tests::the_conform_step_runs_the_conformance_report_over_the_project", "phase::tests::the_forced_edits_step_takes_the_slice_and_calls_forced_edits_account_for", "phase::tests::the_free_marks_step_runs_the_ratchet_over_every_library_member", "phase::tests::the_mark_counts_step_runs_the_ratchet_over_every_library_members_trace_document", "phase::tests::the_min_inputs_setting_is_passed_to_step_regen_and_step_lib_tests", "phase::tests::the_missing_slice_failure_names_the_convention_and_no_phase", "phase::tests::the_red_step_needs_a_slice", "phase::tests::the_runtime_step_runs_the_runtime_report_over_the_project", "phase::tests::the_shape_counts_step_runs_the_ratchet_over_every_library_members_shape_document", "phase::tests::the_shape_step_runs_the_shape_report_over_the_project", "phase::tests::the_slice_comes_from_the_branch_name", "phase::tests::the_slice_is_the_given_one_or_the_branchs", "phase::tests::warnings_do_not_fail_phase_twos_check", "phase::tests::without_a_gate_commit_the_mutation_base_is_the_merge_base_with_main_and_with_one_the_gate_commit"])): 1 caught, 0 unviable, 0 survived
+group 2 (Traced(["phase::tests::a_gate_with_nothing_to_package_names_no_package_step", "phase::tests::phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once", "phase::tests::the_conform_counts_step_runs_immediately_after_the_shape_counts_step_in_the_phase_seven_floor", "phase::tests::the_conform_step_runs_immediately_before_the_runtime_step_in_the_phase_seven_floor", "phase::tests::the_extra_steps_follow_the_mutation_step_in_the_order_configured", "phase::tests::the_free_marks_step_runs_immediately_after_lib_tests_in_the_phase_seven_floor", "phase::tests::the_mark_counts_step_runs_immediately_after_the_free_marks_step_in_the_phase_seven_floor", "phase::tests::the_regen_step_runs_immediately_before_lib_tests_in_the_phase_seven_floor", "phase::tests::the_runtime_step_runs_immediately_before_the_regen_step_in_the_phase_seven_floor", "phase::tests::the_shape_counts_step_runs_immediately_after_the_mark_counts_step_in_the_phase_seven_floor", "phase::tests::the_shape_step_runs_immediately_before_the_conform_step_in_the_phase_seven_floor"])): 1 caught, 1 unviable, 0 survived
+group 3 (Traced(["phase::tests::a_missing_or_malformed_marks_line_refuses_naming_the_file_and_slice", "phase::tests::a_well_formed_marks_line_answers_its_slices_untraced_count"])): 2 caught, 0 unviable, 0 survived
+group 4 (Traced(["phase::tests::a_missing_or_malformed_marks_line_refuses_naming_the_file_and_slice", "phase::tests::a_well_formed_marks_line_answers_its_slices_untyped_error_count"])): 2 caught, 0 unviable, 0 survived
+group 5 (Traced(["phase::tests::every_cargo_step_is_locked", "phase::tests::phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once", "phase::tests::the_doc_step_documents_private_items"])): 3 caught, 0 unviable, 0 survived
+group 6 (Traced(["phase::tests::the_mark_counts_step_runs_the_ratchet_over_every_library_members_trace_document"])): 2 caught, 3 unviable, 0 survived
+```
+
+Sixteen mutants across the seven groups (their own found-counts: 1, 1, 2,
+2, 2, 3, 5), twelve caught, four unviable, zero survived. The four
+unviable are `crate_mark_count_rises`'s own `Ok((vec![Default::default()],
+vec![]))`-shaped replacements (group 6, three of the four combinations
+cargo-mutants proposes there — `FreeMarkRise` derives no `Default`, so none
+compiles) plus one more unviable mutant in group 2's own floor-adjacency
+group. Zero survived in any group.
+
+### Phase sequencing
+
+1. **Phase 2.** The five new claims and the one rename land in
+   `cargo-lid-rs/src/phase/spec.rs`, exactly as sketched above.
+2. **Phase 3. Layer-0 skeleton.**
+   - `Step` gains one variant, `MarkCounts`, its own doc comment mirroring
+     `FreeMarks`/`ShapeCounts`'s own shape; `ShapeCounts`'s own doc comment is
+     corrected in place, "immediately after `FreeMarks`" replaced with
+     "immediately after `MarkCounts`." Data, no claim of its own.
+   - `run_step`'s match gains `Step::MarkCounts => mark_counts_step(project)`
+     — the step function itself lands as a `todo!()` skeleton, not
+     `mark_counts_step`'s own arm being a `todo!()` directly, so its own
+     claim has a red validator to show at Phase 5 rather than one that
+     passes on arrival. `run_step`'s own `#[implements]` list gains
+     `TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument`
+     here.
+   - `args_of`'s no-cargo arm gains `Step::MarkCounts`, on the same list
+     `Step::FreeMarks`/`Step::ShapeCounts`/`Step::ConformCounts` already sit
+     on; its own doc comment's enumeration widens the same way theirs did.
+   - `gate_job::job_step`'s exhaustive match gains `Step::MarkCounts` on the
+     same delegating arm every other undiverted step already sits on. No
+     claim: mechanism only.
+   - `mark_counts_step(project: &Project) -> Result<(), String>`,
+     `crate_mark_count_rises(project: &Project, path: &Path) -> Result<(Vec<FreeMarkRise>, Vec<FreeMarkRise>), String>`,
+     `untraced_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, String>`
+     and
+     `untyped_error_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, String>`
+     land as `todo!()` skeletons naming their own parameters. `mark_counts_step`
+     and `crate_mark_count_rises` both cite
+     `TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument`;
+     the two extractors each cite their own well-formed claim and both share
+     `AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice`. None of the
+     four has a caller reaching further than `crate_mark_count_rises` itself
+     until Phase 6/7 replaces the `todo!()`s, mirroring
+     `crate_conform_count_rises`'s own precedent, measured there to raise no
+     `dead_code` warning despite the same gap.
+   - `gate()`'s own floor literal stays a `todo!()` through this phase —
+     the literal insertion is Phase 6's own work, following this document's
+     own standing precedent — so `TheMarkCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`
+     and the renamed `TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor`
+     each have a red validator to show at Phase 5 rather than one that
+     passes on arrival. `plan`'s and `gate`'s own `#[implements]` lists both
+     gain `TheMarkCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`
+     and repoint their existing citation of the old claim name to the
+     renamed `TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor`
+     here — neither list drops a citation, one is added and one is
+     repointed.
+   - Nothing on this phase's own path is reached by `phase-check 3`
+     (`cargo check --all-targets`, `cargo clippy --all-targets -- -D
+     warnings`): neither runs any code, so a `todo!()` body never executes
+     under either. Nothing here sits on the dump path either
+     (`registry_dump_for_tooling`/`LID_DUMP=1`, which `phase-check 5`'s own
+     red run also exercises): none of the four new functions is called from
+     that path, only from their own claims' own validators and, once Phase 6
+     replaces the `todo!()`s, from the gate itself.
+3. **No Phase 4.** Every function this change touches is either brand new
+   (the four functions above) or pure data (`Step`'s one variant, `gate`'s
+   floor literal) — nothing here has a second layer to descend into.
+4. **Phase 5. Failing-first tests.** The five new claims' own validators, and
+   the renamed claim's own test — renamed in place, not duplicated under a
+   new name, then repointed to cite the renamed claim — are red against the
+   `todo!()`s and the not-yet-widened `gate()` (Validators, above). The
+   three existing tests' own one-line widenings land here too (the two
+   floor-literal tests, and `every_cargo_step_is_locked`'s own no-cargo
+   loop), since none of the three cites a claim this change adds or
+   reworks and none can be part of `check_red`'s own tracked red set — the
+   identical treatment this document's own prior amendments already give
+   collateral edits of this shape.
+5. **Phase 6/7.** The Phase 7 seat's own turn: implements the four leaves'
+   real bodies (measured clean, Shape and Conformance, above, in both
+   `todo!()` and real-body form), replaces `run_step`'s `Step::MarkCounts`
+   arm's own `todo!()`, and inserts `Step::MarkCounts` into `gate()`'s floor
+   literal at its designed position, immediately after `Step::FreeMarks`.
+   Code doc comments this change makes false are corrected here, alongside
+   the source they sit on: `gate`'s own doc comment (naming the floor's
+   order, gaining "the mark-count ratchet immediately after that");
+   `run_step`'s own doc comment (naming which function runs which ratchet);
+   `args_of`'s own doc comment (its enumeration of the no-cargo set).
+   The hook runs the *installed* `cargo-lid-rs`, never the working tree
+   under skeleton — refresh it with `cargo install --path cargo-lid-rs
+   --locked` only after this slice lands, never between Phase 3 and Phase 6,
+   the same standing caution every prior amendment here already gives: a
+   skeleton reinstalled into the hook's own path is lethal to every other
+   phase this workspace runs meanwhile.
+
+### Landing obligations
+
+**`lid-rs-macros/src/lld.md`'s mark-vocabulary Deferred item 5** (currently
+naming this change as not yet landed) is closed: replace its own paragraph in
+full with the text below.
+
+```text
+5. The never-rising ratchet owner decision Q17 A's own condition requires on
+   per-slice mark counts is built: `Step::MarkCounts`
+   (`cargo-lid-rs/src/phase/mod.rs`/`spec.rs`), immediately after
+   `Step::FreeMarks` in the Phase 7 floor, reads the `Marks: ` line item 4's
+   rendering adds and refuses any per-slice rise in either the untraced or
+   the untyped-error count, exactly the shape `Step::FreeMarks` already
+   reads the `Claims: ` line by (`cargo-lid-rs/src/phase/lld.md`, "Amendment
+   2026-09-27 (mark counts)"). Owner decision Q13 A's own bound (item 1,
+   above) may now land.
+```
+
+**`lid-rs/src/trace/lld.md`'s own Deferred item 1** ("The never-rising
+ratchet over the mark counts") is closed: replace it in full with the text
+below.
+
+```text
+1. **The never-rising ratchet over the mark counts.** Built:
+   `cargo-lid-rs/src/phase/lld.md`, "Amendment 2026-09-27 (mark counts)."
+```
+
+**`README.md:585-593`** (§3.7, the mapping paragraph) names `Step::ShapeCounts`
+as running "after `Step::FreeMarks`," which is false the moment
+`Step::MarkCounts` is inserted between them, and its own neighboring sentence
+about the `#[lid(free)]` ratchet says nothing about the parallel mark-count
+one. Replace both sentences together, in full, re-based at landing:
+
+```text
+compares a committed `shape.md` to a fresh rendering; `Step::ShapeCounts`,
+after `Step::FreeMarks`, refuses any per-slice Findings-count rise against
+HEAD's copy (absent = 0), enforcing `warn` as a ramp.
+`[workspace.metadata.lid_rs.shape]` gained a `slices` sub-table narrowing or
+widening a level per slice against the workspace default — four slices,
+`graph`, `noun_assertion`, `registry`, and `vocab`, are already flipped to
+`deny`. `trace.md` still commits the `#[lid(free)]` ramp's counts as this
+section asks; `Step::FreeMarks` ratchets its per-slice `Claims: … free` line
+the same way. A warning is a ramp, not a resting state.
+```
+
+with:
+
+```text
+compares a committed `shape.md` to a fresh rendering; `Step::ShapeCounts`, after
+`Step::MarkCounts` (itself immediately after `Step::FreeMarks`), refuses any
+per-slice Findings-count rise against HEAD's copy (absent = 0), enforcing
+`warn` as a ramp.
+`[workspace.metadata.lid_rs.shape]` gained a `slices` sub-table narrowing or
+widening a level per slice against the workspace default — four slices,
+`graph`, `noun_assertion`, `registry`, and `vocab`, are already flipped to
+`deny`. `trace.md` still commits the `#[lid(free)]` ramp's counts as this
+section asks; `Step::FreeMarks` ratchets its per-slice `Claims: … free` line
+the same way, and `Step::MarkCounts` ratchets its per-slice `Marks: ` line the
+same way too, over the untraced and the untyped-error counts independently. A
+warning is a ramp, not a resting state.
+```
+
+**`README.md:2014-2017`** (§12, "Built and gating today") lists
+`Step::ShapeCounts`/`Step::ConformCounts` by name once each landed, but says
+nothing at all about a mark-count ratchet; once this change gates, that
+silence is a false statement by omission (tenet 1, "the spec follows reality
+it failed to predict," and §12's own stated role as a built/not-built
+ledger). Add one sentence beside the sibling ratchets, in their own wording,
+immediately after the existing `Step::ConformCounts` sentence and before the
+next one, ending in its own period. Replace in full:
+
+```text
+`graph`, `noun_assertion`, `registry`, `vocab` — flip to `deny`), checks 19–20 (`cargo lid-rs conform`
+runs as `Step::Conform` after `Step::Shape`, at `conformance.level` (`warn`), writing
+`docs/intent/conformance.md`; `Step::ConformCounts` refuses any per-slice rise. S1 matches
+implementers' return types against the verb's templates; S2 reads actor and subject. A
+```
+
+with:
+
+```text
+`graph`, `noun_assertion`, `registry`, `vocab` — flip to `deny`), checks 19–20 (`cargo lid-rs conform`
+runs as `Step::Conform` after `Step::Shape`, at `conformance.level` (`warn`), writing
+`docs/intent/conformance.md`; `Step::ConformCounts` refuses any per-slice rise.
+`Step::MarkCounts` refuses any per-slice rise in the untraced or the
+untyped-error mark count against `HEAD`'s `trace.md`, an absent count read as
+a seed. S1 matches implementers' return types against the verb's templates;
+S2 reads actor and subject. A
+```
+
+**`lid-rs/docs/intent/hld.md`** names no row for this ratchet by any wording
+this document could find (`ratchet`, `never-rising`, `ShapeCounts`,
+`ConformCounts`, `Findings-count` all absent from the file); no edit found
+to make there.
+
+**`lid-rs/src/registry/lld.md`'s Deferred item 3** defers the *rendering* of
+per-slice mark counts into `trace.md` — `trace`'s own change, already landed
+— not this ratchet; it names no claim of this change's own and is left
+untouched.
+
+### Deferred
+
+Unchanged from `lid-rs-macros/src/lld.md`'s own mark-vocabulary Deferred item
+4: deleting a mark once its own burn-down count reaches zero is owner
+decision Q17 A's own condition, not this change's — this change only ratchets
+the count already rendered; nothing here decides when a mark may be removed.
+
 ## References
 
 - README [§4.5](https://bradvoth.github.io/lid-rs/spec/gates.html) (the gate this tool runs at Phase 7), [§8](https://bradvoth.github.io/lid-rs/spec/flow.html) (the phases and who owns each), constraint 2 (no source parsing).
