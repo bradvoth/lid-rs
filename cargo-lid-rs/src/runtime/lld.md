@@ -1225,13 +1225,12 @@ out`.
 
 ## Deferred
 
-1. **Gate-step integration.** Wiring `cargo lid-rs runtime` into
-   `phase-check 7`'s floor, so an unreached cited flow node or a check-24
-   finding can eventually fail a phase. Cause: the floor's own list and its 600
-   s watchdog budget are `phase`'s to change, not this slice's. That step must
-   see zero self-findings once it lands, and it does: `run` carries no
-   citation of its own (Decisions, "`run`'s own exemption"), so it can never
-   appear in `cited_items`, and this command's own module can raise no
+1. **Gate-step integration.** Closed by `cargo-lid-rs/src/phase/lld.md`'s own
+   Amendment 2026-09-27 (runtime-step): `Step::Runtime` runs `report`
+   in-process, immediately after `Step::Conform` and immediately before
+   `Step::Regen`. That step sees zero self-findings, as predicted here: `run`
+   carries no citation of its own (Decisions, "`run`'s own exemption"), so it
+   can never appear in `cited_items`, and this command's own module raises no
    check-25 finding against itself.
 2. **A warn-to-deny ramp for `runtime`.** `shape`/`conform` each ramp from `warn`
    to `deny`; this command has neither (owner decision Q15 B — no caller reads
@@ -1262,23 +1261,13 @@ out`.
    root, not under any one worktree) is a change to how every test-spawning
    command in this crate works, not something this slice's own reader should
    own alone.
-6. **`runtime::document_path`'s own tolerance at a phase stop.**
-   `phase::policy::tolerated_document_paths` chains exactly three regenerated
-   documents — `trace_document_path`, `shape_report::document_path`,
-   `conformance::document_path` (measured directly against the spike's own
-   source) — and `runtime::document_path` joins none of them. Consequence,
-   named in full: until a later phase change adds it, running
-   `cargo lid-rs runtime` inside an in-progress checkout leaves every library
-   member's own changed `docs/intent/runtime.md` outside every phase's own
-   staged set, and the next phase stop's `outside_policy_clean` refuses over
-   it — the same refusal a stray, unstaged edit would cause, with no phase
-   agent's own path policy admitting a revert. Cause: the tolerance list
-   belongs to the same later `phase`-slice change Deferred 1 names for
-   gate-step integration, which owns `phase::policy` and `phase::integrity`
-   both; this slice's own reader neither owns nor widens that list. Until it
-   lands, `cargo lid-rs runtime` is run only against a checkout equal to
-   `main` (never mid-phase), and its output committed at once — exactly the
-   discipline the seed commit below already follows.
+6. **`runtime::document_path`'s own tolerance at a phase stop.** Closed by
+   `cargo-lid-rs/src/phase/lld.md`'s own Amendment 2026-09-27 (runtime-step):
+   `phase::policy::tolerated_document_paths` now chains
+   `runtime::document_path` beside the three documents it already chained.
+   Running `cargo lid-rs runtime` inside an in-progress checkout no longer
+   leaves a changed `docs/intent/runtime.md` outside every phase's own staged
+   set.
 
 ## Per-phase sequence
 
@@ -1319,16 +1308,15 @@ until Phase 7" precedent this workspace already set (`a86f3e7`) applies here
 — every one of these items is wired to a real caller once Phase 4's descent
 and Phase 6's leaf implementations land, and none is suppressed
 (`#[allow(dead_code)]` or otherwise) to quiet it early. It does not stop
-phase-check 3: `cargo-lid-rs/src/phase/mod.rs:1470` gives Phase 3 (and 4)'s
-own plan as `vec![Step::Check]` alone, and `mod.rs:1645` gives `Step::Check`'s
-own arguments as `["check", "--all-targets", "--locked"]` — no `-D warnings`.
-Clippy's own `-D warnings` (`mod.rs:1646`,
-`["clippy", "--all-targets", "--locked", "--", "-D", "warnings"]`) is a
-`Step::Clippy`, which appears only in `gate()`'s own Phase-7 floor
-(`mod.rs:1502-1513`), never in Phase 3 or 4's plan — so a warning, dead-code
-or otherwise, cannot stop a phase-check 3 run; only Phase 7, once every leaf
-is implemented and nothing is left dead, has to answer for it, and by then
-none of the 33 remains.
+phase-check 3: `plan`'s combined `Phase::Three`/`Phase::Four` arm gives their
+own plan as `vec![Step::Check]` alone, and `args_of`'s own `Step::Check` arm
+gives its own arguments as `["check", "--all-targets", "--locked"]` — no
+`-D warnings`. Clippy's own `-D warnings` (`args_of`'s own `Step::Clippy` arm,
+`["clippy", "--all-targets", "--locked", "--", "-D", "warnings"]`) belongs to a
+`Step::Clippy`, which `gate`'s own Phase-7 floor alone carries, never Phase 3
+or 4's plan — so a warning, dead-code or otherwise, cannot stop a phase-check 3
+run; only Phase 7, once every leaf is implemented and nothing is left dead, has
+to answer for it, and by then none of the 33 remains.
 
 Phase 4 descends
 breadth-first: configuration, then the collecting run and trace reading, then
