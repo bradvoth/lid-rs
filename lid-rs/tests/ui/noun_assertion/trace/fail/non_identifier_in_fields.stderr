@@ -1,0 +1,5 @@
+error: lid-rs: expected #[trace(redact)], #[trace(skip)] or #[trace(fields(a, b))]
+ --> tests/ui/noun_assertion/trace/fail/non_identifier_in_fields.rs:9:1
+  |
+9 | #[trace(fields(a, 1))]
+  | ^^^^^^^^^^^^^^^^^^^^^^

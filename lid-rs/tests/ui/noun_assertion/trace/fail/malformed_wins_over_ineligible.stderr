@@ -1,0 +1,5 @@
+error: lid-rs: expected #[trace(redact)], #[trace(skip)] or #[trace(fields(a, b))]
+  --> tests/ui/noun_assertion/trace/fail/malformed_wins_over_ineligible.rs:12:1
+   |
+12 | #[trace(fields())]
+   | ^^^^^^^^^^^^^^^^^^

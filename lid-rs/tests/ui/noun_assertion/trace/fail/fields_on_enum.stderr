@@ -1,0 +1,5 @@
+error: lid-rs: #[trace(fields(...))] applies to a struct with named fields; `Level` is not one
+ --> tests/ui/noun_assertion/trace/fail/fields_on_enum.rs:9:10
+  |
+9 | pub enum Level {
+  |          ^^^^^

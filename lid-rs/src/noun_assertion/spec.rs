@@ -2,19 +2,20 @@
 //! `derive(Traceable)`, and a claim's subject is held to being one. Derived
 //! from `lid-rs-macros/src/noun_assertion/lld.md`.
 //!
-//! The slice is two expansions, and its eight claims are cut between them. The
-//! first three are the derive: the three impls a noun needs, for a struct or an
-//! enum carrying no type or const parameter; a
-//! [`NOUN`](crate::vocab::Traceable::NOUN) that names the type; and a refusal
-//! for every other target. The last five are the subject assertion
+//! The slice is two expansions, and its nineteen claims are cut between them.
+//! Fourteen are the derive: the three impls a noun needs, `NOUN`'s own value,
+//! a refusal for every other target, and eleven about the one type-level
+//! attribute named `trace` it reads. Five are the subject assertion
 //! `derive(Spec)` emits, strict, with no ramp: a claim's subject is bound on
 //! [`Noun`](crate::vocab::Noun), a variant-shaped one through its owning enum;
 //! a claim with no subject, or with a `trait@` or `static@` one, carries no
 //! bound; and a subject whose target is not a Rust path fails to compile at the
 //! claim.
 //!
-//! **`derive(Traceable)`'s three claims, cut where the derive can be wrong
-//! independently.** The impls are one claim,
+//! **`derive(Traceable)`'s three original claims, cut where the derive can be
+//! wrong independently on any admitted target — eleven more, about the one
+//! type-level attribute named `trace` it reads, are this amendment's own
+//! (Where the claims are kept, below).** The impls are one claim,
 //! [`TheDeriveImplementsTraceableTheSealAndNoun`]: they are emitted together
 //! for whichever admitted target is given — a struct, an enum, a type whose
 //! only generic parameters are lifetimes — and nothing branches between those
@@ -70,8 +71,28 @@
 //! `lid-rs-macros`, which links into no binary and can cite nothing, so every
 //! claim's edges are hand-authored in one block beside the crate-root
 //! re-exports in `lid-rs/src/lib.rs`, the subject assertion's five beside
-//! `derive(Traceable)`'s three. Of `derive(Traceable)`'s claims, the refusal is
-//! kept by `noun_target` and the other two by `noun_impls`. Of the subject
+//! `derive(Traceable)`'s three original claims — this amendment's own eleven
+//! are kept as the next paragraph states. Of `derive(Traceable)`'s three
+//! original claims, the refusal is kept by `noun_target` and the other two
+//! by `noun_impls`. Of the trace policy's claims, `trace_record_override`
+//! keeps `NoTraceAttributeCarriesNoRecordOverride`;
+//! `refuse_field_or_variant_trace_attr` keeps
+//! `ATraceAttributeOnAFieldOrVariantFailsToCompile`; `the_one_trace_attr`
+//! keeps `ASecondTraceAttributeFailsToCompile`; `trace_policy` keeps
+//! `AMalformedTraceAttributeFailsToCompile`;
+//! `refuse_ineligible_fields_policy` keeps
+//! `AFieldsSelectionOnAnIneligibleTargetFailsToCompile`;
+//! `policy_record_override`, `fields_record_override`, `record_body` and
+//! `selected_field_write` together keep
+//! `TheSelectionRecordsAConstructorOfItsFields`; `policy_record_override`
+//! also keeps `ARedactedTypeRecordsTheLiteralTextRedacted` and
+//! `ASkippedTypeSetsRECORDEDToFalse`, beside `redact_record_override` and
+//! `skip_record_override`, which keep them too; `selected_field_write` also
+//! keeps `ASelectedFieldWhoseTypeIsNotRecordedIsOmitted` and
+//! `ASelectedFieldThatIsNotTraceableFailsToCompile`; `record_body` also
+//! keeps `AllSelectedFieldsOmittedRendersEmptyBraces`; and
+//! `derive_traceable` keeps `TheDeriveImplementsTraceableTheSealAndNoun`
+//! beside `noun_impls`. Of the subject
 //! assertion's, `subject_emission`, the dispatch, keeps all five, since it is
 //! what routes every claim to the leaf that decides it; `unbound` keeps
 //! [`AClaimWithNoSubjectCarriesNoBound`] and
@@ -79,7 +100,8 @@
 //! [`AVariantShapedSubjectCarriesItsOwningEnumsBound`],
 //! [`TheAssertedSubjectIsBoundOnNoun`] and
 //! [`AnAssertedTargetThatIsNotARustPathFailsToCompile`]. All five of those
-//! items are in `lid-rs-macros/src/noun_assertion/`. Every validation is a
+//! items — and this amendment's own, the paragraph above states — are in
+//! `lid-rs-macros/src/noun_assertion/`. Every validation is a
 //! trybuild fixture under `lid-rs/tests/ui/noun_assertion/`, each compiled as a
 //! package of its own, so a derive that panics fails a fixture rather than this
 //! crate's build. The subject assertion's fixtures are under
@@ -94,9 +116,7 @@
 //! [`TheAssertedSubjectIsBoundOnNoun`] — a bound on `Noun` that holds for every
 //! lifetime holds with none written, and a function is not a type — and each is
 //! demonstrated by a fixture under that claim's citation. The burn-down that gives the workspace's subjects a noun
-//! is a hand change, not behaviour of either expansion, and has none either. No
-//! claim states an attribute other than the two derives, because the design
-//! adds none.
+//! is a hand change, not behaviour of either expansion, and has none either.
 //!
 //! Every verb below is the base lexicon's (`carry`, `be`, `fail`); every claim
 //! is one sentence with one `shall` and one terminator, its actor a derive
@@ -168,3 +188,115 @@ pub struct TheAssertedSubjectIsBoundOnNoun;
 /// a claim's subject is a Rust path.
 #[derive(Spec)]
 pub struct AnAssertedTargetThatIsNotARustPathFailsToCompile;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and carries no attribute named
+/// `trace` anywhere on itself or a field or a variant, the derive's
+/// expansion shall carry no override of `Traceable::record` or of
+/// `RECORDED`.
+#[derive(Spec)]
+pub struct NoTraceAttributeCarriesNoRecordOverride;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and a field or an enum variant of
+/// it carries an attribute named `trace`, compilation shall fail with one
+/// error spanned on that field or variant.
+#[derive(Spec)]
+pub struct ATraceAttributeOnAFieldOrVariantFailsToCompile;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and no field or variant of it
+/// carries an attribute named `trace` and it carries a second attribute
+/// named `trace`, compilation shall fail with one error spanned on the
+/// second attribute.
+#[derive(Spec)]
+pub struct ASecondTraceAttributeFailsToCompile;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and no field or variant of it
+/// carries an attribute named `trace` and it carries exactly one attribute
+/// named `trace` that is none of the three accepted forms `#[trace(redact)]`
+/// or `#[trace(skip)]` or `#[trace(fields(a, b))]` naming one or more bare
+/// identifiers (each parenthesised list in any of the three may end with
+/// one trailing comma), compilation shall fail with one error spanned on
+/// the attribute, whose message names the three accepted forms.
+#[derive(Spec)]
+pub struct AMalformedTraceAttributeFailsToCompile;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and no field or variant of it
+/// carries an attribute named `trace` and it carries exactly one attribute
+/// named `trace` that is `#[trace(fields(a, b))]` (either parenthesised
+/// list may end with one trailing comma) naming one or more bare
+/// identifiers and the type is not a struct with named fields,
+/// compilation shall fail with one error spanned on the type's identifier,
+/// whose message names the type.
+#[derive(Spec)]
+pub struct AFieldsSelectionOnAnIneligibleTargetFailsToCompile;
+
+/// When a struct with named fields carrying no type or const parameter
+/// derives [`Traceable`](derive@crate::Traceable) and no field or variant of
+/// it carries an attribute named `trace` and its one attribute named `trace`
+/// is `#[trace(fields(a, b))]` (either parenthesised list may end with one
+/// trailing comma) naming at least one field whose type implements
+/// `Traceable` and whose type's own `RECORDED` is `true`, the derive's
+/// expansion shall carry an override of `Traceable::record` that writes,
+/// in the struct's own declaration order and nothing of a field the
+/// selection does not name, `{ ` before the first such field, `", "` between
+/// any two such fields, each as its name followed by `: ` followed by its
+/// own recorded text, and ` }` after the last.
+#[derive(Spec)]
+pub struct TheSelectionRecordsAConstructorOfItsFields;
+
+/// When a struct with named fields carrying no type or const parameter
+/// derives [`Traceable`](derive@crate::Traceable) and no field or variant of
+/// it carries an attribute named `trace` and its one attribute named `trace`
+/// is `#[trace(fields(a, b))]` (either parenthesised list may end with one
+/// trailing comma) naming a field whose type implements `Traceable` and
+/// whose type's own `RECORDED` is `false`, the constructor
+/// [`TheSelectionRecordsAConstructorOfItsFields`] describes shall carry no
+/// key and no value for that field.
+#[derive(Spec)]
+pub struct ASelectedFieldWhoseTypeIsNotRecordedIsOmitted;
+
+/// When a struct with named fields carrying no type or const parameter
+/// derives [`Traceable`](derive@crate::Traceable) and no field or variant of
+/// it carries an attribute named `trace` and its one attribute named `trace`
+/// is `#[trace(fields(a, b))]` (either parenthesised list may end with one
+/// trailing comma) naming only fields whose types' own `RECORDED` is
+/// `false`, the constructor
+/// [`TheSelectionRecordsAConstructorOfItsFields`] describes shall carry no
+/// field at all, written as the two braces alone, `{}`, with no space
+/// between them.
+#[derive(Spec)]
+pub struct AllSelectedFieldsOmittedRendersEmptyBraces;
+
+/// When a struct with named fields carrying no type or const parameter
+/// derives [`Traceable`](derive@crate::Traceable) and no field or variant of
+/// it carries an attribute named `trace` and its one attribute named `trace`
+/// is `#[trace(fields(a, b))]` (either parenthesised list may end with one
+/// trailing comma) naming a field whose type does not implement
+/// `Traceable`, compilation shall fail, one error
+/// spanned on that field's declared type and one on that field's
+/// identifier.
+#[derive(Spec)]
+pub struct ASelectedFieldThatIsNotTraceableFailsToCompile;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and no field or variant of it
+/// carries an attribute named `trace` and its one attribute named `trace` is
+/// `#[trace(redact)]` (its parenthesised list may end with one trailing
+/// comma), the derive's expansion shall carry an override of
+/// `Traceable::record` that writes the literal text `[redacted]` and
+/// nothing of the value.
+#[derive(Spec)]
+pub struct ARedactedTypeRecordsTheLiteralTextRedacted;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and no field or variant of it
+/// carries an attribute named `trace` and its one attribute named `trace` is
+/// `#[trace(skip)]` (its parenthesised list may end with one trailing
+/// comma), the derive's expansion shall carry an override setting
+/// `RECORDED` to `false`, and no override of `record`.
+#[derive(Spec)]
+pub struct ASkippedTypeSetsRECORDEDToFalse;

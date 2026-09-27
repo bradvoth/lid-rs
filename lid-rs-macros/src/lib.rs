@@ -42,7 +42,12 @@ pub fn derive_outcome(input: TokenStream) -> TokenStream {
 /// It applies to structs and enums with no type or const parameter — a
 /// lifetime parameter is admitted and carried through the impls — and any
 /// other target is a compile error at the type's identifier.
-#[proc_macro_derive(Traceable)]
+///
+/// `#[trace(...)]` admits one attribute named `trace` on the type itself,
+/// exactly one of `#[trace(redact)]`, `#[trace(skip)]` or
+/// `#[trace(fields(a, b))]` naming one or more fields; on a field or a
+/// variant, or more than one, or any other shape, it is a compile error.
+#[proc_macro_derive(Traceable, attributes(trace))]
 pub fn derive_traceable(input: TokenStream) -> TokenStream {
     noun_assertion::derive_traceable(input.into())
         .unwrap_or_else(syn::Error::into_compile_error)

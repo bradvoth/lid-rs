@@ -1,0 +1,5 @@
+error: lid-rs: expected #[trace(redact)], #[trace(skip)] or #[trace(fields(a, b))]
+ --> tests/ui/noun_assertion/trace/fail/name_value_trace.rs:8:1
+  |
+8 | #[trace = 1]
+  | ^^^^^^^^^^^^

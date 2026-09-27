@@ -3,16 +3,16 @@
 //! companion. Both are written in `lid-rs-macros/src/noun_assertion/`; nothing
 //! here has runtime behaviour.
 //!
-//! The claims' validations are three trybuild harnesses in this module's test
+//! The claims' validations are four trybuild harnesses in this module's test
 //! module, over the fixtures under `tests/ui/noun_assertion/`.
 
 pub mod spec;
 
 #[cfg(test)]
 mod tests {
-    //! Three trybuild harnesses: two for `derive(Traceable)`, one per kind of
-    //! evidence the derive leaves, and a third for the subject assertion
-    //! `derive(Spec)`'s expansion carries.
+    //! Four trybuild harnesses: three for `derive(Traceable)` — its refusal,
+    //! its emission, and its trace policies — and a fourth for the subject
+    //! assertion `derive(Spec)`'s expansion carries.
     //!
     //! `lid-rs-macros` links into no binary and has no test of its own, and a
     //! derive applied to a type in this module would expand inside this crate's
@@ -22,11 +22,14 @@ mod tests {
     //! Every validation is therefore a fixture under `tests/ui/noun_assertion/`,
     //! which trybuild compiles as a package of its own.
     //!
-    //! Two harnesses for `derive(Traceable)` and not one: the refusal and the
-    //! emission are independent outcomes of the derive, and one harness over
-    //! both directories would report a regression in either as the same
-    //! failure. Check 14 is a naming rule, so the emission's harness cites both
-    //! claims its one fixture demonstrates and is named for the first.
+    //! Three harnesses for `derive(Traceable)` and not one: the refusal, the
+    //! emission, and the trace policies are independent outcomes of the
+    //! derive, and one harness over any two or more of their own directories
+    //! would report a regression in any as the same failure. Check 14 is a
+    //! naming rule, so the emission's harness cites both claims its one
+    //! fixture demonstrates and is named for the first, and the
+    //! trace-policies harness cites all eleven of its own claims and is named
+    //! for `spec::TheSelectionRecordsAConstructorOfItsFields`.
     //!
     //! One harness for the subject assertion, over
     //! `tests/ui/noun_assertion/subject/`, citing all five of its claims and
@@ -45,6 +48,11 @@ mod tests {
     //! a type that derives nothing, a single-segment and a multi-segment
     //! unmarked link to a function, and, in a file of its own, a bracketed
     //! prose link whose text is not a Rust path.
+    //!
+    //! `NoTraceAttributeCarriesNoRecordOverride` is an absence, and
+    //! `default.rs` passes from Phase 3 onward because no `todo!()` is
+    //! reachable without an attribute named `trace`, so that claim can be red
+    //! only through a harness it shares with the fail fixtures.
 
     use super::spec;
     use lid_rs::validates;
@@ -87,6 +95,40 @@ mod tests {
     fn the_derive_implements_traceable_the_seal_and_noun() {
         let t = trybuild::TestCases::new();
         t.pass("tests/ui/noun_assertion/pass/parts.rs");
+    }
+
+    /// The trace policy: no override for a type with no attribute named
+    /// `trace` anywhere; a refusal for a field, a variant, a second attribute,
+    /// a malformed attribute, or a `fields(...)` selection on an ineligible
+    /// target; and, for a well-formed `#[trace(redact)]`, `#[trace(skip)]` or
+    /// `#[trace(fields(a, b))]`, the override each names — over the seven
+    /// pass and twenty-three fail fixtures under
+    /// `tests/ui/noun_assertion/trace/{pass,fail}/`.
+    ///
+    /// One harness over both globs, not two: `NoTraceAttributeCarriesNoRecordOverride`
+    /// is an absence, and `default.rs` passes from Phase 3 onward because no
+    /// `todo!()` is reachable without an attribute named `trace`, so that
+    /// claim can be red only through a harness it shares with the fail
+    /// fixtures. Trybuild still reports each fixture's own outcome.
+    #[test]
+    #[validates(
+        spec::NoTraceAttributeCarriesNoRecordOverride,
+        spec::ATraceAttributeOnAFieldOrVariantFailsToCompile,
+        spec::ASecondTraceAttributeFailsToCompile,
+        spec::AMalformedTraceAttributeFailsToCompile,
+        spec::AFieldsSelectionOnAnIneligibleTargetFailsToCompile,
+        spec::TheSelectionRecordsAConstructorOfItsFields,
+        spec::ASelectedFieldWhoseTypeIsNotRecordedIsOmitted,
+        spec::AllSelectedFieldsOmittedRendersEmptyBraces,
+        spec::ASelectedFieldThatIsNotTraceableFailsToCompile,
+        spec::ARedactedTypeRecordsTheLiteralTextRedacted,
+        spec::ASkippedTypeSetsRECORDEDToFalse,
+        spec::TheDeriveImplementsTraceableTheSealAndNoun,
+    )]
+    fn the_selection_records_a_constructor_of_its_fields() {
+        let t = trybuild::TestCases::new();
+        t.pass("tests/ui/noun_assertion/trace/pass/*.rs");
+        t.compile_fail("tests/ui/noun_assertion/trace/fail/*.rs");
     }
 
     /// The subject assertion `derive(Spec)`'s expansion carries: nothing for a

@@ -1,0 +1,5 @@
+error: lid-rs: expected #[trace(redact)], #[trace(skip)] or #[trace(fields(a, b))]
+ --> tests/ui/noun_assertion/trace/fail/duplicate_entries.rs:8:1
+  |
+8 | #[trace(redact, redact)]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^

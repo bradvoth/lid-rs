@@ -134,9 +134,12 @@ no further human act to start once this document is approved.
 
 **What it is not.** It does not read a claim, a link, or a target — that is
 step (c)'s. It does not decide which workspace types get the derive — that
-is step (b)'s. It adds no attribute besides the derive itself: no ramp, no
-`#[lid(...)]`-shaped opt-out, because nothing here is enforced yet for an
-opt-out to excuse.
+is step (b)'s. This step's own target check and impls read no attribute of
+their own besides the derive itself: no ramp, no `#[lid(...)]`-shaped
+opt-out, because nothing here is enforced yet for an opt-out to excuse. A
+real attribute, `#[trace(...)]`, is read elsewhere in the same derive's
+expansion ("Amendment 2026-09-26 (trace policies)," below), never by this
+step's own two functions.
 
 ### A struct or an enum, no type or const parameter, or a refusal naming the type
 
@@ -422,9 +425,14 @@ land.
 
 ### Deferred
 
-1. `#[trace(redact)]`, `#[trace(skip)]` and README §6.5's field selection.
-   Cause: they describe what a **span** records, and there are no spans until
-   slice 20 (delivered; the policy attributes themselves are not).
+1. `#[trace(redact)]`, `#[trace(skip)]` and README §6.5's field selection, all
+   type-level (Q14 = A). Closes once "Amendment 2026-09-26 (trace
+   policies)," below, gates through its own Phase 7 — not yet, while this
+   text is still Phase 1. The recording surface they build on —
+   `Traceable::record`, `RECORDED`, and the public `recorded` reader — is
+   already real, no longer future work: `lid-rs/src/vocab/lld.md`'s own
+   "Amendment 2026-09-26 (recording)" landed it (`cc19e45`), and the policy
+   attributes are this amendment's own subject.
 2. The seventeen LLDs' prose vocabulary links, and which slices gain a
    vocabulary file. Cause: a rewrite from zero, per slice as each is next
    touched. Held on `vocab`'s own Deferred 2 (`lid-rs/src/vocab/lld.md`).
@@ -613,7 +621,16 @@ above); everything else is private, so rule B — which reads a slice's public
 surface, and reads `lib.rs` as the crate-root slice's own — cannot fire on
 them regardless of their verdict. The module's `deny` level
 (`Cargo.toml:54-60`) is why every row is classified rather than left
-implicit.
+implicit. "Amendment 2026-09-26 (trace policies)," below, supersedes this
+table's own `derive_traceable` row and this section's own `noun_impls`
+signature: `derive_traceable` gains a third call reading the trace policy,
+and `noun_impls` gains a second parameter, both once that amendment's own
+Phase 3 lands; its own "Shape classification of the new items" carries the
+current row and signature. That same amendment's own Facts also supersede
+this section's own text (above, "The two-arm tuple match") and Decisions
+row 365, below, both of which say `syn::Data` is `#[non_exhaustive]`:
+measured directly, it carries no such attribute, and a match naming all
+three of its variants with no wildcard arm at all compiles.
 
 | Item | Role | F1–F6 | A / B / V |
 |---|---|---|---|
@@ -1677,3 +1694,1563 @@ matching this document's own existing Shape section's reasoning for
    workspace could now drop theirs is a question about their own sites, a
    Tenet-1 check for whichever change next re-measures them, not this one's
    to open.
+
+## Amendment 2026-09-26 (trace policies)
+
+The trace policies `derive(Traceable)` reads off a struct or an enum, depending
+on the vocab recording change (`lid-rs/src/vocab/lld.md`, "Amendment
+2026-09-26 (recording)"; landed, `cc19e45`, both on `main` and on this
+amendment's own branch). Owner decision Q14 = A: every policy is **type-level**,
+written once on the derived type itself, never on a field. A derived type
+with no `#[trace(...)]` attribute records its name only; `#[trace(redact)]`
+overrides its own `record` to the literal text `[redacted]`; `#[trace(skip)]`
+sets its own `RECORDED` to `false`; `#[trace(fields(a, b))]`, on a struct with
+named fields, overrides `record` to a constructor of those fields, each
+rendered through its own `record`, a field whose type's own `RECORDED` is
+`false` left out. Q18 = A is the recording surface this amendment reads from,
+the vocab recording change's own: `Traceable::record`, `Traceable::RECORDED`
+and the public `recorded` reader, all real code in `lid-rs/src/vocab/mod.rs`.
+Q13 = A — bind every parameter at a traced boundary — is the parameter-recording
+change's own bound on `#[implements]`, out of scope here (Not in this change,
+below).
+
+All three policies are type-level, per Q14 = A's own text — "Fields by
+selection... on the type." README §3.6's own example,
+`#[trace(redact)] pub struct Secret(zeroize::Zeroizing<String>);`, is a
+type-level marker on a tuple newtype. Decisions, below, records the
+field-level alternative considered and why it is rejected.
+
+A malformed attribute is judged as a whole, never entry by entry: exactly
+three shapes are well-formed, and everything else is one refusal naming
+them (Design, below). How finely a malformed attribute is diagnosed is
+independent of Q14 = A's own three policies and of Q18 = A's own recording
+surface — both stand as stated above, unaffected by it.
+
+### Facts, verified 2026-09-26
+
+Measured in a throwaway spike worktree off this branch, against the real,
+Phase-7-quality bodies this amendment's Design describes.
+
+| Question | Answer, measured |
+|---|---|
+| How many `derive(Traceable)` sites exist today, and where | 76, unchanged from the vocab recording change's own count. `grep -rn '^\s*#\[derive(.*Traceable' --include="*.rs" .`, excluding `target/`: `lid-rs` 54, `cargo-lid-rs` 18, `lid-rs-pipeline` 2, `lid-rs-shape` 2 |
+| Is a `todo!()` reachable from any of them | Yes, for eight functions: `is_trace_attr`, `any_trace_attr`, `field_or_variant_trace_span`, `struct_field_trace_span`, `enum_variant_trace_span`, `field_trace_span`, `variant_trace_span`, and `trace_record_override` itself — each measured directly, one at a time: replacing its own body with `let _ = (params…); todo!("<function name>")` and running `cargo check -q --workspace --all-targets`. Every one panics, `error: proc-macro derive panicked ... not yet implemented: <function name>`, at existing sites in `lid-rs` |
+| Is `union_has_no_trace_span` reachable | No. Measured the same way: `cargo check -q --workspace --all-targets` exits `0`. A union is never an admitted `derive(Traceable)` target (`noun_target` refuses it before `trace_record_override` ever runs), so this arm of `field_or_variant_trace_span`'s own dispatch is unreached by any of the 76 sites; kept `todo!()`'d like every other leaf past the gate |
+| Is a `todo!()` past the gate reachable | No. Measured the same way, one function at a time, on twenty-seven of the thirty-one other new functions the design block's own "todo!()'d until Phase 6" section lists: `cargo check -q --workspace --all-targets` exits `0` for each, with only the ordinary Phase-3-shaped `dead_code` warnings on unreferenced callees. The other four — `is_paren_fields_list`, `is_redact`, `is_skip` and `is_paren_delimited` — are each called only from inside an already-measured-unreachable caller's own match guard or scrutinee (`entry_policy`'s own guard, and `bare_word_policy`'s own scrutinee and `paren_delimited`'s own guard), so each one's own unreachability follows from that fact rather than needing a second swap of its own body. None of the 76 existing sites carries an attribute named `trace`, so `trace_record_override`'s own guard returns before any of them is ever called |
+| Does this design need pin-then-swap | No: the gate the derive already reads — whether an attribute named `trace` appears anywhere on the item — is real from Phase 3, and nothing past it is reached by any of the 76 sites, since none carries the attribute |
+| Does any existing `.stderr` fixture change | No. `git status --short lid-rs/tests/ui/` lists only the new files this amendment adds; every existing pinned fixture is untouched |
+| Does `noun_assertion`'s Shape row rise | No. `cargo run -q -p cargo-lid-rs -- shape` over the full implementation exits `0` with no `noun_assertion` finding printed; `noun_assertion`'s own row stays `deny`, `0` (Shape classification, below). `no_recognized_policy` and `no_paren_list`, named leaves rather than a bare `None` written inline in more than one arm (the same reasoning `union_has_no_trace_span` already carries), are what keep `entry_policy`'s, `bare_word_policy`'s and `paren_delimited`'s own dispatch classified flow. `bare_word_policy`'s own match scrutinee and `paren_delimited`'s own match guard would each classify `flow` for no genuine reason if `path.is_ident("redact")` and `path.is_ident("skip")` were written inline in the tuple, or `matches!(list.delimiter, MacroDelimiter::Paren(_))` inline in the guard: a tuple's own elements and an arm's own guard are neither one walked for calls to check against F3, so `lid_rs_shape::classify` would have nothing there to fail either dispatcher on. Naming `is_redact`, `is_skip`, and `is_paren_delimited` as leaves instead (Design, above) is what keeps both dispatchers flow for a real reason, and each new leaf classifies `leaf` on its own (Shape classification, below); `noun_assertion` stays `deny`, `0` throughout |
+| Does `noun_assertion`'s conformance count rise | No, in the sense the ratchet checks. `cargo run -q -p cargo-lid-rs -- conform` adds eleven `S2-op` informational lines, one per new claim, each reading `the actor crate::Traceable cannot be joined against any in-crate implementer` — the same shape the existing eight claims already carry, since every actor here is a derive, never an in-crate implementer. The row's own ratchet count, at `warn`, stays `0` |
+| Does the real implementation pass clippy | Yes. `cargo clippy -q --all-targets -- -D warnings` exits `0`. `entry_policy` and `paren_delimited` each name every variant of `syn::Meta` (`Meta::List(_)`, `Meta::Path(_) \| Meta::NameValue(_)`) rather than a wildcard, and `field_or_variant_trace_span` names all three variants of `syn::Data`, `Data::Union(_)` included — required by `wildcard_enum_match_arm`, denied workspace-wide, since `syn::Data` carries no `#[non_exhaustive]` (measured directly: naming all three variants with no wildcard arm at all compiles) — superseding base lines 190-191 and Decisions row 365, above |
+| Does any pair of claims admit a shared input | Three qualifications, each pair's promises holding together on the shared input rather than merely both being satisfiable: (`TheSelectionRecordsAConstructorOfItsFields`, `ASelectedFieldThatIsNotTraceableFailsToCompile`) — a selection with a recorded field beside a non-`Traceable` one; (`ASelectedFieldWhoseTypeIsNotRecordedIsOmitted`, `ASelectedFieldThatIsNotTraceableFailsToCompile`) — a selection with a skip-marked field beside a non-`Traceable` one; (`AllSelectedFieldsOmittedRendersEmptyBraces`, `ASelectedFieldWhoseTypeIsNotRecordedIsOmitted`) — every input the first admits meets the second's trigger too. Every other pair is disjoint (Disjointness, above the Claims) |
+| Does `RECORDED` forward through `vocab`'s generic impls | Yes, since `fbdbd91`: `grep -n 'const RECORDED: bool = [A-Z]' lid-rs/src/vocab/mod.rs` lists thirteen overrides, one per `Traceable` impl with a type parameter, each the conjunction of its parameters' own. A plain `const RECORDED` grep finds 15 lines, the trait default and the test type `Skipped` included |
+
+### Design
+
+**The grammar.** At most one attribute named `trace` on the type itself,
+parenthesized, carrying exactly one entry at the outer level: the bare word
+`redact`, the bare word `skip`, or a parenthesized list named `fields`
+holding one or more bare identifiers, `fields(a, b, ...)`, in any order —
+the constructor renders them in the struct's own declaration order, not the
+selection's own writing order (`declaration_order.rs`, Validation below). A
+trailing comma is admitted at either level, `#[trace(redact,)]` and
+`fields(a,)` alike: `the_one_entry` and `trace_field_names` both parse
+through `Punctuated::parse_terminated`, which `syn` itself defines to accept
+one (`skip.rs`, Validation below, pins `#[trace(skip,)]`):
+
+```rust,ignore
+#[derive(Traceable)]
+pub struct Username { name: String, email: String }         // no attribute: records its name
+
+#[derive(Traceable)]
+#[trace(redact)]
+pub struct Secret(zeroize::Zeroizing<String>);               // any target kind: [redacted]
+
+#[derive(Traceable)]
+#[trace(skip)]
+pub struct Internal(u64);                                     // any target kind: RECORDED = false
+
+#[derive(Traceable)]
+#[trace(fields(name, age))]
+pub struct Account { name: String, age: u32 }                 // named-field struct only
+```
+
+No attribute named `trace` anywhere on the type carries no override at all:
+`NoTraceAttributeCarriesNoRecordOverride`, the arm every one of the 76
+existing sites takes today, unchanged.
+
+**`redact` and `skip` apply to any target `derive(Traceable)` admits** — a
+named-field struct, a tuple struct, a unit struct, or an enum — because
+neither reads a field at all: `redact` overrides the whole `record` to one
+literal line, and `skip` overrides no method, only the `RECORDED` const.
+`fields(...)` is narrower: it builds a constructor from the target's own
+named fields, so a target with none — an enum, a tuple struct, a unit
+struct — is refused (`AFieldsSelectionOnAnIneligibleTargetFailsToCompile`).
+
+`fields(...)`'s own constructor carries no noun — README §6.4's own
+`creds = { username: "brad", secret: [redacted] }` names the value by the
+*caller's* field name, not by `Credentials`'s own `NOUN`, so the braces
+alone are what `record` writes: `{ ` before the first written field, `", "`
+between fields, ` }` after the last, or `{}` alone where nothing is
+written. A selected field whose type's own `RECORDED` is `false` is left
+out, key included, because that fact is knowable only to the compiler after
+macro expansion, never to `syn`'s tokens at this derive's own expansion
+time — the guard is emitted as *code*,
+`if <FieldTy as Traceable>::RECORDED { ... }`, not decided while emitting
+it. A `wrote: bool` flag local to the generated `record`, not a field's own
+position, decides the separator,
+because a field's own survival is exactly the fact under runtime doubt.
+`selected_field_write` emits this guard through two separate
+`quote_spanned!` calls, one per pinned span: the `RECORDED` reference,
+`` quote_spanned! { ty.span() => <#ty as ::lid_rs::Traceable>::RECORDED } ``,
+spanned on the field's own declared type — the first `E0277`
+(`ASelectedFieldThatIsNotTraceableFailsToCompile`) points here; and the
+`record` call, `` quote_spanned! { name.span() => ::lid_rs::Traceable::record(&self.#name, f) } ``,
+spanned on the field's own identifier — the second `E0277` points here. The
+separator is plain `quote!`, not spanned:
+`if wrote { write!(f, ", ")?; } else { write!(f, " ")?; }`, read off the
+local `wrote` before this field's own name and text are written, and
+`wrote = true` set after — `" "` for the first written field's own leading
+space inside the opening brace, `", "`
+between any two.
+`selected_field_write` is asked once per declared field and keeps it only
+if `names` contains its identifier, so an unmatched name is never
+consulted; `fields(typo)` alone renders `{}` (Deferred 1, below; Not in
+this change, below).
+The guard reads `<FieldTy as Traceable>::RECORDED`, so it omits every
+selected field whose type is not recorded: a type marked `#[trace(skip)]`
+itself, and any type carrying such a type as a type parameter at any depth —
+`&Internal`, `Box<Internal>`, `Vec<Internal>`, `Option<&Internal>`,
+`(u8, Internal)` — because every `Traceable` impl in `vocab` with a type
+parameter forwards `RECORDED` as the conjunction of its parameters' own
+(`lid-rs/src/vocab/lld.md`, "Amendment 2026-09-26 (recorded forwarding)",
+landed `fbdbd91`). The derive emits the one guard and decides none of this.
+
+**The bound is enforced at the call site, not read from `syn`'s tokens.**
+Each selected field's own text goes through a fully-qualified call,
+`` ::lid_rs::Traceable::record(&self.#name, f) ``, and its own
+`RECORDED` through `` <#ty as ::lid_rs::Traceable>::RECORDED `` —
+both require the field's declared type to implement `Traceable`, a
+fact only the compiler has after macro expansion. A selected field whose
+type is not `Traceable` fails with `E0277` at the `RECORDED` reference,
+spanned on the field's own declared type, and again at the `record` call,
+spanned on the field's own identifier — two compiler errors from the one
+unmet bound, not a message this derive writes
+(`ASelectedFieldThatIsNotTraceableFailsToCompile`).
+
+**A malformed attribute is judged as a whole, never entry by entry.** Every
+other refusal decides one narrow fact — a field or variant carries the
+attribute; the type carries a second one; a well-formed `fields(...)` names
+an ineligible target — but a *malformed* attribute is not diagnosed by which
+of its own parts is wrong. `trace_policy` matches the attribute's own tokens
+against the three well-formed shapes exactly and returns one refusal for
+everything else, spanned on the attribute, naming the three accepted forms:
+`lid-rs: expected #[trace(redact)], #[trace(skip)] or #[trace(fields(a, b))]`.
+This is one claim with one message, not a claim per malformed shape: the
+span still points at the offending attribute, and the three accepted forms
+fit on the one line the message already is (Decisions, below).
+
+Every shape below is malformed, all refused identically: a bare `#[trace]`;
+`#[trace = ".."]`; `#[trace()]`; an unknown word (`#[trace(bogus)]`),
+`fields` itself used bare among them (`#[trace(fields)]`, no parenthesized
+list at all); a list naming an unrecognized shape (`#[trace(redact(x))]`,
+`#[trace(skip = 1)]`); two or more entries at the outer level, duplicates
+included (`#[trace(redact, redact)]`, `#[trace(redact, fields(a))]`); a
+non-identifier inside `fields(...)` (`#[trace(fields(a = 1))]`), one
+well-formed name beside it no exception (`#[trace(fields(a, 1))]`); an
+empty `fields()`; and a non-parenthesis delimiter at either level
+(`#[trace[redact]]`, `#[trace(fields[a])]`). A `syn` parse failure inside
+the attribute's own list — `#[trace(1)]`, which `syn`'s own expression
+grammar cannot parse as a `Meta` at all — maps to this same one refusal:
+`the_one_entry` and `trace_field_names` each discard `syn`'s own parse
+error through `.ok()`, never propagate it through `?`, so there is no
+second, unclaimed failure path whether `syn`'s own grammar rejects a shape
+or this derive's own code does.
+
+**The refusal order, stated once, four steps** (Validation's fixtures below
+observe each; Decisions, below, records the rejected per-entry
+alternative):
+
+| Order | What is refused | Claim | Spanned on |
+|---|---|---|---|
+| 1 | A field or an enum variant carries an attribute named `trace` | `ATraceAttributeOnAFieldOrVariantFailsToCompile` | The field or variant |
+| 2 | The type carries a second attribute named `trace` | `ASecondTraceAttributeFailsToCompile` | The second attribute |
+| 3 | The type's one attribute named `trace` is none of the three accepted forms `#[trace(redact)]` or `#[trace(skip)]` or `#[trace(fields(a, b))]` naming one or more bare identifiers (each parenthesised list in any of the three may end with one trailing comma) | `AMalformedTraceAttributeFailsToCompile` | The attribute |
+| 4 | The one attribute is `#[trace(fields(a, b))]` (either parenthesised list may end with one trailing comma) and the type is not a struct with named fields | `AFieldsSelectionOnAnIneligibleTargetFailsToCompile` | The type's own identifier |
+
+Field or variant, first: the gate itself widens to notice an attribute
+named `trace` anywhere on the item, and `refuse_field_or_variant_trace_attr`
+asks about a field or a variant before anything about the type's own
+attribute is read at all. Second, whether the type carries more than one
+such attribute — `the_one_trace_attr` refuses a second before either of
+them is ever read for shape. Third, whether the one remaining attribute is
+one of the three well-formed shapes at all — `trace_policy`. Fourth and
+last, once the attribute is exactly the well-formed `fields(...)` form,
+whether the target actually has named fields to build a constructor from —
+`refuse_ineligible_fields_policy`. Every step excludes every earlier one by
+construction: a claim ordered later is reached only once every earlier
+step's own condition has already failed to apply.
+
+### Disjointness
+
+Eleven claims, C(11, 2) = 55 pairs. Checked by the refusal order above (a
+claim ordered later already excludes every earlier one by construction, so
+no ordered pair admits the same input) and, for the six claims after order
+4 that all read the same well-formed `#[trace(fields(a, b))]`
+attribute, by what each one's trigger says about a different fact.
+
+- "Its one attribute is `#[trace(...)]`" (one of the three accepted forms,
+  each parenthesised list of which may end with one trailing comma) is the
+  phrase every one of the seven claims from order 4 onward carries — order
+  4's own refusal, `AFieldsSelectionOnAnIneligibleTargetFailsToCompile`,
+  plus the six positive claims after it — and it is doing two jobs at
+  once: "its one attribute" already excludes a second attribute (order 2),
+  and naming one of the three accepted forms already excludes a malformed
+  one (order 3), for all seven. No separate exclusion clause is needed
+  beyond this phrase.
+- `ARedactedTypeRecordsTheLiteralTextRedacted` and
+  `ASkippedTypeSetsRECORDEDToFalse` are mutually exclusive by the grammar
+  itself: the one attribute is `#[trace(redact)]` for one claim and
+  `#[trace(skip)]` for the other (either's parenthesised list may end with
+  one trailing comma), and an attribute carrying one well-formed shape does
+  not also carry a different one.
+- `AFieldsSelectionOnAnIneligibleTargetFailsToCompile` (order 4, the type is
+  *not* a struct with named fields) and the four fields-selection claims
+  below (a struct with named fields) are disjoint by the same fact, read
+  oppositely.
+
+**The four claims about a selected field's own state are not four disjoint
+shapes of one input** — this is the qualification the Facts table's own
+last row promises. `TheSelectionRecordsAConstructorOfItsFields` (at least
+one selected field's type has `RECORDED` true) and
+`ASelectedFieldWhoseTypeIsNotRecordedIsOmitted` (some selected field's type
+has `RECORDED` false) can both be true of the same struct at once: a
+selection with a mix of recorded and skip-marked fields satisfies both, one
+about the whole constructor and the other about one field of it —
+`skipped_field_omitted.rs` is exactly this fixture, and its own harness
+citation lists both claims for it. `AllSelectedFieldsOmittedRendersEmptyBraces`
+is disjoint from `TheSelectionRecordsAConstructorOfItsFields` on the same
+input a mix could satisfy both on: the first needs every selected field's
+type to have `RECORDED` false, the second at least one to have it true, and
+no field is both. `AllSelectedFieldsOmittedRendersEmptyBraces` holds
+jointly with `ASelectedFieldWhoseTypeIsNotRecordedIsOmitted`, though: every
+input the first admits — every selected field's type has `RECORDED`
+false — meets the second's trigger too, since "every" entails "some" for
+any selection with at least one field. `ASelectedFieldThatIsNotTraceableFailsToCompile`
+holds jointly with both `TheSelectionRecordsAConstructorOfItsFields` and
+`ASelectedFieldWhoseTypeIsNotRecordedIsOmitted`, not disjointly as an
+earlier reading of this passage claimed: `TheSelectionRecordsAConstructorOfItsFields`
+promises the expansion's own tokens, not that they compile, so a selection
+naming a non-`Traceable` field beside a recorded or skip-marked one meets
+both triggers at once — `fields(a, b)` with `a: String, b: NotTraceable`
+is exactly this input. The expansion still carries the constructor
+override, and compilation still fails at the unmet bound.
+`ASelectedFieldThatIsNotTraceableFailsToCompile` stays disjoint from
+`AllSelectedFieldsOmittedRendersEmptyBraces` alone: that claim's own
+trigger presupposes every selected field already meets the `Traceable`
+bound (`RECORDED` is defined only through the trait), which a
+non-`Traceable` field never does.
+
+`NoTraceAttributeCarriesNoRecordOverride` is disjoint from all ten others by
+definition — it is the arm every other claim's own trigger excludes
+("carries no attribute named `trace` anywhere").
+
+### Claims
+
+Eleven, cut where the derive can be wrong independently — five fewer than a
+per-entry design would need, because a malformed attribute is one claim
+regardless of which of its own parts is wrong (Design, above). Every
+trigger carries "no type or const parameter" (`noun_target` refuses that
+target before this derive's own logic ever runs) and uses "or," never a raw
+comma, joining any list of alternatives — a claim's clause is the words up
+to the first comma outside backticks (`lid_rs_macros::claim::pattern`,
+`TheClauseIsTheWordsUpToTheFirstCommaOutsideBackticks`), and a comma-joined
+list inside the clause would truncate it early. The eleven claims:
+
+```rust,ignore
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and carries no attribute named
+/// `trace` anywhere on itself or a field or a variant, the derive's
+/// expansion shall carry no override of `Traceable::record` or of
+/// `RECORDED`.
+#[derive(Spec)]
+pub struct NoTraceAttributeCarriesNoRecordOverride;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and a field or an enum variant of
+/// it carries an attribute named `trace`, compilation shall fail with one
+/// error spanned on that field or variant.
+#[derive(Spec)]
+pub struct ATraceAttributeOnAFieldOrVariantFailsToCompile;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and no field or variant of it
+/// carries an attribute named `trace` and it carries a second attribute
+/// named `trace`, compilation shall fail with one error spanned on the
+/// second attribute.
+#[derive(Spec)]
+pub struct ASecondTraceAttributeFailsToCompile;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and no field or variant of it
+/// carries an attribute named `trace` and it carries exactly one attribute
+/// named `trace` that is none of the three accepted forms `#[trace(redact)]`
+/// or `#[trace(skip)]` or `#[trace(fields(a, b))]` naming one or more bare
+/// identifiers (each parenthesised list in any of the three may end with
+/// one trailing comma), compilation shall fail with one error spanned on
+/// the attribute, whose message names the three accepted forms.
+#[derive(Spec)]
+pub struct AMalformedTraceAttributeFailsToCompile;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and no field or variant of it
+/// carries an attribute named `trace` and it carries exactly one attribute
+/// named `trace` that is `#[trace(fields(a, b))]` (either parenthesised
+/// list may end with one trailing comma) naming one or more bare
+/// identifiers and the type is not a struct with named fields,
+/// compilation shall fail with one error spanned on the type's identifier,
+/// whose message names the type.
+#[derive(Spec)]
+pub struct AFieldsSelectionOnAnIneligibleTargetFailsToCompile;
+
+/// When a struct with named fields carrying no type or const parameter
+/// derives [`Traceable`](derive@crate::Traceable) and no field or variant of
+/// it carries an attribute named `trace` and its one attribute named `trace`
+/// is `#[trace(fields(a, b))]` (either parenthesised list may end with one
+/// trailing comma) naming at least one field whose type implements
+/// `Traceable` and whose type's own `RECORDED` is `true`, the derive's
+/// expansion shall carry an override of `Traceable::record` that writes,
+/// in the struct's own declaration order and nothing of a field the
+/// selection does not name, `{ ` before the first such field, `", "` between
+/// any two such fields, each as its name followed by `: ` followed by its
+/// own recorded text, and ` }` after the last.
+#[derive(Spec)]
+pub struct TheSelectionRecordsAConstructorOfItsFields;
+
+/// When a struct with named fields carrying no type or const parameter
+/// derives [`Traceable`](derive@crate::Traceable) and no field or variant of
+/// it carries an attribute named `trace` and its one attribute named `trace`
+/// is `#[trace(fields(a, b))]` (either parenthesised list may end with one
+/// trailing comma) naming a field whose type implements `Traceable` and
+/// whose type's own `RECORDED` is `false`, the constructor
+/// [`TheSelectionRecordsAConstructorOfItsFields`] describes shall carry no
+/// key and no value for that field.
+#[derive(Spec)]
+pub struct ASelectedFieldWhoseTypeIsNotRecordedIsOmitted;
+
+/// When a struct with named fields carrying no type or const parameter
+/// derives [`Traceable`](derive@crate::Traceable) and no field or variant of
+/// it carries an attribute named `trace` and its one attribute named `trace`
+/// is `#[trace(fields(a, b))]` (either parenthesised list may end with one
+/// trailing comma) naming only fields whose types' own `RECORDED` is
+/// `false`, the constructor
+/// [`TheSelectionRecordsAConstructorOfItsFields`] describes shall carry no
+/// field at all, written as the two braces alone, `{}`, with no space
+/// between them.
+#[derive(Spec)]
+pub struct AllSelectedFieldsOmittedRendersEmptyBraces;
+
+/// When a struct with named fields carrying no type or const parameter
+/// derives [`Traceable`](derive@crate::Traceable) and no field or variant of
+/// it carries an attribute named `trace` and its one attribute named `trace`
+/// is `#[trace(fields(a, b))]` (either parenthesised list may end with one
+/// trailing comma) naming a field whose type does not implement
+/// `Traceable`, compilation shall fail, one error
+/// spanned on that field's declared type and one on that field's
+/// identifier.
+#[derive(Spec)]
+pub struct ASelectedFieldThatIsNotTraceableFailsToCompile;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and no field or variant of it
+/// carries an attribute named `trace` and its one attribute named `trace` is
+/// `#[trace(redact)]` (its parenthesised list may end with one trailing
+/// comma), the derive's expansion shall carry an override of
+/// `Traceable::record` that writes the literal text `[redacted]` and
+/// nothing of the value.
+#[derive(Spec)]
+pub struct ARedactedTypeRecordsTheLiteralTextRedacted;
+
+/// When a struct or an enum carrying no type or const parameter derives
+/// [`Traceable`](derive@crate::Traceable) and no field or variant of it
+/// carries an attribute named `trace` and its one attribute named `trace` is
+/// `#[trace(skip)]` (its parenthesised list may end with one trailing
+/// comma), the derive's expansion shall carry an override setting
+/// `RECORDED` to `false`, and no override of `record`.
+#[derive(Spec)]
+pub struct ASkippedTypeSetsRECORDEDToFalse;
+```
+
+**Kept by**, once Phase 3 lands: sixteen `noun_edge!` invocations across
+the eleven claims, plus one more for the base claim
+`TheDeriveImplementsTraceableTheSealAndNoun` — seventeen lines in total —
+landing beside the base step's own three and the subjects amendment's own
+ten in `lid-rs/src/lib.rs`'s existing block. `trace_record_override` keeps
+`NoTraceAttributeCarriesNoRecordOverride` (its own guard);
+`refuse_field_or_variant_trace_attr` keeps
+`ATraceAttributeOnAFieldOrVariantFailsToCompile`; `the_one_trace_attr` keeps
+`ASecondTraceAttributeFailsToCompile`; `trace_policy` keeps
+`AMalformedTraceAttributeFailsToCompile`, the leaf Design names for exactly
+this refusal; `refuse_ineligible_fields_policy` keeps
+`AFieldsSelectionOnAnIneligibleTargetFailsToCompile`. Following the
+`subject_emission` precedent (base document above, "Kept by"), the
+dispatcher that routes to a claim's own leaf keeps that claim too, beside
+the leaf itself: `policy_record_override` keeps
+`ARedactedTypeRecordsTheLiteralTextRedacted`, `ASkippedTypeSetsRECORDEDToFalse`,
+and `TheSelectionRecordsAConstructorOfItsFields` — its own `Redact`, `Skip`
+and `Fields` arms in order — beside `redact_record_override` and
+`skip_record_override`, which keep the first two respectively; and
+`derive_traceable` keeps `TheDeriveImplementsTraceableTheSealAndNoun`
+beside `noun_impls` (base document above), since `derive_traceable`'s own
+`Err` arm is what decides that the three impls still land, refusal or not
+(Decisions, below, "adopt option (b)"). `derive_traceable`'s own two arms
+are themselves claimed, not merely routed: the `Ok` arm, by whichever
+policy claim its own `record` override answers to
+(`ARedactedTypeRecordsTheLiteralTextRedacted`,
+`ASkippedTypeSetsRECORDEDToFalse`,
+`TheSelectionRecordsAConstructorOfItsFields` and its own field claims —
+`ASelectedFieldWhoseTypeIsNotRecordedIsOmitted`,
+`AllSelectedFieldsOmittedRendersEmptyBraces` — or
+`NoTraceAttributeCarriesNoRecordOverride` for an empty override); the `Err` arm, by
+`TheDeriveImplementsTraceableTheSealAndNoun` together with the four
+refusal claims `trace_record_override`'s own call chain can return
+(`ATraceAttributeOnAFieldOrVariantFailsToCompile`,
+`ASecondTraceAttributeFailsToCompile`,
+`AMalformedTraceAttributeFailsToCompile`,
+`AFieldsSelectionOnAnIneligibleTargetFailsToCompile`).
+`TheSelectionRecordsAConstructorOfItsFields`
+has three keepers below `policy_record_override` too:
+`fields_record_override` (its own composition) and, since the constructor's
+own frame — `{ `, `", "`, ` }` — is `record_body`'s and every selected
+field's own text is `selected_field_write`'s, both of those keep it as
+well. `selected_field_write` also keeps
+`ASelectedFieldWhoseTypeIsNotRecordedIsOmitted` and
+`ASelectedFieldThatIsNotTraceableFailsToCompile` — the runtime guard and
+the compile-time bound both live in the tokens this one function emits;
+`record_body` also keeps `AllSelectedFieldsOmittedRendersEmptyBraces` (its
+own closing-brace arm). These seventeen lines land inside Phase 3's own
+commit, the same "never later" rule the base step's own three and the
+subjects amendment's own ten are held to (What lands by hand, above; the
+subjects amendment's own "Kept by," above) — `src/lib.rs` is admitted at
+Phases 3 and 4 in the companion seat's own row
+(`cargo-lid-rs/src/phase/policy.rs:602`) and in neither Phase 5 nor 7.
+
+Every clause carries exactly one link, `` [`Traceable`](derive@crate::Traceable) ``,
+placed first — a second mention of `Traceable` or `RECORDED` inside the same
+clause is written in plain backticks, never linked, because a claim's
+subject is the first *unmarked* link in its clause: a stray second link
+there binds on `Noun` by the subject assertion and fails,
+`expected a type, found a trait`, `E0782`, since the unmarked second link
+resolves to the trait `Traceable` itself, not a type. Unlinking it, not
+marking it `trait@`, matches
+`lid-rs/src/vocab/spec.rs`'s own established convention ("every trigger
+names a Rust item by intra-doc link, placed first in its clause").
+
+All eleven verified together, in the spike: pasted into a copy of
+`lid-rs/src/noun_assertion/spec.rs` beside the existing eight,
+`cargo check -q -p lid-rs --all-targets` exits `0`; the registry dump
+(`LID_DUMP=1 cargo test -q -p lid-rs --lib intent_graph::registry_dump_for_tooling -- --nocapture`)
+shows every one resolving `actor=crate::Traceable`, empty subject, the same
+shape the existing eight already carry.
+
+### The design block
+
+Exact text for every item real from Phase 3 (the Facts table's own eight,
+plus the type declaration below); a signature and a body or a call list for
+every other new item — every leaf's own body is
+`let _ = (params…); todo!("<function name>")` until Phase 6, so every
+parameter stays named rather than unused, and is written out here because
+Design has already settled what each one does. Every private function,
+private type, and private type's own variant also carries a `///` doc
+comment once real — clippy's own `missing_docs_in_private_items`
+(`Cargo.toml:42`), denied under `-D warnings`. A function's is omitted
+below for brevity, the same convention "Amendment 2026-09-25 (subjects)"'s
+own design block already follows; `TracePolicy`'s and its three variants'
+are given below, since it needs no skeleton at all (Facts, below) and so
+carries only its one, final form:
+
+```rust,ignore
+// ---- Real from Phase 3 -----------------------------------------------------
+
+pub(crate) fn derive_traceable(input: TokenStream) -> syn::Result<TokenStream> {
+    let item: DeriveInput = syn::parse2(input)?;
+    noun_target(&item)?;
+    let impls = match trace_record_override(&item) {
+        Ok(record) => noun_impls(&item, record),
+        Err(error) => {
+            let mut impls = noun_impls(&item, TokenStream::new());
+            impls.extend(error.to_compile_error());
+            impls
+        }
+    };
+    Ok(impls)
+}
+
+/// The one type-level attribute named `trace`, in the one of its three
+/// well-formed shapes it named.
+enum TracePolicy {
+    /// `#[trace(redact)]`.
+    Redact,
+    /// `#[trace(skip)]`.
+    Skip,
+    /// `#[trace(fields(a, b))]`, the named fields it selects.
+    Fields(Vec<syn::Ident>),
+}
+
+fn is_trace_attr(attr: &syn::Attribute) -> bool {
+    attr.path().is_ident("trace")
+}
+
+fn any_trace_attr(item: &DeriveInput) -> bool {
+    item.attrs.iter().any(is_trace_attr) || field_or_variant_trace_span(&item.data).is_some()
+}
+
+fn field_or_variant_trace_span(data: &Data) -> Option<Span> {
+    match data {
+        Data::Struct(s) => struct_field_trace_span(s),
+        Data::Enum(e) => enum_variant_trace_span(e),
+        Data::Union(_) => union_has_no_trace_span(),
+    }
+}
+
+fn struct_field_trace_span(s: &syn::DataStruct) -> Option<Span> {
+    s.fields.iter().find_map(field_trace_span)
+}
+
+fn enum_variant_trace_span(e: &syn::DataEnum) -> Option<Span> {
+    e.variants.iter().find_map(variant_trace_span)
+}
+
+fn field_trace_span(field: &Field) -> Option<Span> {
+    field.attrs.iter().any(is_trace_attr).then(|| field.span())
+}
+
+fn variant_trace_span(variant: &Variant) -> Option<Span> {
+    if variant.attrs.iter().any(is_trace_attr) {
+        return Some(variant.span());
+    }
+    variant.fields.iter().find_map(field_trace_span)
+}
+
+fn trace_record_override(item: &DeriveInput) -> syn::Result<TokenStream> {
+    if !any_trace_attr(item) {
+        return Ok(TokenStream::new());
+    }
+    refuse_field_or_variant_trace_attr(item)?;
+    let policy = type_level_policy(item)?;
+    Ok(policy_record_override(item, &policy))
+}
+
+// ---- todo!()'d until Phase 6 ------------------------------------------------
+
+fn union_has_no_trace_span() -> Option<Span> { todo!("union_has_no_trace_span") }
+
+fn refuse_field_or_variant_trace_attr(item: &DeriveInput) -> syn::Result<()> {
+    let _ = (item,);
+    todo!("refuse_field_or_variant_trace_attr")
+}
+// Calls field_or_variant_trace_span; on Some(span), a refusal naming the
+// rule, spanned on it; on None, Ok(()).
+
+fn type_level_policy(item: &DeriveInput) -> syn::Result<TracePolicy> {
+    let _ = (item,);
+    todo!("type_level_policy")
+}
+// the_one_trace_attr(item)?, then trace_policy(attr)?, then
+// refuse_ineligible_fields_policy(item, &policy)?, then Ok(policy).
+
+fn the_one_trace_attr(item: &DeriveInput) -> syn::Result<&syn::Attribute> {
+    let _ = (item,);
+    todo!("the_one_trace_attr")
+}
+// A filter over item.attrs matching is_trace_attr; the first via .expect(...)
+// — any_trace_attr and refuse_field_or_variant_trace_attr together already
+// guarantee one exists on the type itself; a second, if any, refused through
+// second_trace_attribute(second) before the first is ever returned.
+
+fn second_trace_attribute(second: &syn::Attribute) -> syn::Error {
+    let _ = (second,);
+    todo!("second_trace_attribute")
+}
+
+fn trace_policy(attr: &syn::Attribute) -> syn::Result<TracePolicy> {
+    let _ = (attr,);
+    todo!("trace_policy")
+}
+// A two-arm match on well_formed_policy(attr): Some(policy) => Ok(policy);
+// None => Err(malformed_trace_attribute(attr)). Never propagates a syn parse
+// failure through `?` — every one already folds into well_formed_policy's
+// own None.
+
+fn malformed_trace_attribute(attr: &syn::Attribute) -> syn::Error {
+    let _ = (attr,);
+    todo!("malformed_trace_attribute")
+}
+// One error spanned on attr, this exact message, used nowhere else in a
+// different wording:
+//   lid-rs: expected #[trace(redact)], #[trace(skip)] or #[trace(fields(a, b))]
+
+fn well_formed_policy(attr: &syn::Attribute) -> Option<TracePolicy> {
+    let _ = (attr,);
+    todo!("well_formed_policy")
+}
+// paren_delimited(&attr.meta)?, then the_one_entry(list)?, then
+// entry_policy(entry).
+
+fn paren_delimited(meta: &syn::Meta) -> Option<&syn::MetaList> {
+    let _ = (meta,);
+    todo!("paren_delimited")
+}
+// A Meta::List whose own is_paren_delimited(list) is true: Some(list). A
+// Meta::List it is false for, delimited by brackets or braces, a bare
+// Meta::Path, or a Meta::NameValue: no_paren_list().
+
+fn is_paren_delimited(list: &syn::MetaList) -> bool {
+    let _ = (list,);
+    todo!("is_paren_delimited")
+}
+// Whether list's own delimiter is MacroDelimiter::Paren, named rather than
+// an inline matches!, so paren_delimited's own guard reads from a call F3
+// can see — the same reasoning is_paren_fields_list already carries for its
+// own delimiter check, and reused there directly (Facts, above).
+
+fn no_paren_list<'a>() -> Option<&'a syn::MetaList> { todo!("no_paren_list") }
+
+fn the_one_entry(list: &syn::MetaList) -> Option<syn::Meta> {
+    let _ = (list,);
+    todo!("the_one_entry")
+}
+// list's own inner tokens, parsed as a comma-separated
+// Punctuated<Meta, Token![,]>, via .parse_args_with(...).ok(); None for a
+// parse failure, an empty list, or more than one entry; the one entry
+// otherwise.
+
+fn entry_policy(entry: syn::Meta) -> Option<TracePolicy> {
+    let _ = (entry,);
+    todo!("entry_policy")
+}
+// Meta::Path(path): bare_word_policy(&path). Meta::List(list) where
+// is_paren_fields_list(&list): fields_policy(&list). Any other Meta::List,
+// or a Meta::NameValue: no_recognized_policy().
+
+fn is_paren_fields_list(list: &syn::MetaList) -> bool {
+    let _ = (list,);
+    todo!("is_paren_fields_list")
+}
+// list.path.is_ident("fields") && is_paren_delimited(list) — false for a
+// bracket or brace delimiter (`fields[a]`, `fields{a}`), which
+// entry_policy's own guard then routes to no_recognized_policy(), the same
+// malformed refusal a bracket-delimited outer attribute already reaches
+// through paren_delimited.
+
+fn bare_word_policy(path: &syn::Path) -> Option<TracePolicy> {
+    let _ = (path,);
+    todo!("bare_word_policy")
+}
+// is_redact(path): Some(Redact). is_skip(path): Some(Skip). Neither:
+// no_recognized_policy().
+
+fn is_redact(path: &syn::Path) -> bool {
+    let _ = (path,);
+    todo!("is_redact")
+}
+// path.is_ident("redact"), named rather than inlined in the match scrutinee
+// tuple below, for the same reason as is_paren_delimited: a literal
+// argument to is_ident, buried inside a tuple expression, is invisible to
+// F3 — this leaf is what a mutant of the real decision must go
+// through.
+
+fn is_skip(path: &syn::Path) -> bool {
+    let _ = (path,);
+    todo!("is_skip")
+}
+// path.is_ident("skip"), the same reasoning as is_redact.
+
+fn no_recognized_policy() -> Option<TracePolicy> { todo!("no_recognized_policy") }
+
+fn fields_policy(list: &syn::MetaList) -> Option<TracePolicy> {
+    let _ = (list,);
+    todo!("fields_policy")
+}
+// trace_field_names(list)?, then Some(Fields(names)) if names is non-empty,
+// else None.
+
+fn trace_field_names(list: &syn::MetaList) -> Option<Vec<syn::Ident>> {
+    let _ = (list,);
+    todo!("trace_field_names")
+}
+// list's own inner tokens, parsed as a comma-separated
+// Punctuated<Expr, Token![,]>, each through one_field_name, collected into
+// one Option<Vec<_>>.
+
+fn one_field_name(expr: &syn::Expr) -> Option<syn::Ident> {
+    let _ = (expr,);
+    todo!("one_field_name")
+}
+// Expr::Path with a single-segment path: Some(that ident). Anything else,
+// Expr::Assign (`a = 1`) included: None.
+
+fn refuse_ineligible_fields_policy(item: &DeriveInput, policy: &TracePolicy) -> syn::Result<()> {
+    let _ = (item, policy);
+    todo!("refuse_ineligible_fields_policy")
+}
+// Fields(_) where the type is not a named-field struct:
+// Err(trace_target_refusal(item)). Anything else: Ok(()).
+
+fn is_named_struct(item: &DeriveInput) -> bool {
+    let _ = (item,);
+    todo!("is_named_struct")
+}
+
+fn trace_target_refusal(item: &DeriveInput) -> syn::Error {
+    let _ = (item,);
+    todo!("trace_target_refusal")
+}
+// One error spanned on item.ident, this exact message, `{}` the target's own
+// identifier, used nowhere else in a different wording:
+//   lid-rs: #[trace(fields(...))] applies to a struct with named fields; `{}` is not one
+
+fn policy_record_override(item: &DeriveInput, policy: &TracePolicy) -> TokenStream {
+    let _ = (item, policy);
+    todo!("policy_record_override")
+}
+// Redact: redact_record_override(). Skip: skip_record_override().
+// Fields(names): fields_record_override(item, names).
+
+fn redact_record_override() -> TokenStream { todo!("redact_record_override") }
+fn skip_record_override() -> TokenStream { todo!("skip_record_override") }
+
+fn fields_record_override(item: &DeriveInput, names: &[syn::Ident]) -> TokenStream {
+    let _ = (item, names);
+    todo!("fields_record_override")
+}
+// named_struct_fields(item), then record_body(fields, names), spliced into
+// a `record` fn. Infallible: refuse_ineligible_fields_policy already
+// refused every ineligible target before this runs.
+
+fn named_struct_fields(item: &DeriveInput) -> &Punctuated<Field, Token![,]> {
+    let _ = (item,);
+    todo!("named_struct_fields")
+}
+// Data::Struct with Fields::Named: the named fields, via two let-else
+// .expect()-shaped panics naming the precondition
+// refuse_ineligible_fields_policy already established — never reached by
+// any admitted policy.
+
+fn record_body(fields: &Punctuated<Field, Token![,]>, names: &[syn::Ident]) -> TokenStream {
+    let _ = (fields, names);
+    todo!("record_body")
+}
+// One selected_field_write per field, filtered to Some, spliced between
+// the opening brace, a `wrote: bool` local, and the trailing-space-if-wrote
+// closing brace.
+
+fn selected_field_write(field: &Field, names: &[syn::Ident]) -> Option<TokenStream> {
+    let _ = (field, names);
+    todo!("selected_field_write")
+}
+// Not one of names: None. Selected: a runtime `if <Ty as Traceable>::RECORDED`
+// block writing the separator, the name, and the recorded call, setting
+// wrote = true.
+```
+
+`derive_traceable`'s own body changes with this amendment, to the exact text
+the design block above now gives: its one decision becomes a `match` on
+`trace_record_override(&item)`'s own `Result`, the `Ok` arm
+`noun_impls(&item, record)`, the `Err` arm's own three statements
+(`noun_impls(&item, TokenStream::new())`, `impls.extend(error.to_compile_error())`,
+tail `impls`) — still the three impls, plus the refusal beside them, never
+instead of them (Decisions, below, "adopt option (b)"). This keeps the
+landed claim `TheDeriveImplementsTraceableTheSealAndNoun` true exactly as
+worded: every admitted target still gets all three impls, whether or not
+its trace attribute was refused. The `Ok` arm is claimed by whichever
+policy claim its own `record` override answers to
+(`ARedactedTypeRecordsTheLiteralTextRedacted`,
+`ASkippedTypeSetsRECORDEDToFalse`,
+`TheSelectionRecordsAConstructorOfItsFields` and its own field claims, or
+`NoTraceAttributeCarriesNoRecordOverride` for an empty override); the `Err`
+arm is claimed by `TheDeriveImplementsTraceableTheSealAndNoun` (the three
+impls, still emitted) together with whichever refusal claim named the
+error (`ATraceAttributeOnAFieldOrVariantFailsToCompile`,
+`ASecondTraceAttributeFailsToCompile`,
+`AMalformedTraceAttributeFailsToCompile`, or
+`AFieldsSelectionOnAnIneligibleTargetFailsToCompile`).
+
+This supersedes base Decisions row 366, "Both `derive_traceable` and the
+crate's `#[proc_macro_derive(Traceable)]` entry are written to verifiably
+classify as flow," for `derive_traceable` alone: measured with
+`lid_rs_shape::classify` in the spike, it now classifies as a leaf (Shape
+classification, below). The crate's own `#[proc_macro_derive(Traceable)]`
+entry in `lid-rs-macros/src/lib.rs` — the thin wrapper that calls into
+`noun_assertion::derive_traceable` — is untouched by this amendment and
+stays flow exactly as base row 366 describes.
+
+`refuse_field_or_variant_trace_attr`'s own `Err` arm against
+`the_one_trace_attr`'s own `.expect(...)`: both are true at once, not in
+conflict. `the_one_trace_attr` panics only if called with zero attributes
+named `trace` on the type — a precondition `trace_record_override`'s own
+gate (`any_trace_attr`) and `refuse_field_or_variant_trace_attr`'s own
+refusal together already guarantee holds by the time `type_level_policy`
+calls it, never re-checked inside the function itself. The `.expect(...)`
+message states exactly that precondition, so a reader of the leaf alone
+does not have to re-derive it from the caller. `named_struct_fields`'s own
+two panics are the same shape, for the same reason, one call further down.
+
+`noun_impls`'s own signature gains a second parameter, `#record` spliced
+inside the `impl Traceable` block the base document's own version emits:
+
+```rust,ignore
+fn noun_impls(item: &DeriveInput, record: TokenStream) -> TokenStream {
+    let ident = &item.ident;
+    let (impl_generics, ty_generics, where_clause) = item.generics.split_for_impl();
+    quote! {
+        impl #impl_generics ::lid_rs::Traceable for #ident #ty_generics #where_clause {
+            const NOUN: &'static str = stringify!(#ident);
+            #record
+        }
+        impl #impl_generics ::lid_rs::__private::Declared for #ident #ty_generics #where_clause {}
+        impl #impl_generics ::lid_rs::Noun for #ident #ty_generics #where_clause {}
+    }
+}
+```
+
+— superseding the base Shape section's own `noun_impls` signature and the
+base document's own `derive_traceable` row (base Shape, above, around the
+derive's own Facts and Behaviour), both written for step (a) alone, before
+this amendment existed.
+
+`is_paren_fields_list` needs no claim of its own: it is the mechanism
+realizing one of `AMalformedTraceAttributeFailsToCompile`'s own already-named
+malformed shapes, a bracket or brace delimiter on the inner list
+(`#[trace(fields[a])]`, Design above) — the same relationship
+`paren_delimited` already has to the outer attribute's own delimiter, one
+layer further in.
+
+### Validation
+
+A fourth trybuild directory beside `noun_assertion`'s existing three,
+`lid-rs/tests/ui/noun_assertion/trace/{pass,fail}/`, and one `#[test]`
+citing all eleven claims, plus the base claim
+`TheDeriveImplementsTraceableTheSealAndNoun` (option (b)'s own observer,
+below):
+
+```rust,ignore
+#[test]
+#[validates(
+    spec::NoTraceAttributeCarriesNoRecordOverride,
+    spec::ATraceAttributeOnAFieldOrVariantFailsToCompile,
+    spec::ASecondTraceAttributeFailsToCompile,
+    spec::AMalformedTraceAttributeFailsToCompile,
+    spec::AFieldsSelectionOnAnIneligibleTargetFailsToCompile,
+    spec::TheSelectionRecordsAConstructorOfItsFields,
+    spec::ASelectedFieldWhoseTypeIsNotRecordedIsOmitted,
+    spec::AllSelectedFieldsOmittedRendersEmptyBraces,
+    spec::ASelectedFieldThatIsNotTraceableFailsToCompile,
+    spec::ARedactedTypeRecordsTheLiteralTextRedacted,
+    spec::ASkippedTypeSetsRECORDEDToFalse,
+    spec::TheDeriveImplementsTraceableTheSealAndNoun,
+)]
+fn the_selection_records_a_constructor_of_its_fields() {
+    let t = trybuild::TestCases::new();
+    t.pass("tests/ui/noun_assertion/trace/pass/*.rs");
+    t.compile_fail("tests/ui/noun_assertion/trace/fail/*.rs");
+}
+```
+
+One harness over both globs, for the reason the module gives its third
+harness: `NoTraceAttributeCarriesNoRecordOverride` is an absence, and
+`default.rs` passes from Phase 3 onward because no `todo!()` is reachable
+without an attribute named `trace`, so that claim can be red only through a
+harness it shares with the fail fixtures. Trybuild still reports each
+fixture's own outcome.
+
+Seven pass fixtures, one per positive fact, each asserting the exact
+recorded text — never a substring or a non-empty check, since check 12's
+own mutant for every one of these bodies is a whole-body replacement that
+prints nothing, which a non-empty check would not catch:
+
+| Fixture | Asserts |
+|---|---|
+| `default.rs` | No attribute: `recorded` equals the type's own name, and `RECORDED` is `true` |
+| `redact.rs` | `#[trace(redact)]` on a tuple struct (README §3.6's own shape) and on an enum, each asserted in `main`: `[redacted]` for both, since the claim and Design cover any target `derive(Traceable)` admits |
+| `skip.rs` | `#[trace(skip,)]`, a trailing comma at the outer level, on a tuple struct and on an enum, each asserted in `main`: `RECORDED` is `false` for both, `recorded` still equals each type's own name |
+| `fields.rs` | `#[trace(fields(name, age,))]`, a trailing comma inside `fields(...)`, on a struct declaring a third field, `note`, that the selection does not name: `{ name: "brad", age: 40 }`, `note` carrying no key and no value at all |
+| `declaration_order.rs` | The selection names `name` before `age`; the struct declares `age` before `name`; the render follows the struct |
+| `skipped_field_omitted.rs` | The first and last selected fields' types are `#[trace(skip)]`-marked: both are absent, and the surviving middle field carries no leading separator and no trailing one either |
+| `all_selected_fields_omitted.rs` | Every selected field's type is `#[trace(skip)]`-marked: `{}` |
+
+`default.rs` asserting `RECORDED` as well as the recorded name is what tells
+`NoTraceAttributeCarriesNoRecordOverride` — no override of either — from a
+fixture that only left `record` unoverridden. `NoTraceAttributeCarriesNoRecordOverride`
+is also guarded structurally, by all 76 pre-existing sites carrying no
+attribute named `trace` at all: a mutant that flipped `trace_record_override`'s
+own guard to build a policy regardless panics `the_one_trace_attr`'s own
+`.expect(...)` at macro-expansion time on every one of them — caught here,
+under this measurement's own `-p lid-rs --lib` scope (Check 12, above),
+because building `lid-rs`'s own 54 real derive sites already exercises it;
+under the gate's own `--test-workspace true`, the identical panic reaches
+`cargo-lid-rs`'s, `lid-rs-pipeline`'s, and `lid-rs-shape`'s own sites too, a
+build failure check 12 counts as unviable there instead (Check 12, above) —
+refused before any fixture is asked, either way.
+
+Each fail fixture's own `//!` states the expected `line:col` of its own
+error, and the error count where it is two — `selected_field_not_traceable.rs`'s
+own two `E0277`s, the second on `b`; `second_trace_attribute.rs`'s own error
+on the second attribute's own line; `field_level_wins_over_second_attribute.rs`'s
+own error on the field, never the attribute. Hand commit D (Per-phase
+sequence, below) reads the pin this way too: it checks every generated
+`.stderr` against its fixture's own stated span, as well as the message the
+claim promises; a `.stderr` reading "proc-macro derive panicked" is always a
+defect there, never a pin, whatever fixture it comes from.
+
+Twenty-three fail fixtures, each pinned whole with a `.stderr`, one per row
+of the refusal table above plus the compiler's own two-error case, three
+that observe the order between two rules on one input, and three that each
+probe a malformed shape Design (above) already names but no earlier fixture
+reached:
+
+- `field_level_trace.rs`, `variant_level_trace.rs`, `variant_field_level_trace.rs` —
+  the three dimensions of `ATraceAttributeOnAFieldOrVariantFailsToCompile`:
+  a struct's own field, an enum variant itself, and a named field of one
+  variant, proving `variant_trace_span` scans a variant's own fields and
+  not only the variant's own attributes:
+  ```text
+  error: lid-rs: #[trace(...)] applies to a type, not to its field or variant
+  ```
+- `second_trace_attribute.rs` — `ASecondTraceAttributeFailsToCompile`:
+  ```text
+  error: lid-rs: a type carries at most one attribute named `trace`
+  ```
+- `unknown_word.rs`, `duplicate_entries.rs`, `empty_fields.rs`,
+  `non_identifier_in_fields.rs`, `conflicting_entries.rs`, `bare_trace.rs`,
+  `name_value_trace.rs`, `non_paren_delimiter.rs`, `unparseable_entry.rs`,
+  `fields_bracket.rs`, `redact_with_list.rs`, `skip_name_value.rs` — twelve
+  distinct malformed shapes, all one claim,
+  `AMalformedTraceAttributeFailsToCompile`: an unknown word (`bogus`); the
+  same entry twice (`redact, redact`); an empty `fields()`; a non-identifier
+  entry beside a well-formed one inside `fields(...)`, no exception for the
+  one that parses (`a, 1`); two recognized entries at once (`redact,
+  fields(a)`); a bare `#[trace]`; a name-value `#[trace = 1]`; a bracket
+  delimiter at the attribute's own outer level (`#[trace[redact]]`); a list
+  `syn` itself cannot parse as a `Meta` (`#[trace(1)]`), which
+  `the_one_entry`'s own `.ok()` folds into the same `None` every other
+  malformed shape reaches — no second, unclaimed failure path; a bracket
+  delimiter inside `fields(...)` itself, the one recognized name at the
+  wrong level (`#[trace(fields[a])]`); a recognized bare word carrying a
+  parenthesized list of its own, never bare (`#[trace(redact(x))]`); and a
+  recognized bare word carrying a value, never bare (`#[trace(skip = 1)]`).
+  Each of the last three targets a struct with named fields, so a wrong
+  body's own acceptance compiles outright rather than merely missing its
+  pin:
+  ```text
+  error: lid-rs: expected #[trace(redact)], #[trace(skip)] or #[trace(fields(a, b))]
+  ```
+- `fields_on_enum.rs`, `fields_on_tuple_struct.rs`, `fields_on_unit_struct.rs` —
+  the three dimensions of `AFieldsSelectionOnAnIneligibleTargetFailsToCompile`:
+  ```text
+  error: lid-rs: #[trace(fields(...))] applies to a struct with named fields; `Level` is not one
+  ```
+- `field_level_wins_over_second_attribute.rs`,
+  `second_attribute_wins_over_malformed.rs`,
+  `malformed_wins_over_ineligible.rs` — the refusal order's own three
+  boundaries, each an input two rules could both name, resolved by which
+  one is checked first: a field carries `#[trace(...)]` and the type
+  carries a second attribute too (order 1 wins, the same message
+  `field_level_trace.rs` pins); a malformed first attribute and a
+  well-formed second (order 2 wins, the same message
+  `second_trace_attribute.rs` pins); and `#[trace(fields())]` — malformed,
+  an empty selection — on an enum, which would also be an ineligible target
+  for a well-formed `fields(...)` (order 3 wins, the same message the nine
+  malformed fixtures pin)
+- `selected_field_not_traceable.rs` — `ASelectedFieldThatIsNotTraceableFailsToCompile`,
+  the compiler's own two `E0277`s, one spanned on the field's declared type
+  and one on its identifier:
+  ```text
+  error[E0277]: the trait bound `NotTraceable: Traceable` is not satisfied
+  ```
+  Sorted, not build-order-sensitive: rustc's own "the following other types
+  implement trait" hint lists the first eight `Traceable` implementors by
+  name, alphabetically, followed by `and $N others` — the identical shape
+  `non_noun_type.stderr` and `non_noun_variant.stderr` already pin for
+  `Noun` (`lid-rs/tests/ui/noun_assertion/subject/fail/`) — verified against
+  the real, whole-workspace build
+  (`cargo test -q -p lid-rs --lib noun_assertion` exits `0` with this pin
+  unchanged). The cascade cost is
+  the same those two already carry: a new `Traceable`-deriving type whose
+  name sorts alphabetically ahead of the eighth name currently shown
+  displaces one of the eight and invalidates this pin, needing a
+  `TRYBUILD=overwrite` regeneration.
+
+Every fail fixture except `selected_field_not_traceable.rs` ends `fn main`
+by requiring the refused type on `::lid_rs::Noun`
+(`fn noun<T: ::lid_rs::Noun>() {}` … `noun::<T>();`). The pin's single
+error is what observes that the `Err` arm still emits the three impls; a
+derive emitting the refusal alone adds an `E0277` the pin does not hold.
+`selected_field_not_traceable.rs` needs no such observer: its own two
+`E0277`s already come from the field's declared type failing the bound
+`selected_field_write` emits, not from a missing `Noun` impl on the
+selecting type itself, which the derive's refusal path never touches.
+
+The spike's own run verified the original twenty-seven fixtures, plus the
+existing three harnesses, together: `cargo test -q -p lid-rs --lib
+noun_assertion` exits `0`, `4 passed; 0 failed`. The three this amendment
+adds — `fields_bracket.rs`, `redact_with_list.rs`, `skip_name_value.rs` —
+were not part of that run; Phase 5's redo adds them and re-verifies all
+thirty together, the harness still reporting `4 passed; 0 failed`.
+
+### The red set
+
+All eleven claims are new. Six are observed at run time: five through
+`recorded`'s return string, and `ASkippedTypeSetsRECORDEDToFalse` through
+the const `RECORDED`. The other five —
+`ATraceAttributeOnAFieldOrVariantFailsToCompile`,
+`ASecondTraceAttributeFailsToCompile`,
+`AMalformedTraceAttributeFailsToCompile`,
+`AFieldsSelectionOnAnIneligibleTargetFailsToCompile`, and
+`ASelectedFieldThatIsNotTraceableFailsToCompile` — are compile-fail claims:
+nothing at runtime ever asks `recorded` at all, because the fixture never
+compiles. An ordinary `todo!()` leaf still reddens every one of the eleven
+— with the eight-function safety boundary the Facts table states, measured, not
+assumed: `is_trace_attr`, `any_trace_attr`, `field_or_variant_trace_span`,
+`struct_field_trace_span`, `enum_variant_trace_span`, `field_trace_span`,
+`variant_trace_span`, and `trace_record_override` itself are written for
+real at Phase 3, never `todo!()`'d; every other new function — thirty-one
+of them — is `todo!()`'d, named-parameter form, including
+`union_has_no_trace_span`, which is reachable by no existing site (Facts,
+above) despite sitting inside the same dispatch as the eight that are. The
+design block, above, gives the skeleton's own exact text. `TracePolicy`,
+the enum, needs no skeleton at all: a type declaration, not a body.
+
+Between Phase 3 and Phase 6, `cargo check --all-targets` passes with no
+panic, and warns `dead_code` on whichever of the `todo!()`'d items Phase 4
+has not yet reached from any real caller — the same expected shape the base
+document's own "Phase 3 reset leaves dead code until Phase 7" reasoning
+describes for an unrelated case.
+
+Phase 5's one new validator goes red the same way for all twenty-nine
+non-`default.rs` fixtures at once, not through each one's own distinct
+leaf: every one carries an attribute named `trace` somewhere, so
+`any_trace_attr` is `true` for all of them and every one reaches
+`refuse_field_or_variant_trace_attr` first — still `todo!()`'d — before any
+fixture-specific behaviour is ever asked. `default.rs` alone takes the
+`any_trace_attr` false arm and needs no leaf at all, so it is green from
+Phase 3 onward. Mutation testing (Check 12, below), not this phase, is what
+proves each leaf's own body once Phase 6 replaces it.
+
+### Shape classification of the new items
+
+`noun_assertion` is `deny`-level with a Findings count of `0`
+(`lid-rs-macros/docs/intent/shape.md`), private items included. Measured in
+the spike, against the real, Phase-7-quality bodies, two ways:
+`cargo run -q -p cargo-lid-rs -- shape` over the whole workspace reports no
+`noun_assertion` finding and leaves both `lid-rs-macros/docs/intent/shape.md`
+and `lid-rs/docs/intent/shape.md` diffing empty against the committed ones;
+and a temporary test calling `lid_rs_shape::classify` directly gives one
+verdict per item below — the CLI's own `shape` command reports only
+findings, not every item's own F1–F6 result, so the row-by-row table needs
+the direct call. `first_failed` names the first of F1–F6 that does not hold,
+`None` where every one does (flow); `dispatch_arity` is the classifier's own
+count of a flow item's match arms.
+
+| Item | F1–F6 verdict | A / B / V |
+|---|---|---|
+| `derive_traceable` | Leaf, `first_failed` F1, `dispatch_arity` 2 — the tail is a `let impls = match trace_record_override(&item) { ... };` followed by `Ok(impls)`; a `let` bound to a `match` is not one of F1's admitted single-binding forms. No finding: it is `pub(crate)`, and 2 is below `dispatch_arms` 3 (measured with `lid_rs_shape::classify` in the spike) | none |
+| `noun_impls` | Leaf, `first_failed` F1 — `let ident = &item.ident;`'s own initializer, `&item.ident`, is a reference expression, not one of F1's admitted call forms (F1 tests the initializer's own shape, not the binding pattern's, so the later tuple-destructuring `let` — bound to `item.generics.split_for_impl()`, a method call — is itself admitted); unaffected in shape by the new `record` parameter it now splices into the same `quote!` block | none |
+| `TracePolicy` | not classified: a data type, no body | none |
+| `is_trace_attr` | Leaf, `first_failed` F3 — `"trace"`, a string-literal argument to `.is_ident` | none |
+| `any_trace_attr` | Leaf, `first_failed` F1 — a boolean `\|\|` between two expressions is not one of F1's admitted statement forms | none |
+| `field_or_variant_trace_span` | Flow, `first_failed` `None`, `dispatch_arity` 3 — one `match` on `syn::Data`, three arms (`Data::Struct(s)`, `Data::Enum(e)`, `Data::Union(_)`, no wildcard), each a single admitted call | none |
+| `struct_field_trace_span` | Flow, `first_failed` `None` — `s.fields.iter().find_map(field_trace_span)`, one admitted accessor chain whose own argument is the bare path `field_trace_span` | none |
+| `enum_variant_trace_span` | Flow, `first_failed` `None` — the same chain shape over `e.variants` | none |
+| `union_has_no_trace_span` | Leaf, `first_failed` F1 — a bare `None` tail, kept named rather than inlined so `field_or_variant_trace_span`'s own dispatch stays a dispatch, the same reasoning the base document's own `unbound` doc comment states | none |
+| `field_trace_span` | Leaf, `first_failed` F3 — `.then(\|\| field.span())`'s own closure argument is not one of F3's admitted forms | none |
+| `variant_trace_span` | Leaf, `first_failed` F1, `dispatch_arity` 1 — one early-return `if` (`if variant.attrs.iter().any(is_trace_attr) { return Some(variant.span()); }`) is not itself an F1-admitted statement form, followed by a bare accessor-chain tail | none |
+| `trace_record_override` | Leaf, `first_failed` F1, `dispatch_arity` 1 — the early-return `if !any_trace_attr(item) { return Ok(TokenStream::new()); }`, then two `?`-chained calls and a tail `Ok(policy_record_override(item, &policy))` | none |
+| `refuse_field_or_variant_trace_attr` | Leaf, `first_failed` F3, `dispatch_arity` 2 — the `Some(span)` arm's own `Err(syn::Error::new(span, "..."))` nests a call as `Err`'s own argument | none |
+| `type_level_policy` | Flow, `first_failed` `None` — `the_one_trace_attr(item)?`, `trace_policy(attr)?`, `refuse_ineligible_fields_policy(item, &policy)?`, tail `Ok(policy)`, every argument a bound local's own path | none |
+| `the_one_trace_attr` | Leaf, `first_failed` F3, `dispatch_arity` 2 — `.filter(\|attr\| is_trace_attr(attr))`'s own closure argument and `.expect("...")`'s own string-literal argument, ahead of the trailing two-arm `match` | none |
+| `second_trace_attribute` | Leaf, `first_failed` F3, `dispatch_arity` 0 — `` syn::Error::new_spanned(second, "lid-rs: a type carries at most one attribute named `trace`") ``'s own string-literal argument | none |
+| `trace_policy` | Leaf, `first_failed` F3, `dispatch_arity` 2 — the `None` arm's own `Err(malformed_trace_attribute(attr))` nests a call as `Err`'s own argument | none |
+| `malformed_trace_attribute` | Leaf, `first_failed` F3, `dispatch_arity` 0 — `syn::Error::new_spanned(attr, "lid-rs: expected #[trace(redact)], #[trace(skip)] or #[trace(fields(a, b))]")`'s own string-literal argument | none |
+| `well_formed_policy` | Flow, `first_failed` `None` — `paren_delimited(&attr.meta)?`, `the_one_entry(list)?`, tail `entry_policy(entry)`, every argument a reference or a bound local's own path | none |
+| `paren_delimited` | Flow, `first_failed` `None`, `dispatch_arity` 3 — one `match` on `meta`, three arms (a guarded `Meta::List(list) if is_paren_delimited(list)`, a bare `Meta::List(_)`, `Meta::Path(_) \| Meta::NameValue(_)`), each a single admitted call | none |
+| `is_paren_delimited` | Leaf, `first_failed` F6 (`matches!`), `dispatch_arity` 0 — named rather than left inline in `paren_delimited`'s own guard, because a match arm's own guard is never itself walked for F3 (`branched_calls` reads only `arm.body`), which would let the real decision hide there unmeasured | none |
+| `no_paren_list` | Leaf, `first_failed` F1 — a bare `None` tail, kept named rather than inlined so `paren_delimited`'s own dispatch stays a dispatch, the same reasoning `union_has_no_trace_span` already carries | none |
+| `the_one_entry` | Flow, `first_failed` `None` — three sequential statements, each an admitted accessor chain (`.parse_args_with(...).ok()?.into_iter()`, `.next()?`, `.next().is_none().then_some(first)`), no `match` or `if` at all | none |
+| `entry_policy` | Flow, `first_failed` `None`, `dispatch_arity` 3 — one `match` on `entry`, three arms (`Meta::Path(path)`, a guarded `Meta::List(list) if is_paren_fields_list(&list)`, `Meta::List(_) \| Meta::NameValue(_)`), each a single admitted call | none |
+| `is_paren_fields_list` | Leaf, `first_failed` F1 — a boolean `&&` between `list.path.is_ident("fields")` and `is_paren_delimited(list)` is not one of F1's admitted statement forms, the same shape `any_trace_attr` already carries | none |
+| `bare_word_policy` | Flow, `first_failed` `None`, `dispatch_arity` 3 — one `match` on `(is_redact(path), is_skip(path))`, three arms, each a single admitted call | none |
+| `is_redact`, `is_skip` | Leaf, `first_failed` F3 each (a string-literal argument to `.is_ident`), `dispatch_arity` 0 — named rather than left inline in `bare_word_policy`'s own match scrutinee, because a tuple expression is not itself a call, so `arguments_of` never descends into it and a literal argument buried inside one is invisible to F3, which would let the real decision hide there unmeasured | none |
+| `no_recognized_policy` | Leaf, `first_failed` F1 — a bare `None` tail, kept named rather than inlined so `entry_policy`'s and `bare_word_policy`'s own dispatch each stay a dispatch | none |
+| `fields_policy` | Leaf, `first_failed` F3 — `(!names.is_empty()).then_some(TracePolicy::Fields(names))`'s own `.then_some(...)` argument is itself a call, `TracePolicy::Fields(names)`, not an admitted form | none |
+| `trace_field_names` | Flow, `first_failed` `None` — `.parse_args_with(...).ok()?`, tail `.iter().map(one_field_name).collect()`, both admitted chains, `one_field_name` a bare path argument to `.map` | none |
+| `one_field_name` | Leaf, `first_failed` F2, `dispatch_arity` 2 — `if let syn::Expr::Path(p) = expr { p.path.get_ident().cloned() } else { None }`: the `then` arm is itself an admitted single call (a bare `syn::Expr::MethodCall`, `.cloned()` on `p.path.get_ident()` — F2 tests only the arm's own outer expression form, not its receiver); the `else` arm, `None`, is a bare path, not a call, and that is what fails F2 | none |
+| `refuse_ineligible_fields_policy` | Leaf, `first_failed` F3, `dispatch_arity` 2 — the `(TracePolicy::Fields(_), false)` arm's own `Err(trace_target_refusal(item))` nests a call as `Err`'s own argument | none |
+| `is_named_struct` | Leaf, `first_failed` F6 — `matches!(&item.data, Data::Struct(s) if matches!(s.fields, syn::Fields::Named(_)))`, a `matches!` invocation as the sole tail, and `matches!` is not in this crate's own `allow_macros` list | none |
+| `trace_target_refusal` | Leaf, `first_failed` F3 — `` syn::Error::new_spanned(&item.ident, format!("lid-rs: #[trace(fields(...))] applies to a struct with named fields; `{}` is not one", item.ident)) ``'s own `format!` nested as `syn::Error::new_spanned`'s second argument | none |
+| `policy_record_override` | Flow, `first_failed` `None`, `dispatch_arity` 3 — one `match` on `policy`, three arms (`TracePolicy::Redact`, `TracePolicy::Skip`, `TracePolicy::Fields(names)`), each a single admitted call | none |
+| `redact_record_override`, `skip_record_override` | Leaf, `first_failed` F6 (`quote!`) each, `dispatch_arity` 0 | none |
+| `fields_record_override` | Leaf, `first_failed` F6 — two simple, single-identifier `let` bindings (`fields`, `body`), each to an admitted call, then a `quote!` block splicing `#body` in | none |
+| `named_struct_fields` | Leaf, `first_failed` F1 — two early-return `let else`s (scrutinees `&item.data` against `Data::Struct(s)`, then `&s.fields` against `syn::Fields::Named(named)`), neither an F1-admitted single-binding form | none |
+| `record_body` | Leaf, `first_failed` F6 (`quote!`) — `.filter_map(\|field\| selected_field_write(field, names)).collect()` builds the write list first | none |
+| `selected_field_write` | Leaf, `first_failed` F1, `dispatch_arity` 1 — the early-return `if !names.contains(name) { return None; }`, then a `quote!`-built runtime `if <#ty as Traceable>::RECORDED { ... }` inside the emitted tokens, not this function's own body | none |
+
+Net effect: `noun_assertion`'s own row is unchanged, `deny`, `0`. No new item
+is `pub` and reachable from `lid-rs-macros`'s own crate root: every one is
+declared inside `mod noun_assertion;`, private, so rule B has no surface to
+fire on regardless of verdict — the same observation the base document's
+own Shape section already makes for `derive_traceable`. Three new items —
+`entry_policy`, `bare_word_policy`, `paren_delimited` — route their own
+unrecognized or non-parenthesized case through a named leaf
+(`no_recognized_policy`, `no_paren_list`) rather than a bare `None` written
+inline in more than one arm, the same reasoning `union_has_no_trace_span`
+already carries: naming it keeps each function's own dispatch a dispatch.
+`is_redact`, `is_skip`, and `is_paren_delimited` are also named leaves
+rather than left inline, because a match arm's own guard is never itself
+walked for calls (`lid_rs_shape::rule::branched_calls` reads only
+`arm.body`) and a tuple expression's own elements are never inspected by
+`arguments_of`: leaving a literal `.is_ident` argument inside
+`bare_word_policy`'s own match scrutinee, or a delimiter check inside
+`paren_delimited`'s own guard, would earn a flow verdict only because the
+classifier does not look there. Naming them independently measured leaves
+(Facts, above; row table above) keeps the verdict resting on what the code
+decides, not on where the pass happens to look; `is_paren_fields_list`
+reuses `is_paren_delimited` rather than repeating its own `matches!`.
+Phase 4's own breadth-first
+list (Per-phase sequence, below) names exactly the flow items this table
+marks `first_failed` `None` that are not already real from Phase 3:
+`type_level_policy`, `well_formed_policy`, `paren_delimited`,
+`the_one_entry`, `entry_policy`, `bare_word_policy`, `trace_field_names`,
+`policy_record_override` — eight; `field_or_variant_trace_span`,
+`struct_field_trace_span`, and `enum_variant_trace_span` also verify flow
+but are excluded, real from Phase 3 already.
+
+### Check 12
+
+Every mutant of `lid-rs-macros/src/noun_assertion/mod.rs`, the whole file,
+measured against the real, Phase-7-quality implementation, not `todo!()`'d:
+`cargo mutants --baseline skip -f lid-rs-macros/src/noun_assertion/mod.rs -- -p lid-rs --lib`,
+run to completion in the spike. `-p lid-rs --lib` narrows the real gate's
+`--test-workspace true` to the one package that exercises this derive at
+all — every trybuild fixture and every existing `#[test]` that could
+possibly be affected — cheaper to run and no less faithful for it: the
+gate's own `--test-workspace true` runs a *superset* of the tests this
+narrower run already exercises, so a mutant this scope catches is caught
+or unviable under the gate, and neither fails check 12; and a mutant this
+scope leaves uncaught is either still uncaught under the gate or becomes
+*unviable* there instead — if it stops some downstream crate's own build,
+`--test-workspace true` reports that as a build failure, not a missed
+mutant. Missed cannot rise between the two scopes; it can only fall.
+`cargo-mutants` passes the args after `--` to its own test step alone
+(`cargo-mutants-27.1.0/src/cargo.rs:160-162`): under `-p lid-rs --lib`, the
+build step needs only `lid-rs-macros` and `lid-rs` themselves, so a mutant
+that breaks a real derive site fails during the narrower *test* step here
+and is caught; under the gate's own `--test-workspace true`
+(`cargo-lid-rs/src/mutants.rs:538`), that same build extends to every
+workspace member, so the identical mutant fails during the *build* step
+instead and is unviable there. Measured here as caught but unviable under
+the gate this way: `any_trace_attr`→`true` and `trace_record_override`'s
+own guard's `!` deleted — both leave `the_one_trace_attr`'s own
+`.expect(...)` reachable from a site that carries no trace attribute at
+all, which panics during macro expansion the moment any of
+`cargo-lid-rs`'s, `lid-rs-pipeline`'s, or `lid-rs-shape`'s own derive sites
+are built, not merely this crate's own. By the same reasoning, not
+measured: `is_trace_attr`→`true`, and the whole-body replacements of
+`derive_traceable` and `noun_impls`.
+
+The exact tally, measured: **79 mutants tested in 25 minutes, 57 caught, 22
+unviable, 0 missed, 0 timeout.** The whole file's own scope reaches four
+functions this amendment does not touch — `no_type_or_const_params` and
+`noun_target` (the base document's own target-eligibility check),
+`subject_emission` and `asserted_noun` (the subjects amendment's own subject
+assertion) — whose own six mutants (all caught) are caught here as a side
+effect of scoping the file, not new evidence: each is already this
+amendment's own Check 12 elsewhere (base document above; Amendment
+2026-09-25 above), and none of the eleven claims here cites any of the
+four. The other seventy-three — fifty-one caught, twenty-two unviable — are
+this amendment's own. Measured with the spike's own twenty-seven fixtures,
+before this amendment's three (Validation, above): a fixture only ever
+raises how many mutants a scope catches, never turns a caught one to
+missed, so this tally is a floor the redo's own thirty fixtures can only
+meet or exceed, not fall short of.
+
+| Claim | Mutant group | Practical killer |
+|---|---|---|
+| `TheDeriveImplementsTraceableTheSealAndNoun` (base document's own claim; Kept-by above, `lib.rs:309`) | `derive_traceable`, `noun_impls` (each to `Default::default()`) — two mutants, both caught | Every pass fixture: either whole-function replacement loses the three impls entirely, which every fixture's own compile depends on |
+| `NoTraceAttributeCarriesNoRecordOverride` | `is_trace_attr`→`true`/`false`, `any_trace_attr`→`true`/`false`/`\|\|`↔`&&`, `trace_record_override` (to `Ok(Default::default())` and its own guard's `!` deleted) — seven mutants, all caught | `default.rs`, and every other pass fixture with no field-level attribute: a stuck-`true` `any_trace_attr` panics in `the_one_trace_attr`'s own `.expect(...)`, first at `lid-rs`'s own real derive sites |
+| `ATraceAttributeOnAFieldOrVariantFailsToCompile` | `field_or_variant_trace_span`, `struct_field_trace_span`, `enum_variant_trace_span`, `field_trace_span`, `variant_trace_span` (each to `None`, caught; each also to `Some(Default::default())`, unviable: `proc_macro2::Span` derives no `Default`), `union_has_no_trace_span` (its one mutant, same reason, unviable — the bare-`None` leaf does get an unviable `Some(...)` mutant), `refuse_field_or_variant_trace_attr` (to `Ok(())`, caught) — `field_or_variant_trace_span`'s own three-arm match on `syn::Data` (no wildcard) gets no arm-deletion mutant at all, unlike `noun_target`'s two-arm tuple match and `refuse_ineligible_fields_policy`'s own two-arm match elsewhere in this file; its only two mutants are the whole-function `None` and `Some(Default::default())` above. `struct_field_trace_span`, `enum_variant_trace_span`, `field_trace_span` and `variant_trace_span` are each a single accessor chain or early-return, never a `match` at all, and carry the same two mutants apiece for the same reason | `field_level_trace.rs`, `variant_level_trace.rs`, `variant_field_level_trace.rs`, `field_level_wins_over_second_attribute.rs` |
+| `ASecondTraceAttributeFailsToCompile` | `the_one_trace_attr` (its one mutant, `Ok(Box::leak(Box::new(Default::default())))`, unviable: `syn::Attribute` derives no `Default`), `second_trace_attribute` (its one mutant, `Default::default()`, unviable: `syn::Error` derives no `Default`) | `second_trace_attribute.rs`, `second_attribute_wins_over_malformed.rs` |
+| `AMalformedTraceAttributeFailsToCompile` | `trace_policy`, `malformed_trace_attribute` (each unviable: `TracePolicy`/`syn::Error` derive no `Default`); `well_formed_policy` (to `None`, caught; to `Some(Default::default())`, unviable); `paren_delimited` (to `None` and its own delimiter guard to `true`/`false`, all caught; to `Some(Box::leak(Box::new(Default::default())))`, unviable); `is_paren_delimited` (to `true`/`false`, caught, independently of the guard above); `no_paren_list` (its one mutant unviable, same reason as `paren_delimited`'s); `the_one_entry` (to `None`, caught; to `Some(Default::default())`, unviable: `syn::Meta` derives no `Default`); `entry_policy` (to `None` and its own `fields`-guard to `true`/`false`, all caught; to `Some(Default::default())`, unviable); `is_paren_fields_list` (to `true`/`false`/`&&`↔`\|\|`, caught); `bare_word_policy` (to `None`, caught; to `Some(Default::default())`, unviable); `is_redact`, `is_skip` (each to `true`/`false`, caught); `no_recognized_policy` (its one mutant unviable, same reason as `bare_word_policy`'s); `fields_policy` (to `None` and its own `!` deleted, caught; to `Some(Default::default())`, unviable); `trace_field_names` (to `None` and to `Some(vec![])`, caught; to `Some(vec![Default::default()])`, unviable: `syn::Ident` derives no `Default`); `one_field_name` (to `None`, caught; to `Some(Default::default())`, unviable) | The twelve malformed fail fixtures, and `malformed_wins_over_ineligible.rs`. `is_paren_fields_list`'s own true-forced mutant, its `&&`↔`\|\|` flip, and `entry_policy`'s own fields-guard forced `true` are each killed alike by `redact_with_list.rs` and `fields_bracket.rs`: a single-entry `Meta::List` whose real `is_paren_fields_list` answer is `false` on a different axis each — a non-`fields` path in one, a non-paren delimiter in the other — which any of the three mutants misroutes to `fields_policy` and lets compile |
+| `AFieldsSelectionOnAnIneligibleTargetFailsToCompile` | `refuse_ineligible_fields_policy` (to `Ok(())` and its own match arm deleted, both caught), `is_named_struct`→`true`/`false` (caught), `trace_target_refusal` (its one mutant unviable: `syn::Error` derives no `Default`) | `fields_on_enum.rs`, `fields_on_tuple_struct.rs`, `fields_on_unit_struct.rs` |
+| `TheSelectionRecordsAConstructorOfItsFields`, `ASelectedFieldWhoseTypeIsNotRecordedIsOmitted`, `AllSelectedFieldsOmittedRendersEmptyBraces` | `policy_record_override`'s own `Fields` arm (via its whole-function `Default::default()` mutant, caught), `fields_record_override` (to `Default::default()`, caught), `named_struct_fields` (to `Box::leak(Box::new(Default::default()))`, caught — `syn::punctuated::Punctuated` does implement `Default`, an empty list, so this mutant is viable and a fixture with at least one selected field catches it), `record_body` (to `Default::default()`, caught), `selected_field_write` (to `None`, to `Some(Default::default())` — `proc_macro2::TokenStream` does implement `Default` — and its own `!` deleted, all caught) | `fields.rs`, `declaration_order.rs`, `skipped_field_omitted.rs`, `all_selected_fields_omitted.rs` |
+| `ASelectedFieldThatIsNotTraceableFailsToCompile` | `selected_field_write` (to `None` or to `Some(Default::default())`, both already listed above) — either removes the `<Ty as ::lid_rs::Traceable>::RECORDED` reference this claim's own compile-time bound depends on, letting a struct with a non-`Traceable` selected field compile when it should not | `selected_field_not_traceable.rs`: its own harness reports an unexpected pass exactly when either mutant lands; the compiler's own `E0277` is checked at every build regardless |
+| `ARedactedTypeRecordsTheLiteralTextRedacted` | `policy_record_override`'s own `Redact` arm (same whole-function mutant as above), `redact_record_override` (to `Default::default()`, caught) | `redact.rs` |
+| `ASkippedTypeSetsRECORDEDToFalse` | `policy_record_override`'s own `Skip` arm (same whole-function mutant as above), `skip_record_override` (to `Default::default()`, caught) | `skip.rs` |
+
+`policy_record_override` itself contributes one mutant to Check 12 — its
+whole return value replaced with `Default::default()` — reachable from any
+of its own three arms, so it appears once above rather than three times;
+which fixture would catch it is not itself something the mutant's own text
+distinguishes, since `cargo-mutants` mutates the return value, not one
+match arm at a time (unlike `paren_delimited`'s and `entry_policy`'s own
+match-guard mutants, which do name one arm each). `type_level_policy`
+itself contributes one further mutant the same way — its whole return
+value replaced with `Ok(Default::default())`, unviable (`TracePolicy`
+again) — reachable from all three of `ASecondTraceAttributeFailsToCompile`,
+`AMalformedTraceAttributeFailsToCompile` and
+`AFieldsSelectionOnAnIneligibleTargetFailsToCompile` at once, which is why
+it appears in none of their own rows above rather than three times.
+
+Unviable, twenty-two, all this amendment's own, none needing a
+`.cargo/mutants.toml` exemption: eighteen replace a whole
+`Option<T>`/`syn::Result<T>` return with `Some(Default::default())` or
+`Ok(Default::default())` on a `T` this crate never derives `Default` for —
+`Span` (six), `TracePolicy` (seven), `&syn::Attribute` (one),
+`&syn::MetaList` (two), `syn::Meta` (one), `syn::Ident` (one, plain
+`Option<syn::Ident>`). The remaining four each a narrower shape: the three
+`syn::Error` leaves (`second_trace_attribute`, `malformed_trace_attribute`,
+`trace_target_refusal`) return `syn::Error` directly, not wrapped in
+`Option`/`Result`, so their own mutant is a bare `Default::default()`; and
+`trace_field_names`'s own `Option<Vec<syn::Ident>>` return gets
+`Some(vec![Default::default()])` — one `Ident` element, not the whole
+`Vec`, since `Vec<T>` itself derives `Default` regardless of `T`. Measured,
+not assumed:
+`syn::punctuated::Punctuated` does implement `Default` (an empty list),
+so `named_struct_fields`'s own return-value mutant is viable and caught,
+not unviable, the one place this shape does not hold. `cargo-mutants`'s
+own "unviable" outcome already excludes a mutant that does not compile,
+with no configuration needed. `unbound`'s pre-existing exemption
+(Decisions, base document above) is untouched by this amendment.
+
+One mutant timed separately under the real gate's own
+`--test-workspace true`: `redact_record_override`'s own single mutant,
+`1 mutant tested in 78s: 1 caught`, from
+`cargo mutants --baseline skip --test-workspace true -f lid-rs-macros/src/noun_assertion/mod.rs -F redact_record_override`.
+At that rate, the full 79-mutant count under the full suite is roughly
+`79 × 78s`, about an hour and three-quarters — an extrapolation from one mutant's own
+timing, not a run to completion, accepted here as sufficient evidence that
+the full-suite figure is in the low hours rather than measured to the
+second, since no claim in this document depends on the exact wall time.
+
+### Per-phase sequence
+
+**1** (this amendment).
+
+**2** (`lid-rs/src/noun_assertion/spec.rs`): add the eleven claims above,
+after the existing eight. Five passages in the module's own doc comment
+become stale the moment these eleven land, and Phase 2 corrects all five
+in the same commit:
+
+- The opening two sentences, "the slice is two expansions, and its eight
+  claims are cut between them. The first three are the derive: the three
+  impls a noun needs, for a struct or an enum carrying no type or const
+  parameter; a `NOUN` that names the type; and a refusal for every other
+  target. The last five are the subject assertion `derive(Spec)` emits,
+  strict, with no ramp:" become "the slice is two expansions, and its
+  nineteen claims are cut between them. Fourteen are the derive: the three
+  impls a noun needs, `NOUN`'s own value, a refusal for every other target,
+  and eleven about the one type-level attribute named `trace` it reads.
+  Five are the subject assertion `derive(Spec)` emits, strict, with no
+  ramp:" — recounted against the real `spec.rs`: three base derive claims
+  plus eleven trace claims is fourteen, plus five subject-assertion claims
+  is nineteen; the rest of the sentence, "a claim's subject is bound on
+  `Noun` ... fails to compile at the claim," is unchanged.
+- "`derive(Traceable)`'s three claims, cut where the derive can be wrong
+  independently" becomes "`derive(Traceable)`'s three original claims, cut
+  where the derive can be wrong independently on any admitted target —
+  eleven more, about the one type-level attribute named `trace` it reads,
+  are this amendment's own (Where the claims are kept, below)."
+- "the subject assertion's five beside `derive(Traceable)`'s three. Of
+  `derive(Traceable)`'s claims, the refusal is kept by `noun_target` and
+  the other two by `noun_impls`" becomes "the subject assertion's five
+  beside `derive(Traceable)`'s three original claims — this amendment's
+  own eleven are kept as the next paragraph states. Of `derive(Traceable)`'s
+  three original claims, the refusal is kept by `noun_target` and the
+  other two by `noun_impls`"; "Where the claims are kept" gains, verbatim
+  from the Kept-by list above: "Of the trace policy's claims,
+  `trace_record_override` keeps `NoTraceAttributeCarriesNoRecordOverride`;
+  `refuse_field_or_variant_trace_attr` keeps
+  `ATraceAttributeOnAFieldOrVariantFailsToCompile`; `the_one_trace_attr`
+  keeps `ASecondTraceAttributeFailsToCompile`; `trace_policy` keeps
+  `AMalformedTraceAttributeFailsToCompile`;
+  `refuse_ineligible_fields_policy` keeps
+  `AFieldsSelectionOnAnIneligibleTargetFailsToCompile`;
+  `policy_record_override`, `fields_record_override`, `record_body` and
+  `selected_field_write` together keep
+  `TheSelectionRecordsAConstructorOfItsFields`; `policy_record_override`
+  also keeps `ARedactedTypeRecordsTheLiteralTextRedacted` and
+  `ASkippedTypeSetsRECORDEDToFalse`, beside `redact_record_override` and
+  `skip_record_override`, which keep them too; `selected_field_write` also
+  keeps `ASelectedFieldWhoseTypeIsNotRecordedIsOmitted` and
+  `ASelectedFieldThatIsNotTraceableFailsToCompile`; `record_body` also
+  keeps `AllSelectedFieldsOmittedRendersEmptyBraces`; and
+  `derive_traceable` keeps `TheDeriveImplementsTraceableTheSealAndNoun`
+  beside `noun_impls`."
+- "All five of those items are in `lid-rs-macros/src/noun_assertion/`"
+  becomes "All five of those items — and this amendment's own, the
+  paragraph above states — are in `lid-rs-macros/src/noun_assertion/`."
+- "What has no claim here" drops its own closing sentence, "No claim
+  states an attribute other than the two derives, because the design adds
+  none" — false the moment an attribute named `trace` is a claimed
+  attribute.
+
+**3** (`lid-rs-macros/src/noun_assertion/mod.rs`, `lid-rs/src/lib.rs`,
+`lid-rs-macros/src/lib.rs`): this module's own doc comment (`:1-18`) names
+`derive_traceable`'s flow as parse, admit-or-refuse with `noun_target`, emit
+with `noun_impls` — a third step, reading the trace policy with
+`trace_record_override`, is added in the same commit. The gate is written
+for real — the design block's own "Real from Phase 3" section, above, is
+this phase's exact text. Every other new function is declared with its
+real signature and `todo!()`'d (the design block's own "todo!()'d until
+Phase 6" section); `TracePolicy` needs no body. The seventeen new
+`noun_edge!` lines land in `lid-rs/src/lib.rs` (Kept by, above); the
+comment immediately above the macro's own definition, naming only
+`noun_target` and `noun_impls` as the claims' keepers, gains
+`trace_record_override`, `refuse_field_or_variant_trace_attr`,
+`the_one_trace_attr`, `trace_policy`, `refuse_ineligible_fields_policy`,
+`policy_record_override`, `fields_record_override`, `selected_field_write`,
+`record_body`, `redact_record_override`, `skip_record_override`, and
+`derive_traceable` in the same edit. `lid-rs-macros/src/lib.rs`'s own
+derive declaration gains `#[proc_macro_derive(Traceable, attributes(trace))]`
+and its doc comment's own sentence naming what `#[trace(...)]` admits —
+this crate's own `src/lib.rs`, admitted at Phases 3 and 4 in the slice's own
+seat (`cargo-lid-rs/src/phase/policy.rs:584`), the same row the derive's
+original entry already landed through, so it is this phase's edit, not a
+hand commit. `cargo check --all-targets` passes: no `todo!()` is reachable
+from any of the 76 existing sites (Facts, above), so nothing panics;
+`dead_code` fires on whichever of the skeletoned items nothing calls yet.
+
+**4**: breadth-first, guided by the Shape classification above — a flow
+item not already real from Phase 3 (`type_level_policy`, `well_formed_policy`,
+`paren_delimited`, `the_one_entry`, `entry_policy`, `bare_word_policy`,
+`trace_field_names`, `policy_record_override`) is written for real once this
+phase reaches it, each still calling whichever leaf below it remains
+`todo!()`'d; a leaf item stays `todo!()`'d through this phase, deferred to
+Phase 6.
+
+**5** (`lid-rs/src/noun_assertion/mod.rs`'s `mod tests`, and the
+thirty new fixture `.rs` files under
+`lid-rs/tests/ui/noun_assertion/trace/`): the module's own doc comment
+(`:6-7`) says "three trybuild harnesses"; "three" becomes "four". The test
+module's own doc comment (`:13-15`) becomes: "Four trybuild harnesses:
+three for `derive(Traceable)` — its refusal, its emission, and its trace
+policies — and a fourth for the subject assertion `derive(Spec)`'s
+expansion carries." A new paragraph, after the third harness's own
+paragraph, states this fourth harness's one-harness-over-both-globs
+rationale (Validation, above): `NoTraceAttributeCarriesNoRecordOverride` is
+an absence, and `default.rs` passes from Phase 3 onward because no
+`todo!()` is reachable without an attribute named `trace`, so that claim
+can be red only through a harness it shares with the fail fixtures. The
+test module's own doc comment (`:25-29`), "Two harnesses for
+`derive(Traceable)` and not one: the refusal and the emission are
+independent outcomes of the derive, and one harness over both directories
+would report a regression in either as the same failure," becomes "Three
+harnesses for `derive(Traceable)` and not one: the refusal, the emission,
+and the trace policies are independent outcomes of the derive, and one
+harness over any two or more of their own directories would report a
+regression in any as the same failure. Check 14 is a naming rule, so the
+emission's harness cites both claims its one fixture demonstrates and is
+named for the first, and the trace-policies harness cites all eleven of
+its own claims and is named for
+`spec::TheSelectionRecordsAConstructorOfItsFields`." Add the
+one new `#[test]` (Validation, above) and the seven pass and twenty-three
+fail fixtures, in the same commit as the harness — the companion seat's
+Phase 5 row admits `tests/ui` already, and a harness whose glob matches nothing
+does not fail, so no hand commit stands between the harness and its
+fixtures, the same reasoning the base document's own Phase 5 notes give for
+its four original fail fixtures. The `.stderr` pins are not written here:
+every `fail/` fixture panics through the still-`todo!()`'d
+`refuse_field_or_variant_trace_attr` (the policy is not wired), never
+compiles today, so the harness is honestly red without a pin, and a
+hand-written one would be a guess at a message that does not exist yet
+(Notes for Phase 5, base document above).
+
+**6**: the `lid-rs-phase-7` seat implements every remaining `todo!()` body
+to what Design specifies, then ends its turn with a fenced `stop` block
+beginning `READY:` — no commit. Adopting the base document's own "Hand
+commit D" pattern (`lid-rs-macros/src/claim/lld.md`, "Hand commit D"): a
+`.stderr` is compiler output, and the seat has no shell to generate one.
+
+**Hand `cascade:` commit — the twenty-three `.stderr` pins.** Between step
+6's stop and step 7's resume: the main session runs
+`TRYBUILD=overwrite cargo test -p lid-rs --lib noun_assertion::tests::the_selection_records_a_constructor_of_its_fields`,
+scoped to this one harness so no other harness's pins move; reads each
+generated `.stderr` against the exact message its own claim promises and
+the exact span its own fixture states (the fixture table and each
+fixture's own `//!`, Validation above) — a `.stderr` reading "proc-macro
+derive panicked" is always a defect there, never a pin; runs
+`cargo run -q -p cargo-lid-rs -- shape` and
+`cargo test -q --lib --locked -- --ignored regen` to regenerate,
+with this same branch's build, `lid-rs-macros/docs/intent/shape.md`,
+`lid-rs/docs/intent/shape.md`, `lid-rs/docs/intent/trace.md`, and each
+crate's own `docs/intent/conformance.md` that changes; and commits the
+twenty-three `.stderr` files together with every regenerated document in
+the same commit. Rejected: copying trybuild's own `.wip` output by hand, which is a
+guess at what the compiler says rather than a reading of it — the same
+guess this document refuses to manufacture elsewhere. Expect the gate to
+run twice regardless: a companion seat's own `lid-rs/tests/ui/Cargo.lock`,
+git-ignored, is rewritten by the gate's own first run, which rekeys the job
+and starts a second — the same cost every companion slice already pays,
+that this hand commit's own regeneration step does not add to.
+
+**7**: the seat is resumed on the same branch; it re-reads the now-pinned
+fixtures and ends its turn with its ordinary commit, which starts the gate.
+`cargo lid-rs shape` is expected to leave `noun_assertion`'s row unchanged
+at Findings `0` (Shape classification, above). `cargo lid-rs mutants` is
+expected to report the new or changed mutants of Check 12, above, all
+caught or unviable, zero missed. `cargo lid-rs conform` is expected to
+leave `noun_assertion`'s conformance ratchet unchanged: all eleven claims
+are actor-only, and `S2-op`'s own "cannot be joined" note extends to them
+the same way the existing eight already carry it (Facts, above).
+
+### Decisions & Alternatives
+
+| Decision | Chosen | Rejected alternative | Rationale |
+|---|---|---|---|
+| Where a policy lives | Type-level: `redact`, `skip`, and `fields(...)` all sit in one attribute named `trace` on the derived type itself | `redact`/`skip` as field-level markers, read only through a struct's own `fields(...)` selection, refused at the type level | Q14 = A states this explicitly — "Fields by selection... on the type" — and README §3.6's own example, `#[trace(redact)] pub struct Secret(...)`, is a type-level marker on a tuple newtype, which a field-level-only design could not even accept as a target (its own eligibility rule would admit only named-field structs). A field of type `Secret` is redacted because `Secret` is; nothing about redaction is a property of the *containing* struct's own field list |
+| Whether `#[trace(...)]` on a field or variant is refused | Refused, naming the rule, at that field or variant's own span | Silently ignored, since nothing in the design reads it there anyway | Not part of the design, and silently ignoring it would be a trap. A consumer writing a field-level marker out of habit from another crate's convention would otherwise see no effect and no error — the worst kind of silent divergence between what is written and what runs |
+| A malformed attribute's own diagnosis | One claim, one message, judged as a whole against the three well-formed shapes — `AMalformedTraceAttributeFailsToCompile` | A refusal per malformed shape, in a fixed per-entry order — an unknown word, then a non-identifier, then an empty selection, then a duplicate entry, each its own claim and its own validator | No validator can observe the *order* between two malformed shapes on one input, since only one shape is ever presented at a time by any fixture, and per-entry diagnosis bought nine claims' worth of mutants for a distinction nothing tests. One claim, spanned on the attribute and naming the three accepted forms, states the fact every fixture actually exercises — malformed or not — and costs one mutant group, not nine, for the same coverage (Check 12, above) |
+| The refusal order among the grammar's own rules | Field-or-variant, then a second attribute, then malformed-vs-well-formed judged as a whole, then target eligibility — stated once in Design (the four-step table) and reused unchanged in the per-phase sequence | Target-eligibility first, so `fields(...)` on an enum reports "wrong target" even when its own attribute is also malformed | No claim needs both facts true of one input, and ordering the malformed check ahead of eligibility keeps every claim's own scope disjoint without a compound "and" condition — re-verified below (Disjointness) rather than merely asserted; `malformed_wins_over_ineligible.rs` observes the one input both rules could name, an empty `#[trace(fields())]` on an enum, and pins the malformed message |
+| Splitting `entry_policy`, `bare_word_policy`, and `paren_delimited` into flow dispatchers over new named leaves | Each rewritten so its own unrecognized or non-parenthesized case is a named leaf, `no_recognized_policy` or `no_paren_list`, rather than a bare `None` written inline in more than one arm | The bare `None` left inline, on the reading that a fact this simple needs no name | A leaf with a branch inside it is a requirement nobody wrote down, and rule A read the inline form as exactly that shape — one leaf routing among three kinds without being classified flow. Measured, not assumed: `cargo lid-rs shape` classifies all three as flow once this naming and the row below's (for `is_redact`, `is_skip`, and `is_paren_delimited`) are both in place — `bare_word_policy` and `paren_delimited` need both namings, `entry_policy` this one alone — `noun_assertion` still `deny`, `0` (Facts, above) |
+| Extracting `is_redact`, `is_skip`, and `is_paren_delimited` as named leaves | Each named rather than left inline — `is_redact` and `is_skip` in `bare_word_policy`'s own match scrutinee, `is_paren_delimited` in `paren_delimited`'s own match guard | The inline literal (`path.is_ident("redact")`, `path.is_ident("skip")`) or the inline guard (`matches!(list.delimiter, MacroDelimiter::Paren(_))`), which would leave `bare_word_policy` and `paren_delimited` classified flow for no genuine reason | A tuple's own elements and a match arm's own guard are neither one walked for calls to check against F3, so an inline literal or guard would earn a flow verdict only because the classifier does not look there, not because the decision is genuinely absent from the function. Measured, not assumed: `cargo lid-rs shape` classifies `bare_word_policy` and `paren_delimited` as flow only once these three are also named leaves, beside the row above's own naming; `noun_assertion` stays `deny`, `0` (Facts, above) |
+| Whether a refused trace policy still gets the three impls | (b) — `noun_impls(&item, TokenStream::new())` plus the refusal, both, never instead | (a) — the refusal alone, no impls at all | The landed claim `TheDeriveImplementsTraceableTheSealAndNoun` already reads "every admitted target," with no exception for one whose trace policy is malformed — a target can be admitted by `noun_target` and still have a bad `#[trace(...)]`, and (a) would make that target's own claim false the moment its trace attribute is wrong, for a fact the claim's own trigger never mentions |
+| Fixture landing | Every fixture lands at Phase 5, through the companion seat's own row admitting `tests/ui` | A hand commit between Phase 5 and Phase 6, as `.stderr` pins need | The base document's own Notes for Phase 5 already establish this for its four original fail fixtures: a harness whose glob matches nothing does not fail, so the harness and its fixtures land together with no hand commit between them. Only the *pins* need a hand commit, because they are compiler output a shell-less seat cannot generate (Hand commit D, per-phase sequence above) |
+
+### Not in this change
+
+- **Duplicate field names inside `fields(...)`.** `selected_field_write` is
+  asked once per the struct's own field, never once per selection entry, so
+  a name written twice contributes nothing extra — harmless by
+  construction, not merely unchecked.
+- **A name inside `fields(...)` matching no field of the struct.** Silently
+  inert (Design, above; Deferred, below).
+- **`fields(...)` on an enum, a tuple struct, or a unit struct.** Refused,
+  naming the type, at the type's own identifier
+  (`AFieldsSelectionOnAnIneligibleTargetFailsToCompile`) — `redact` and
+  `skip` are not narrowed this way, since neither reads a field at all
+  (Design, above); only a *named-field selection* has a target it can be
+  ineligible against.
+- **A richer per-value rendering for a redacted or a recorded field beyond
+  what the vocab recording change's own impls already give.** This
+  amendment calls `Traceable::record` and nothing else.
+- **The compile-time `Traceable` bound on every `#[implements]`
+  parameter.** HLD row 20's "`Traceable` recording on spans" and README
+  §12; unaffected by this amendment. Nothing records through `record` on a
+  span yet.
+- **`RECORDED` forwarding through `vocab`'s generic impls.** `vocab`'s,
+  landed (`fbdbd91`; `lid-rs/src/vocab/lld.md`, "Amendment 2026-09-26
+  (recorded forwarding)"). This amendment emits the guard; what the const
+  answers for a composite type is `vocab`'s.
+- **Check 25, trace persistence, the counted `#[lid(untraced)]` mark.**
+  Unrelated; they need span presence and a file, not what a value records.
+
+### Landing obligations
+
+A main-session `docs:` commit, after this amendment's own Phase 7 gate:
+
+- **README §6.5** gains the exact grammar and the constructor sentence:
+  "`#[trace(fields(a, b))]` selects fields to record, in declaration order,
+  into a constructor rendering `{ a: <a>, b: <b> }`; a selected field whose
+  type's own `RECORDED` is `false` is absent entirely, key included. A
+  selected field whose type is not `Traceable` fails to compile, naming it.
+  `#[trace(redact)]` and `#[trace(skip)]` apply to the type itself, of any
+  kind this derive admits: `redact` overrides `record` to the literal text
+  `[redacted]`; `skip` sets `RECORDED` to `false`. With no attribute named
+  `trace` at all, a derived type records its name only." One further
+  sentence: a redacted noun's constructor either takes its input already
+  wrapped, or is not a traced boundary.
+- **README §3.6's example** gains `#[trace(fields(username, secret))]` on
+  `Credentials`, since without it `Credentials` records its name only.
+- **README §6.4's line** becomes
+  `creds = { username: Username, secret: [redacted] }` — `Username` has no
+  selection and so records its name, the honest consequence of Q14 = A's
+  default.
+- **README §12's ledger** gains a line moving these eleven claims into
+  the same "Exists but does not yet gate" category the vocab recording
+  change's own `record`/`RECORDED`/`recorded` entry already sits under —
+  not "Delivered," since gating is a Phase 7 fact this landing commit
+  follows, not one it grants.
+- **HLD row 17** gains, after step (c): "and the type-level policy
+  attributes `derive(Traceable)` reads — `#[trace(redact)]`,
+  `#[trace(skip)]`, and `#[trace(fields(a, b))]` on a struct with named
+  fields"; its `**Deferred:**` clause, whose only item that was, is
+  deleted. Nothing about `RECORDED` forwarding enters the row.
+- **`lid-rs/src/validate/lld.md`'s Deferred item 7** (`:633-646`) — not
+  item 6, which cites no acceptance file and is untouched — becomes: "7.
+  **The policy attributes `#[trace(redact)]`, `#[trace(skip)]` and the
+  field selection (README §6.5), and wiring `Traceable`'s own `record`
+  method into a span.** Cause: vocab's Deferred 1 and Open 1 handed
+  forward. `Traceable` now has a provided `record` method and a provided
+  `RECORDED` const — additive, landed in the vocab slice's own 2026-09-26
+  (recording) amendment. The policy attributes themselves are
+  `noun_assertion`'s own, delivered by its "Amendment 2026-09-26 (trace
+  policies)" — no longer blocked on a human's acceptance file. What
+  remains open: wiring `Traceable`'s own `record` method into a span,
+  which nothing calls yet, since no span-side caller exists for it to be
+  wired into." This narrows item 7 without closing it; the span-wiring
+  half is a later slice's own.
+- **`lid-rs/src/vocab/lld.md`'s "Not the policy attributes" bullet**
+  becomes: "- **Not the policy attributes.** `#[trace(redact)]`,
+  `#[trace(skip)]` and `#[trace(fields(...))]` are type-level attributes
+  `derive(Traceable)` reads off the derived type — `noun-assertion`'s,
+  delivered by its "Amendment 2026-09-26 (trace policies)". Deferred 1."
+- **`lid-rs/src/vocab/lld.md`'s Deferred 1** becomes: "1. Closed.
+  `#[trace(redact)]`, `#[trace(skip)]` and README §6.5's field selection,
+  all type-level, are `noun_assertion`'s, gated through its "Amendment
+  2026-09-26 (trace policies)"; this slice's part — `record`, `RECORDED`,
+  and `RECORDED`'s forwarding — is delivered above."
+- **`lid-rs/src/vocab/spec.rs`'s module doc, the "What has no claim here"
+  passage,** becomes: "No claim states a policy attribute —
+  `#[trace(redact)]`, `#[trace(skip)]` or `#[trace(fields(...))]`, each
+  read off the derived type by `derive(Traceable)` — because each is
+  `noun_assertion`'s (Deferred 1);" — the same four lines.
+- **`lid-rs/src/vocab/mod.rs`'s doc comment on `RECORDED`** reads "the
+  switch a skipped field turns off — `#[trace(skip)]`, once
+  `derive(Traceable)` reads it" — still accurate at `vocab/mod.rs:39-41` —
+  corrected to:
+  ```text
+  /// The switch `#[trace(skip)]` turns off on the type it marks, and the one
+  /// a `#[trace(fields(...))]` selection and a span's emission consult to
+  /// leave a value of that type absent. Every forwarding impl's own `RECORDED`
+  ```
+  the policy marks the field's *type*, never the field itself (Design,
+  above), and the unnarrowed phrasing reads like the field-level design
+  this document's own Decisions (above) rejects.
+- **`lid-rs/src/vocab/mod.rs`'s doc comment on the test type `Skipped`**
+  reads "standing in for what `#[trace(skip)]` will produce once
+  `derive(Traceable)` reads it" — corrected to:
+  ```text
+  /// A type whose own `RECORDED` is `false`, set by hand, as
+  /// `#[trace(skip)]` sets it on a type deriving `Traceable`.
+  ```
+- **This document's own base Deferred 1** (`lld.md:426-435`, under "Open
+  Questions & Future Decisions" — not the subjects amendment's own Deferred
+  1, above, which is about a different fact entirely) becomes: "1. Closed:
+  `#[trace(redact)]`, `#[trace(skip)]` and
+  README §6.5's field selection, all type-level (Q14 = A), gated by
+  Amendment 2026-09-26 (trace policies). The recording surface they build
+  on — `Traceable::record`, `RECORDED`, and the public `recorded` reader —
+  is real: `lid-rs/src/vocab/lld.md`'s own "Amendment 2026-09-26
+  (recording)" landed it (`cc19e45`)."
+- **This document's own base Deferred 3** — "A rule that an LLD must link
+  its nouns. Cause: check 2 fires only on a written link that fails to
+  resolve (`README.md:613`), so the positive rule needs `lld-check` to read
+  the document, which is slice 13's own tool" — is unaffected by this
+  amendment and needs no edit; its own dependency is slice 13's tool, not
+  this one.
+
+### Deferred
+
+1. A name inside `fields(...)` that matches no field of the struct at
+   all. Not refused; silently inert (Design, above). Cause: no design
+   exists yet for whether this should be a compile error, and naming it now
+   would be a decision this document has no evidence for.
+2. A richer, per-family rendering convention for a specific `Traceable`
+   implementer inside a selected field. Cause: entirely the vocab recording
+   change's own convention (`lid-rs/src/vocab/lld.md`), unchanged by this
+   amendment, which only calls `Traceable::record` and renders whatever it
+   writes.
+3. The compile-time `Traceable` bound on every `#[implements]` parameter.
+   Cause: HLD row 20's "`Traceable` recording on spans" and README §12;
+   unaffected by this amendment. Nothing records through `record` on a span
+   yet.

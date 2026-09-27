@@ -288,6 +288,11 @@ const _: () = {
 // hand edge per (claim, item) pair stands here beside the derive's re-export.
 // The refusal is kept by the check on the target, `noun_target`; the three
 // impls and the `NOUN` they record are kept by the emission, `noun_impls`.
+// The trace policy's own eleven claims are kept by `trace_record_override`,
+// `refuse_field_or_variant_trace_attr`, `the_one_trace_attr`, `trace_policy`,
+// `refuse_ineligible_fields_policy`, `policy_record_override`,
+// `fields_record_override`, `selected_field_write`, `record_body`,
+// `redact_record_override`, `skip_record_override`, and `derive_traceable`.
 const _: () = {
     /// One hand edge per (claim, item) pair, as above.
     macro_rules! noun_edge {
@@ -324,6 +329,28 @@ const _: () = {
     noun_edge!(crate::noun_assertion::spec::AVariantShapedSubjectCarriesItsOwningEnumsBound, "lid_rs_macros::noun_assertion::asserted_noun");
     noun_edge!(crate::noun_assertion::spec::TheAssertedSubjectIsBoundOnNoun, "lid_rs_macros::noun_assertion::asserted_noun");
     noun_edge!(crate::noun_assertion::spec::AnAssertedTargetThatIsNotARustPathFailsToCompile, "lid_rs_macros::noun_assertion::asserted_noun");
+
+    // The trace policy `derive(Traceable)`'s expansion reads off the type
+    // itself: the refusal order's own four steps, kept by the leaf that
+    // decides each in turn, and the record override, kept by the dispatcher
+    // beside whichever leaf composes it.
+    noun_edge!(crate::noun_assertion::spec::NoTraceAttributeCarriesNoRecordOverride, "lid_rs_macros::noun_assertion::trace_record_override");
+    noun_edge!(crate::noun_assertion::spec::ATraceAttributeOnAFieldOrVariantFailsToCompile, "lid_rs_macros::noun_assertion::refuse_field_or_variant_trace_attr");
+    noun_edge!(crate::noun_assertion::spec::ASecondTraceAttributeFailsToCompile, "lid_rs_macros::noun_assertion::the_one_trace_attr");
+    noun_edge!(crate::noun_assertion::spec::AMalformedTraceAttributeFailsToCompile, "lid_rs_macros::noun_assertion::trace_policy");
+    noun_edge!(crate::noun_assertion::spec::AFieldsSelectionOnAnIneligibleTargetFailsToCompile, "lid_rs_macros::noun_assertion::refuse_ineligible_fields_policy");
+    noun_edge!(crate::noun_assertion::spec::ARedactedTypeRecordsTheLiteralTextRedacted, "lid_rs_macros::noun_assertion::policy_record_override");
+    noun_edge!(crate::noun_assertion::spec::ASkippedTypeSetsRECORDEDToFalse, "lid_rs_macros::noun_assertion::policy_record_override");
+    noun_edge!(crate::noun_assertion::spec::TheSelectionRecordsAConstructorOfItsFields, "lid_rs_macros::noun_assertion::policy_record_override");
+    noun_edge!(crate::noun_assertion::spec::ARedactedTypeRecordsTheLiteralTextRedacted, "lid_rs_macros::noun_assertion::redact_record_override");
+    noun_edge!(crate::noun_assertion::spec::ASkippedTypeSetsRECORDEDToFalse, "lid_rs_macros::noun_assertion::skip_record_override");
+    noun_edge!(crate::noun_assertion::spec::TheDeriveImplementsTraceableTheSealAndNoun, "lid_rs_macros::noun_assertion::derive_traceable");
+    noun_edge!(crate::noun_assertion::spec::TheSelectionRecordsAConstructorOfItsFields, "lid_rs_macros::noun_assertion::fields_record_override");
+    noun_edge!(crate::noun_assertion::spec::TheSelectionRecordsAConstructorOfItsFields, "lid_rs_macros::noun_assertion::record_body");
+    noun_edge!(crate::noun_assertion::spec::TheSelectionRecordsAConstructorOfItsFields, "lid_rs_macros::noun_assertion::selected_field_write");
+    noun_edge!(crate::noun_assertion::spec::ASelectedFieldWhoseTypeIsNotRecordedIsOmitted, "lid_rs_macros::noun_assertion::selected_field_write");
+    noun_edge!(crate::noun_assertion::spec::ASelectedFieldThatIsNotTraceableFailsToCompile, "lid_rs_macros::noun_assertion::selected_field_write");
+    noun_edge!(crate::noun_assertion::spec::AllSelectedFieldsOmittedRendersEmptyBraces, "lid_rs_macros::noun_assertion::record_body");
 };
 
 /// Trait implemented by every claim item, via `derive(Spec)`.

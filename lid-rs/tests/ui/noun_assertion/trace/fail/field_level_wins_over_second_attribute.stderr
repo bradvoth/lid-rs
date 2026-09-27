@@ -1,0 +1,5 @@
+error: lid-rs: #[trace(...)] applies to a type, not to its field or variant
+  --> tests/ui/noun_assertion/trace/fail/field_level_wins_over_second_attribute.rs:14:5
+   |
+14 |     /// Misplaced, and beside a type carrying a second attribute too.
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -1,0 +1,5 @@
+error: lid-rs: #[trace(...)] applies to a type, not to its field or variant
+  --> tests/ui/noun_assertion/trace/fail/variant_field_level_trace.rs:12:9
+   |
+12 |         /// Misplaced: policies are read from the type, never a field.
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

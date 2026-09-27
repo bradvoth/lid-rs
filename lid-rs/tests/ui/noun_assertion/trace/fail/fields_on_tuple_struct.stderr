@@ -1,0 +1,5 @@
+error: lid-rs: #[trace(fields(...))] applies to a struct with named fields; `Wrapper` is not one
+ --> tests/ui/noun_assertion/trace/fail/fields_on_tuple_struct.rs:9:12
+  |
+9 | pub struct Wrapper(String);
+  |            ^^^^^^^

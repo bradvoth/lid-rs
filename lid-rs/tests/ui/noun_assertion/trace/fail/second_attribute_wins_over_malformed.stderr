@@ -1,0 +1,5 @@
+error: lid-rs: a type carries at most one attribute named `trace`
+  --> tests/ui/noun_assertion/trace/fail/second_attribute_wins_over_malformed.rs:12:1
+   |
+12 | #[trace(redact)]
+   | ^^^^^^^^^^^^^^^^

@@ -1,0 +1,43 @@
+error[E0277]: the trait bound `NotTraceable: Traceable` is not satisfied
+  --> tests/ui/noun_assertion/trace/fail/selected_field_not_traceable.rs:15:8
+   |
+15 |     b: NotTraceable,
+   |        ^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `Traceable` is not implemented for `NotTraceable`
+  --> tests/ui/noun_assertion/trace/fail/selected_field_not_traceable.rs:8:1
+   |
+ 8 | pub struct NotTraceable;
+   | ^^^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `Traceable`:
+             &T
+             &mut T
+             &str
+             ()
+             (A, B)
+             (A, B, C)
+             Arc<T>
+             BTreeMap<K, V>
+           and $N others
+
+error[E0277]: the trait bound `NotTraceable: Traceable` is not satisfied
+  --> tests/ui/noun_assertion/trace/fail/selected_field_not_traceable.rs:15:5
+   |
+15 |     b: NotTraceable,
+   |     ^ unsatisfied trait bound
+   |
+help: the trait `Traceable` is not implemented for `NotTraceable`
+  --> tests/ui/noun_assertion/trace/fail/selected_field_not_traceable.rs:8:1
+   |
+ 8 | pub struct NotTraceable;
+   | ^^^^^^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `Traceable`:
+             &T
+             &mut T
+             &str
+             ()
+             (A, B)
+             (A, B, C)
+             Arc<T>
+             BTreeMap<K, V>
+           and $N others

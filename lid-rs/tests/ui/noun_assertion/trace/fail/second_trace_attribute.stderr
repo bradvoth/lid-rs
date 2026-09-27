@@ -1,0 +1,5 @@
+error: lid-rs: a type carries at most one attribute named `trace`
+ --> tests/ui/noun_assertion/trace/fail/second_trace_attribute.rs:9:1
+  |
+9 | #[trace(skip)]
+  | ^^^^^^^^^^^^^^
