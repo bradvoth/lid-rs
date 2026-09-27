@@ -1886,15 +1886,15 @@ any hand-written page beyond the LLDs. If a slice needs a better introduction,
 the LLD needs a better introduction.
 
 **Tool output.** `docs/intent/trace.md` holds a header, the crate's own
-ledger line, then one `## <section>` per slice, each with its own ledger
-line and a table of `| Claim | Pattern | Language | Implemented by |
-Validated by |`; locations are plain `file:line` text, not links. The
-ledger line, `Claims: N controlled, N free, N total.`, counts the
-`#[lid(free)]` ramp — the one ramp whose count the registry can answer
-today. The document is generated from the registry, committed, and
-freshness-gated (check 26) the way `cargo fmt --check` works: small enough
-to belong in PR diffs, where a claim's wording change appears in the same
-row as its validators. There is no shape section and no conformance section inside `trace.md`
+ledger and mark lines, then one `## <section>` per slice, each with its own
+ledger and mark lines and a table of `| Claim | Pattern | Language |
+Implemented by | Validated by |`; locations are plain `file:line` text, not
+links. The ledger line, `Claims: N controlled, N free, N total.`, counts the
+`#[lid(free)]` ramp; the mark line, `Marks: N untraced, N untyped-error.`,
+counts the registry's marks, the canary excluded. The document is generated
+from the registry, committed, and freshness-gated (check 26) the way `cargo
+fmt --check` works: small enough to belong in PR diffs, where a claim's
+wording change appears in the same row as its validators. There is no shape section and no conformance section inside `trace.md`
 itself. Shape's counts are committed instead, one document per crate at `docs/intent/shape.md`
 ([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)), written by `cargo lid-rs shape`
 because `lid-rs` cannot depend on `lid-rs-shape` without a cyclic package edge through
@@ -2021,9 +2021,10 @@ not yet gate, each waiting on the step named: checks 23–24 (printed at warn; p
 built); the vocab LLD's recording surface (`record`, `RECORDED`, and its standard-library, collection
 and `tracing` impls) and the `#[trace(...)]` policies `derive(Traceable)` reads exist, but nothing
 calls `record` until the parameter bound on `#[implements]` lands; `#[implements]` consumes and
-registers both marks, stale-checks only `#[lid(untraced)]`; `MARKS` holds only its canary mark. Not
-built: `fail` and `refuse` as failure verbs (79 claims wait on them), check 25, `conformance.aliases`
-and `runtime.level` in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and
+registers both marks, stale-checks only `#[lid(untraced)]`; `MARKS` holds only its canary mark;
+`trace.md` counts each slice's marks, the canary excluded. Not built: `fail` and `refuse` as failure
+verbs (79 claims wait on them), check 25, `conformance.aliases` and `runtime.level` in
+[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and
 the pipeline beyond `status`.
 <!-- ANCHOR_END: limits -->
 
