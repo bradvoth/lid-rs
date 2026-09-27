@@ -1,0 +1,5 @@
+error: lid-rs: `#[lid(...)]` here takes only `untraced`, found `bogus`
+  --> tests/ui/mark/fail/unknown_param_mark.rs:14:11
+   |
+14 | fn traced(#[lid(bogus)] _value: &NotTraceable) {}
+   |           ^^^^^^^^^^^^^

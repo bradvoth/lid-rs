@@ -80,7 +80,17 @@ pub use ::lid_rs_macros::{flow, leaf};
 [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanIsEnteredOnlyWhilePolledOrDropped`], \
 [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesAnOutcomeWhenItsFutureReturns`], \
 [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesNoOutcomeWhenItsFuturePanics`], \
-[`crate::lid_rs_macros::spec::AppendedDocLinesStayCheckedForBrokenLinks`]."]
+[`crate::lid_rs_macros::spec::AppendedDocLinesStayCheckedForBrokenLinks`], \
+[`crate::lid_rs_macros::spec::AMarkedParameterCompilesUnderNoWarnings`], \
+[`crate::lid_rs_macros::spec::AMarkedFnCompilesUnderNoWarnings`], \
+[`crate::lid_rs_macros::spec::AnUntracedMarkRegistersItsItemAndParameter`], \
+[`crate::lid_rs_macros::spec::AnUntypedErrorMarkRegistersItsItemAlone`], \
+[`crate::lid_rs_macros::spec::AStaleMarkOnATraceableParameterFailsToCompile`], \
+[`crate::lid_rs_macros::spec::AMarkWordItsPositionDoesNotAcceptFailsToCompile`], \
+[`crate::lid_rs_macros::spec::AMarkOnANonIdentifierParameterFailsToCompile`], \
+[`crate::lid_rs_macros::spec::AnArgumentPositionImplTraitParameterSkipsTheStaleProbe`], \
+[`crate::lid_rs_macros::spec::AMarkOnAValidatesCitationFailsToCompile`], \
+[`crate::lid_rs_macros::spec::AMarkOnAReceiverFailsToCompile`]."]
 const _: () = {
     /// One hand edge per (claim, macro item) pair.
     macro_rules! macro_edge {
@@ -124,6 +134,27 @@ const _: () = {
     // rows above (`lid-rs-macros/src/lld.md`, "What Phase 3 writes in the
     // companion").
     macro_edge!(crate::lid_rs_macros::spec::AppendedDocLinesStayCheckedForBrokenLinks, "lid_rs_macros::expand");
+    // The mark vocabulary: kept by `mark_statements`, `refuse_validates_marks`,
+    // `find_validates_mark`, `param_lid_mark`, `refuse_mark_under_validates`,
+    // `marks_for_implements`, `take_marks`, `lid_mark`, `mark_word`,
+    // `take_fn_mark`, `finish_fn_mark`, `take_param_marks`, `take_one_param_mark`,
+    // `take_receiver_mark`, `refuse_receiver_mark`, `take_one_typed_param_mark`,
+    // `finish_param_mark`, `param_identifier`, `refuse_non_identifier_pattern`,
+    // `mark_registration`, `mark_registrations`, `param_mark_registrations`,
+    // `stale_check_blocks` and `stale_check_block` in `lid_rs_macros::expand`,
+    // the module these edges name — the same hand-edge granularity as the
+    // rows above (`lid-rs-macros/src/lld.md`, "What Phase 3 writes in the
+    // companion").
+    macro_edge!(crate::lid_rs_macros::spec::AMarkedParameterCompilesUnderNoWarnings, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AMarkedFnCompilesUnderNoWarnings, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AnUntracedMarkRegistersItsItemAndParameter, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AnUntypedErrorMarkRegistersItsItemAlone, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AStaleMarkOnATraceableParameterFailsToCompile, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AMarkWordItsPositionDoesNotAcceptFailsToCompile, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AMarkOnANonIdentifierParameterFailsToCompile, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AnArgumentPositionImplTraitParameterSkipsTheStaleProbe, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AMarkOnAValidatesCitationFailsToCompile, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AMarkOnAReceiverFailsToCompile, "lid_rs_macros::expand");
 };
 
 // The same exception, for the controlled-language slice: the language is

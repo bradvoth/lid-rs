@@ -1,0 +1,5 @@
+error: lid-rs: `#[lid(...)]` marks a traced boundary; `#[validates]` cites a test, not one — remove the mark
+  --> tests/ui/mark/fail/validates_mark.rs:11:1
+   |
+11 | #[lid(untyped_error)]
+   | ^^^^^^^^^^^^^^^^^^^^^

@@ -52,18 +52,40 @@
 //! [`implements`](crate::implements), [`validates`](crate::validates),
 //! [`flow`](crate::flow), [`leaf`](crate::leaf) — because the items that
 //! keep the claims, `refuse_async`, `async_span_around`, `fake_return_edge`,
-//! `unascribable` and `passthrough_pin` in `lid_rs_macros::expand`, are
-//! private to a crate this one cannot link into by intra-doc link. The hand
-//! edges in `lid-rs/src/lib.rs` name that module as the implementer, as the
-//! document's "What Phase 3 writes in the companion" spells them. All
-//! fifteen claims above are now written in the controlled language and
-//! carry no `#[lid(free)]` mark: the nine claims above
+//! `unascribable`, `passthrough_pin`, `refuse_mark_under_validates`,
+//! `refuse_receiver_mark`, `refuse_non_identifier_pattern`, `unknown_mark`,
+//! `mark_registration` and `stale_check_block` in `lid_rs_macros::expand`,
+//! are private to a crate this one cannot link into by intra-doc link. The
+//! hand edges in `lid-rs/src/lib.rs` name that module as the implementer, as
+//! the document's "What Phase 3 writes in the companion" spells them. All
+//! twenty-five claims above are now written in the controlled language
+//! and carry no `#[lid(free)]` mark: the nineteen claims above
 //! (`AsyncCitationsFailToCompile` through
-//! `AppendedDocLinesStayCheckedForBrokenLinks`)
+//! `AMarkOnAReceiverFailsToCompile`)
 //! were written that way from the start, and the six earlier ones were
 //! reworded by burn-down 3.5c (`lid-rs-macros/src/lld.md`, "Burn-down 3.5c:
 //! the six free claims join the controlled language") — the last free
 //! marks `lid-rs` carried.
+//!
+//! The ten claims after the fifteen above are the mark vocabulary
+//! (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)").
+//! `AMarkedParameterCompilesUnderNoWarnings` and
+//! `AMarkedFnCompilesUnderNoWarnings` are two claims, not one, since a
+//! validator proving one carries no mark of the other kind. The
+//! registration claim splits the same way, into
+//! `AnUntracedMarkRegistersItsItemAndParameter` and
+//! `AnUntypedErrorMarkRegistersItsItemAlone`: a fn-level and a
+//! parameter-level registration assert a different `Mark` shape (`param`
+//! present or the empty string), and a validator proving one says nothing
+//! about the other. `AStaleMarkOnATraceableParameterFailsToCompile`,
+//! `AMarkWordItsPositionDoesNotAcceptFailsToCompile`,
+//! `AMarkOnANonIdentifierParameterFailsToCompile`,
+//! `AnArgumentPositionImplTraitParameterSkipsTheStaleProbe`,
+//! `AMarkOnAValidatesCitationFailsToCompile` and
+//! `AMarkOnAReceiverFailsToCompile` are six further, separately validated
+//! decisions this vocabulary makes: none folds into another's own sentence
+//! without either narrowing that claim's trigger past what it already
+//! covers or widening it past one decision.
 
 use lid_rs::Spec;
 
@@ -168,3 +190,69 @@ pub struct AnAsyncImplementsSpanCarriesNoOutcomeWhenItsFuturePanics;
 /// comment shall be reported by rustdoc's broken-link check.
 #[derive(Spec)]
 pub struct AppendedDocLinesStayCheckedForBrokenLinks;
+
+// ---- Amendment 2026-09-26 (mark vocabulary) ----
+
+/// When [`implements`](macro@crate::implements) is written under warnings
+/// denied on a fn whose only mark is `#[lid(untraced)]` on a non-receiver
+/// parameter bound to one identifier of a type that is not `Traceable`,
+/// compilation shall not fail.
+#[derive(Spec)]
+pub struct AMarkedParameterCompilesUnderNoWarnings;
+
+/// When [`implements`](macro@crate::implements) is written under warnings
+/// denied on a fn whose only mark is `#[lid(untyped_error)]` below it,
+/// compilation shall not fail.
+#[derive(Spec)]
+pub struct AMarkedFnCompilesUnderNoWarnings;
+
+/// When [`implements`](macro@crate::implements) consumes a parameter's
+/// `#[lid(untraced)]`, [`MARKS`](crate::MARKS) shall carry one `Untraced`
+/// `Mark` naming the citing item and the parameter.
+#[derive(Spec)]
+pub struct AnUntracedMarkRegistersItsItemAndParameter;
+
+/// When [`implements`](macro@crate::implements) consumes a fn's
+/// `#[lid(untyped_error)]`, [`MARKS`](crate::MARKS) shall carry one
+/// `UntypedError` `Mark` naming the citing item alone.
+#[derive(Spec)]
+pub struct AnUntypedErrorMarkRegistersItsItemAlone;
+
+/// When [`implements`](macro@crate::implements) is written on a fn whose
+/// parameter carries `#[lid(untraced)]` on a type whose tokens hold
+/// neither `impl` nor `!` and that is `Traceable`, compilation shall fail
+/// naming `RemoveTheUntracedMarkThisParameterIsTraceable`.
+#[derive(Spec)]
+pub struct AStaleMarkOnATraceableParameterFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is given a `#[lid(...)]`
+/// mark on a fn or a non-receiver parameter whose one word is not the word
+/// its position accepts, compilation shall fail with one diagnostic
+/// spanned on that mark, naming `takes only`.
+#[derive(Spec)]
+pub struct AMarkWordItsPositionDoesNotAcceptFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is given `#[lid(untraced)]`
+/// on a parameter whose pattern is not an identifier pattern without a
+/// subpattern, compilation shall fail with one diagnostic spanned on that
+/// pattern, naming `plain parameter identifier`.
+#[derive(Spec)]
+pub struct AMarkOnANonIdentifierParameterFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) consumes `#[lid(untraced)]`
+/// on a parameter whose type is argument-position `impl Trait`, the
+/// stale-mark probe shall not run.
+#[derive(Spec)]
+pub struct AnArgumentPositionImplTraitParameterSkipsTheStaleProbe;
+
+/// When [`validates`](macro@crate::validates) is given `#[lid(...)]` on a
+/// fn or a parameter, compilation shall fail with one diagnostic spanned on
+/// that mark, naming `traced boundary`.
+#[derive(Spec)]
+pub struct AMarkOnAValidatesCitationFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is given `#[lid(...)]` on a
+/// receiver, compilation shall fail with one diagnostic spanned on that
+/// mark, naming `cannot mark`.
+#[derive(Spec)]
+pub struct AMarkOnAReceiverFailsToCompile;

@@ -1,0 +1,5 @@
+error: lid-rs: `#[lid(...)]` marks a traced boundary; `#[validates]` cites a test, not one — remove the mark
+  --> tests/ui/mark/fail/validates_param_mark.rs:14:11
+   |
+14 | fn traced(#[lid(untraced)] _value: &NotTraceable) {}
+   |           ^^^^^^^^^^^^^^^^

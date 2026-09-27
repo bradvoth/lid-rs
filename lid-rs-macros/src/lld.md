@@ -31,8 +31,8 @@ expand them.
 | Macro | Kind | On | Emits |
 |---|---|---|---|
 | `Spec` | derive | unit struct | `impl lid_rs::Spec` with `NAME = concat!(module_path!(), "::", ident)`; a `SPECS` registration in a `const _` block |
-| `implements(path, …)` | attribute | fn (incl. methods), struct, enum, impl-free items generally | per cited spec: a doc line `Implements [\`path\`].` appended to the item's docs, and an `IMPLEMENTATIONS` edge |
-| `validates(path, …)` | attribute | `#[cfg(test)]` unit test fns | same shape, doc line `Validates [\`path\`].`, edge into `VALIDATIONS` |
+| `implements(path, …)` | attribute | fn (incl. methods), struct, enum, impl-free items generally | per cited spec: a doc line `Implements [\`path\`].` appended to the item's docs, and an `IMPLEMENTATIONS` edge; on a fn, also consumes `#[lid(untyped_error)]` below it and `#[lid(untraced)]` on its parameters, registering each into `MARKS` (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)") |
+| `validates(path, …)` | attribute | `#[cfg(test)]` unit test fns | same shape, doc line `Validates [\`path\`].`, edge into `VALIDATIONS`; on a fn, refuses a `#[lid(...)]` mark anywhere on it or its parameters (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)") |
 | `implements_module!(path, …)` | function-like | invoked inside a module | `IMPLEMENTATIONS` edges whose `item` is the enclosing `module_path!()` — module-level tracing by containment |
 | `spec("FOREIGN-ID")` | attribute | spec struct | re-emits the struct with `#[doc(alias = "FOREIGN-ID")]` |
 | `Outcome` | derive | enum | `impl lid_rs::Outcome`, and an `OUTCOMES` registration per variant (`lid-rs/src/outcome/lld.md`) |
@@ -295,6 +295,26 @@ return type is a local `macro_rules!` type macro expanding to
 `impl std::fmt::Display` (`macro_impl_return.rs`); an async citation
 converting through `?` and `From` (`question_mark.rs`).
 
+A third, dedicated harness
+(`a_stale_mark_on_a_traceable_parameter_fails_to_compile`, "Validation" in
+"Amendment 2026-09-26 (mark vocabulary)", below) runs fourteen further
+fixtures under their own directory, `lid-rs/tests/ui/mark/{pass,fail}/`,
+none reached by either harness above: a marked parameter and a marked fn
+each compiling, running, and registering into `lid_rs::MARKS`
+(`pass/marked_param.rs`, `pass/marked_fn.rs`), a `mut`-bound marked
+parameter recording its bare identifier (`pass/mut_param.rs`), an unbounded
+generic parameter's mark passing unnoticed (`pass/unbounded_generic.rs`),
+an argument-position `impl Trait` parameter's mark skipping the stale
+probe but still registering (`pass/impl_trait_param.rs`); a stale mark on
+an already-`Traceable` parameter, an unrecognized mark word at each
+position, a known word at the wrong position, a non-identifier parameter
+pattern, a mark left under `#[validates]` (on the fn and on a parameter),
+and a mark on a receiver, each failing to compile (`fail/`). A second
+harness proves the "no warnings" half of the two compiling claims with a
+real, standalone fixture built under the workspace's own lint table
+(`a_marked_parameter_compiles_under_no_warnings`, "Validation" in the same
+amendment).
+
 ## Shape
 
 The citation path is described by the behaviour above rather than by row; these
@@ -374,7 +394,15 @@ further claims (`AsyncImplementsCitationsCompile`,
 `AnAsyncImplementsSpanCarriesNoOutcomeWhenItsFuturePanics`), each naming
 `"lid_rs_macros::expand"` too, added by that amendment's own Phase 3, not
 this bootstrap's ("Amendment 2026-09-25 (async)", "Per-phase sequence",
-below).
+below). The 2026-09-26 mark-vocabulary amendment repeats this pattern for
+ten further claims (`AMarkedParameterCompilesUnderNoWarnings`,
+`AMarkedFnCompilesUnderNoWarnings`, `AnUntracedMarkRegistersItsItemAndParameter`,
+`AnUntypedErrorMarkRegistersItsItemAlone`, `AStaleMarkOnATraceableParameterFailsToCompile`,
+`AMarkWordItsPositionDoesNotAcceptFailsToCompile`, `AMarkOnANonIdentifierParameterFailsToCompile`,
+`AnArgumentPositionImplTraitParameterSkipsTheStaleProbe`,
+`AMarkOnAValidatesCitationFailsToCompile`, `AMarkOnAReceiverFailsToCompile`), each naming
+`"lid_rs_macros::expand"` too, added by that amendment's own Phase 3
+("Amendment 2026-09-26 (mark vocabulary)", "Per-phase sequence", below).
 
 ## Sequence: pin, then red, then wire
 
@@ -1958,3 +1986,2077 @@ per-edit clippy would already refuse an undocumented leaf before its stop.
   draw their verbs from.
 - README [§3.3](https://bradvoth.github.io/lid-rs/spec/mapping.html) (citation anatomy), [§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html) (the controlled claim language and the base lexicon; "Burn-down 3.5c" above), [§5.4](https://bradvoth.github.io/lid-rs/spec/registry.html) (macro error surfacing), [§6.3](https://bradvoth.github.io/lid-rs/spec/traced.html)
   (module-level tracing).
+
+## Amendment 2026-09-26 (mark vocabulary)
+
+### Context
+
+Owner decision Q17 A lands the bound's counted, never-rising marks —
+`#[lid(untraced)]` on a parameter and `#[lid(untyped_error)]` on a fn — with
+no bound and no burn-down yet. Owner decision Q13 A, the bound itself
+(every parameter and every error type at a traced boundary must be
+`Traceable`), is a later, separate change and is not built here. The mark
+vocabulary is three LID changes, landed in order: the registry's
+`MARKS`/`Mark`/`MarkKind` and its permanent canary mark (landed, `a8bcc7e`,
+docs `4d88afe`); this one, which teaches `#[implements]` to consume,
+register and stale-check the two marks; then `trace`, which reads
+`crate::MARKS` for per-slice counts. This document is the second of the
+three.
+
+This seat is `lid-rs-macros`'s crate root (own table) plus its companion,
+`lid-rs/src/lid_rs_macros/` (`spec.rs` holds the claims, `mod.rs` the tests),
+plus `lid-rs/src/lib.rs` (the hand edges — the re-export of `Mark`, `MarkKind`
+and `MARKS` at the crate root already landed with the registry change). Both
+marks are consumed inside `cite_fn`, which today already wraps every
+`#[implements]`/`#[validates]`-cited fn's body in the runtime span or capture
+"Amendment 2026-09-25 (async)" describes. `#[validates]` strips nothing: a
+mark names a traced boundary, and a test is not one, so `#[validates]`
+actively refuses any `#[lid(...)]` it finds — on the fn itself, on a typed
+parameter, or on a receiver — with its own diagnostic, the same *shape* of
+refusal `refuse_async` already gives an `async fn` under the wrong verb (a
+`syn::Error` this crate wrote, not rustc's own unrelated resolution failure).
+The one case that stays genuinely unconsumed is a *second* `#[lid(...)]` on
+one item: `lid_mark` locates only the first, so a second survives into the
+emitted item and reaches rustc's own "cannot find attribute" resolution,
+because nothing in either verb's own code ever looks for it.
+
+Routing marks through `cite_fn` before
+`observed` wraps the body, and completing the dispatch/composition functions
+at Phase 3 while stubbing only the genuinely new content leaves, is not a new
+shape invented for this change — it is the same shape this very document
+already uses twice for the 2026-09-25 async amendment, in "Decisions &
+Alternatives", above: the row "How `refuse_async` is skeletoned" wires that
+function complete into `cite_fn` at Phase 3 (never `todo!()`) precisely
+because an unwired fn in the private `expand` module is dead code under
+`-D warnings`, and a wired-but-`todo!()` one would panic every one of the
+existing citations Phase 3's own `cargo check` walks; the row "Where
+`fake_return_edge` and `unascribable` are written" defers *their* leaves
+whole to Phase 7 for the mirrored reason — nothing calls them until
+`async_span_around` exists, so a `todo!()` stub earlier would be dead code
+too. This change's own split (below, "Decisions", "Phase 3 completeness
+split") sits between those two precedents: `mark_statements` through the
+other dispatch/composition functions — including the two small lookups that
+decide *whether* a mark is present under either verb — are wired complete at
+Phase 3, like `refuse_async`, because they run unconditionally on every
+existing site and must answer correctly for all of them today (measured:
+zero real marks exist, "Facts", below); the six genuinely new leaves — the
+content each lookup calls only once it has already found a mark — are
+stubbed `todo!()` from Phase 3 rather than deferred whole, because — unlike
+`fake_return_edge`/`unascribable`, which stay entirely unreached until a
+sibling function exists to call them — the mark leaves are already wired
+and reachable, just never actually reached by any existing citation, so a
+`todo!()` there is live code, not dead code, and denies no build.
+
+Two traps are solved the same way, both by keeping every real proof outside
+the lib's own `#[cfg(test)]` binary:
+
+- **Blast radius.** `cite_fn` runs at every `#[implements]`/`#[validates]`
+  site, and a `todo!()` reachable from an unmarked one would break every one
+  of them. Measured: 979 real attribute sites today (982 textual hits for
+  `` #\[(lid_rs::)?implements\( `` across every `*.rs` file under this
+  workspace's own crates — `tests/ui` included, worktrees and `target`
+  excluded — less 3 that are doc-comment prose or a string literal inside a
+  fixture-generating fn, none a compiled citation; exact command in "Facts",
+  below); separately, 382 hits for `#\[lid(` over the same scope, every one
+  a `#[lid(free)]` derive-helper mark (the unrelated, already-shipped
+  claim-vocabulary attribute), doc prose naming the word, or a string
+  literal inside a derive-macro test fixture — none a compiled
+  `#[implements]`/`#[validates]`-cited fn or parameter attribute. "Per-phase
+  sequence", below, uses this fact to land the dispatch functions complete
+  at Phase 3 (their own logic does not depend on anything not yet built, and
+  they answer "no mark" correctly for every existing site regardless of what
+  a marked fn's own leaf does) while the six leaves that only run once a
+  mark is actually found stay `todo!()` until Phase 7 — reached, in source,
+  only through the new fixtures, never through any existing citation.
+- **The runtime-registration test.** A `#[cfg(test)]` unit test with a real
+  `#[implements]`-cited fn carrying a real mark cannot compile until
+  `cite_fn` strips the attribute, so it cannot live in the lib at all before
+  Phase 7 without breaking the whole lib test binary. Every real proof —
+  compiling under no warnings, registering into `MARKS`, and the stale
+  refusal — instead lives in `lid-rs/tests/ui/mark/{pass,fail}`, its own
+  directory and its own harness (PO ruling 2026-09-26 (marks survey) Q5,
+  rejecting the top-level `tests/ui/{pass,fail}` globs those two directories
+  join: those harnesses already cite other, gated claims, and a red mark
+  claim would otherwise redden their validators too). Each `pass/` fixture's
+  own `main` asserts against the real `lid_rs::MARKS`, from inside its own
+  compiled crate — never inside `lid-rs`'s own lib test binary.
+
+The stale-mark check (a parameter's declared type is already `Traceable`) is
+read by autoref specialisation, not by a trait bound written over the citing
+fn's own generics: `cite_fn` expands *inside* the citing fn's own body and
+cannot add a bound to that fn's own signature without changing its public
+API — precisely the parameter bound owner decision Q13 A reserves for a
+later change. Autoref probes the type instead, entirely inside a nested
+scope the expansion inserts, touching no signature.
+
+Measured directly (a standalone crate outside this workspace, "Facts",
+below), the probe's actual scope: a **concrete** type resolves exactly as expected,
+`Traceable` or not; a **generic parameter bounded `T: Traceable` in the
+citing fn's own local signature** *also* resolves correctly as stale — the
+compiler proves the bounded impl applies using that local where-clause as a
+premise, without this crate ever reading or writing it, so the probe's local
+nested scope inherits whatever bound already sits on the enclosing generics;
+only an **unbounded** generic parameter — no `Traceable` bound anywhere in
+scope — falls through to the fallback impl, and correctly so: an unbounded
+`T` is not provably `Traceable`, and reporting it as "not stale" is the
+right answer, not a missed one, for exactly the same reason the compiler
+itself would refuse a `T: Traceable` call without the bound. PO ruling
+2026-09-26 (marks survey) Q3 accepts a probe scoped to what a local bound
+can prove; see "Decisions" and "Deferred", below.
+
+### Facts
+
+Measured in a spike worktree (`.claude/worktrees/r3c2-spike`, branch
+`spike/r3c2d`, branched from main at `3182c8d`, removed afterward; nothing
+committed to the vocab-recording branch), with a private `TMPDIR`
+(`tmp-r3c2d`) on every `cargo test`/`cargo mutants`/`cargo lid-rs`
+invocation, created before the spike and deleted with it. A green
+`cargo test -q --lib --workspace --no-fail-fast` baseline (855 passed/0
+failed/2 ignored, 158/0/1, 0/0/0, 23/0/1, 41/0/1, 10/0/1 — the same six
+crates the final row below reports) was confirmed on the untouched spike
+before any code changed, and again immediately before `cargo mutants` ran.
+
+| Fact | Measured | Method |
+|---|---|---|
+| `#[implements(`/`#[lid_rs::implements(` attribute sites | 979 real sites (982 textual hits, less 3 that are doc-comment prose or a string literal inside a fixture-generating fn — one each in `lid-rs-macros/src/expand.rs`, `lid-rs/src/lid_rs_macros/mod.rs` and `cargo-lid-rs/src/phase/mod.rs`) | `grep -rnE '#\[(lid_rs::)?implements\(' --include='*.rs' cargo-lid-rs lid-rs-pipeline docs lid-rs-macros xtask book lid-rs lid-rs-shape` from the main checkout root (worktrees and `target` excluded by construction — the crate directories are named explicitly): 982 lines; then `grep -vE ':\s*(///\|//!\|// )'` to drop the doc-comment-prefixed lines: 979 lines, re-run against the unchanged main tree and unchanged from every earlier measurement of this count |
+| `#[lid(` hits across every `*.rs` file, `tests/ui` included | 382 on the unmodified tree, 455 in the spike's final tree (73 new: the fourteen fixtures, the clippy validator's own generated fixture source string, and this change's own doc comments) — every hit outside this change's own additions is a `#[lid(free)]` derive-helper mark, doc prose, or a string literal in a derive-macro test fixture; none a compiled `#[implements]`/`#[validates]`-cited fn or parameter attribute other than this change's own fixtures | `grep -rn '#\[lid(' --include='*.rs' cargo-lid-rs lid-rs-pipeline docs lid-rs-macros xtask book lid-rs lid-rs-shape`, run against main and against the spike's final tree: 382 and 455 lines |
+| `lid_rs_macros` claims in `lid-rs/src/lid_rs_macros/spec.rs`, before → after | 15 → 25 | `grep -c "derive(Spec)"` on `spec.rs`: 15 then 25; `trace.md`'s own `## lid_rs_macros` section: `Claims: 15 controlled, 0 free, 15 total.` on main, `Claims: 25 controlled, 0 free, 25 total.` in the spike's regenerated file |
+| Crate-wide claim total, `trace.md`, before → after | 253 controlled, 0 free → 263 controlled, 0 free | `cargo test -q --lib -p lid-rs -- --ignored regen`, diffed against main's own `trace.md`: `-Claims: 253 controlled, 0 free, 253 total.` / `+Claims: 263 controlled, 0 free, 263 total.` |
+| An attribute on a receiver | `#[allow(unused)] &self` compiles cleanly today, no warning or error; `syn::Receiver` exposes it through its own `attrs` field the same way `syn::PatType` does for a typed parameter — confirmed in this design's own working code, which reads `receiver.attrs` in `take_receiver_mark` and successfully locates and refuses a real `#[lid(untraced)] &self` in `fail/receiver_mark.rs` (`AMarkOnAReceiverFailsToCompile`) | a standalone scratch crate, `cargo build --offline` on `impl Widget { pub fn traced(#[allow(unused)] &self) {} }`: exits 0, no output; separately, the spike's own `fail/receiver_mark.rs` fixture, whose refusal (`lid-rs: \`#[lid(...)]\` cannot mark \`self\``, pinned in "Validation", below) is reached only because `take_receiver_mark` actually finds the attribute on `receiver.attrs` |
+| Autoref specialisation, one autoref | fallback wins regardless of the bound: `RemoveTheUntracedMarkThisParameterIsTraceable` is never constructed (`never constructed` dead-code warning), and `let _: __LidUntraced = resolved;` type-checks for all four cases | a standalone scratch crate outside this workspace, the same two traits/impls as `stale_check_block` but called through a single `&`, `cargo run -q`: `concrete Traceable (u32): resolved to the fallback (__LidUntraced), type_name=u32` / `concrete non-Traceable: resolved to the fallback (__LidUntraced), type_name=autoref_one_ref::NotTraceable` / `bounded generic (T: Traceable, instantiated u32): resolved to the fallback (__LidUntraced) even with T: Traceable in local scope` / `unbounded generic (no bound, instantiated NotTraceable): resolved to the fallback (__LidUntraced), as expected with no bound` |
+| Autoref specialisation, two autorefs (`(&&PhantomData::<T>).method()`) | the `Traceable`-bounded impl wins for a concrete `Traceable` type and for a generic parameter bounded `T: Traceable` in the probing fn's own local signature; the fallback wins for a concrete non-`Traceable` type and for an unbounded generic, regardless of instantiation | the same standalone crate; the bounded-generic case is evidence for PO ruling 2026-09-26 (mark vocabulary review) A2 |
+| `#[lid(untraced)]` on an `#[implements]`-cited fn's parameter, or on a receiver, at main `3182c8d` (no mark-vocabulary code exists there) | fails to compile with rustc's own generic resolution error, not any diagnostic this vocabulary writes: `error: cannot find attribute \`lid\` in this scope` / `= note: \`lid\` is an attribute that can be used by the derive macro \`Spec\`, you might be missing a \`derive\` attribute`, spanned on the word `lid` itself in both cases | a standalone scratch crate outside this workspace, a path dependency on the **vocab-recording checkout's own, unmodified** `lid-rs`, `cargo build --offline`, once for a marked parameter and once for a marked receiver — evidence that each of the five reworded failure claims below is false at main, since `#[implements]` there never inspects, strips, or reports on a `#[lid(...)]` attribute at all (PO ruling 2026-09-27 (mark vocabulary review 3) Advisory 1) |
+| `cargo lid-rs shape` report, `lid-rs-macros/docs/intent/shape.md` and `lid-rs/docs/intent/shape.md` | byte-identical before and after (`git status --short` on both files in the spike: no output); the twenty-six mark-vocabulary functions carry 0 findings by name | `cargo run -q -p cargo-lid-rs -- shape` on the spike's final tree, output grepped for every one of the twenty-six function names: no match |
+| `cargo lid-rs conform` | 226 → 236; 10 new `S2-op` findings, one per new claim, each reading `S2-op: the actor crate::implements cannot be joined against any in-crate implementer` (`crate::validates` for `AMarkOnAValidatesCitationFailsToCompile`, quoted below), nothing else changed | `cargo run -q -p cargo-lid-rs -- conform`, counted with `grep -c "^"`: `226` on the vocab-recording checkout (main, unmodified), `236` on the spike's final tree; one new finding quoted directly: `` lid_rs::lid_rs_macros::spec::AMarkOnAValidatesCitationFailsToCompile: S2-op: the actor crate::validates cannot be joined against any in-crate implementer `` |
+| Claim-compile check | exits 0: `` Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.39s `` | `cargo check -p lid-rs-macros -p lid-rs --lib`, over the real `spec.rs` carrying all ten claim structs as plain unit structs with `#[derive(Spec)]` — no isolated paste-in needed, since a claim struct's own compilation depends on nothing this change adds |
+| `cargo check --all-targets`, final tree | exits 0 across every workspace crate | run against the spike's final state |
+| `cargo clippy -q --all-targets -- -D warnings`, final tree | exits 0, no output | run against the spike's final state |
+| `RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc -q --no-deps --document-private-items` | exits 0 on both trees; 354 `warning:` lines on each (one representative line: `` warning: public documentation for `package_invocation` links to private item `package_every_member_invocation` ``), and `diff` of the two full outputs is empty — byte-identical, including every pre-existing, unrelated warning in `lid-rs-pipeline`, not denied and not touched by this change | run against the spike's final tree and against main, each redirected to a file, `grep -c "^warning:"` on each (354, 354), then `diff` of the two files: exit 0, 0 lines |
+| `cargo test -q --lib --workspace --no-fail-fast` | 1087 passed, 0 failed, 6 ignored, across every crate with lib tests: `lid-rs` 158/0/1, `lid-rs-macros` 0/0/0, `cargo-lid-rs` 855/0/2, `lid-rs-shape` 41/0/1, `xtask` 10/0/1, `lid-rs-pipeline` 23/0/1 — `cargo-lid-rs`'s own 855 is unchanged from the pre-change baseline above (its phase tests compile scratch projects through `lid-rs-macros`) | run per-crate and as one `--workspace` invocation, both green, after regenerating `trace.md`; each count read directly from `test result: ok. N passed; 0 failed; M ignored…` |
+| Trybuild harness, `tests/ui/mark/{pass,fail}` | 5 `pass/` and 9 `fail/` fixtures, all green, quoted per-fixture diagnostic in "Validation", below | `TRYBUILD=overwrite cargo test -q -p lid-rs --lib -- lid_rs_macros::tests::a_stale_mark_on_a_traceable_parameter_fails_to_compile --nocapture`: `test result: ok. 1 passed; 0 failed; 0 ignored…`, then re-run without `overwrite` (unchanged) |
+| `workspace_lints_table`'s own extraction, printed and diffed | empty diff against the root table with the prefix rewritten by an independent `sed` extraction (not the function's own logic) | temporary `eprintln!` print of `workspace_lints_table()`, `cargo test -q -p lid-rs --lib -- lid_rs_macros::tests::measurement_print_workspace_lints_table --nocapture --exact`: `` [lints.rust]\nmissing_docs = "deny"\n\n[lints.rustdoc]\nbroken_intra_doc_links = "deny"\n\n[lints.clippy]\ncognitive_complexity = "warn"\nfn_params_excessive_bools = "warn"\ntoo_many_lines = "warn"\nwildcard_enum_match_arm = "deny"\nmissing_docs_in_private_items = "warn" ``, `test result: ok. 1 passed; 0 failed; 0 ignored…`; separately, `sed -n '31,43p' Cargo.toml \| sed 's/^\[workspace\.lints\./[lints./'` over the real root manifest, `diff` against the function's own printed output: exit 0, empty |
+| Clippy scratch-crate validator, green at final state | red at the Phase 3 state (`stale_check_block` still `todo!()`), confirmed by "Phase 3-to-5 red state", below, which this same validator independently reaches | `cargo test -q -p lid-rs --lib -- lid_rs_macros::tests::a_marked_parameter_compiles_under_no_warnings --nocapture`: `test result: ok. 1 passed; 0 failed; 0 ignored…` at the final state; panicked with `not yet implemented: stale_check_block` at the Phase 3 state ("Phase 3-to-5 red state", below, quotes the panic in full) |
+| Clippy scratch-crate validator | green, with **no `#[allow]` beyond the registration static's** in the mark vocabulary's own generated code | `cargo test -q -p lid-rs --lib -- lid_rs_macros::tests::a_marked_parameter_compiles_under_no_warnings --nocapture`: `test result: ok. 1 passed; 0 failed; 0 ignored…`; `grep -n "#\[allow" lid-rs-macros/src/expand.rs`: the only hit inside the mark vocabulary's own code is `mark_registration`'s `#[allow(missing_docs, clippy::missing_docs_in_private_items)]`, the same exemption `edge_registration`/`outcome_registration` already carry; `warnings = "deny"`, spliced into the fixture's own `[lints.rust]` after the extracted root table, is accepted by cargo (measured: the fixture builds and its `cargo clippy` run exits 0 under it, no separate `-- -D warnings` needed or reachable — `cargo_in_fixture` appends `--offline` after its own `args`, so a trailing `-- -D warnings` would land after a `--` separator and break cargo's own flag parsing; the Facts claim of that exact command line is dropped for this reason) |
+| Clippy scratch-crate validator, widened to four parameter shapes (PO ruling 2026-09-27 (mark vocabulary Phase 5 vacuity review) W1) | RED at the Phase 3/5 state (all six leaves `todo!()`), GREEN once the six leaves carry their "Design" bodies, and RED again with one warning deliberately injected into one of the three widened shapes, confirming the validator actually exercises all four, not only the pre-existing concrete one | measured in a throwaway worktree (`git worktree add --detach .claude/worktrees/mark-vocab-measure caf71ba`, removed afterward; nothing committed to the vocab-recording branch), a private `TMPDIR` on every invocation. RED: `TMPDIR=<private> cargo test -q -p lid-rs --lib -- lid_rs_macros::tests::a_marked_parameter_compiles_under_no_warnings --nocapture` panics: `` thread 'lid_rs_macros::tests::a_marked_parameter_compiles_under_no_warnings' (101588496) panicked at lid-rs/src/lid_rs_macros/mod.rs:216:9:\nmark fixture failed to build:\n…\n= help: message: not yet implemented: stale_check_block `` (the concrete and the unbounded-generic shapes reach `stale_check_block`, the `impl Trait` and the fn shapes reach `mark_registration`, the `mut`-bound shape reaches `stale_check_block` — five distinct panics, one per `#[implements]` item, none a missing pin). GREEN, same command, once the six leaves in `expand.rs` carry the "Design" section's bodies verbatim: `` test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 158 filtered out; finished in 1.74s ``. Injected-warning check: an unused local (`let injected_unused = 0;`) added inside the widened `unbounded_generic` fn's own body (the fixture source `write_mark_fixture` generates, not this repo's own code), same command, RED again: `` thread '…a_marked_parameter_compiles_under_no_warnings' (101593999) panicked at lid-rs/src/lid_rs_macros/mod.rs:216:9:\nmark fixture failed to build:\n…\nerror: unused variable: `injected_unused`\n  --> src/lib.rs:27:9\n…\n= note: `-D unused-variables` implied by `-D warnings` ``; injection removed, same command green again (`test result: ok. 1 passed…`, unchanged) |
+| Phase 3-to-5 red state, WITHOUT pins, quoted per fixture | confirmed: with exactly `refuse_non_identifier_pattern`, `unknown_mark`, `mark_registration`, `stale_check_block`, `refuse_mark_under_validates` and `refuse_receiver_mark` stubbed `todo!("<own name>")` (every dispatch/composition function, `param_identifier` included, left complete), `cargo clippy --all-targets -- -D warnings` still exits 0 (no dead code); running the harness (`TMPDIR=<private> cargo test -q -p lid-rs --lib -- lid_rs_macros::tests::a_stale_mark_on_a_traceable_parameter_fails_to_compile --nocapture`, no `TRYBUILD` variable) shows: `pass/impl_trait_param.rs` and `pass/marked_fn.rs` on `= help: message: not yet implemented: mark_registration`; `pass/marked_param.rs`, `pass/mut_param.rs` and `pass/unbounded_generic.rs` on `= help: message: not yet implemented: stale_check_block`; `fail/misplaced_fn_mark.rs`, `fail/misplaced_param_mark.rs`, `fail/unknown_fn_mark.rs` and `fail/unknown_param_mark.rs` on `= help: message: not yet implemented: unknown_mark`; `fail/non_identifier_param.rs` on `= help: message: not yet implemented: refuse_non_identifier_pattern`; `fail/receiver_mark.rs` on `= help: message: not yet implemented: refuse_receiver_mark`; `fail/stale_mark.rs` on `= help: message: not yet implemented: stale_check_block`; `fail/validates_mark.rs` and `fail/validates_param_mark.rs` on `= help: message: not yet implemented: refuse_mark_under_validates`; the run's own summary line reads `5 of 14 tests failed` (the five `pass/` fixtures; trybuild counts a `compile_fail` fixture with no pin as `wip`, not failed, regardless of cause) — every fixture is red for its own behaviour, not only for a missing pin, with one named exception: `pass/impl_trait_param.rs` is red on `mark_registration`, the same neighbour leaf `pass/marked_fn.rs` also reaches, never on anything specific to its own decision (that the stale probe must not run at all) — `unascribable`'s own filter is already complete before Phase 3 begins, so that decision has no red/green witness of its own here at all; its only guard is Check 12's `!`-deletion mutant on `stale_check_blocks` ("Check 12", below). Reverted, all 14 pass green again (measured, row above) | temporarily stubbing the six leaves in the spike, with every existing `.stderr` under `lid-rs/tests/ui/mark` deleted first (so no pin from a prior green run could paper over a fixture's own red), `cargo test -q -p lid-rs --lib -- lid_rs_macros::tests::a_stale_mark_on_a_traceable_parameter_fails_to_compile --nocapture` — **without** `TRYBUILD=overwrite`, which would itself write the missing pins and silently turn every `fail/` fixture's own red into a `wip` pass (trybuild 1.0.120's `run.rs:88-104`: a `compile_fail` fixture with no pin returns `Outcome::CreatedWip`, which is not counted in `failures`, so it is not "failed" either way); output read directly, `wip/*.stderr` files this run wrote under `target/` deleted before restoring the leaves; the clippy validator independently confirmed red at the same state (`thread '…a_marked_parameter_compiles_under_no_warnings' panicked … mark fixture failed to build: … = help: message: not yet implemented: stale_check_block` then `… mark_registration`, both from the two `#[implements]` items in its own generated fixture) |
+| Check 12 (`` cargo mutants --baseline skip -f lid-rs-macros/src/expand.rs -F <the 26 function names, `cite_fn` included> -- -p lid-rs --lib ``, a private `TMPDIR`) | caught/unviable/missed counts and per-function breakdown in "Check 12", below | "Check 12", below |
+| No cascade | confirmed: one hit, zero for the other four fragments | `` git ls-tree -r --name-only HEAD -- lid-rs/tests/ui \| grep '\.stderr$' \| xargs grep -nE 'takes only\|RemoveTheUntracedMarkThisParameterIsTraceable\|plain parameter identifier\|cannot mark\|traced boundary' `` on main (scoped to pinned diagnostics, not fixture source doc-comments; run directly against `main`, not the torn-down spike, since these files are unaffected by anything this change adds): `` lid-rs/tests/ui/claim/fail/mark.stderr:1:error: lid-rs: the mark takes only the word `free`: loose `` — a pre-existing, unrelated derive-level `#[lid(free)]`-vs-anything-else refusal in `claim::mod::mark_content`, a different function, a different attribute position (a struct's own derive attribute, never a fn or a parameter), and different wording from any diagnostic this change adds; the other four fragments: zero hits |
+| `cargo-lid-rs`'s own test suite | 855 passed, 2 ignored, 0 failed, unchanged from the pre-change baseline (row above); `git status --short -- cargo-lid-rs/` in the spike shows no changes to that crate at any point in this work | this change touches no file under `cargo-lid-rs/`; measured as part of the workspace test run above, not separately re-derived |
+| Three Check 12 mutants, applied individually against the real pins (not a stub state) | `refuse_validates_marks` forced to `Ok(Vec::new())` unconditionally: `2 of 14 tests failed`, `validates_mark.rs` and `validates_param_mark.rs` both `mismatch` (`EXPECTED`: this crate's own message; `ACTUAL`: rustc's `` cannot find attribute `lid` in this scope ``) — the unstripped mark still fails rustc, just with the wrong message, which the pin (not the compiler) catches; `take_receiver_mark` forced to `Ok(None)` unconditionally: `1 of 14 tests failed`, `receiver_mark.rs` `mismatch`, the identical shape; `stale_check_blocks` forced to `Vec::new()` unconditionally (genuinely different, since `take_marks` already stripped the attribute before this function runs): `1 of 14 tests failed`, `stale_mark.rs` reports `error` with `Expected test case to fail to compile, but it succeeded.` — no diagnostic to mismatch against, because the fixture actually compiles; trybuild's own `compile_fail` expectation is what catches it, not the pin | each mutation applied by hand to one function at a time in the spike, with the nine real `.stderr` pins already regenerated and present, then `cargo test -q -p lid-rs --lib -- lid_rs_macros::tests::a_stale_mark_on_a_traceable_parameter_fails_to_compile --nocapture`, output read directly, reverted before the next; `find_validates_mark`'s own "always `None`" mutation reaches `refuse_validates_marks`'s identical `None` arm, so it is not separately re-run |
+
+### Design
+
+```rust,ignore
+// ---- Mark vocabulary (owner decision Q17 A) ------------------------------
+//
+// `#[lid(untraced)]` on a parameter and `#[lid(untyped_error)]` on a fn are
+// consumed by `#[implements]` alone: a mark names a traced boundary, and
+// `#[validates]` cites a test, not one, so `#[validates]` refuses any mark
+// it finds — on the fn, on a parameter, or on a receiver — with its own
+// diagnostic, never stripping it. Each mark `#[implements]` consumes
+// registers one `::lid_rs::Mark` into `::lid_rs::MARKS`, and a parameter's
+// mark is refused at compile time when its declared type is already
+// `::lid_rs::Traceable` — the exemption would no longer be doing anything
+// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)").
+
+/// The marks a cited fn carries, consumed and ready to register: whether its
+/// own `#[lid(untyped_error)]` was present, and each parameter's identifier
+/// and declared type for a `#[lid(untraced)]` found on it, in signature
+/// order.
+struct Marks {
+    /// Whether the fn itself carried `#[lid(untyped_error)]`.
+    fn_mark: bool,
+    /// One `(identifier, type)` per parameter that carried
+    /// `#[lid(untraced)]`.
+    params: Vec<(String, syn::Type)>,
+}
+
+/// Strips every `#[lid(...)]` mark `f` carries and answers the registrations
+/// and stale-mark checks they ask for, for `#[implements]`; refuses any mark
+/// found under `#[validates]` instead of stripping it.
+fn mark_statements(f: &mut ItemFn, verb: &Verb, item_expr: &TokenStream) -> syn::Result<Vec<TokenStream>> {
+    match verb {
+        Verb::Validates => refuse_validates_marks(f),
+        Verb::Implements => marks_for_implements(f, item_expr),
+    }
+}
+
+/// [`mark_statements`]'s `#[validates]` case: answers `Ok(Vec::new())` when
+/// neither the fn nor any of its parameters carries a `#[lid(...)]` mark —
+/// true of every `#[validates]` site today ("Facts", above) — and refuses
+/// the first one found otherwise.
+fn refuse_validates_marks(f: &ItemFn) -> syn::Result<Vec<TokenStream>> {
+    match find_validates_mark(f) {
+        None => Ok(Vec::new()),
+        Some(attr) => Err(refuse_mark_under_validates(attr)),
+    }
+}
+
+/// The first `#[lid(...)]` attribute `f` itself or any of its parameters —
+/// receiver included — carries, if any.
+fn find_validates_mark(f: &ItemFn) -> Option<&Attribute> {
+    lid_mark(&f.attrs).map(|i| &f.attrs[i]).or_else(|| f.sig.inputs.iter().find_map(param_lid_mark))
+}
+
+/// The first `#[lid(...)]` attribute one signature parameter carries,
+/// receiver or typed — both `syn::FnArg` variants expose `attrs`.
+fn param_lid_mark(arg: &syn::FnArg) -> Option<&Attribute> {
+    let attrs = match arg {
+        syn::FnArg::Receiver(receiver) => &receiver.attrs,
+        syn::FnArg::Typed(pat_type) => &pat_type.attrs,
+    };
+    lid_mark(attrs).map(|i| &attrs[i])
+}
+
+/// The error a `#[lid(...)]` mark reports under `#[validates]`: the genuine
+/// new content behind `AMarkOnAValidatesCitationFailsToCompile`.
+fn refuse_mark_under_validates(attr: &Attribute) -> syn::Error {
+    syn::Error::new_spanned(
+        attr,
+        "lid-rs: `#[lid(...)]` marks a traced boundary; `#[validates]` cites a test, not one — remove the mark",
+    )
+}
+
+/// [`mark_statements`]'s `#[implements]` case: consumes both mark kinds, then
+/// answers one stale-mark check per marked parameter whose type the probe
+/// can reach, followed by one registration per consumed mark — the stale
+/// check computed first, so a marked parameter with an ascribable type
+/// reaches its own stale-check leaf before registration ever runs for it.
+fn marks_for_implements(f: &mut ItemFn, item_expr: &TokenStream) -> syn::Result<Vec<TokenStream>> {
+    let marks = take_marks(f)?;
+    let mut statements = stale_check_blocks(&marks.params);
+    statements.extend(mark_registrations(item_expr, &marks));
+    Ok(statements)
+}
+
+/// Strips `f`'s own mark attributes: `#[lid(untyped_error)]` from the fn
+/// itself, then `#[lid(untraced)]` from each of its parameters.
+fn take_marks(f: &mut ItemFn) -> syn::Result<Marks> {
+    let fn_mark = take_fn_mark(&mut f.attrs)?;
+    let params = take_param_marks(&mut f.sig)?;
+    Ok(Marks { fn_mark, params })
+}
+
+/// The index of the first `#[lid(...)]` attribute in `attrs`, if any. A
+/// second `#[lid(...)]` on the same item is never inspected: only the
+/// first is ever found, whichever verb is expanding, so a second one
+/// survives into the emitted item and reaches rustc's own "cannot find
+/// attribute" resolution unstripped — this is the one case in the whole
+/// design that is genuinely passive, not `#[validates]`'s own normal
+/// handling, which actively refuses the first mark it finds with its own
+/// diagnostic rather than leaving anything unconsumed
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)").
+fn lid_mark(attrs: &[Attribute]) -> Option<usize> {
+    attrs.iter().position(|attr| attr.path().is_ident("lid"))
+}
+
+/// A `#[lid(...)]` attribute's one word — the tokens between its
+/// parentheses — or the empty string when it carries none.
+fn mark_word(attr: &Attribute) -> String {
+    attr.meta.require_list().map(|list| list.tokens.to_string()).unwrap_or_default()
+}
+
+/// The error a `#[lid(...)]` mark reports when its one word is not the one
+/// word its position accepts: the author's own text, spanned at the
+/// attribute.
+fn unknown_mark(attr: &Attribute, allowed: &str) -> syn::Error {
+    syn::Error::new_spanned(attr, format!("lid-rs: `#[lid(...)]` here takes only `{allowed}`, found `{}`", mark_word(attr)))
+}
+
+/// Strips `#[lid(untyped_error)]` from a fn's own attributes, answering
+/// whether it was present.
+fn take_fn_mark(attrs: &mut Vec<Attribute>) -> syn::Result<bool> {
+    match lid_mark(attrs) {
+        None => Ok(false),
+        Some(index) => finish_fn_mark(attrs.remove(index)),
+    }
+}
+
+/// Validates a fn-level `#[lid(...)]`'s one word and answers `true` for it.
+fn finish_fn_mark(attr: Attribute) -> syn::Result<bool> {
+    match mark_word(&attr).as_str() {
+        "untyped_error" => Ok(true),
+        _ => Err(unknown_mark(&attr, "untyped_error")),
+    }
+}
+
+/// Strips `#[lid(untraced)]` from each of a signature's parameters, answering
+/// one `(identifier, type)` pair per marked parameter, in signature order.
+fn take_param_marks(sig: &mut syn::Signature) -> syn::Result<Vec<(String, syn::Type)>> {
+    sig.inputs
+        .iter_mut()
+        .map(take_one_param_mark)
+        .collect::<syn::Result<Vec<_>>>()
+        .map(|marks| marks.into_iter().flatten().collect())
+}
+
+/// Strips `#[lid(untraced)]` from one parameter, answering its identifier
+/// and declared type when it carried the mark.
+fn take_one_param_mark(arg: &mut syn::FnArg) -> syn::Result<Option<(String, syn::Type)>> {
+    match arg {
+        syn::FnArg::Receiver(receiver) => take_receiver_mark(receiver),
+        syn::FnArg::Typed(pat_type) => take_one_typed_param_mark(pat_type),
+    }
+}
+
+/// A receiver never registers a mark: `#[lid(untraced)]` on `self` is
+/// refused outright rather than stripped and recorded, since `self` names no
+/// caller-visible parameter identity worth burning down separately from the
+/// method itself. Refused, not silently unconsumed, because `syn::Receiver`
+/// admits outer attributes exactly like a typed parameter does (measured:
+/// `#[allow(unused)] &self` compiles today, "Facts", above), so leaving it
+/// unstripped would reach rustc's own unrelated resolution failure in place
+/// of a diagnostic this vocabulary wrote — the genuine new content behind
+/// `AMarkOnAReceiverFailsToCompile`.
+fn take_receiver_mark(receiver: &mut syn::Receiver) -> syn::Result<Option<(String, syn::Type)>> {
+    match lid_mark(&receiver.attrs) {
+        None => Ok(None),
+        Some(index) => Err(refuse_receiver_mark(receiver.attrs.remove(index))),
+    }
+}
+
+/// The error a `#[lid(...)]` mark reports on a receiver.
+fn refuse_receiver_mark(attr: Attribute) -> syn::Error {
+    syn::Error::new_spanned(attr, "lid-rs: `#[lid(...)]` cannot mark `self`")
+}
+
+/// Strips `#[lid(untraced)]` from one typed parameter, answering its
+/// identifier and declared type when it carried the mark.
+fn take_one_typed_param_mark(pat_type: &mut syn::PatType) -> syn::Result<Option<(String, syn::Type)>> {
+    match lid_mark(&pat_type.attrs) {
+        None => Ok(None),
+        Some(index) => finish_param_mark(pat_type.attrs.remove(index), &pat_type.pat, &pat_type.ty),
+    }
+}
+
+/// Validates a parameter-level `#[lid(...)]`'s one word and answers the
+/// parameter's own identifier and its declared type.
+fn finish_param_mark(attr: Attribute, pat: &syn::Pat, ty: &syn::Type) -> syn::Result<Option<(String, syn::Type)>> {
+    match mark_word(&attr).as_str() {
+        "untraced" => Ok(Some((param_identifier(pat)?, ty.clone()))),
+        _ => Err(unknown_mark(&attr, "untraced")),
+    }
+}
+
+/// A marked parameter's own identifier: an identifier pattern with no
+/// sub-pattern, `mut`/`ref` dropped, refusing every other pattern shape —
+/// `Mark::param` names an identifier (`lid-rs/src/registry/mod.rs:74`), and
+/// a tuple, a struct, or a wildcard pattern has none. Pinned for `mut`
+/// (`pass/mut_param.rs`, "Validation", below); `ref` takes the identical
+/// `syn::Pat::Ident` branch and is not fixtured separately, since it would
+/// exercise the same code path, not a different one. Complete at Phase 3:
+/// the decision — is `pat` a plain identifier pattern with no sub-pattern —
+/// needs nothing this change has not already built; only its refusal,
+/// [`refuse_non_identifier_pattern`], is genuinely new content.
+fn param_identifier(pat: &syn::Pat) -> syn::Result<String> {
+    if let syn::Pat::Ident(ident) = pat
+        && ident.subpat.is_none()
+    {
+        return Ok(ident.ident.to_string());
+    }
+    Err(refuse_non_identifier_pattern(pat))
+}
+
+/// The error a `#[lid(untraced)]` mark reports when its parameter's own
+/// pattern is not an identifier pattern without a subpattern: the genuine
+/// new content behind `AMarkOnANonIdentifierParameterFailsToCompile`.
+fn refuse_non_identifier_pattern(pat: &syn::Pat) -> syn::Error {
+    syn::Error::new_spanned(pat, "lid-rs: `#[lid(untraced)]` names a plain parameter identifier, not a pattern")
+}
+
+/// One mark's registration: a `const _` block registering `kind` into
+/// `::lid_rs::MARKS`, naming `item_expr` and `param` — the same wrapped-scope
+/// form [`edge_registration`] already uses for `Edge`
+/// (`lid-rs/src/registry/lld.md`).
+fn mark_registration(kind: TokenStream, item_expr: &TokenStream, param: &str) -> TokenStream {
+    quote! {
+        const _: () = {
+            #[allow(missing_docs, clippy::missing_docs_in_private_items)]
+            #[::lid_rs::__private::linkme::distributed_slice(::lid_rs::MARKS)]
+            #[linkme(crate = ::lid_rs::__private::linkme)]
+            static MARK: ::lid_rs::Mark = ::lid_rs::Mark {
+                kind: #kind,
+                item: #item_expr,
+                param: #param,
+                file: file!(),
+                line: line!(),
+            };
+        };
+    }
+}
+
+/// Every mark registration a cited fn's own marks ask for: one for the fn
+/// mark when [`Marks::fn_mark`], and one per entry of [`Marks::params`].
+fn mark_registrations(item_expr: &TokenStream, marks: &Marks) -> Vec<TokenStream> {
+    let mut registrations = param_mark_registrations(item_expr, &marks.params);
+    if marks.fn_mark {
+        registrations.push(mark_registration(quote!(::lid_rs::MarkKind::UntypedError), item_expr, ""));
+    }
+    registrations
+}
+
+/// One registration per marked parameter.
+fn param_mark_registrations(item_expr: &TokenStream, params: &[(String, syn::Type)]) -> Vec<TokenStream> {
+    params
+        .iter()
+        .map(|(name, _)| mark_registration(quote!(::lid_rs::MarkKind::Untraced), item_expr, name))
+        .collect()
+}
+
+/// One stale-mark check per marked parameter whose type the probe can
+/// reach. `unascribable` — the same reader `fake_return_edge` already uses
+/// — filters out a type whose tokens hold `impl` anywhere (argument-position
+/// `impl Trait`, illegal inside `PhantomData<..>`, `E0562`) or `!` anywhere
+/// (the never type, also illegal there, `E0658`, and any type macro, since
+/// its own invocation syntax always carries a `!` and its expansion cannot
+/// be seen without expanding it — README constraint 2 forbids that): a
+/// stale mark on such a type still registers, only the stale probe does not
+/// run (owner decision Q17 A; "Decisions", `lid-rs-macros/src/lld.md`,
+/// "Amendment 2026-09-26 (mark vocabulary)").
+fn stale_check_blocks(params: &[(String, syn::Type)]) -> Vec<TokenStream> {
+    params.iter().filter(|(_, ty)| !unascribable(ty)).map(|(_, ty)| stale_check_block(ty)).collect()
+}
+
+/// The compile-time check a stale `#[lid(untraced)]` mark fails: whether `ty`
+/// implements `` `::lid_rs::Traceable` `` (a link here would name nothing —
+/// this crate does not depend on `lid-rs`), read by autoref specialisation rather
+/// than by a trait bound this crate cannot write over the citing fn's own
+/// generics. Scoped in its own block so two marked parameters in one fn
+/// share no local item name.
+///
+/// `PhantomData<ty>` stands in for a value of the parameter's own type, so the
+/// check needs no runtime value and no identifier — only the type `ty` names.
+/// Two traits share one method name, `__lid_stale_check`, each implemented
+/// once: on `&PhantomData<T>` for `T: Traceable`, and on `PhantomData<T>` for
+/// every `T`. Calling it through two autorefs,
+/// `(&&PhantomData::<ty>).__lid_stale_check()`, reaches the one-reference
+/// impl — the `Traceable`-bounded one — before the bare one, so the
+/// assignment below type-checks only when `ty` does not implement
+/// `Traceable`. Measured directly (a standalone crate outside this
+/// workspace, `lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark
+/// vocabulary)", Facts): one autoref picks the bare impl every time,
+/// regardless of the bound, and two picks the bounded one exactly when the
+/// compiler can prove it applies — which holds for a concrete `Traceable`
+/// type *and* for a generic parameter this probe's own enclosing fn already
+/// bounds `T: Traceable`, since the compiler proves the bounded impl using
+/// that local where-clause as its premise; only a `ty` naming an unbounded
+/// generic parameter resolves through the fallback, correctly, since it is
+/// not provably `Traceable` (`lid-rs-macros/src/lld.md`, "Amendment
+/// 2026-09-26 (mark vocabulary)", Decisions).
+fn stale_check_block(ty: &syn::Type) -> TokenStream {
+    quote! {
+        {
+            struct __LidUntraced;
+            struct RemoveTheUntracedMarkThisParameterIsTraceable;
+
+            trait __LidViaTraceable {
+                fn __lid_stale_check(&self) -> RemoveTheUntracedMarkThisParameterIsTraceable;
+            }
+            impl<__LidT: ::lid_rs::Traceable> __LidViaTraceable for &::core::marker::PhantomData<__LidT> {
+                fn __lid_stale_check(&self) -> RemoveTheUntracedMarkThisParameterIsTraceable {
+                    RemoveTheUntracedMarkThisParameterIsTraceable
+                }
+            }
+
+            trait __LidViaFallback {
+                fn __lid_stale_check(&self) -> __LidUntraced;
+            }
+            impl<__LidT> __LidViaFallback for ::core::marker::PhantomData<__LidT> {
+                fn __lid_stale_check(&self) -> __LidUntraced {
+                    __LidUntraced
+                }
+            }
+
+            let _: __LidUntraced = (&&::core::marker::PhantomData::<#ty>).__lid_stale_check();
+        }
+    }
+}
+```
+
+`cite_fn` calls `mark_statements` once, ahead of the existing per-spec edge
+registrations, and inserts every statement it returns at the top of the
+body, in the same `f.block.stmts.insert(0, ..)` form the edge registrations
+already use:
+
+```rust,ignore
+fn cite_fn(mut f: ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<TokenStream> {
+    refuse_async(&f.sig, verb)?;
+    let item_expr = item_path_expr(&f.sig.ident);
+    let marks = mark_statements(&mut f, verb, &item_expr)?;
+    f.block = Box::new(observed(&f, paths, verb));
+    for path in paths {
+        let registration = edge_registration(verb, path, &item_expr);
+        f.block.stmts.insert(0, parse_quote!(#registration));
+    }
+    for statement in marks {
+        f.block.stmts.insert(0, parse_quote!(#statement));
+    }
+    f.attrs.extend(doc_attrs(&f.sig.ident, verb, paths));
+    Ok(f.into_token_stream())
+}
+```
+
+`mark_statements` runs before `f.block` is replaced by `observed`'s wrapping,
+so it strips the attributes and reads the original signature; the marks
+themselves never reach the emitted fn, which is what lets it compile under
+`-D warnings` with no unknown-attribute error.
+
+**A second `#[lid(...)]` on one item** (PO ruling 2026-09-26 (mark
+vocabulary review) A4(d)): `lid_mark` finds only the *first* `#[lid(...)]`
+on an item's attribute list, so a second one is never located, never
+stripped, and survives into the emitted item, reaching rustc's own "cannot
+find attribute" resolution once expansion is done — the one case in this
+design that is genuinely passive rather than a diagnostic this crate wrote.
+It gets no claim of its own: no existing fixture's mark position is doubled,
+and a dedicated fixture would prove only that the same, single-attribute
+lookup `lid_mark` already is does not somehow also find a second one — not a
+different decision.
+
+**Self, stated explicitly** (PO ruling 2026-09-27 (mark vocabulary review 2)
+Advisory 5): `syn::Receiver` admits outer attributes exactly like a typed
+parameter does (measured, "Facts", above), so `#[lid(untraced)]` on `self`
+is not syntactically inert. Left
+unstripped, it would reach the same passive rustc resolution failure a
+second mark does — but `self` names no caller-visible parameter identity
+worth burning down separately from the method itself, so `take_receiver_mark`
+refuses it outright with its own diagnostic instead of leaving it unconsumed:
+`AMarkOnAReceiverFailsToCompile`, its own claim and its own fixture
+(`fail/receiver_mark.rs`, "Validation", below), the genuinely new leaf
+`refuse_receiver_mark`.
+
+**Placement, below `#[implements]`** (PO ruling 2026-09-26 (mark vocabulary
+review) A4(c)): every fixture in this change writes the fn-level mark below
+`#[implements]` —
+
+```rust,ignore
+#[lid_rs::implements(spec::FixtureClaim)]
+#[lid(untyped_error)]
+fn traced() -> Result<(), String> { .. }
+```
+
+— because attribute macros expand outside-in: written *above* `#[implements]`,
+`#[lid(...)]` is the outer attribute, and rustc tries to resolve it as a
+macro before `#[implements]` ever runs, failing with the same "cannot find
+attribute" error an unconsumed second mark reaches, for an unrelated reason
+(resolution order, not consumption). Below `#[implements]`, `#[lid(...)]` is
+an inert derive-helper-shaped attribute the *expansion* consumes as a token
+in `f.attrs`, never a macro rustc itself tries to resolve first.
+`AMarkedFnCompilesUnderNoWarnings` names this placement explicitly.
+
+### Shape
+
+Measured shape-clean: `cargo lid-rs shape`'s report is byte-identical before
+and after this design, so every row below carries 0 findings.
+
+| Item | Role |
+|---|---|
+| `Marks` | Data: a cited fn's consumed marks, ready to register. |
+| `mark_statements` | Flow: one decision, over `verb` — delegated to `refuse_validates_marks` for `#[validates]`, to `marks_for_implements` for `#[implements]`. |
+| `refuse_validates_marks` | Flow: one decision, over whether `find_validates_mark` answers `Some`. |
+| `find_validates_mark` | Leaf: one lookup over the fn's own attributes and its parameters, no decision of its own. |
+| `param_lid_mark` | Leaf: one lookup, dispatching structurally (not a decision: both `syn::FnArg` arms answer the same shape) to read either variant's `attrs`. |
+| `refuse_mark_under_validates` | Leaf: pure construction, the genuine new content behind `AMarkOnAValidatesCitationFailsToCompile`. |
+| `marks_for_implements` | Leaf: composes `take_marks`, `mark_registrations` and `stale_check_blocks`; no decision of its own. |
+| `take_marks` | Leaf: composes `take_fn_mark` and `take_param_marks`. |
+| `lid_mark` | Leaf: one lookup, no decision. |
+| `mark_word` | Leaf: one extraction, no decision. |
+| `unknown_mark` | Leaf: pure construction, the genuine new content behind `AMarkWordItsPositionDoesNotAcceptFailsToCompile`. |
+| `take_fn_mark` | Flow: one decision, over `Option<usize>` — absent or found. |
+| `finish_fn_mark` | Flow: one decision, over the mark's one word. |
+| `take_param_marks` | Leaf: iterator composition over `take_one_param_mark`, no decision of its own. |
+| `take_one_param_mark` | Flow: one decision, over `syn::FnArg` — a receiver or a typed parameter. |
+| `take_receiver_mark` | Flow: one decision, over `Option<usize>` — absent or found. |
+| `refuse_receiver_mark` | Leaf: pure construction, the genuine new content behind `AMarkOnAReceiverFailsToCompile`. |
+| `take_one_typed_param_mark` | Flow: one decision, over `Option<usize>`. |
+| `finish_param_mark` | Flow: one decision, over the mark's one word. |
+| `param_identifier` | Flow: one decision (a let-chain, not a `match`, so no wildcard arm over `syn::Pat`'s own non-exhaustive variants), over whether `pat` is a plain identifier with no sub-pattern, delegating the false arm to `refuse_non_identifier_pattern`. |
+| `refuse_non_identifier_pattern` | Leaf: pure construction, the genuine new content behind `AMarkOnANonIdentifierParameterFailsToCompile`. |
+| `mark_registration` | Leaf: pure construction, the genuine new content behind `AnUntracedMarkRegistersItsItemAndParameter` and `AnUntypedErrorMarkRegistersItsItemAlone`. |
+| `mark_registrations` | Flow: one decision, over `Marks::fn_mark`, composing `param_mark_registrations`. |
+| `param_mark_registrations` | Leaf: iterator composition over `mark_registration`, no decision of its own. |
+| `stale_check_blocks` | Leaf: iterator composition, filtered by `unascribable`, over `stale_check_block`; the filter is the genuine new content behind `AnArgumentPositionImplTraitParameterSkipsTheStaleProbe`. |
+| `stale_check_block` | Leaf: pure construction, the genuine new content behind `AStaleMarkOnATraceableParameterFailsToCompile`. |
+
+### Phase 2: exact text
+
+Append to `lid-rs/src/lid_rs_macros/spec.rs`, after
+`AppendedDocLinesStayCheckedForBrokenLinks` — this is new vocabulary, not a
+reworded claim, so nothing already registered by an existing struct is
+touched. Ten claims; eight name only `implements`/`validates` (`macro@`, an
+operation link) in their head, the same shape `AsyncCitationsFailToCompile`
+already takes, with no subject noun of their own. The two registration
+claims are the exception, not an omission (PO ruling 2026-09-27 (mark
+vocabulary review 3) Advisory 9): each also names `MARKS` as its subject —
+"`MARKS` shall carry one `Untraced`/`UntypedError` `Mark` …" — since what
+each asserts is a change to that structure's own content, not only whether
+compilation succeeds; the three-role claim model's own actor/subject/object
+split applies to these two exactly as it does to any other subject-bearing
+claim in this tree. The registration claim
+splits in two, one per mark kind, since a fn-level and a parameter-level
+registration assert a different `Mark` shape (`param` present vs. the empty
+string) and a validator proving one says nothing about the other; the
+mark-word claim widens to cover a *misplaced* known word too, since both
+reach the same `unknown_mark` construction, and is named for what it
+covers rather than for "unrecognized" alone; a claim states what a mark
+under `#[validates]` does; and `AMarkOnAReceiverFailsToCompile` states what
+a mark on a receiver does, each separately validated (PO ruling 2026-09-26 (mark vocabulary
+review) B3, A4(a), A4(b); PO ruling 2026-09-27 (mark vocabulary review 2)
+Advisory 5). Five of these are failure claims, each naming its own
+diagnostic rather than "compilation shall fail" alone: at main `3182c8d`,
+where none of this vocabulary's code exists, every one of the five
+fixtures below already fails to compile, but only because rustc's own
+"cannot find attribute `lid`" resolution rejects the mark outright
+(measured, "Facts", above) — a generic failure that would make the
+unqualified sentence trivially true today, since that rustc message is
+*also* spanned on the mark itself, the same span each claim below names —
+the span alone cannot be what makes the claim non-vacuous. One of the five,
+`AStaleMarkOnATraceableParameterFailsToCompile`, names a Rust identifier
+that only exists once its own leaf is written
+(`RemoveTheUntracedMarkThisParameterIsTraceable`, a struct name chosen so
+rustc's own type-mismatch diagnostic quotes it verbatim, "Design", above);
+the other four instead each name one literal fragment of the hand-authored
+message their own leaf writes — a substring rustc's generic resolution
+failure never contains, since that failure's own text is fixed to
+"cannot find attribute `lid` in this scope" and nothing else, regardless of
+which of these four fixtures is being compiled. "Fragments named", below, quotes
+main's real message against each of the four fragments, confirming none is
+a substring of it — the same evidence "false at main" rests on for
+`AStaleMarkOnATraceableParameterFailsToCompile` (PO ruling 2026-09-27
+(mark vocabulary review 3) Advisory 1). Naming the
+diagnostic each claim's own leaf writes is what keeps the sentence false
+until this change's own code exists to make it true (PO ruling 2026-09-27
+(mark vocabulary review 3) Advisory 1). The two "compiles under no warnings"
+claims each gain a precondition, on `AsyncImplementsCitationsCompile`'s own
+model: "whose only mark is …", so a fixture carrying some other,
+unconsidered combination of marks is not implicitly promised anything by
+either claim (PO ruling 2026-09-27 (mark vocabulary review 3) Blocking 5).
+
+**Fragments named** (PO ruling 2026-09-27 (mark vocabulary review 3) Advisory 1): each
+fragment below is a literal substring of the exact message its own leaf
+writes ("Design", above — `unknown_mark`, `refuse_non_identifier_pattern`,
+`refuse_mark_under_validates`, `refuse_receiver_mark`); main's own message,
+quoted in full, is the same one measured row in "Facts", above, for both
+the parameter and the receiver case:
+
+| Claim | Leaf | Fragment named | Main's real message | Fragment present at main? |
+|---|---|---|---|---|
+| `AMarkWordItsPositionDoesNotAcceptFailsToCompile` | `unknown_mark` | `takes only` | `` error: cannot find attribute `lid` in this scope `` (measured, "Facts", above) | No |
+| `AMarkOnANonIdentifierParameterFailsToCompile` | `refuse_non_identifier_pattern` | `plain parameter identifier` | `` error: cannot find attribute `lid` in this scope `` (measured, "Facts", above) | No |
+| `AMarkOnAValidatesCitationFailsToCompile` | `refuse_mark_under_validates` | `traced boundary` | `` error: cannot find attribute `lid` in this scope `` (reasoned, not separately measured — below) | No |
+| `AMarkOnAReceiverFailsToCompile` | `refuse_receiver_mark` | `cannot mark` | `` error: cannot find attribute `lid` in this scope `` (measured, "Facts", above) | No |
+
+Main's message is identical across all four rows because it is rustc's own
+generic attribute-resolution failure, not any diagnostic this vocabulary
+writes. Two of the four configurations are directly measured, "Facts",
+above: a marked parameter (covering the first two rows: a wrong word on a
+parameter, and a non-identifier pattern, are both still just "a parameter
+carries `#[lid(...)]`" as far as name resolution is concerned) and a marked
+receiver (the fourth row). The third row, a mark under `#[validates]`, is
+not separately measured — reasoned instead from the same structural fact
+the measured two both confirm: at main, `#[validates]`'s own attribute
+macro still runs first (it is the citation macro written on the fn), but
+it has no `mark_statements` step to strip `#[lid(...)]`, so it re-emits
+the fn with the mark unstripped; rustc's resolution error follows only
+after that re-emission, once it goes looking for an attribute named `lid`
+and finds no macro that defines one — the identical failure the two
+measured cases already show, independent of what word the mark carries or
+which of `#[implements]`/`#[validates]` is written on the same item. None
+of the four fragments is a substring of rustc's message under
+either the measured or the reasoned configuration: each claim stays false
+at main until its own leaf exists to make it true.
+
+> When `implements` is written under warnings denied on a fn whose only
+> mark is `#[lid(untraced)]` on a non-receiver parameter bound to one
+> identifier of a type that is not `Traceable`, compilation shall not fail.
+>
+> When `implements` is written under warnings denied on a fn whose only
+> mark is `#[lid(untyped_error)]` below it, compilation shall not fail.
+>
+> When `implements` consumes a parameter's `#[lid(untraced)]`, `MARKS`
+> shall carry one `Untraced` `Mark` naming the citing item and the
+> parameter.
+>
+> When `implements` consumes a fn's `#[lid(untyped_error)]`, `MARKS` shall
+> carry one `UntypedError` `Mark` naming the citing item alone.
+>
+> When `implements` is written on a fn whose parameter carries
+> `#[lid(untraced)]` on a type whose tokens hold neither `impl` nor `!` and
+> that is `Traceable`, compilation shall fail naming
+> `RemoveTheUntracedMarkThisParameterIsTraceable`.
+>
+> When `implements` is given a `#[lid(...)]` mark on a fn or a non-receiver
+> parameter whose one word is not the word its position accepts,
+> compilation shall fail with one diagnostic spanned on that mark, naming
+> `takes only`.
+>
+> When `implements` is given `#[lid(untraced)]` on a parameter whose
+> pattern is not an identifier pattern without a subpattern, compilation
+> shall fail with one diagnostic spanned on that pattern, naming
+> `plain parameter identifier`.
+>
+> When `implements` consumes `#[lid(untraced)]` on a parameter whose type
+> is argument-position `impl Trait`, the stale-mark probe shall not run.
+>
+> When `validates` is given `#[lid(...)]` on a fn or a parameter,
+> compilation shall fail with one diagnostic spanned on that mark, naming
+> `traced boundary`.
+>
+> When `implements` is given `#[lid(...)]` on a receiver, compilation
+> shall fail with one diagnostic spanned on that mark, naming
+> `cannot mark`.
+
+with
+
+```rust,ignore
+/// When [`implements`](macro@crate::implements) is written under warnings
+/// denied on a fn whose only mark is `#[lid(untraced)]` on a non-receiver
+/// parameter bound to one identifier of a type that is not `Traceable`,
+/// compilation shall not fail.
+#[derive(Spec)]
+pub struct AMarkedParameterCompilesUnderNoWarnings;
+
+/// When [`implements`](macro@crate::implements) is written under warnings
+/// denied on a fn whose only mark is `#[lid(untyped_error)]` below it,
+/// compilation shall not fail.
+#[derive(Spec)]
+pub struct AMarkedFnCompilesUnderNoWarnings;
+
+/// When [`implements`](macro@crate::implements) consumes a parameter's
+/// `#[lid(untraced)]`, [`MARKS`](crate::MARKS) shall carry one `Untraced`
+/// `Mark` naming the citing item and the parameter.
+#[derive(Spec)]
+pub struct AnUntracedMarkRegistersItsItemAndParameter;
+
+/// When [`implements`](macro@crate::implements) consumes a fn's
+/// `#[lid(untyped_error)]`, [`MARKS`](crate::MARKS) shall carry one
+/// `UntypedError` `Mark` naming the citing item alone.
+#[derive(Spec)]
+pub struct AnUntypedErrorMarkRegistersItsItemAlone;
+
+/// When [`implements`](macro@crate::implements) is written on a fn whose
+/// parameter carries `#[lid(untraced)]` on a type whose tokens hold
+/// neither `impl` nor `!` and that is `Traceable`, compilation shall fail
+/// naming `RemoveTheUntracedMarkThisParameterIsTraceable`.
+#[derive(Spec)]
+pub struct AStaleMarkOnATraceableParameterFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is given a `#[lid(...)]`
+/// mark on a fn or a non-receiver parameter whose one word is not the word
+/// its position accepts, compilation shall fail with one diagnostic
+/// spanned on that mark, naming `takes only`.
+#[derive(Spec)]
+pub struct AMarkWordItsPositionDoesNotAcceptFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is given `#[lid(untraced)]`
+/// on a parameter whose pattern is not an identifier pattern without a
+/// subpattern, compilation shall fail with one diagnostic spanned on that
+/// pattern, naming `plain parameter identifier`.
+#[derive(Spec)]
+pub struct AMarkOnANonIdentifierParameterFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) consumes `#[lid(untraced)]`
+/// on a parameter whose type is argument-position `impl Trait`, the
+/// stale-mark probe shall not run.
+#[derive(Spec)]
+pub struct AnArgumentPositionImplTraitParameterSkipsTheStaleProbe;
+
+/// When [`validates`](macro@crate::validates) is given `#[lid(...)]` on a
+/// fn or a parameter, compilation shall fail with one diagnostic spanned on
+/// that mark, naming `traced boundary`.
+#[derive(Spec)]
+pub struct AMarkOnAValidatesCitationFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is given `#[lid(...)]` on a
+/// receiver, compilation shall fail with one diagnostic spanned on that
+/// mark, naming `cannot mark`.
+#[derive(Spec)]
+pub struct AMarkOnAReceiverFailsToCompile;
+```
+
+**The module doc** (`lid-rs/src/lid_rs_macros/spec.rs:51-58`, the "keepers"
+paragraph; current text, verified by reading the real file):
+
+```text
+//! Each trigger links the attribute as `lid-rs` re-exports it —
+//! [`implements`](crate::implements), [`validates`](crate::validates),
+//! [`flow`](crate::flow), [`leaf`](crate::leaf) — because the items that
+//! keep the claims, `refuse_async`, `async_span_around`, `fake_return_edge`,
+//! `unascribable` and `passthrough_pin` in `lid_rs_macros::expand`, are
+//! private to a crate this one cannot link into by intra-doc link. The hand
+//! edges in `lid-rs/src/lib.rs` name that module as the implementer, as the
+//! document's "What Phase 3 writes in the companion" spells them. All
+```
+
+replace with:
+
+```text
+//! Each trigger links the attribute as `lid-rs` re-exports it —
+//! [`implements`](crate::implements), [`validates`](crate::validates),
+//! [`flow`](crate::flow), [`leaf`](crate::leaf) — because the items that
+//! keep the claims, `refuse_async`, `async_span_around`, `fake_return_edge`,
+//! `unascribable`, `passthrough_pin`, `refuse_mark_under_validates`,
+//! `refuse_receiver_mark`, `refuse_non_identifier_pattern`, `unknown_mark`,
+//! `mark_registration` and `stale_check_block` in `lid_rs_macros::expand`,
+//! are private to a crate this one cannot link into by intra-doc link. The
+//! hand edges in `lid-rs/src/lib.rs` name that module as the implementer, as
+//! the document's "What Phase 3 writes in the companion" spells them. All
+```
+
+— naming every genuine new leaf this vocabulary adds (the six `todo!()`
+stubs below), the same granularity the async list already keeps (its own
+five names are dispatch/composition functions too, not only leaves, so
+this list is consistent in kind, not merely in count).
+
+Continuing the same paragraph (unchanged wording, quoted for context):
+replace "All fifteen claims above are now written in the controlled
+language and carry no `#[lid(free)]` mark: the nine claims above
+(`AsyncCitationsFailToCompile` through
+`AppendedDocLinesStayCheckedForBrokenLinks`) were written that way from the
+start" with "All twenty-five claims above are now written in the controlled
+language and carry no `#[lid(free)]` mark: the nineteen claims above
+(`AsyncCitationsFailToCompile` through `AMarkOnAReceiverFailsToCompile`)
+were written that way from the start", unchanged after that sentence, and
+append a further paragraph:
+
+```text
+The ten claims after the fifteen above are the mark vocabulary
+(`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)").
+`AMarkedParameterCompilesUnderNoWarnings` and `AMarkedFnCompilesUnderNoWarnings`
+are two claims, not one, since a validator proving one carries no mark of
+the other kind. The registration claim splits the same way, into
+`AnUntracedMarkRegistersItsItemAndParameter` and
+`AnUntypedErrorMarkRegistersItsItemAlone`: a fn-level and a parameter-level
+registration assert a different `Mark` shape (`param` present or the empty
+string), and a validator proving one says nothing about the other.
+`AStaleMarkOnATraceableParameterFailsToCompile`,
+`AMarkWordItsPositionDoesNotAcceptFailsToCompile`,
+`AMarkOnANonIdentifierParameterFailsToCompile`,
+`AnArgumentPositionImplTraitParameterSkipsTheStaleProbe`,
+`AMarkOnAValidatesCitationFailsToCompile` and `AMarkOnAReceiverFailsToCompile`
+are six further, separately validated decisions this vocabulary makes: none
+folds into another's own sentence without either narrowing that claim's
+trigger past what it already covers or widening it past one decision.
+```
+
+### Validation
+
+Two harnesses prove the ten claims: a trybuild `TestCases` over
+`lid-rs/tests/ui/mark/{pass,fail}`, in its own directory (PO ruling
+2026-09-26 (marks survey) Q5) — not the top-level `tests/ui/{pass,fail}`
+globs, which already cite other, gated claims a red mark claim would
+otherwise redden too — proving compile-fails, registrations and the
+`impl Trait`/receiver decisions; and a clippy scratch-crate validator
+proving the "no warnings" half of the two compiling claims, since the
+trybuild harness only proves a citation compiles at all (`rustc`'s own exit
+code), never that it compiles clean under the workspace's own `-D warnings`
+lint table (PO ruling 2026-09-26 (mark vocabulary review) B4). The trybuild
+harness names its two calls exactly:
+
+```rust,ignore
+let t = trybuild::TestCases::new();
+t.pass("tests/ui/mark/pass/*.rs");
+t.compile_fail("tests/ui/mark/fail/*.rs");
+```
+
+Every fixture below is given verbatim (PO ruling 2026-09-26 (mark vocabulary
+review) B3): each `pass/` fixture's own `main` filters `lid_rs::MARKS` by
+`item == concat!(module_path!(), "::traced")` — excluding the permanent
+canary mark, which registers under its own, different item — asserts the
+filtered count is exactly 1, then asserts that one mark's `kind` and
+`param`. Every `fail/` fixture's own `main` is empty: an expansion error
+removes `traced` itself, so a call to it would add a second, unrelated
+error to the very diagnostic the fixture pins. Every negative differs from
+its positive counterpart in exactly the one field it tests:
+`validates_mark.rs` differs from `marked_fn.rs` in the verb alone (both keep
+`-> Result<(), String>`, since `capture_around` returns the body's value);
+`validates_param_mark.rs` differs from `marked_param.rs` the same way;
+`stale_mark.rs` differs from `marked_param.rs` in the parameter's type
+alone.
+
+`pass/marked_param.rs` (`AMarkedParameterCompilesUnderNoWarnings`,
+`AnUntracedMarkRegistersItsItemAndParameter`):
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+/// Not `Traceable`: no impl exists for it anywhere in this fixture or in
+/// `lid-rs` itself.
+struct NotTraceable;
+
+#[lid_rs::implements(spec::FixtureClaim)]
+fn traced(#[lid(untraced)] _value: &NotTraceable) {}
+
+fn main() {
+    traced(&NotTraceable);
+
+    let marks: Vec<_> = lid_rs::MARKS.iter().filter(|m| m.item == concat!(module_path!(), "::traced")).collect();
+    assert_eq!(marks.len(), 1, "expected exactly one mark for `traced`, found {marks:?}");
+    assert_eq!(marks[0].kind, lid_rs::MarkKind::Untraced);
+    assert_eq!(marks[0].param, "_value");
+}
+```
+
+`pass/marked_fn.rs` (`AMarkedFnCompilesUnderNoWarnings`,
+`AnUntypedErrorMarkRegistersItsItemAlone`) — `param` the empty string, per
+`Mark::param`'s own documented "empty means absent" idiom
+(`lid-rs/src/registry/mod.rs:74-77`):
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+#[lid_rs::implements(spec::FixtureClaim)]
+#[lid(untyped_error)]
+fn traced() -> Result<(), String> {
+    Ok(())
+}
+
+fn main() {
+    traced().unwrap();
+
+    let marks: Vec<_> = lid_rs::MARKS.iter().filter(|m| m.item == concat!(module_path!(), "::traced")).collect();
+    assert_eq!(marks.len(), 1, "expected exactly one mark for `traced`, found {marks:?}");
+    assert_eq!(marks[0].kind, lid_rs::MarkKind::UntypedError);
+    assert_eq!(marks[0].param, "");
+}
+```
+
+`pass/unbounded_generic.rs` (further evidence for
+`AMarkedParameterCompilesUnderNoWarnings`, and for the corrected Decisions
+row on the stale-check's scope, below):
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+#[lid_rs::implements(spec::FixtureClaim)]
+fn traced<T>(#[lid(untraced)] _value: T) {}
+
+fn main() {
+    traced(42_u32);
+
+    let marks: Vec<_> = lid_rs::MARKS.iter().filter(|m| m.item == concat!(module_path!(), "::traced")).collect();
+    assert_eq!(marks.len(), 1, "expected exactly one mark for `traced`, found {marks:?}");
+    assert_eq!(marks[0].kind, lid_rs::MarkKind::Untraced);
+    assert_eq!(marks[0].param, "_value");
+}
+```
+
+`pass/impl_trait_param.rs` (`AnArgumentPositionImplTraitParameterSkipsTheStaleProbe`,
+and further evidence for `AnUntracedMarkRegistersItsItemAndParameter` — the
+mark still registers):
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+#[lid_rs::implements(spec::FixtureClaim)]
+fn traced(#[lid(untraced)] value: impl std::fmt::Display) {
+    let _ = value.to_string();
+}
+
+fn main() {
+    traced(42_u32);
+
+    let marks: Vec<_> = lid_rs::MARKS.iter().filter(|m| m.item == concat!(module_path!(), "::traced")).collect();
+    assert_eq!(marks.len(), 1, "expected exactly one mark for `traced`, found {marks:?}");
+    assert_eq!(marks[0].kind, lid_rs::MarkKind::Untraced);
+    assert_eq!(marks[0].param, "value");
+}
+```
+
+`pass/mut_param.rs` (further evidence for `AMarkedParameterCompilesUnderNoWarnings`
+and `AnUntracedMarkRegistersItsItemAndParameter` — a `mut`-bound parameter
+records its bare identifier):
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+/// Not `Traceable`.
+struct NotTraceable(u32);
+
+/// `mut` is dropped from the recorded identifier: `param_identifier` reads
+/// only `syn::PatIdent::ident`, the same code path a `ref` binding also
+/// takes.
+#[lid_rs::implements(spec::FixtureClaim)]
+fn traced(#[lid(untraced)] mut value: NotTraceable) -> u32 {
+    value.0 += 1;
+    value.0
+}
+
+fn main() {
+    assert_eq!(traced(NotTraceable(0)), 1);
+
+    let marks: Vec<_> = lid_rs::MARKS.iter().filter(|m| m.item == concat!(module_path!(), "::traced")).collect();
+    assert_eq!(marks.len(), 1, "expected exactly one mark for `traced`, found {marks:?}");
+    assert_eq!(marks[0].kind, lid_rs::MarkKind::Untraced);
+    assert_eq!(marks[0].param, "value");
+}
+```
+
+`fail/stale_mark.rs` (`AStaleMarkOnATraceableParameterFailsToCompile`) —
+differs from `marked_param.rs` only in the parameter's own type, `&u32`
+(`Traceable`) in place of the private `NotTraceable`:
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+#[lid_rs::implements(spec::FixtureClaim)]
+fn traced(#[lid(untraced)] _value: &u32) {}
+
+fn main() {}
+```
+
+`fail/unknown_fn_mark.rs` (`AMarkWordItsPositionDoesNotAcceptFailsToCompile`) — differs
+from `marked_fn.rs` only in the mark's own word, `bogus` in place of
+`untyped_error`:
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+#[lid_rs::implements(spec::FixtureClaim)]
+#[lid(bogus)]
+fn traced() -> Result<(), String> {
+    Ok(())
+}
+
+fn main() {}
+```
+
+`fail/unknown_param_mark.rs` (the same claim) — differs from
+`marked_param.rs` only in the mark's own word, `bogus` in place of
+`untraced`; added beside the fn-level fixture for symmetry, not because
+measurement required it ("Check 12", below, found the gap only on the
+fn-level arm):
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+/// Not `Traceable`.
+struct NotTraceable;
+
+#[lid_rs::implements(spec::FixtureClaim)]
+fn traced(#[lid(bogus)] _value: &NotTraceable) {}
+
+fn main() {}
+```
+
+`fail/misplaced_fn_mark.rs` (the same claim, widened trigger: a *known*
+word at the wrong position reaches the identical `unknown_mark` construction
+as an unrecognized one) — differs from `marked_fn.rs` only in the mark's own
+word, `untraced` (the parameter-only word) in place of `untyped_error`:
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+#[lid_rs::implements(spec::FixtureClaim)]
+#[lid(untraced)]
+fn traced() -> Result<(), String> {
+    Ok(())
+}
+
+fn main() {}
+```
+
+`fail/misplaced_param_mark.rs` (the same claim) — differs from
+`marked_param.rs` only in the mark's own word, `untyped_error` (the fn-only
+word) in place of `untraced`:
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+/// Not `Traceable`: no impl exists for it anywhere in this fixture or in
+/// `lid-rs` itself.
+struct NotTraceable;
+
+#[lid_rs::implements(spec::FixtureClaim)]
+fn traced(#[lid(untyped_error)] _value: &NotTraceable) {}
+
+fn main() {}
+```
+
+`fail/non_identifier_param.rs` (`AMarkOnANonIdentifierParameterFailsToCompile`) —
+differs from `marked_param.rs` in the pattern alone: a wildcard, `_`, in
+place of the plain identifier (PO ruling 2026-09-27 (mark vocabulary
+review 3) Advisory 2). `_` is `syn::Pat::Wild`, not `syn::Pat::Ident`, so
+`param_identifier`'s own `if let` does not match it, the same way it would
+not match a tuple, a struct, or any other non-identifier pattern — `_` is
+simply the smallest one to write:
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+/// Not `Traceable`: no impl exists for it anywhere in this fixture or in
+/// `lid-rs` itself.
+struct NotTraceable;
+
+#[lid_rs::implements(spec::FixtureClaim)]
+fn traced(#[lid(untraced)] _: &NotTraceable) {}
+
+fn main() {}
+```
+
+`fail/validates_mark.rs` (`AMarkOnAValidatesCitationFailsToCompile`) — the
+mark is found and actively refused, with this crate's own diagnostic:
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+#[lid_rs::validates(spec::FixtureClaim)]
+#[lid(untyped_error)]
+fn traced() -> Result<(), String> {
+    Ok(())
+}
+
+fn main() {}
+```
+
+`fail/validates_param_mark.rs` (the same claim) — differs from
+`marked_param.rs` in the verb alone:
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+/// Not `Traceable`.
+struct NotTraceable;
+
+#[lid_rs::validates(spec::FixtureClaim)]
+fn traced(#[lid(untraced)] _value: &NotTraceable) {}
+
+fn main() {}
+```
+
+`fail/receiver_mark.rs` (`AMarkOnAReceiverFailsToCompile`):
+
+```rust,ignore
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+struct Widget;
+
+impl Widget {
+    #[lid_rs::implements(spec::FixtureClaim)]
+    fn traced(#[lid(untraced)] &self) {}
+}
+
+fn main() {}
+```
+
+Confirmed red and green in the spike ("Facts", above, quotes each fixture's
+own line): with `refuse_non_identifier_pattern`, `unknown_mark`,
+`mark_registration`, `stale_check_block`, `refuse_mark_under_validates` and
+`refuse_receiver_mark` stubbed `todo!("<own name>")` and every
+dispatch/composition function — `param_identifier` included — left
+complete, all 14 harness fixtures fail, with no `.stderr` pins present;
+restored, all 14 pass. Every fixture's own red is its own behaviour, not
+only a missing pin — with one named exception: `impl_trait_param.rs` is red
+on `mark_registration`, the same neighbour leaf `marked_fn.rs` also reaches,
+never on anything specific to its own decision (that the stale probe must
+not run at all), because `unascribable`'s own filter is already complete
+and wired before Phase 3 begins ("Decisions", below); that decision has no
+fixture-level red/green witness of its own anywhere in this toggle — its
+only guard is Check 12's `!`-deletion mutant on `stale_check_blocks`
+("Decisions", below). Every other fixture: each `pass/` fixture panics on
+the `todo!()` its own marked parameter or fn reaches (`mark_registration`
+for `impl_trait_param.rs` and `marked_fn.rs`; `stale_check_block` for
+`marked_param.rs`, `mut_param.rs`
+and `unbounded_generic.rs` — `param_identifier` itself is complete, so a
+`mut`-bound parameter no longer dies there, and reaches the stale-check
+leaf like any other ascribable-typed mark instead); each `fail/` fixture
+either panics on the `todo!()` its own path reaches (`stale_check_block`
+for `stale_mark.rs`; `unknown_mark` for `unknown_fn_mark.rs`/
+`unknown_param_mark.rs`/`misplaced_fn_mark.rs`/`misplaced_param_mark.rs`;
+`refuse_non_identifier_pattern` for `non_identifier_param.rs`;
+`refuse_mark_under_validates` for `validates_mark.rs`/
+`validates_param_mark.rs`; `refuse_receiver_mark` for `receiver_mark.rs`) —
+trybuild reports a macro panic during expansion as a compile failure, so
+the panic itself satisfies "compilation shall fail" — or, for every
+`fail/` fixture, fails independently on its own missing `.stderr` pin once
+its reached leaf is restored, since none exists before Phase 7.
+
+**The clippy scratch-crate validator** (`lid-rs/src/lid_rs_macros/mod.rs`,
+beside `appended_doc_lines_stay_checked_for_broken_links`, reusing
+`cargo_in_fixture` and `Ran`), red at Phase 5 against the `todo!()` leaves
+(quoted, "Facts", above), green at the final state:
+
+```rust,ignore
+#[test]
+#[validates(
+    crate::lid_rs_macros::spec::AMarkedParameterCompilesUnderNoWarnings,
+    crate::lid_rs_macros::spec::AMarkedFnCompilesUnderNoWarnings,
+)]
+fn a_marked_parameter_compiles_under_no_warnings() {
+    let dir = mark_fixture_dir();
+    write_mark_fixture(&dir);
+
+    let build = cargo_in_fixture(&dir, &["build"], &[]);
+    assert!(build.ok, "mark fixture failed to build:\n{}", build.output);
+
+    let clippy = cargo_in_fixture(&dir, &["clippy"], &[]);
+    assert!(
+        clippy.ok,
+        "mark fixture's own generated code is not clean under the workspace's own \
+         lint table plus `warnings = \"deny\"` (no `-- -D warnings` needed, and none can be \
+         passed: `cargo_in_fixture` appends `--offline` after its own args, which would land \
+         after a `--` separator and break cargo's own flag parsing):\n{}",
+        clippy.output
+    );
+}
+
+/// A scratch directory only this test uses — never `doclink_fixture_dir()`,
+/// which the doc-link test removes concurrently.
+fn mark_fixture_dir() -> PathBuf {
+    let dir = std::env::temp_dir().join("lid-rs-macros-mark-fixture");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).expect("scratch dir");
+    dir
+}
+
+/// The real workspace root's `[workspace.lints]` table, read from
+/// `Cargo.toml` at test time and re-emitted as the fixture package's own
+/// `[lints]` table (a bare `[lints] workspace = true` would resolve against
+/// the fixture's own, absent, workspace) — delimited by its own header and
+/// the first following top-level `[` header that is not itself another
+/// `[workspace.lints...]` header (`rust`, `rustdoc` and `clippy` each open
+/// one), so the table this function returns carries all three, not only the
+/// first, and the validator cannot drift from the real table without a new
+/// dependency.
+fn workspace_lints_table() -> String {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../Cargo.toml");
+    let text = std::fs::read_to_string(root).expect("root manifest reads");
+    let start = text.find("[workspace.lints").expect("root manifest carries [workspace.lints...]");
+    let after = &text[start..];
+    let mut end = after.len();
+    let mut searched_from = 0;
+    while let Some(relative) = after[searched_from..].find("\n[") {
+        let header_at = searched_from + relative + 1;
+        if after[header_at..].starts_with("[workspace.lints") {
+            searched_from = header_at + 1;
+            continue;
+        }
+        end = header_at;
+        break;
+    }
+    after[..end]
+        .replacen("[workspace.lints.", "[lints.", usize::MAX)
+        .replacen("[workspace.lints]", "[lints]", 1)
+}
+
+/// Writes the mark fixture package: its own `[workspace]` table (so this
+/// checkout does not adopt it, and so the workspace root's own
+/// `[workspace.lints]` table does not shadow the copy below), a path
+/// dependency on this checkout's `lid-rs`, the real root manifest's own
+/// `[workspace.lints]` table copied in as `[lints]` with one added line,
+/// `warnings = "deny"`, spliced immediately after `[lints.rust]` — cargo
+/// accepts the built-in `warnings` lint group in a `[lints.*]` table
+/// (measured, "Facts", above) — and a `src/lib.rs` carrying one marked
+/// parameter per pass-fixture shape (concrete, unbounded generic,
+/// argument-position `impl Trait`, `mut`-bound) and a marked fn, each
+/// parameter's own type not `Traceable`, each item `pub` with its own doc
+/// comment so `missing_docs` (`[lints.rust]`, denied) has nothing to find
+/// (PO ruling 2026-09-27 (mark vocabulary Phase 5 vacuity review) W1).
+fn write_mark_fixture(dir: &Path) {
+    let lid_rs = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let lints = workspace_lints_table().replacen("[lints.rust]\n", "[lints.rust]\nwarnings = \"deny\"\n", 1);
+    let manifest = format!(
+        "[workspace]\n\n[package]\nname = \"lid-rs-mark-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
+         [dependencies]\nlid-rs = {{ path = \"{}\" }}\n\n{}\n",
+        lid_rs.display(),
+        lints
+    );
+    std::fs::write(dir.join("Cargo.toml"), manifest).expect("fixture manifest writes");
+
+    let lib_rs = "//! Mark-vocabulary clippy fixture: four parameter shapes and a\n\
+         //! marked fn, each on a type that is not `Traceable`, built under the\n\
+         //! workspace's own `[lints]` table.\n\
+         \n\
+         /// This fixture's own claim.\n\
+         mod spec {\n    \
+             use lid_rs::Spec;\n\n    \
+             /// When probed, the fixture shall compile.\n    \
+             #[derive(Spec)]\n    \
+             #[lid(free)]\n    \
+             pub struct FixtureClaim;\n\
+         }\n\n\
+         /// Not `Traceable`, with a field the `mut`-bound shape mutates.\n\
+         pub struct NotTraceable(u32);\n\n\
+         /// A parameter marked `#[lid(untraced)]` on a concrete type that is\n\
+         /// not `Traceable`.\n\
+         #[lid_rs::implements(spec::FixtureClaim)]\n\
+         pub fn marked_param(#[lid(untraced)] _value: &NotTraceable) {}\n\n\
+         /// A parameter marked `#[lid(untraced)]` on an unbounded generic\n\
+         /// parameter.\n\
+         #[lid_rs::implements(spec::FixtureClaim)]\n\
+         pub fn unbounded_generic<T>(#[lid(untraced)] _value: T) {}\n\n\
+         /// A parameter marked `#[lid(untraced)]` on an argument-position\n\
+         /// `impl Trait`, which skips the stale probe.\n\
+         #[lid_rs::implements(spec::FixtureClaim)]\n\
+         pub fn impl_trait_param(#[lid(untraced)] value: impl std::fmt::Display) {\n    \
+             let _ = value.to_string();\n\
+         }\n\n\
+         /// A parameter marked `#[lid(untraced)]` on a `mut`-bound identifier,\n\
+         /// genuinely mutated so `unused_mut` cannot fire from the fixture's\n\
+         /// own code.\n\
+         #[lid_rs::implements(spec::FixtureClaim)]\n\
+         pub fn mut_param(#[lid(untraced)] mut value: NotTraceable) -> u32 {\n    \
+             value.0 += 1;\n    \
+             value.0\n\
+         }\n\n\
+         /// A fn marked `#[lid(untyped_error)]`.\n\
+         #[lid_rs::implements(spec::FixtureClaim)]\n\
+         #[lid(untyped_error)]\n\
+         pub fn marked_fn() -> Result<(), String> {\n    \
+             Ok(())\n\
+         }\n";
+    std::fs::write(dir.join("src/lib.rs"), lib_rs).expect("fixture lib.rs writes");
+}
+```
+
+Measured: green, with **no `#[allow]` beyond the registration static's** in
+this fixture's own generated code. `mark_registration`'s own generated
+`const _` block carries the same
+`#[allow(missing_docs, clippy::missing_docs_in_private_items)]` the
+existing `edge_registration`/`outcome_registration` statics already
+carry — the one exemption CLAUDE.md's "Never" section names — but nothing
+else this change adds needed a new one: `missing_docs` never fired on
+`stale_check_block`'s local structs/traits/impls, because a block-scoped
+item inside a fn body is not exported and so is not a "missing docs" site
+under `-D warnings`; and `dead_code` never fired on either local trait's
+`__lid_stale_check` method, because a trait-impl method is exempt from
+`dead_code` whether or not the trait is ever named again. The trybuild
+harness above plus this validator are the whole proof for the ten claims —
+no further test is needed.
+
+Nothing here touches `registry_dump_for_tooling` (`lid-rs/src/graph/mod.rs`):
+it emits four line kinds (`SPEC`, `CLAIM`, `IMPL`, `VALID`), and this change
+adds no new registry, only entries into one the registry amendment already
+declared. Checked, not assumed.
+
+### Check 12 (predicted per function AND measured)
+
+Predicted, then measured with `cargo mutants --baseline skip -f lid-rs-macros/src/expand.rs -F <the 26 function names below> -- -p lid-rs --lib` (a private `TMPDIR`): 54 mutants, matching the sum below, 36 caught, 18 unviable, 0 missed (`missed.txt` empty; `caught.txt` 36 lines, `unviable.txt` 18 lines, both counted directly).
+
+| Function | Predicted | Measured (caught/unviable) | Note |
+|---|---|---|---|
+| `cite_fn` | 1, viable (`TokenStream` has a `Default`), caught | 1/0 | The whole-composition mutant, forcing the entire cited fn's generated output to empty; caught by any marked fixture at all, since `mark_statements`'s own output — registrations and stale checks alike — never reaches the item. |
+| `mark_statements` | 2, both viable (`TokenStream` has a `Default`), caught | 2/0 | Forcing the empty vec on the `Implements` arm drops every registration and stale check a marked fixture depends on. |
+| `refuse_validates_marks` | 2, both viable, caught | 2/0 | The same shape as `mark_statements`; forcing the empty vec is caught by the pin: the unstripped mark still fails rustc, with a different message, on both `validates_mark.rs` and `validates_param_mark.rs` (measured directly: `2 of 14 tests failed`, both reported `mismatch`, `EXPECTED`/`ACTUAL` quoted, "Facts", above). |
+| `find_validates_mark` | 2: `None` viable and caught, `Some(..)` unviable | 1/1 | `Attribute` derives no `Default`, so only the leaked-box `Some` variant is unviable; `None` is caught — forcing "no mark found" reaches `refuse_validates_marks`'s own `None` arm, the same mutation just measured, so it is caught by the pin the same way, on both `validates` fail fixtures. |
+| `param_lid_mark` | 2, same pattern as `find_validates_mark` | 1/1 | Same reasoning, one layer in. |
+| `refuse_mark_under_validates` | 1, unviable | 0/1 | `syn::Error` derives no `Default`. |
+| `marks_for_implements` | 2, both viable, caught | 2/0 | Same as `mark_statements`. |
+| `take_marks` | 1, unviable | 0/1 | `Marks` derives no `Default`. |
+| `lid_mark` | 3, all viable (`Option<usize>`), caught | 3/0 | The fixtures' own marks depend on the real index found. |
+| `mark_word` | 2, both viable (`String`), caught | 2/0 | Every `finish_*_mark` match reads this value. |
+| `unknown_mark` | 1, unviable | 0/1 | `syn::Error` derives no `Default`. |
+| `take_fn_mark` | 2, both viable (`bool`), caught | 2/0 | `marked_fn.rs` depends on both directions. |
+| `finish_fn_mark` | 3, all viable, caught | 3/0 | `Ok(false)` and the deleted arm caught via `marked_fn.rs`'s own registration; `Ok(true)` caught via `misplaced_fn_mark.rs` and `unknown_fn_mark.rs`, both of which must still refuse. |
+| `take_param_marks` | 3: `Ok(vec![])` viable and caught, the two `Default::default()` variants unviable (`syn::Type`) | 1/2 | Drops `marked_param.rs`'s registration. |
+| `take_one_param_mark` | 3, same pattern | 1/2 | Same reasoning. |
+| `take_receiver_mark` | 3, same pattern | 1/2 | `Ok(None)` caught — forcing "never marked" is caught by the pin: the unstripped mark still fails rustc, with a different message, on `receiver_mark.rs` (measured directly: `1 of 14 tests failed`, `mismatch`, `EXPECTED`/`ACTUAL` quoted, "Facts", above); the two tuple-`Default` variants unviable (`syn::Type`). |
+| `refuse_receiver_mark` | 1, unviable | 0/1 | `syn::Error` derives no `Default`. |
+| `take_one_typed_param_mark` | 3, same pattern as `take_param_marks` | 1/2 | Same reasoning. |
+| `finish_param_mark` | 4: `Ok(None)` and the deleted arm viable and caught, the two `Default::default()` tuple variants unviable | 2/2 | No viable "always succeed" mutant exists here at all, since a fixed `Some((String, syn::Type))` value is not `Default`-constructible. |
+| `param_identifier` | 3: both `Ok(..)` string variants viable and caught; the `&&`-to-logical-or swap **predicted caught**, **measured unviable** | 2/1 | The let-chain's right-hand `ident.subpat` names a binding the left-hand pattern-match may not have made; under the logical-or swap that binding is not always live, and the mutant fails to *build*, not merely to survive a test — a build-time refusal cargo-mutants classifies as unviable, not caught. |
+| `refuse_non_identifier_pattern` | 1, unviable | 0/1 | `syn::Error` derives no `Default`, the same reasoning as `refuse_mark_under_validates`/`unknown_mark`/`refuse_receiver_mark` below — an error path with no synthesizable default value, so `cargo-mutants`' own generic mutation cannot build a candidate here at all. |
+| `mark_registration` | 1, viable (`TokenStream`), caught | 1/0 | Every registering fixture depends on its output. |
+| `mark_registrations` | 2, both viable, caught | 2/0 | |
+| `param_mark_registrations` | 2, both viable, caught | 2/0 | |
+| `stale_check_blocks` | 3, all viable, caught | 3/0 | The empty-vec mutant is genuinely different from the three rows above: `take_marks` already stripped `#[lid(untraced)]` before this function ever runs, so an emptied stale check leaves no attribute to fail rustc's resolution on — `stale_mark.rs` (`&u32`, `Traceable`) actually compiles, and it is trybuild's own `compile_fail` expectation that catches it, not a pin mismatch (measured directly: `1 of 14 tests failed`, `Expected test case to fail to compile, but it succeeded.`, "Facts", above); the "drop the `!`" mutant caught by `impl_trait_param.rs`, since a stale-check block over `PhantomData<impl Trait>` is invalid Rust (`E0562`) and would itself fail to compile — the wrong way, for the wrong claim. |
+| `stale_check_block` | 1, viable (`TokenStream`), caught | 1/0 | Same reasoning as `stale_mark.rs` above. |
+
+Totals: predicted 54 (36 viable-and-caught, 18 unviable — matching the
+measured split exactly in count), one prediction corrected by measurement
+(`param_identifier`'s operator swap: predicted caught, measured unviable,
+reasoned above), 0 missed either way. Eight functions are unviable in every
+one of their own mutants, never caught at all —
+`refuse_mark_under_validates`, `take_marks`, `unknown_mark`,
+`refuse_receiver_mark` and `refuse_non_identifier_pattern` (one mutant
+each, `syn::Error`/`Marks` return types with no `Default` impl to
+synthesize a value from), plus the two-tuple-`Default::default()` variants
+alone (not the whole function) inside `take_param_marks`,
+`take_one_param_mark`, `take_receiver_mark`, `take_one_typed_param_mark`
+and `finish_param_mark`, all for the same reason — `(String, syn::Type)`
+is not `Default`-constructible, so cargo-mutants' only remaining generic
+mutation for that arm cannot build. None of the eight is a coverage gap:
+each is a function whose only possible generic mutation is one
+`cargo-mutants` itself cannot compile, so the claim it implements is proved
+by the trybuild fixtures' own pass/fail split (`syn::Error`'s content is
+exercised by the pinned `.stderr` text, not by a value mutants can vary) —
+not left unmeasured. Measured wall time for this filtered run: 12 minutes
+(`54 mutants tested in 12m`, `mutants.out/debug.log`) — the gate's own
+`cargo lid-rs mutants` step, at this scope, running once per slice at
+Phase 7, not on every edit.
+
+Per PO ruling 2026-09-26 (mark vocabulary review) A1: this table's own
+`TestPlan::FullSuite` reasoning does not require re-measuring an untouched
+neighbour to hold — but the spike measured the real run
+anyway (`mutants.out/outcomes.json`, `caught.txt`, `unviable.txt`, all read
+directly), together with everything else in "Facts", above, so the two new
+rows (`cite_fn`, `refuse_non_identifier_pattern`) sit on measured ground
+like the rest of the table, not on the reasoning alone. Cite
+`plan_for_mutant` (`cargo-lid-rs/src/mapping.rs`): it looks up a mutant's own
+tests by `specs_for_fn`/`specs_in_file`, both filtering implementation edges
+by `e.file == file` where `file` is the mutant's own source path,
+`lid-rs-macros/src/expand.rs`; every edge naming this module is a *hand*
+edge (`lid-rs/src/lib.rs`'s `macro_edge!` block), whose own `file!()` is
+captured at the `macro_edge!` call site — `lid-rs/src/lib.rs` — never at
+`expand.rs`. No edge's `file` therefore ever equals a mutant's own path, both
+lookups return empty, and `plan_for_mutant` falls through to
+`TestPlan::FullSuite` for every mutant in this file, unconditionally — a
+property of `file!()`/`macro_edge!` granularity, knowable from source, not
+of the mutated function's own signature (the same reasoning "Amendment
+2026-09-25 (async)"'s own Check 12 section gives without re-running).
+
+Gate-time estimate, stated with its method, not measured (re-measuring under
+`--test-workspace true` is what the ruling above declines to do): each
+viable mutant under `TestPlan::FullSuite` costs two scratch-crate builds —
+a `cargo test --no-run` build step, then a `cargo test` run step, both
+observed directly in `cargo-mutants`' own debug log during this section's
+measured (package-scoped) run — plus, once per `cargo-mutants` invocation
+rather than once per mutant, the same rebuild the trybuild harness and the
+clippy scratch-crate validator each already pay under an ordinary `cargo
+test`: trybuild's own scratch package under `target/tests/trybuild/lid-rs`,
+and the clippy validator's own fixture under
+`target/doclink-fixture-target` (`lid-rs/src/lid_rs_macros/mod.rs`,
+`cargo_in_fixture`'s own `CARGO_TARGET_DIR`) — but with no
+`--cargo-test-arg` filter (`filter_args` returns none for `FullSuite`) and
+`--test-workspace true`, the run step is the *whole* workspace's test
+suite: 1087 tests across six crates ("Facts", above), measured at ~33 s
+combined on a warm `target/` (`cargo test -q --lib --workspace
+--no-fail-fast`). Scaling this section's own package-scoped run (12
+minutes for 54 mutants, 36 viable, at roughly 20 s/viable mutant against
+`lid-rs`'s own 158-test suite alone — the same measured figure "Check 12"'s
+own opening paragraph gives, not a separate estimate) by the workspace
+suite's own size suggests each of this table's viable mutants would cost on
+the order of a minute or more under the real gate, purely from the extra
+1087-test run step; this is why the gate's own mutants step runs detached
+rather than inline.
+
+Reasoned, not measured, and stated plainly as reasoning rather than as a
+figure: unlike the 2026-09-25 async amendment's own Check 12 section, where
+real `async fn` citations already existed at production call sites the
+async amendment had to instrument, no real citation anywhere in this
+workspace carries a mark ("Facts", above) — every one of the ten claims
+here is witnessed entirely through this change's own fourteen fixtures and
+the clippy validator's own generated fixture, both of which the narrow,
+package-scoped run (`-p lid-rs --lib`) already compiles and runs in full,
+since the trybuild harness and the clippy validator are themselves tests
+inside that one package. Widening to `--test-workspace true` adds five more
+crates' worth of test binaries and 929 more real citation sites, but none
+of those sites carries a mark either, so none of them newly exercises any
+function this table mutates. A mutation broad enough to break some *other*
+crate's existing, unmarked citation — for instance, `lid_mark` forced to
+always answer `Some(0)`, which would misidentify an arbitrary first
+attribute as a mark everywhere — would, by the same reasoning, already
+break `lid-rs`'s own existing, unmarked citations too (`lid-rs` carries
+plenty of its own), so it would already show as **unviable** in this
+section's own package-scoped run, not newly so under a wider one. No
+mutant in this table is reasoned to change category under
+`--test-workspace true`: the **missed** count stays 0 either way, and no
+specific mutant is named as a predicted new **unviable**, because none is
+reasoned to be one. One caution carries
+forward unchanged: a mutant that swaps one *concrete* value for another of
+the same shape *inside* a `quote!` block (for instance, `MarkKind::Untraced`
+for `MarkKind::UntypedError`, or one string literal field for another, were
+either ever written as a literal rather than computed) is invisible to
+`cargo-mutants` itself, which mutates the function's own Rust return value,
+never a token tree's contents once already inside a `quote!` — this is why
+this document's own fixtures assert `kind` and `param` by exact value, not
+merely "a `Mark` was registered": the assertion is the only guard such a
+swap has, in this design or in the gate's.
+
+### What lands by hand
+
+Two hand commits, neither inside a phase (following the established
+"fixture sources before Phase 5, `.stderr` after Phase 7" pattern
+(`lid-rs-macros/src/claim/lld.md`, "Hand commit D")):
+
+- **Before Phase 5** — the fourteen fixture sources ("Validation", above),
+  without `.stderr` pins. An empty glob passes vacuously, so the fixtures
+  must exist before Phase 5's harness globs them; none can be generated
+  correctly yet, since the leaves that would produce their real compiler
+  output are still `todo!()`. Content condition:
+  `git status --short -- lid-rs/tests/ui/mark` before and after must show
+  exactly fourteen new untracked `.rs` files (five under `pass/`, nine under
+  `fail/`, "Validation", above, names each), and no `.stderr` file anywhere
+  under the directory —
+  a stray pin here is exactly the vacuous-red failure mode "Facts", above,
+  measures against. The PO's own check before landing this commit: each
+  fixture, read against the Phase 3/4 tree (every dispatch/composition
+  function complete, the six leaves `todo!()`), either compiles or fails as
+  its own directory intends — a `pass/` fixture would panic on its own
+  reached leaf, a `fail/` fixture would panic on its instead of failing on a
+  pin, since none exists yet — and the harness itself is red when run,
+  never vacuously green from an empty glob.
+- **After Phase 7's bodies, before its gate (PO ruling 2026-09-26 (mark
+  vocabulary review) B2, narrowed by PO ruling 2026-09-27 (mark vocabulary
+  review 2) Blocking 1, the regeneration folded in per PO ruling 2026-09-27
+  (mark vocabulary review 3) Blocking 4)** — the `.stderr` pins for every `fail/` fixture
+  whose diagnostic depends on a leaf Phase 7 wrote, **and, in the same
+  commit, `lid-rs/docs/intent/trace.md` and
+  `lid-rs/docs/intent/conformance.md` regenerated with the branch build**
+  (measured, "Facts", above: no other crate's `trace.md` or `conformance.md`
+  changes — `lid-rs-macros` itself carries no `trace.md` at all, since its
+  claims are implemented through its companion in `lid-rs`; checked with
+  `ls */docs/intent/`). The two regenerated files do not move to the
+  earlier, pre-Phase-5 commit: every line either file cites — `lib.rs`'s
+  hand edges, `mod.rs`'s harness and validator — is final only once Phase 5
+  has added the harness and validator at their own lines in `mod.rs` and
+  Phase 7 has restored each leaf's real body in `expand.rs`; regenerating
+  any earlier would commit a file whose own cited line numbers go stale the
+  moment either phase next touches `mod.rs` or `expand.rs`, paying the
+  rekey twice: the gate writes a file that lies under its own job
+  fingerprint, so regenerating it a second time changes the fingerprint and
+  the job runs again (`cargo-lid-rs/src/conformance/lld.md:4788` names the
+  same cost for `shape.md`, a sibling file). Folding both regenerations
+  into the one post-Phase-7 commit pays it once. The Phase 7 seat ends its own turn with a fenced
+  `stop` block, the same pattern the async amendment's own Phase 7 uses
+  (this document, "Amendment 2026-09-25 (async)", "Per-phase sequence",
+  item 7):
+
+  ```stop
+  READY: lid-rs-macros/src/expand.rs and its companion carry every mark
+  vocabulary leaf. Before this seat's gate: run, in a private TMPDIR,
+
+      TMPDIR=<private> TRYBUILD=overwrite cargo test -p lid-rs --lib -- \
+        lid_rs_macros::tests::a_stale_mark_on_a_traceable_parameter_fails_to_compile
+
+  then regenerate `lid-rs/docs/intent/trace.md`
+  (`TMPDIR=<private> cargo test --lib -p lid-rs -- --ignored regen`) and
+  `lid-rs/docs/intent/conformance.md`
+  (`cargo run -q -p cargo-lid-rs -- conform`) with this branch's own build.
+  No `cargo-lid-rs` subcommand regenerates it; the `#[ignore]`d lib test
+  above is the only regeneration path.
+
+  The diff condition is exactly what these commands themselves change: run
+  `git status --short -- lid-rs/tests/ui/mark lid-rs/docs/intent/trace.md lid-rs/docs/intent/conformance.md`
+  before and after. Under `lid-rs/tests/ui/mark`, the new entries must be
+  exactly these nine untracked files, nothing else, and each must contain
+  the fragment its own claim names ("Fragments named", above; the stale
+  claim's own identifier stands in as its fragment):
+  `lid-rs/tests/ui/mark/fail/stale_mark.stderr`
+  (`RemoveTheUntracedMarkThisParameterIsTraceable`),
+  `unknown_fn_mark.stderr` and `unknown_param_mark.stderr` and
+  `misplaced_fn_mark.stderr` and `misplaced_param_mark.stderr`
+  (`takes only`, all four — every one reaches `unknown_mark`, whether the
+  word is wrong for its position or the position is wrong for the word),
+  `non_identifier_param.stderr` (`plain parameter identifier`),
+  `validates_mark.stderr` and `validates_param_mark.stderr`
+  (`traced boundary`), and `receiver_mark.stderr` (`cannot mark`) — every
+  `fail/` fixture. None is stable at Phase 3: `non_identifier_param.rs`
+  depends on `refuse_non_identifier_pattern`, and `validates_mark.rs` and
+  `validates_param_mark.rs` depend on `refuse_mark_under_validates` (PO
+  ruling 2026-09-27 (mark vocabulary review 2) Blocking 6), so every `fail/`
+  fixture's own diagnostic depends on one of the six stubbed leaves and
+  none can be pinned before Phase 7. The pin condition: no `.stderr` file contains `panicked` or
+  `not yet implemented` — either string means the run pinned a macro panic
+  rather than the real diagnostic, and the pin must be regenerated, not
+  accepted. Beyond that grep, read each pin by hand against its own
+  fixture's stated span and fragment (the file-by-file list above): the
+  underlined token must be the one the fixture's own comment names, and the
+  fragment must appear in the message, not merely somewhere in the file.
+  `lid-rs/docs/intent/trace.md` and `lid-rs/docs/intent/conformance.md`
+  must show only added lines — ten new claims' worth in `trace.md` (the
+  `lid_rs_macros` section's own count rising from 15 to 25 claims, the
+  crate total from 253 to 263, "Facts", above; any other changed line is a
+  shifted `lib.rs:`/`mod.rs:` line number, never a removed or reordered
+  claim row) and exactly ten new "Not counted" lines in `conformance.md`
+  ("Facts", above, "Conform" row) — never a removed or reordered line
+  elsewhere in either file; a removed or reordered line outside this
+  change's own claims means the branch build is stale or wrong, not that
+  the regeneration is done. Rekey note: the gate's own first run rewrites
+  the git-ignored `lid-rs/tests/ui/Cargo.lock`, which changes the trybuild
+  fixture crate's own fingerprint, so expect the gate to run a second time
+  after the first; this is the same rekeying — a gate-written file lying
+  under its own job fingerprint, so writing it changes the fingerprint —
+  `cargo-lid-rs/src/conformance/lld.md:4788` describes for `shape.md`, a
+  sibling file, not a sign anything here is wrong.
+
+  One more condition, over the seat's own diff rather than the regenerated
+  files (PO ruling 2026-09-27 (mark vocabulary Phase 5 vacuity review) W2):
+  `git diff 7788e32..HEAD -- lid-rs-macros/src/expand.rs` may add no
+  `allow(` beyond `mark_registration`'s own two, already-documented
+  exemptions (`#[allow(missing_docs, clippy::missing_docs_in_private_items)]`,
+  the same shape `edge_registration`/`outcome_registration` already carry —
+  "Facts", above). No validator can catch an over-broad `#[allow]` here:
+  every function this change adds is private to `lid-rs-macros`, a
+  proc-macro crate, so nothing — including a test in `lid-rs`'s own lib
+  test binary — can call one of its leaves directly or otherwise inspect
+  its emitted tokens ("Decisions", above, "Why no `#[validates]` test calls
+  these functions directly"). This diff read is the only guard.
+
+  Commit the pins and the
+  two regenerated files together, nothing else. Resume this seat with the
+  commit line.
+  ```
+
+  The PO runs the scoped commands, reads each pin by hand against its own
+  fixture, checks both diffs against their own content conditions, checks
+  the `expand.rs` diff carries no unexpected `allow(`, commits
+  the pins and the regenerated files together, and resumes the seat with
+  its commit line — the seat itself never regenerates its own pins or
+  files, or judges either diff.
+
+No existing `.stderr` anywhere in the tree pins text this change alters
+("Facts", above, "No cascade"): no `cascade:` commit is needed.
+
+### Decisions
+
+| Decision | Chosen | Rejected alternatives | Rationale |
+|---|---|---|---|
+| Where every real proof lives | `lid-rs/tests/ui/mark/{pass,fail}`, its own directory and harness, fixtures asserting against the real `lid_rs::MARKS` from their own compiled crate | A synthetic `syn::parse2::<ItemFn>(quote!{..})` Phase 5 unit test calling the new functions directly, in the lib | The lib cannot compile a real `#[lid(...)]`-marked, `#[implements]`-cited fn before `cite_fn` strips the attribute, so a runtime-registration proof placed in the lib breaks the whole lib test binary before Phase 7. The trybuild harness's own red/green (fails to compile before wiring, compiles and runs after) is sufficient and needs no synthetic-input workaround; the async amendment's own async fixtures already establish this pattern for this file. |
+| Fixture directory | `lid-rs/tests/ui/mark/{pass,fail}`, own harness | The top-level `tests/ui/{pass,fail}` globs | PO ruling 2026-09-26 (marks survey) Q5: those harnesses already cite other, gated claims; a red mark claim before Phase 7 would redden their validators too. |
+| Why no `#[validates]` test calls these functions directly | The trybuild fixtures above stand as the only proof | A `#[validates]`-cited `#[cfg(test)]` unit test in the lib, calling `mark_statements`, `take_marks`, or any other function this change adds to `expand.rs` | Every one of those functions is private to `lid-rs-macros`, a proc-macro crate; nothing but that crate's own declared macros crosses its boundary, so no external crate — including `lid-rs`'s own test binary — can name or call an `expand.rs` function at all, whether or not `cite_fn` has already stripped the attribute. |
+| Stale-mark mechanism | Autoref specialisation over `PhantomData<T>`, called through two autorefs | A trait bound (`T: Traceable`) written directly on the citing fn's own parameter | `cite_fn` expands inside the citing fn's body and cannot add a bound to that fn's own public signature without changing its API — exactly the parameter bound owner decision Q13 A reserves for the later change that brings the real, always-enforced version of this check. |
+| Stale-check scope | What a local bound can prove: a concrete type resolves exactly as `Traceable` or not; a generic parameter *bounded* `T: Traceable` in the citing fn's own signature is also correctly caught as stale, since the compiler proves the bounded autoref impl applies using that local where-clause, without this crate reading or writing it; only an *unbounded* generic parameter passes unnoticed, correctly, since it is not provably `Traceable` | Treating generics as a category as invisible to the probe | Measured directly (a standalone crate, "Facts", above; PO ruling 2026-09-26 (mark vocabulary review) A2): `fn f<T: Traceable>(#[lid(untraced)] x: T)`'s own stale-check block fails to compile with `E0308`, exactly as a concrete `Traceable` type does — the probe is not blind to a generic's own bound, it inherits it, because the bound already sits in scope at the point `stale_check_block`'s tokens are spliced in. Only `fn f<T>(..)`, with no `Traceable` bound anywhere in `f`'s own signature, resolves through the fallback — the correct answer, not a gap, since nothing in the citing fn's own contract promises `T: Traceable` there. PO ruling 2026-09-26 (marks survey) Q3 accepts this corrected, narrower scope; see "Deferred", below. |
+| `#[lid(untyped_error)]`'s own stale form | Deferred to the bound's own change (PO ruling 2026-09-26 (mark vocabulary review) A3), not built here | A stale check for a fn whose error type is already `Traceable`, built now against a guessed structural definition of "the fn's error type" | "The error type at a traced boundary" is a concept owner decision Q13 A's own bound defines, not one this change builds; a syntactic guess now (reading a bare `Result<_, E>`'s `E`, say) would be a heuristic that could refuse a legitimate mark behind a type alias, a nested `Result`, or an `async fn`'s `Future::Output` — structurally unresolved cases. Deferring changes nothing about owner decision Q17 A's own reach: zero marks of either kind exist anywhere in the tree until a fn is actually marked, so no existing mark is narrowed by this deferral — there is nothing yet to narrow. |
+| Every failure claim's own status at main | Each of the five is false at `3182c8d`: none of this vocabulary's code exists there to make any of their five diagnostics real (PO ruling 2026-09-27 (mark vocabulary review 3) Advisory 1) | Treating rustc's own generic "cannot find attribute `lid`" resolution failure as satisfying any of the five sentences, since compilation genuinely does fail today, at every one of the five configurations | "Fragments named", above, quotes main's real message against each of the four literal fragments and confirms none is a substring of it; the fifth (`AStaleMarkOnATraceableParameterFailsToCompile`) is false the same way, for the Rust identifier its own leaf writes rather than a literal fragment, since that identifier does not exist at main either. None of the five is vacuously true. |
+| The claims beyond `AMarkWordItsPositionDoesNotAcceptFailsToCompile`, `AMarkOnANonIdentifierParameterFailsToCompile`, `AMarkOnAValidatesCitationFailsToCompile` and `AMarkOnAReceiverFailsToCompile` | Added as each measured or reasoned gap surfaced | Treating a wider claim's own text as adequate coverage for a narrower, distinct decision | Each of `AStaleMarkOnATraceableParameterFailsToCompile` (Check 12's own gap), `AMarkWordItsPositionDoesNotAcceptFailsToCompile` (widened to cover a misplaced known word, not only an unrecognized one — the same `unknown_mark` construction serves both), `AMarkOnANonIdentifierParameterFailsToCompile` (a decision `param_identifier` makes — see the next row), `AnArgumentPositionImplTraitParameterSkipsTheStaleProbe` (below), `AMarkOnAValidatesCitationFailsToCompile` (what a mark under the wrong verb does, stated rather than left to Facts prose), and `AMarkOnAReceiverFailsToCompile` (what a mark on a receiver does, PO ruling 2026-09-27 (mark vocabulary review 2) Advisory 5) is a small, legible, separately-validated addition; none folds into an existing claim's own sentence without either narrowing that claim's trigger past what it already covers or widening it past one decision. |
+| `param`'s own rendering | The parameter's plain identifier alone (`ident.ident.to_string()`, `mut`/`ref` and any sub-pattern excluded by construction), refusing every other pattern shape with its own claim and fixture | Rendering the pattern as written (`pat.to_token_stream().to_string()`) | `Mark::param`'s own doc comment (`lid-rs/src/registry/mod.rs:74-77`) already commits to "the marked parameter's identifier," and a tuple, struct, or wildcard pattern has none to report — rendering one as written (`(a, b)`, `Point { x, .. }`, `_`) would satisfy no reader who takes that doc comment at its word. Refusing those shapes at compile time, with its own message and its own claim (`AMarkOnANonIdentifierParameterFailsToCompile`), keeps the promise the registry already makes rather than quietly breaking it the first time a marked parameter is not a bare name. |
+| Argument-position `impl Trait` | Skip the stale-mark probe for a type `unascribable` rejects (checked with the same reader `fake_return_edge` already uses), while the mark still registers; its own claim, its own pass fixture | Narrowing `AMarkedParameterCompilesUnderNoWarnings`'s own trigger so an `impl Trait` parameter is excluded from what may be marked at all | `PhantomData<impl Trait>` is not legal Rust in argument position (`E0562`), so generating the probe for such a type would itself fail to compile — the wrong failure, for the wrong claim, on every such fixture. Narrowing the trigger instead would quietly forbid a legitimate use (an `impl Trait` parameter is exactly as capable of being marked `#[lid(untraced)]` as any other type), for no reason but this one mechanism's own limits. Skipping the probe for this one type shape, while the registration proceeds unchanged, keeps the mark meaningful (still counted, still burned down later) without asking the probe to do something the language forbids; `AStaleMarkOnATraceableParameterFailsToCompile`'s own trigger is narrowed the same way, to the types the probe can ascribe, so the two claims do not contradict each other. |
+| A second `#[lid(...)]` on one item | No claim of its own; reaches rustc's own "cannot find attribute" resolution, genuinely unconsumed | A dedicated claim and fixture | `lid_mark` finds only the first `#[lid(...)]` in an attribute list, by construction — a second is never located, never stripped. This is the one case in the design that stays passive; a dedicated fixture would prove only that the same lookup does not somehow also find a second occurrence, not a different decision. |
+| A mark on a receiver | Its own claim and fixture, `AMarkOnAReceiverFailsToCompile` / `fail/receiver_mark.rs`, actively refused by `refuse_receiver_mark` | Folding it into the "unconsumed mark" family alongside a second `#[lid(...)]` | `syn::Receiver` admits outer attributes exactly like a typed parameter does (measured, "Facts", above), so a mark on `self` is not inert the way "no attribute reaches a receiver" would suggest; `take_receiver_mark` finds it and refuses it with its own diagnostic (PO ruling 2026-09-27 (mark vocabulary review 2) Advisory 5), the same shape of refusal every other position gets, rather than leaving it to rustc's own unrelated resolution failure. |
+| Mark placement relative to `#[implements]` | Below it, always; stated as a fact about attribute-macro expansion order, not a new restriction this vocabulary imposes | Documenting no placement rule, leaving it to be discovered by a compile error | Written above `#[implements]`, `#[lid(...)]` is the *outer* attribute and rustc tries to resolve it as a macro before `#[implements]` ever expands, failing for an unrelated reason (resolution order) with the same message an unconsumed second mark reaches for a different one (this crate's own expansion never touching it). Stating the rule explicitly, and building every fixture in this change with the mark below, keeps the two failure causes from being read as one. |
+| Where `cite_fn` calls `mark_statements` | Once, before the existing per-spec edge registrations, its returned statements inserted the same way | Interleaving mark statements with edge registrations, or emitting them from inside `observed` | Mirrors the existing `f.block.stmts.insert(0, ..)` idiom `edge_registration` already uses; keeps the marks read from the *original* signature, before `observed` replaces `f.block` and before the signature could be otherwise touched. |
+| Phase 3 completeness split | Every dispatch/composition function — `cite_fn`, `mark_statements`, `refuse_validates_marks`, `find_validates_mark`, `param_lid_mark`, `marks_for_implements`, `take_marks`, `lid_mark`, `mark_word`, `take_fn_mark`, `finish_fn_mark`, `take_param_marks`, `take_one_param_mark`, `take_receiver_mark`, `take_one_typed_param_mark`, `finish_param_mark`, `param_identifier`, `mark_registrations`, `param_mark_registrations`, `stale_check_blocks` — lands complete at Phase 3; exactly six leaves — `refuse_non_identifier_pattern`, `unknown_mark`, `mark_registration`, `stale_check_block`, `refuse_mark_under_validates`, `refuse_receiver_mark` — stay `todo!()` until Phase 7 | A narrower split stubbing only `unknown_mark`, `mark_registration` and `stale_check_block`, leaving `refuse_non_identifier_pattern`, `refuse_mark_under_validates` and `refuse_receiver_mark` complete; or reusing `param_identifier` itself as the stubbed leaf rather than splitting out `refuse_non_identifier_pattern` | Reviewed and ruled (PO ruling 2026-09-26 (mark vocabulary review) B1, narrowed by PO ruling 2026-09-27 (mark vocabulary review 2) Blocking 6, the identifier-refusal leaf split out per PO ruling 2026-09-27 (mark vocabulary review 3) Blocking 2): every dispatch/composition function's own logic depends on nothing not yet built, and answers correctly today for every existing, unmarked site (there is no mark to match, so none of the six stubbed leaves is even reached); the narrower split left the three refusal leaves complete, which made `AMarkOnANonIdentifierParameterFailsToCompile` and `AMarkOnAValidatesCitationFailsToCompile` red only for a missing pin at Phase 5, not for their own behaviour — the vacuous-red pattern. `param_identifier` itself stays complete throughout: it never decides whether to refuse, only how to render an already-accepted pattern, so stubbing it would strand `stale_check_block`'s own fixtures behind an unrelated `todo!()` rather than their own. Stubbing the six leaves that each own one refusal or one registration decision instead makes every one of the fourteen fixtures fail at Phase 3, each `todo!()` distinctly named, confirmed by the red/green toggle and the per-fixture quoted diagnostics in "Facts", above — thirteen of the fourteen for their own reason; `impl_trait_param.rs` is the one named exception, red on the neighbour leaf `mark_registration` rather than on anything specific to its own probe-skip decision (below). |
+| `unascribable`'s own completeness (PO ruling 2026-09-27 (mark vocabulary review 3) B-2) | Complete before Phase 3 begins: reused unchanged from the 2026-09-25 async amendment, not one of this change's own six `todo!()` stubs | Treating `impl_trait_param.rs`'s own Phase 3-to-5 redness as a witness of the probe-skip decision | Because `unascribable` is already complete, `impl_trait_param.rs` reaches only `mark_registration` — the same neighbour leaf `marked_fn.rs` also reaches — at every point in the red/green toggle above; the probe-skip decision itself never turns any fixture from red to green or back, so it has no fixture-level witness at all. `AnArgumentPositionImplTraitParameterSkipsTheStaleProbe`'s only guard is Check 12's `!`-deletion mutant on `stale_check_blocks`'s `!unascribable(ty)` filter ("Check 12", below): that mutant must be caught, or the skip is unguarded. |
+| What shapes the clippy scratch-crate fixture's own `lib.rs` carries (PO ruling 2026-09-27 (mark vocabulary Phase 5 vacuity review) W1) | Widened to one documented, `pub` `#[implements]`-cited fn per pass-fixture shape — a concrete type (`marked_param`, modelled on `pass/marked_param.rs`), an unbounded generic (`unbounded_generic`, modelled on `pass/unbounded_generic.rs`), argument-position `impl Trait` (`impl_trait_param`, modelled on `pass/impl_trait_param.rs`, which skips the stale probe), and a genuinely-mutated `mut`-bound identifier (`mut_param`, modelled on `pass/mut_param.rs`) — plus the existing `marked_fn` (`#[lid(untyped_error)]`); measured red, green, and warning-caught for all four ("Facts", above) | Narrowing `AMarkedParameterCompilesUnderNoWarnings`'s own trigger to the concrete shape alone, so the clippy validator's single fixture would again be adequate coverage for what the claim actually promises | The claim's own trigger, unnarrowed, already covers every non-receiver parameter bound to one identifier of a non-`Traceable` type — four distinct shapes, each reaching different generated code (the unbounded generic and the `mut`-bound identifier both reach `stale_check_block`, but over a different `ty`/`pat` than the concrete shape; `impl Trait` reaches `mark_registration` alone, never `stale_check_block`, since `unascribable` filters it out first). The trybuild harness compiles all four `pass/` fixtures, but `t.pass(..)` only proves each one compiles — it asserts nothing about warnings, so a macro that emitted (say) an unused-import on the generic shape alone, or failed to use a `mut` binding it should have, would pass trybuild silently. Narrowing the claim's own text to the concrete shape would have left exactly that gap: three shapes the pass fixtures already exercise for compile-success, with no warning-freedom proof at all, since only the clippy validator's own fixture — not trybuild — runs `cargo clippy` under the workspace's lint table. Widening the fixture instead of narrowing the claim keeps one claim, already true of all four shapes, honestly proven for all four. |
+| Guarding against an over-broad `#[allow]` in the mark vocabulary's own generated code (PO ruling 2026-09-27 (mark vocabulary Phase 5 vacuity review) W2) | A human diff read at the Phase 7 seat's own READY stop: `git diff 7788e32..HEAD -- lid-rs-macros/src/expand.rs` may add no `allow(` beyond `mark_registration`'s own two, already-documented exemptions ("Facts", above, the "no `#[allow]` beyond the registration static's" row) | A `#[validates]`-cited test asserting the generated code carries no extra `#[allow]` | Every function this change adds lives in `lid-rs-macros/src/expand.rs`, private to a proc-macro crate; nothing but that crate's own declared macros crosses its boundary, so no test anywhere — including one in `lid-rs`'s own lib test binary — can call `mark_registration` or any sibling leaf directly, or otherwise inspect what tokens they emit, without a second implementation of macro expansion (the same reason the existing row "Why no `#[validates]` test calls these functions directly" gives for why no such test exists at all). The clippy validator proves the *fixture's* generated code carries no unexpected `#[allow]`, but a leaf could still emit one that the fixture's own four shapes never happen to need clean — an `#[allow(dead_code)]` wrapped around the whole registration block, say, silencing whatever the real check would have caught. Nothing this crate can compile checks for that; only a person reading the diff can. |
+
+### Deferred
+
+1. Owner decision Q13 A's own bound (every parameter and error type at a
+   traced boundary must be `Traceable`) — a later, separate change, per
+   owner decision Q17 A's own text.
+2. A stale mark on a parameter whose type `unascribable` rejects (an
+   argument-position `impl Trait`, a type macro, or a type containing `!`)
+   compiles unrefused — the probe cannot ascribe the type at all
+   ("Decisions", above, "Argument-position `impl Trait`"). An explicit
+   obligation on the bound's change: it must either accept this as a
+   permanent exemption for a type shape the probe structurally cannot
+   reach, or give the stale check a different mechanism for that shape.
+3. A stale-mark check for `#[lid(untyped_error)]` (PO ruling 2026-09-26
+   (mark vocabulary review) A3) — no uniform structural definition of "the
+   fn's error type" exists yet ("Decisions", above); left as an explicit
+   obligation on whichever change first gives owner decision Q13 A's bound
+   that definition.
+   That change must land this stale rule *before* it generates any
+   `#[lid(untyped_error)]` mark — the same before-condition item 5 states for
+   the never-rising ratchet, and for the same reason: a rule introduced after
+   marks already exist could find one already stale with nothing to burn it
+   down.
+4. Per-slice mark counts in `trace.md` (rendering only; a later change,
+   reading `crate::MARKS`, deferred before this one — `lid-rs/src/registry/lld.md`,
+   "Amendment 2026-09-26 (untraced marks)", Deferred item 3), and deleting a
+   mark once its burn-down count reaches 0 (owner decision Q17 A's own
+   condition).
+5. The never-rising ratchet owner decision Q17 A's own condition requires on
+   per-slice mark counts — a later `cargo-lid-rs` **phase**-slice change, not
+   `trace`'s own rendering: `trace` only writes the per-slice counts into
+   `trace.md`; a phase agent may edit only its own slice's crates, and the
+   existing never-rising rule for `#[lid(free)]` is already enforced this
+   way, by the `phase` slice itself, not by whichever slice's own counts it
+   reads. `Step::FreeMarks` (`cargo-lid-rs/src/phase/mod.rs`/`spec.rs`) is
+   the exact precedent to follow: `free_count_in_section` parses a slice's
+   own claims line from a committed and a working `trace.md`,
+   `free_mark_rises` compares the two, and `free_marks_refusal` refuses a
+   rise across every library member, named at its own step in `run_step`.
+   The mark-count ratchet is the same shape, over the marks line item 4's
+   rendering adds rather than the claims line already there. Between this
+   change's own landing and that later phase-slice change's, a mark count is
+   unenforced — safe, because zero marks exist anywhere in the tree until
+   owner decision Q13 A's own bound (item 1, above) generates the first
+   one, and item 1's own change must not land before this ratchet does.
+6. README §6.5 ("`Traceable`: the logging policy lives with the noun")
+   describes owner decision Q13 A's own bound but says nothing yet of the
+   counted, never-rising marks that exempt a parameter from it — because
+   nothing this change adds is real until the bound's change lands
+   ("Landing obligations", below). That later change must describe the
+   exemption in §6.5 where it describes the bound itself, since the
+   exemption is part of the bound's own design, not a separate fact bolted
+   on afterward.
+
+### Per-phase sequence
+
+1. Phase 1 — this amendment.
+2. Phase 2 — the ten claims above, appended to
+   `lid-rs/src/lid_rs_macros/spec.rs`, with the module-doc replacement
+   given in "Phase 2: exact text", above; nothing already registered by an
+   existing struct is touched.
+3. Phase 3 (own crate, `lid-rs-macros/src/expand.rs`; companion,
+   `lid-rs/src/lib.rs`): add `Marks`, and every dispatch/composition
+   function with its real, final body — `mark_statements`,
+   `refuse_validates_marks`, `find_validates_mark`, `param_lid_mark`,
+   `marks_for_implements`, `take_marks`, `lid_mark`, `mark_word`,
+   `take_fn_mark`, `finish_fn_mark`, `take_param_marks`,
+   `take_one_param_mark`, `take_receiver_mark`, `take_one_typed_param_mark`,
+   `finish_param_mark`, `param_identifier`, `mark_registrations`,
+   `param_mark_registrations`, `stale_check_blocks` — none of them
+   `todo!()`, all safe on every existing site (measured: zero real marks
+   exist, "Facts", above). Add `refuse_non_identifier_pattern`,
+   `unknown_mark`, `mark_registration`, `stale_check_block`,
+   `refuse_mark_under_validates` and `refuse_receiver_mark` as signatures
+   with `todo!("<own name>")` bodies — a distinct message per leaf, not the
+   bare `todo!()` that leaves every leaf indistinguishable in trybuild's own
+   output (PO ruling 2026-09-27 (mark vocabulary review 3) Blocking 2) — each with the exact
+   body `let _ = (<params>,); todo!("<leaf name>")`: the tuple silences
+   `unused_variables` under `-D warnings` without formatting a `syn` value
+   into the message, which this workspace's `syn` build carries no `Debug`
+   impl for. Wire
+   `cite_fn` to call `mark_statements` and insert its returned statements,
+   as shown in "Design", above.
+
+   In the companion, `lid-rs/src/lib.rs:69-83`'s doc attribute reads today
+   (current text, read in full):
+
+   > ```rust,ignore
+   > #[doc = "Implements [`crate::lid_rs_macros::spec::DerivedSpecsCarryTheirDefinitionPath`], \
+   > [`crate::lid_rs_macros::spec::DerivedSpecsRegisterIntoSpecs`], \
+   > [`crate::lid_rs_macros::spec::ImplementsCitationsRegisterEdges`], \
+   > [`crate::lid_rs_macros::spec::ValidatesCitationsRegisterEdges`], \
+   > [`crate::lid_rs_macros::spec::ModuleCitationsTraceByContainment`], \
+   > [`crate::lid_rs_macros::spec::MalformedCitationsFailToCompile`], \
+   > [`crate::lid_rs_macros::spec::AsyncCitationsFailToCompile`], \
+   > [`crate::lid_rs_macros::spec::PinsExpandToTheirItemUnchanged`], \
+   > [`crate::lid_rs_macros::spec::PinsRefuseArguments`], \
+   > [`crate::lid_rs_macros::spec::AsyncImplementsCitationsCompile`], \
+   > [`crate::lid_rs_macros::spec::AsyncReturnValuesCoerceToTheDeclaredType`], \
+   > [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanIsEnteredOnlyWhilePolledOrDropped`], \
+   > [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesAnOutcomeWhenItsFutureReturns`], \
+   > [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesNoOutcomeWhenItsFuturePanics`], \
+   > [`crate::lid_rs_macros::spec::AppendedDocLinesStayCheckedForBrokenLinks`]."]
+   > ```
+
+   Append the ten new claim links, keeping `AppendedDocLinesStayCheckedForBrokenLinks` mid-list rather than last:
+
+   > ```rust,ignore
+   > #[doc = "Implements [`crate::lid_rs_macros::spec::DerivedSpecsCarryTheirDefinitionPath`], \
+   > [`crate::lid_rs_macros::spec::DerivedSpecsRegisterIntoSpecs`], \
+   > [`crate::lid_rs_macros::spec::ImplementsCitationsRegisterEdges`], \
+   > [`crate::lid_rs_macros::spec::ValidatesCitationsRegisterEdges`], \
+   > [`crate::lid_rs_macros::spec::ModuleCitationsTraceByContainment`], \
+   > [`crate::lid_rs_macros::spec::MalformedCitationsFailToCompile`], \
+   > [`crate::lid_rs_macros::spec::AsyncCitationsFailToCompile`], \
+   > [`crate::lid_rs_macros::spec::PinsExpandToTheirItemUnchanged`], \
+   > [`crate::lid_rs_macros::spec::PinsRefuseArguments`], \
+   > [`crate::lid_rs_macros::spec::AsyncImplementsCitationsCompile`], \
+   > [`crate::lid_rs_macros::spec::AsyncReturnValuesCoerceToTheDeclaredType`], \
+   > [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanIsEnteredOnlyWhilePolledOrDropped`], \
+   > [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesAnOutcomeWhenItsFutureReturns`], \
+   > [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesNoOutcomeWhenItsFuturePanics`], \
+   > [`crate::lid_rs_macros::spec::AppendedDocLinesStayCheckedForBrokenLinks`], \
+   > [`crate::lid_rs_macros::spec::AMarkedParameterCompilesUnderNoWarnings`], \
+   > [`crate::lid_rs_macros::spec::AMarkedFnCompilesUnderNoWarnings`], \
+   > [`crate::lid_rs_macros::spec::AnUntracedMarkRegistersItsItemAndParameter`], \
+   > [`crate::lid_rs_macros::spec::AnUntypedErrorMarkRegistersItsItemAlone`], \
+   > [`crate::lid_rs_macros::spec::AStaleMarkOnATraceableParameterFailsToCompile`], \
+   > [`crate::lid_rs_macros::spec::AMarkWordItsPositionDoesNotAcceptFailsToCompile`], \
+   > [`crate::lid_rs_macros::spec::AMarkOnANonIdentifierParameterFailsToCompile`], \
+   > [`crate::lid_rs_macros::spec::AnArgumentPositionImplTraitParameterSkipsTheStaleProbe`], \
+   > [`crate::lid_rs_macros::spec::AMarkOnAValidatesCitationFailsToCompile`], \
+   > [`crate::lid_rs_macros::spec::AMarkOnAReceiverFailsToCompile`]."]
+   > ```
+
+   `lid-rs/src/lib.rs:107-113`'s comment, immediately above the async
+   `macro_edge!` block, reads today (current text, read in full, unaffected
+   — this amendment's own edges get their own new comment, not a rewording
+   of this one):
+
+   > ```rust,ignore
+   > // The async refusal, its async-`#[implements]` counterpart, the
+   > // return-type ascription, the runtime instrumentation claim, its
+   > // outcome pair, and the shape pins: kept by `refuse_async`,
+   > // `async_span_around`, `fake_return_edge`, `unascribable` and
+   > // `passthrough_pin` in `lid_rs_macros::expand`, the module these edges
+   > // name — the granularity the LLD settles for this crate's hand edges
+   > // (`lid-rs-macros/src/lld.md`, "What Phase 3 writes in the companion").
+   > ```
+
+   Add, after the existing `macro_edge!(...AppendedDocLinesStayCheckedForBrokenLinks...)` line and before the `const _` block's closing `};`, a parallel comment and the ten new `macro_edge!` lines:
+
+   > ```rust,ignore
+   > // The mark vocabulary: kept by `mark_statements`, `refuse_validates_marks`,
+   > // `find_validates_mark`, `param_lid_mark`, `refuse_mark_under_validates`,
+   > // `marks_for_implements`, `take_marks`, `lid_mark`, `mark_word`,
+   > // `take_fn_mark`, `finish_fn_mark`, `take_param_marks`, `take_one_param_mark`,
+   > // `take_receiver_mark`, `refuse_receiver_mark`, `take_one_typed_param_mark`,
+   > // `finish_param_mark`, `param_identifier`, `refuse_non_identifier_pattern`,
+   > // `mark_registration`, `mark_registrations`, `param_mark_registrations`,
+   > // `stale_check_blocks` and `stale_check_block` in `lid_rs_macros::expand`,
+   > // the module these edges name — the same hand-edge granularity as the
+   > // rows above (`lid-rs-macros/src/lld.md`, "What Phase 3 writes in the
+   > // companion").
+   > macro_edge!(crate::lid_rs_macros::spec::AMarkedParameterCompilesUnderNoWarnings, "lid_rs_macros::expand");
+   > macro_edge!(crate::lid_rs_macros::spec::AMarkedFnCompilesUnderNoWarnings, "lid_rs_macros::expand");
+   > macro_edge!(crate::lid_rs_macros::spec::AnUntracedMarkRegistersItsItemAndParameter, "lid_rs_macros::expand");
+   > macro_edge!(crate::lid_rs_macros::spec::AnUntypedErrorMarkRegistersItsItemAlone, "lid_rs_macros::expand");
+   > macro_edge!(crate::lid_rs_macros::spec::AStaleMarkOnATraceableParameterFailsToCompile, "lid_rs_macros::expand");
+   > macro_edge!(crate::lid_rs_macros::spec::AMarkWordItsPositionDoesNotAcceptFailsToCompile, "lid_rs_macros::expand");
+   > macro_edge!(crate::lid_rs_macros::spec::AMarkOnANonIdentifierParameterFailsToCompile, "lid_rs_macros::expand");
+   > macro_edge!(crate::lid_rs_macros::spec::AnArgumentPositionImplTraitParameterSkipsTheStaleProbe, "lid_rs_macros::expand");
+   > macro_edge!(crate::lid_rs_macros::spec::AMarkOnAValidatesCitationFailsToCompile, "lid_rs_macros::expand");
+   > macro_edge!(crate::lid_rs_macros::spec::AMarkOnAReceiverFailsToCompile, "lid_rs_macros::expand");
+   > ```
+
+   Measured directly in the spike: this is exactly what lands, and
+   `cargo check --all-targets` passes, and
+   `cargo clippy --all-targets -- -D warnings` exits 0 with no dead code
+   (measured, "Facts", above): every existing `#[implements]`/`#[validates]`
+   citation carries no `#[lid(...)]` mark (measured), so none reaches the
+   six `todo!()` leaves, and every function that does reach them is itself
+   called from complete, wired code.
+
+   **Hand commit** (before Phase 5, "What lands by hand", above): the
+   fourteen fixture sources alone, without `.stderr` pins — no regenerated
+   file lands here; both regenerations wait for the single post-Phase-7
+   commit ("What lands by hand", above).
+
+4. Phase 4 — skipped; no seat. Every function that makes a decision already
+   landed complete at Phase 3, and the six remaining `todo!()` items are
+   already leaves — nothing to descend into, the same outcome
+   `async_span_around`'s own Phase 4 reached.
+5. Phase 5 (companion, `lid-rs/src/lid_rs_macros/mod.rs`): add the harness
+   (`a_stale_mark_on_a_traceable_parameter_fails_to_compile`, "Validation",
+   above), citing all ten claims, globbing `tests/ui/mark/{pass,fail}/*.rs`.
+
+   This third harness makes `malformed_citations_fail_to_compile`'s own doc
+   comment (`lid-rs/src/lid_rs_macros/mod.rs:109-119`; current text, read in
+   full):
+
+   > ```rust,ignore
+   > /// One `TestCases` over the two fixture directories is the whole proof
+   > /// for every compile-time claim of this slice: the five malformations,
+   > /// the `#[validates]`-only async refusal (`fail/async_validates.rs`),
+   > /// the pins' argument refusal (`fail/pin_with_args.rs`), and the pins'
+   > /// unchanged expansion (`pass/pins.rs`, run as well as compiled). The
+   > /// `#[implements]` async citation and its runtime behaviour have their
+   > /// own directory and their own harness, beside this one
+   > /// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)"). A second
+   > /// harness over this module's own two directories would compile every
+   > /// fixture twice and prove nothing this one does not
+   > /// (`lid-rs-macros/src/lld.md`, "What lands by hand").
+   > ```
+
+   Its own claim "is the whole proof for every compile-time claim of this slice" is false now that a third harness exists. Replace with:
+
+   > ```rust,ignore
+   > /// One `TestCases` over the two fixture directories is the whole proof
+   > /// for every compile-time claim these two directories cover: the five
+   > /// malformations, the `#[validates]`-only async refusal
+   > /// (`fail/async_validates.rs`), the pins' argument refusal
+   > /// (`fail/pin_with_args.rs`), and the pins' unchanged expansion
+   > /// (`pass/pins.rs`, run as well as compiled). The `#[implements]` async
+   > /// citation and its runtime behaviour have their own directory and
+   > /// their own harness, beside this one (`lid-rs-macros/src/lld.md`,
+   > /// "Amendment 2026-09-25 (async)"); so does the mark vocabulary's own
+   > /// compile-time and registration claims, over
+   > /// `tests/ui/mark/{pass,fail}/` (`lid-rs-macros/src/lld.md`,
+   > /// "Amendment 2026-09-26 (mark vocabulary)"). A second harness over
+   > /// this module's own two directories would compile every fixture
+   > /// twice and prove nothing this one does not
+   > /// (`lid-rs-macros/src/lld.md`, "What lands by hand").
+   > ```
+
+   Add the clippy scratch-crate validator
+   (`a_marked_parameter_compiles_under_no_warnings`, "Validation", above),
+   citing `AMarkedParameterCompilesUnderNoWarnings` and
+   `AMarkedFnCompilesUnderNoWarnings`. Confirmed red: with all six leaves
+   `todo!()`, all fourteen trybuild fixtures fail, each for its own
+   behaviour — measured in the spike by temporarily stubbing them and
+   confirming the cause per fixture ("Facts", above); the clippy validator
+   is likewise red (it calls the same generated code, still `todo!()`).
+6. Phase 6/7 — implement `refuse_non_identifier_pattern`, `unknown_mark`,
+   `mark_registration`, `stale_check_block`, `refuse_mark_under_validates`
+   and `refuse_receiver_mark` ("Design", above).
+
+   **Seat ends READY** (PO ruling 2026-09-26 (mark vocabulary review) B2,
+   narrowed by PO ruling 2026-09-27 (mark vocabulary review 2) Blocking 1,
+   the regeneration folded in per PO ruling 2026-09-27 (mark vocabulary review 3) Blocking 4,
+   "What lands by hand", above), not with its own gate commit: the PO runs
+   the scoped, private-`TMPDIR` `TRYBUILD=overwrite` command naming this
+   harness alone, then regenerates `trace.md` and `conformance.md` with the
+   branch build; checks
+   `git status --short -- lid-rs/tests/ui/mark trace.md conformance.md`
+   before and after is exactly the nine new `.stderr` files under
+   `lid-rs/tests/ui/mark/fail/`, each containing the fragment its own claim
+   names ("What lands by hand", above, names each file's own fragment),
+   plus only-added lines
+   in the two regenerated files; also checks (PO ruling 2026-09-27 (mark
+   vocabulary Phase 5 vacuity review) W2) that
+   `git diff 7788e32..HEAD -- lid-rs-macros/src/expand.rs` adds no `allow(`
+   beyond `mark_registration`'s own two, already-documented exemptions —
+   the one guard against an over-broad `#[allow]` in generated code no
+   validator can reach, since `expand.rs`'s functions are private to a
+   proc-macro crate ("Decisions", above); commits the pins and the regenerated files
+   together, and resumes the seat with that commit's line.
+
+   Gate: the full list, including `shape`, `conform` and `mutants`; commit.
+
+No Phase 8: nothing is renamed, deprecated, or aliased.
+
+### Landing obligations
+
+A main-session `docs:` commit, after this amendment's own Phase 7 gate,
+makes both edits below.
+
+**`lid-rs/docs/intent/hld.md:181`**: replace the line with (line-neutral):
+
+```text
+| 2 | "A citation is written as an attribute and resolved by the compiler" | `lid-rs-macros`; canary converts to macro form; expansion-equivalence test; the mark vocabulary — `#[lid(untraced)]`/`#[lid(untyped_error)]` consumed by `#[implements]` and registered into `MARKS`, `#[lid(untraced)]` alone stale-checked by autoref specialisation (owner decision Q17 A; `lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)") |
+```
+
+**README §12, lines 2023–2027** (current text, at main `3182c8d`; lines
+2019–2022 are unaffected and keep their present wording):
+
+```text
+calls `record` until the parameter bound on `#[implements]` lands; the registry's `MARKS` holds only
+its canary mark. Not built: `fail` and `refuse` as failure verbs (79 claims wait on them), check 25,
+`conformance.aliases` and `runtime.level` in
+[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline beyond
+`status`.
+```
+
+This change makes two attributes writable — `#[implements]` now consumes
+and registers both marks — and README must not diverge from what a user
+can actually write. Only `#[lid(untraced)]` is stale-checked: the
+`#[lid(untyped_error)]` stale form is Deferred 3, below, so the sentence
+must not claim both are. Replace lines 2023–2027 with (line-neutral: 5
+lines in, 5 lines out; every line below is ≤104 columns,
+`awk 'length > 104'` over them prints nothing):
+
+```text
+calls `record` until the parameter bound on `#[implements]` lands; `#[implements]` consumes and
+registers both marks, stale-checks only `#[lid(untraced)]`; `MARKS` holds only its canary mark. Not
+built: `fail` and `refuse` as failure verbs (79 claims wait on them), check 25, `conformance.aliases`
+and `runtime.level` in [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and
+the pipeline beyond `status`.
+```
+
+The clause this keeps, "`MARKS` holds only its canary mark," stays true at
+the point this change lands: this document's own Phase 3 completes at zero
+real marks anywhere in the tree, and a mark only exists once some later
+slice's own `#[implements]` citation actually writes one. Reporting that
+`MARKS` "now carries real marks" would be false here; the correct edit for
+that clause belongs to whichever future slice first marks a real citation.
+
+**README §6.5, lines 1166–1175** ("`Traceable`: the logging policy lives
+with the noun"; current text, at main `3182c8d`):
+
+```text
+### 6.5 `Traceable`: the logging policy lives with the noun
+
+A traced boundary records its parameters, and the noun's definition, not the call site, fixes what
+is recorded: `#[derive(Traceable)]` reads one type-level `trace` attribute. On a struct with named
+fields, `#[trace(fields(a, b))]` records `{ a: <a>, b: <b> }` in declaration order, leaving out a
+field whose type's `RECORDED` is `false`, key included; a selected field that is not `Traceable`
+fails to compile. `#[trace(redact)]` records `[redacted]`, `#[trace(skip)]` sets `RECORDED` to
+`false`, and with no `trace` attribute a type records its name. A redacted noun's constructor takes
+its input already wrapped, or is not a traced boundary. The trait bound on traced parameters
+enforces the policy at compile time: an untraceable noun at a traced boundary does not compile.
+```
+
+No edit: the last sentence, "the trait bound on traced parameters enforces
+the policy at compile time: an untraceable noun at a traced boundary does
+not compile," describes owner decision Q13 A's own bound, which this change
+does not build — `#[lid(untraced)]` is the vocabulary that will *exempt* a
+parameter from that future bound once it exists, so this sentence describes
+nothing this change touches. See "Deferred", above (item 6): the bound's own
+future change is where a mention of the mark's exemption belongs, not here.
+
+The remaining hunks are line-neutral: 1 line in, 1 line out for the HLD row;
+5 lines in, 5 lines out for README §12; README §6.5 carries no hunk.

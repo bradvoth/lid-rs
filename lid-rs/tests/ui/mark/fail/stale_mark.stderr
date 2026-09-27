@@ -1,0 +1,7 @@
+error[E0308]: mismatched types
+  --> tests/ui/mark/fail/stale_mark.rs:10:1
+   |
+10 | #[lid_rs::implements(spec::FixtureClaim)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `__LidUntraced`, found `RemoveTheUntracedMarkThisParameterIsTraceable`
+   |
+   = note: this error originates in the attribute macro `lid_rs::implements` (in Nightly builds, run with -Z macro-backtrace for more info)

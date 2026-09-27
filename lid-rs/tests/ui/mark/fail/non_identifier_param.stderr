@@ -1,0 +1,5 @@
+error: lid-rs: `#[lid(untraced)]` names a plain parameter identifier, not a pattern
+  --> tests/ui/mark/fail/non_identifier_param.rs:15:28
+   |
+15 | fn traced(#[lid(untraced)] _: &NotTraceable) {}
+   |                            ^
