@@ -10,7 +10,7 @@ use lid_rs::{Traceable, implements};
 use crate::spec;
 
 /// How much of the tree to mutate, from configuration or flags.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Traceable)]
 pub enum Scope {
     /// Only code touched by the diff against a base ref.
     Diff {
@@ -180,7 +180,7 @@ impl Project {
 
     /// Whether a package's manifest directory is `dir`, compared canonically.
     #[implements(crate::phase::spec::ACompileTimeSliceIsDisclosed)]
-    fn package_dir_is(&self, package: &serde_json::Value, dir: &Path) -> bool {
+    fn package_dir_is(&self, #[lid(untraced)] package: &serde_json::Value, dir: &Path) -> bool {
         let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
         package
             .pointer("/manifest_path")
@@ -194,7 +194,7 @@ impl Project {
     /// which are the workspace's; a document without that list names only
     /// members.
     #[implements(crate::phase::spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish, crate::phase::spec::TheSlicesCrateIsTheOneHoldingItsLld)]
-    fn is_member(&self, package: &serde_json::Value) -> bool {
+    fn is_member(&self, #[lid(untraced)] package: &serde_json::Value) -> bool {
         self.doc
             .pointer("/workspace_members")
             .and_then(serde_json::Value::as_array)

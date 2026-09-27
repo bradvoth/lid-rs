@@ -7,7 +7,7 @@
 
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -39,6 +39,7 @@ pub const COMPLETED: &str = "app.invoke.completed";
 /// One open session: the door it was dialled on, the credential, the cursor
 /// the tail has reached, the payloads held until their forwards arrive, the
 /// phase it runs — if it runs one — and the declarations its policy carried.
+#[derive(Traceable)]
 pub struct Session {
     /// The client the session was dialled through.
     pub door: Door,
@@ -139,7 +140,7 @@ pub struct Payload {
 
 /// The body of an `app.invoke.forward`: the authorizer's admission of a
 /// payload, named by its digest.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Traceable)]
 pub struct Forward {
     /// The requestee the forward is addressed to; this program answers
     /// `lid-rs`.
@@ -172,7 +173,7 @@ impl Responded {
     /// string — and the `op` of each of `response.tool_uses`. A body with
     /// neither is the error.
     #[implements(spec::ATurnSettlesOnAResponseWithoutToolUses, spec::AProviderTerminalIsRetriedOnceThenStopsTheRun)]
-    pub fn of(body: &Value) -> Result<Responded, String> {
+    pub fn of(#[lid(untraced)] body: &Value) -> Result<Responded, String> {
         let landed: RespondedBody = serde_json::from_value(body.clone()).map_err(|e| format!("an inference.responded body: {e}"))?;
         match (landed.terminal, landed.response) {
             (Some(sentence), Some(_) | None) => Ok(Responded { text: None, tool_uses: Vec::new(), terminal: Some(sentence) }),
@@ -227,7 +228,7 @@ pub struct Halted {
 
 /// A payload held until its forward arrives: where it landed, who landed it
 /// (the completion's addressee), and its body.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Traceable)]
 pub struct Held {
     /// The payload record's position on the log.
     pub cursor: u64,
@@ -245,7 +246,7 @@ pub struct Settled {
 }
 
 /// Why a session ended without a settled turn.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub enum Halt {
     /// `app.session.halted`: a budget the config set was reached, or a
     /// stall the platform detected — its reason.
@@ -321,6 +322,7 @@ enum Retry {
 }
 
 /// One turn's state while its tail is followed.
+#[derive(Traceable)]
 struct Turn<'a> {
     /// The user message, landed once more on a provider terminal.
     message: &'a str,
@@ -329,24 +331,6 @@ struct Turn<'a> {
     /// When the tail last delivered a record.
     delivered: Instant,
 }
-
-/// What a turn runs a paired forward through: the executor its caller hands
-/// it, which answers with the completion's outcome. A trait object rather
-/// than this module reaching for [`super::tools::execute`] by name, so a
-/// second host in this crate runs its own tools through the same `drive`;
-/// `FnMut` rather than a function pointer, so the caller's executor may hold
-/// state — a recording of what it ran, which is what a second host needs to
-/// observe a turn.
-pub type Executor<'a> = &'a mut dyn FnMut(&Project, &Session, &str, &Value) -> ToolResult;
-
-/// What a turn shows its host while it is still running: the text of each
-/// `inference.responded` that carried tool uses, when it carried any. The
-/// executor tells a host what ran; this tells it what the model said it was
-/// about to do, which is otherwise read past where the record is classified
-/// and reaches nobody. A parameter for the reason the executor is one — how
-/// a host shows its work is not the session's to hold — and `FnMut`, so a
-/// narrator may keep what it has been told.
-pub type Narrator<'a> = &'a mut dyn FnMut(&str);
 
 /// The narrator a host that shows nothing passes. This host passes it at
 /// both of its own `drive` calls: a phase worker and a reviewer run
@@ -359,13 +343,25 @@ pub fn silent() -> impl FnMut(&str) {
 /// Lands `message` as one `app.client.user_message` and follows the tail
 /// page by page ([`next_page`]), acting on each record by kind ([`acted`])
 /// until one settles the turn: the model's final text. Every paired forward
-/// runs through `executor`, the [`Executor`] this turn was handed, and what
-/// the model says before asking for one goes to `narrator`, the
-/// [`Narrator`] it was handed beside it. Everything that ends the session
-/// without a settled turn — the platform's halt, the provider's second
-/// terminal, a quiet tail, the door's refusal — is the [`Halt`].
+/// runs through `executor` — a trait object rather than this module reaching
+/// for [`super::tools::execute`] by name, so a second host in this crate runs
+/// its own tools through the same `drive`, and `FnMut` rather than a function
+/// pointer, so it may hold state — and what the model says before asking for
+/// one goes to `narrator`: the text of each `inference.responded` that
+/// carried tool uses, when it carried any; `FnMut`, so it may keep what it is
+/// told. Both parameters write their closure types out rather than naming an
+/// alias, so a syntactic reading of the signature sees a closure (README
+/// constraint 2: nothing resolves an alias). Everything that ends the
+/// session without a settled turn — the platform's halt, the provider's
+/// second terminal, a quiet tail, the door's refusal — is the [`Halt`].
 #[implements(spec::ATurnSettlesOnAResponseWithoutToolUses, spec::APairedForwardRunsThroughTheExecutorTheTurnWasHanded)]
-pub fn drive(project: &Project, session: &mut Session, executor: Executor, narrator: Narrator, message: &str) -> Result<Settled, Halt> {
+pub fn drive(
+    project: &Project,
+    session: &mut Session,
+    executor: &mut dyn FnMut(&Project, &Session, &str, &Value) -> ToolResult,
+    narrator: &mut dyn FnMut(&str),
+    message: &str,
+) -> Result<Settled, Halt> {
     land_message(session, message)?;
     let mut turn = Turn { message, retry: Retry::Untried, delivered: Instant::now() };
     loop {
@@ -458,7 +454,14 @@ fn next_page(session: &mut Session, turn: &mut Turn) -> Result<Vec<Record>, Halt
     spec::ATurnSettlesOnAResponseWithoutToolUses,
     spec::AHaltEndsTheRunWithItsReason,
 )]
-fn acted(project: &Project, session: &mut Session, executor: Executor, narrator: Narrator, turn: &mut Turn, record: &Record) -> Result<Progress, Halt> {
+fn acted(
+    project: &Project,
+    session: &mut Session,
+    executor: &mut dyn FnMut(&Project, &Session, &str, &Value) -> ToolResult,
+    narrator: &mut dyn FnMut(&str),
+    turn: &mut Turn,
+    record: &Record,
+) -> Result<Progress, Halt> {
     match Kind::of(&record.kind) {
         Kind::Payload => held(session, record),
         Kind::Forward => answered(project, session, executor, record),
@@ -494,7 +497,12 @@ fn held(session: &mut Session, record: &Record) -> Result<Progress, Halt> {
 /// answered; one this program is not the addressee of, or whose payload it
 /// does not hold, is read past unanswered.
 #[implements(spec::AForwardIsPairedWithTheHeldPayloadOfItsDigest, spec::AForwardToAnotherPrincipalIsNotAnswered)]
-fn answered(project: &Project, session: &mut Session, executor: Executor, record: &Record) -> Result<Progress, Halt> {
+fn answered(
+    project: &Project,
+    session: &mut Session,
+    executor: &mut dyn FnMut(&Project, &Session, &str, &Value) -> ToolResult,
+    record: &Record,
+) -> Result<Progress, Halt> {
     let forward: Forward = body_of(record)?;
     match pair(&session.held, &forward) {
         None => Ok(Progress::Continue),
@@ -502,13 +510,20 @@ fn answered(project: &Project, session: &mut Session, executor: Executor, record
     }
 }
 
-/// A paired forward answered: its tool run through the [`Executor`] this
+/// A paired forward answered: its tool run through the executor this
 /// turn was handed — whose answer is the completion's outcome — the
 /// completion landed on the credential the send bears ([`Session::bearer`])
 /// and under the forward's idempotency key — the door's refusal ends the
 /// session with its sentence — and the payload released.
 #[implements(spec::ADoorRefusalStopsTheRunWithItsSentence, spec::APairedForwardRunsThroughTheExecutorTheTurnWasHanded)]
-fn completed(project: &Project, session: &mut Session, executor: Executor, forward_cursor: u64, forward: &Forward, pairing: &Pairing) -> Result<Progress, Halt> {
+fn completed(
+    project: &Project,
+    session: &mut Session,
+    executor: &mut dyn FnMut(&Project, &Session, &str, &Value) -> ToolResult,
+    forward_cursor: u64,
+    forward: &Forward,
+    pairing: &Pairing,
+) -> Result<Progress, Halt> {
     let result = executor(project, session, &forward.op, &pairing.args);
     let (offered, idem) = completion(forward_cursor, pairing, &result);
     let credential = session.bearer()?.clone();
@@ -549,7 +564,7 @@ fn counted(project: &Project, session: &Session) -> Result<Progress, Halt> {
     spec::AProviderTerminalIsRetriedOnceThenStopsTheRun,
     spec::ASettlingResponsesTextIsNotNarrated,
 )]
-fn responded(session: &mut Session, narrator: Narrator, turn: &mut Turn, record: &Record) -> Result<Progress, Halt> {
+fn responded(session: &mut Session, narrator: &mut dyn FnMut(&str), turn: &mut Turn, record: &Record) -> Result<Progress, Halt> {
     let body = Responded::of(&record.body).map_err(|why| undecodable(record, &why))?;
     match (body.terminal, body.tool_uses.is_empty(), turn.retry) {
         (Some(_), _, Retry::Untried) => retried(session, turn),
@@ -563,7 +578,7 @@ fn responded(session: &mut Session, narrator: Narrator, turn: &mut Turn, record:
 /// narrator when there is anything to say ([`narratable`]), and the tail is
 /// followed on to the forwards.
 #[implements(spec::ThePreCallTextOfAToolAskingResponseGoesToTheNarrator)]
-fn asked_for_tools(narrator: Narrator, text: Option<&str>) -> Result<Progress, Halt> {
+fn asked_for_tools(narrator: &mut dyn FnMut(&str), text: Option<&str>) -> Result<Progress, Halt> {
     narratable(text).into_iter().for_each(narrator);
     Ok(Progress::Continue)
 }
@@ -595,7 +610,7 @@ fn halted(record: &Record) -> Result<Progress, Halt> {
 /// A forward matched to its payload: which held payload, who produced it
 /// (the completion's addressee), the digest both carry (the completion
 /// carries it too), and the call's arguments.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Traceable)]
 pub struct Pairing {
     /// The payload's index in the held list.
     pub index: usize,
@@ -627,7 +642,7 @@ pub fn pair(held: &[Held], forward: &Forward) -> Option<Pairing> {
 /// `sha256` of the canonical JSON of `{"to", "args"}`, hex; reproduces
 /// canopy's published vector.
 #[implements(spec::ThePayloadDigestReproducesCanopysVector)]
-pub fn payload_digest(to: &str, args: &Value) -> String {
+pub fn payload_digest(to: &str, #[lid(untraced)] args: &Value) -> String {
     let canonical = format!(r#"{{"to":{},"args":{}}}"#, canonical_json(&Value::String(to.to_string())), canonical_json(args));
     Sha256::digest(canonical.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -636,7 +651,7 @@ pub fn payload_digest(to: &str, args: &Value) -> String {
 /// numbers as [`canonical_number`] renders them, strings and the rest as
 /// JSON writes them, no whitespace.
 #[implements(spec::CanonicalJsonOrdersKeysByByteAndRendersNumbersAsF64)]
-pub fn canonical_json(value: &Value) -> String {
+pub fn canonical_json(#[lid(untraced)] value: &Value) -> String {
     match value {
         Value::Object(fields) => {
             let mut keys: Vec<&String> = fields.keys().collect();
@@ -660,7 +675,7 @@ pub fn canonical_json(value: &Value) -> String {
 /// `1.7563392001234568e18`. The one decision here is whether the rendering
 /// carries such an exponent.
 #[implements(spec::CanonicalJsonOrdersKeysByByteAndRendersNumbersAsF64)]
-pub fn canonical_number(number: &serde_json::Number) -> String {
+pub fn canonical_number(#[lid(untraced)] number: &serde_json::Number) -> String {
     let shortest = Value::from(number.as_f64().unwrap_or(f64::NAN)).to_string();
     let whole = shortest.strip_suffix(".0").unwrap_or(&shortest);
     match whole.split_once('e').and_then(|(mantissa, exponent)| exponent.parse::<u32>().ok().map(|power| (mantissa, power))) {

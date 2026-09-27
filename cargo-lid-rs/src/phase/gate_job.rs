@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use sha2::{Digest, Sha256};
 
 use super::policy::SliceCrates;
@@ -56,7 +56,7 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// What a poll must match before it trusts any record: one attempt's identity.
 /// A mismatch on any one field is the same as no record, so a result computed
 /// for one tree is never read as if it applied to another.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 #[implements(spec::TheKeyCarriesTheCheckoutTheTipTheBaseTheSliceAndTheFingerprint)]
 pub struct JobKey {
     /// The checkout's own canonical path: two worktrees sharing one `target/`
@@ -85,7 +85,7 @@ impl JobKey {
 
 /// The one record a checkout holds for a slice. It only ever names a job as
 /// running: a finished outcome is `result_path`'s file, never this one.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub enum JobRecord {
     /// A job that was started and not yet known to have ended.
     Running {
@@ -105,7 +105,7 @@ pub enum JobRecord {
 /// just spawned, one already alive under this key, or a finished outcome read
 /// back. A live job under a *different* key is no `GatePoll` at all — it is the
 /// `Err` `contest` returns.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub enum GatePoll {
     /// A job was started for this key by this call.
     Started,
@@ -119,7 +119,7 @@ pub enum GatePoll {
 /// What the read-only door can answer. Not `GatePoll` minus `Started`: a live
 /// job under another key is something a poll refuses outright, while a status
 /// read must name it — there is something to wait for, just not under this key.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 #[implements(spec::AStatusOverALiveForeignJobCarriesTheOtherKey)]
 pub enum GateStatus {
     /// Nothing is running for this slice in this checkout.

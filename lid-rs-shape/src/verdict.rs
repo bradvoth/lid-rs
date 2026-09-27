@@ -41,7 +41,7 @@ pub(crate) fn shape_of(function: &Function, allow_macros: &[String]) -> Shape {
 /// that breaks more than one rule at once. Both halves of F2 answer 2, being
 /// one rule cut in two for the two ways it can be broken.
 #[implements(spec::TheVerdictNamesTheLowestNumberedRuleTheBodyFailed)]
-fn first_failed(body: &syn::Block, allow_macros: &[String]) -> Option<u8> {
+fn first_failed(#[lid(untraced)] body: &syn::Block, allow_macros: &[String]) -> Option<u8> {
     [
         (1, rule::fails_f1(body)),
         (2, rule::fails_f2_a_second_decision_structure(body)),
@@ -64,7 +64,7 @@ fn first_failed(body: &syn::Block, allow_macros: &[String]) -> Option<u8> {
 /// private leaves of a slice's `mod.rs`, and one that called none public would
 /// report nothing at all. That is why it cites the rule it feeds.
 #[implements(spec::AnUnmarkedPublicLeafInASliceModIsAFindingUnderRuleB)]
-fn is_public(vis: &syn::Visibility) -> bool {
+fn is_public(#[lid(untraced)] vis: &syn::Visibility) -> bool {
     matches!(vis, syn::Visibility::Public(_))
 }
 
@@ -79,7 +79,7 @@ fn is_public(vis: &syn::Visibility) -> bool {
     spec::TheShapeOfAMarkedFunctionCarriesTheMarkSoItIsCounted,
     spec::AQualifiedLidRsLeafMarkReadsAsMarkedLeaf,
 )]
-fn marked_leaf(attrs: &[syn::Attribute]) -> bool {
+fn marked_leaf(#[lid(untraced)] attrs: &[syn::Attribute]) -> bool {
     attribute_named(attrs, "leaf")
 }
 
@@ -94,7 +94,7 @@ fn marked_leaf(attrs: &[syn::Attribute]) -> bool {
     spec::ABareFlowMarkReadsAsMarkedFlow,
     spec::AQualifiedLidRsFlowMarkReadsAsMarkedFlow,
 )]
-fn marked_flow(attrs: &[syn::Attribute]) -> bool {
+fn marked_flow(#[lid(untraced)] attrs: &[syn::Attribute]) -> bool {
     attribute_named(attrs, "flow")
 }
 
@@ -111,7 +111,7 @@ fn marked_flow(attrs: &[syn::Attribute]) -> bool {
     spec::ABareFlowMarkReadsAsMarkedFlow,
     spec::AQualifiedLidRsFlowMarkReadsAsMarkedFlow,
 )]
-fn attribute_named(attrs: &[syn::Attribute], name: &str) -> bool {
+fn attribute_named(#[lid(untraced)] attrs: &[syn::Attribute], name: &str) -> bool {
     attrs.iter().any(|attribute| {
         let path = attribute.path();
         path.is_ident(name)

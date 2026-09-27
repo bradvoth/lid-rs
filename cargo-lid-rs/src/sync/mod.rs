@@ -5,7 +5,7 @@ pub mod spec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 
 use crate::project::Project;
 
@@ -159,7 +159,7 @@ fn write_file(path: &Path, content: &str) -> Result<(), String> {
 
 /// One artifact the `lid-rs` crate ships and `sync` mirrors: a directory,
 /// at its path in the crate and its path in the project.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 pub struct Artifact {
     /// Path relative to the crate's manifest directory.
     pub in_crate: &'static str,

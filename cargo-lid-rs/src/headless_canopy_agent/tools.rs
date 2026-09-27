@@ -7,7 +7,7 @@ use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
 use glob::Pattern;
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -25,7 +25,7 @@ pub const REQUESTEE: &str = "lid-rs";
 /// The closed set of tools this program defines: the model sees their
 /// names, schemas, and descriptions through the session's policy and calls
 /// them through canopy's invoke choreography.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 #[implements(spec::TheWorkerPolicyAdmitsExactlyTheFiveTools)]
 pub enum Tool {
     /// A file's text with line numbers, or a directory's entries.
@@ -88,7 +88,7 @@ impl Tool {
 pub type ToolResult = Result<String, String>;
 
 /// `read`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Traceable)]
 pub struct ReadArgs {
     /// The file or directory, relative to the workspace root.
     pub path: String,
@@ -99,7 +99,7 @@ pub struct ReadArgs {
 }
 
 /// `grep`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Traceable)]
 pub struct GrepArgs {
     /// The literal to find.
     pub pattern: String,
@@ -110,14 +110,14 @@ pub struct GrepArgs {
 }
 
 /// `glob`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Traceable)]
 pub struct GlobArgs {
     /// The glob, relative to the root.
     pub pattern: String,
 }
 
 /// `edit`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Traceable)]
 pub struct EditArgs {
     /// The existing file, relative to the root.
     pub path: String,
@@ -132,7 +132,7 @@ pub struct EditArgs {
 
 /// How many occurrences an `edit` replaces: the closed set the wire's
 /// `replace_all` classifies into, once, at the boundary.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 pub enum Replace {
     /// Exactly the one occurrence there is.
     One,
@@ -150,7 +150,7 @@ impl EditArgs {
 }
 
 /// `write`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Traceable)]
 pub struct WriteArgs {
     /// The file, relative to the root.
     pub path: String,
@@ -260,7 +260,7 @@ pub fn within(root: &Path, resolved: &Path) -> Result<(), String> {
 
 /// One forwarded call, and this host's executor: the function
 /// `super::ending::turn` hands each [`super::turn::drive`] as its
-/// [`super::turn::Executor`], so a host with tools of its own runs those
+/// executor, so a host with tools of its own runs those
 /// through the same turn rather than these. The `op` must be a tool the
 /// session's declarations carry ([`declared`]) — an edit forwarded to the
 /// reviewer is refused here, whatever the authorizer did — then dispatched
@@ -379,7 +379,7 @@ pub fn post_edit(project: &Project, session: &Session, tool: Tool, path: &Path) 
 /// `read` as forwarded: its arguments, the path confined, the verdict as
 /// `Read`, then the work.
 #[implements(spec::ObservationsAreTalliedThroughThePreToolVerdict)]
-fn read_call(project: &Project, session: &Session, root: &Path, args: &Value) -> ToolResult {
+fn read_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: ReadArgs = arguments(args)?;
     let path = confine(root, Path::new(&args.path))?;
     verdict(project, session, Tool::Read, None)?;
@@ -389,7 +389,7 @@ fn read_call(project: &Project, session: &Session, root: &Path, args: &Value) ->
 /// `grep` as forwarded: its arguments, the directory it searches
 /// ([`search_dir`]) confined, the verdict as `Grep`, then the work.
 #[implements(spec::ObservationsAreTalliedThroughThePreToolVerdict)]
-fn grep_call(project: &Project, session: &Session, root: &Path, args: &Value) -> ToolResult {
+fn grep_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: GrepArgs = arguments(args)?;
     let under = confine(root, search_dir(args.path.as_deref()))?;
     verdict(project, session, Tool::Grep, None)?;
@@ -414,7 +414,7 @@ pub fn search_dir(path: Option<&str>) -> &Path {
     spec::AGlobPatternIsConfinedAndItsMatchesStayUnderTheRoot,
     spec::ObservationsAreTalliedThroughThePreToolVerdict,
 )]
-fn glob_call(project: &Project, session: &Session, root: &Path, args: &Value) -> ToolResult {
+fn glob_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: GlobArgs = arguments(args)?;
     pattern_components_ok(&args.pattern)?;
     confine(root, literal_prefix(&args.pattern))?;
@@ -448,7 +448,7 @@ pub fn literal_prefix(pattern: &str) -> &Path {
 /// `Edit` on that path — a refusal returns before the file is touched —
 /// then the work, and the post-edit verdict's text as the result.
 #[implements(spec::ARefusedEditIsTheToolsErrorAndTheFileIsUntouched, spec::AnAllowedEditReturnsThePostEditVerdictsText)]
-fn edit_call(project: &Project, session: &Session, root: &Path, args: &Value) -> ToolResult {
+fn edit_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: EditArgs = arguments(args)?;
     let path = confine(root, Path::new(&args.path))?;
     verdict(project, session, Tool::Edit, Some(&path))?;
@@ -460,7 +460,7 @@ fn edit_call(project: &Project, session: &Session, root: &Path, args: &Value) ->
 /// `Write` on that path — a refusal returns before the file is touched —
 /// then the work, and the post-edit verdict's text as the result.
 #[implements(spec::ARefusedEditIsTheToolsErrorAndTheFileIsUntouched, spec::AnAllowedEditReturnsThePostEditVerdictsText)]
-fn write_call(project: &Project, session: &Session, root: &Path, args: &Value) -> ToolResult {
+fn write_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: WriteArgs = arguments(args)?;
     let path = confine(root, Path::new(&args.path))?;
     verdict(project, session, Tool::Write, Some(&path))?;
@@ -516,7 +516,7 @@ pub fn grep_tool(root: &Path, under: &Path, args: &GrepArgs) -> ToolResult {
 /// The first [`GREP_CAP`] of the matches, in their order; a search past the
 /// cap is not read further.
 #[implements(spec::GrepIsALiteralSubstringSearchCappedAtTwoHundredLines)]
-pub fn capped(matches: impl Iterator<Item = String>) -> Vec<String> {
+pub fn capped(#[lid(untraced)] matches: impl Iterator<Item = String>) -> Vec<String> {
     matches.take(GREP_CAP).collect()
 }
 

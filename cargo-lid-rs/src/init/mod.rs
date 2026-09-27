@@ -28,7 +28,7 @@ const CRATE_ROOT_CLAIMS_FILE: &str = "src/spec.rs";
 const APPENDED_TABLES: [&str; 3] = ["[lints", "[package.metadata.lid_rs]", "[profile.test]"];
 
 /// Where the `lid-rs` dependency comes from.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub enum LidRsSource {
     /// A crates.io version — the tool's own by default.
     Version(String),
@@ -37,14 +37,14 @@ pub enum LidRsSource {
 }
 
 /// Options for `init`.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Traceable)]
 pub struct Options {
     /// Where to take `lid-rs` from.
     pub lid_rs: LidRsSource,
 }
 
 /// The package `init` augments.
-#[derive(Debug)]
+#[derive(Debug, Traceable)]
 pub struct Package {
     /// The directory holding its manifest.
     pub dir: PathBuf,

@@ -2,7 +2,7 @@
 //! reviewer): a fresh session with the observation tools only, prompted to
 //! refute a committed phase, and its verdict block.
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use serde_json::json;
 
 use super::Precondition;
@@ -26,7 +26,7 @@ const REVIEW_FORMAT: &str = "Answer with exactly one fenced block:\n\n```review\
                              ```review\napproved: no\n1. <finding>\n2. <finding>\n```";
 
 /// The reviewer's verdict.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 #[implements(spec::TheReviewBlockParsesToApprovedOrFindings)]
 pub enum Review {
     /// `approved: yes`: the next phase opens.

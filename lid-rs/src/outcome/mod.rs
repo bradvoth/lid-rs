@@ -73,7 +73,7 @@ pub static OUTCOMES: [OutcomeMeta];
 /// own site is registered once too, on the [`SpecMeta`] this entry joins by
 /// [`spec`](ClaimedOwner::spec), so a copy here would answer nothing new and be
 /// a second place to keep right.
-#[derive(Debug)]
+#[derive(Debug, crate::Traceable)]
 pub struct ClaimedOwner {
     /// The claim's [`Spec::NAME`](crate::Spec::NAME) (joins [`SpecMeta::name`]).
     pub spec: &'static str,

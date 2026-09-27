@@ -1,13 +1,13 @@
 //! Pure mutant-to-test-set mapping over dumped registry edges
 //! (`docs/intent/xtask/lld.md § Mutant → test-set mapping`).
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 
 use crate::spec;
 
 /// One dumped citation edge, owned: registries are obtained from each
 /// crate's test-binary dump (README §5.2), not from statics linked here.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Traceable)]
 pub struct EdgeRecord {
     /// The cited spec's `NAME`.
     pub spec: String,
@@ -18,7 +18,7 @@ pub struct EdgeRecord {
 }
 
 /// The tests to run against one mutant.
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Traceable)]
 pub enum TestPlan {
     /// The mutated fn is traced: exactly the tests validating its specs.
     Traced(Vec<String>),

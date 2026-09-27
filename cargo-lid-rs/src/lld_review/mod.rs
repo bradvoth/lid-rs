@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 
 use crate::layout;
 use crate::phase::resolve_slice;
@@ -113,7 +113,7 @@ const FIRST_LINE: usize = 1;
 /// One slice's LLD as `lld-check` reads it: the document's lines, with the
 /// slice it was asked for and the path it came from, so that every failure
 /// about it can name a file and a line.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Lld {
     /// The slice the document is for, as `--slice` or the branch named it.
     pub slice: String,
@@ -163,7 +163,7 @@ fn read_lines(path: &Path) -> Result<Vec<String>, String> {
 /// The closed set of mechanical checks — the properties of the text that hold
 /// with no reader's judgment in them. A property that needs an opinion is not
 /// here; it is the guideline's, and the reader's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 pub enum Check {
     /// The document has a `## Decisions & Alternatives` heading with a table
     /// under it.
@@ -201,7 +201,7 @@ pub enum Check {
 /// One failure: the check that did not hold, and where. The path is carried
 /// rather than assumed because an artifact check's failure is about the
 /// guideline or the reader, not about the document under check.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 #[implements(spec::AFailureNamesItsCheckItsFileItsLineAndItsRule)]
 pub struct Failure {
     /// The check that failed.
@@ -287,7 +287,7 @@ pub struct Table {
 }
 
 /// One row of a markdown table.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Row {
     /// The line of the document the row is on, counted from one.
     pub line: usize,
@@ -692,7 +692,7 @@ fn spans(cell: &str) -> Vec<Range<usize>> {
 /// the tokens the source wrote, never what a `use` or an alias would turn them
 /// into. Data, so no claim is cited here: the claims about this shape are
 /// [`declared`]'s, which answers it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Declared {
     /// The function's name, as the source wrote it.
     pub name: String,
@@ -716,7 +716,7 @@ pub struct Declared {
 /// `Owner::name(a, b, c)`, with an optional `-> Type`, or a bare type name.
 /// Data, so no claim is cited here: the claims about this shape are
 /// [`fragments`]'s, which answers it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Fragment {
     /// The `::`-separated segments of the identifier, in order.
     pub path: Vec<String>,

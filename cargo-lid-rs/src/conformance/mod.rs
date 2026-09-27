@@ -31,7 +31,7 @@ struct Config {
 
 /// One `CLAIM` line of the registry dump: only the fields S1, S2-op and
 /// S2-noun read.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 struct ClaimRow {
     /// The claim's `Spec::NAME`, rooted at its crate's module path.
     name: String,
@@ -53,7 +53,7 @@ struct ClaimRow {
 }
 
 /// One `IMPL` line of the registry dump.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 struct ImplEdge {
     /// The cited claim's `Spec::NAME`.
     spec: String,
@@ -76,7 +76,7 @@ enum Join<'a> {
 
 /// One edge's join, classified for S2 (and S1): a line to report, or the one
 /// signature to check.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 enum JoinOutcome<'a> {
     /// The edge joins no single signature; the line reporting it.
     Unjoinable(String),
@@ -127,7 +127,7 @@ enum TemplateVerdict {
 }
 
 /// One claim's contribution to each of the four lists of an [`Outcome`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 struct PerClaimLines {
     /// The claim's S1 findings: one per implementer whose return type matches
     /// none of the verb's templates.
@@ -181,7 +181,7 @@ fn config_of(project: &Project) -> Result<Config, String> {
     spec::APresentConformanceObjectIsCarriedUnchanged,
     spec::AConformanceNodeThatIsNotATableIsRefusedNamingIt
 )]
-fn table_of(node: Option<Value>) -> Result<Map<String, Value>, String> {
+fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, String> {
     match node {
         None => empty_table(),
         Some(Value::Object(table)) => Ok(table),
@@ -197,14 +197,14 @@ fn empty_table() -> Result<Map<String, Value>, String> {
 
 /// The refusal of a `conformance` node that is not a table, naming it.
 #[implements(spec::AConformanceNodeThatIsNotATableIsRefusedNamingIt)]
-fn malformed_conformance_node(other: &Value) -> Result<Map<String, Value>, String> {
+fn malformed_conformance_node(#[lid(untraced)] other: &Value) -> Result<Map<String, Value>, String> {
     Err(format!("`conformance` in [workspace.metadata.lid_rs] must be a table, found {other}"))
 }
 
 /// The `level` key: absent is warn, a present value is read by
 /// [`level_spelled`].
 #[implements(spec::AnAbsentLevelIsWarn)]
-fn level_of(value: Option<&Value>) -> Result<Level, String> {
+fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, String> {
     match value {
         None => Ok(Level::Warn),
         Some(spelled) => level_spelled(spelled),
@@ -217,7 +217,7 @@ fn level_of(value: Option<&Value>) -> Result<Level, String> {
     spec::TheStringDenyIsReadAsDeny,
     spec::AnyOtherLevelIsRefusedNamingIt
 )]
-fn level_spelled(spelled: &Value) -> Result<Level, String> {
+fn level_spelled(#[lid(untraced)] spelled: &Value) -> Result<Level, String> {
     match spelled.as_str() {
         Some("warn") => Ok(Level::Warn),
         Some("deny") => Ok(Level::Deny),
@@ -228,7 +228,7 @@ fn level_spelled(spelled: &Value) -> Result<Level, String> {
 /// The refusal of a `level` value that is neither `"warn"` nor `"deny"`,
 /// naming it as written.
 #[implements(spec::AnyOtherLevelIsRefusedNamingIt)]
-fn malformed_level(spelled: &Value) -> Result<Level, String> {
+fn malformed_level(#[lid(untraced)] spelled: &Value) -> Result<Level, String> {
     Err(format!("`conformance.level` must be \"warn\" or \"deny\", found {spelled}"))
 }
 
@@ -876,7 +876,10 @@ fn template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> 
     spec::AParsedPairIsMatchedStructurally,
     spec::AParsedPairThatDoesNotStructurallyMatchIsNoMatch
 )]
-fn parsed_verdict(parsed_template: Option<syn::Type>, parsed_actual: Option<syn::Type>) -> TemplateVerdict {
+fn parsed_verdict(
+    #[lid(untraced)] parsed_template: Option<syn::Type>,
+    #[lid(untraced)] parsed_actual: Option<syn::Type>,
+) -> TemplateVerdict {
     match (parsed_template, parsed_actual) {
         (Some(template), Some(actual)) if type_matches(&template, &actual) => matching_verdict(),
         (Some(_), Some(_)) => nomatch_verdict(),
@@ -909,7 +912,7 @@ fn unmatchable_verdict() -> TemplateVerdict {
     spec::MatchingPathsCompareTheirLastSegmentAndArguments,
     spec::UnhandledTypeShapesCompareByDerivedEquality
 )]
-fn type_matches(template: &syn::Type, actual: &syn::Type) -> bool {
+fn type_matches(#[lid(untraced)] template: &syn::Type, #[lid(untraced)] actual: &syn::Type) -> bool {
     match (template, actual) {
         (syn::Type::Infer(_), _) => always_matches(),
         (syn::Type::Path(templated), syn::Type::Path(written)) => path_matches(templated, written),
@@ -932,7 +935,7 @@ fn last_path_segment(path: &syn::Path) -> &syn::PathSegment {
 /// Whether two paths' last segments have the same identifier and generic
 /// arguments [`arguments_match`] accepts.
 #[implements(spec::MatchingPathsCompareTheirLastSegmentAndArguments, spec::DifferingLastSegmentIdentifiersNeverMatch)]
-fn path_matches(templated: &syn::TypePath, written: &syn::TypePath) -> bool {
+fn path_matches(#[lid(untraced)] templated: &syn::TypePath, #[lid(untraced)] written: &syn::TypePath) -> bool {
     let template_segment = last_path_segment(&templated.path);
     let written_segment = last_path_segment(&written.path);
     template_segment.ident == written_segment.ident && arguments_match(&template_segment.arguments, &written_segment.arguments)
@@ -941,7 +944,7 @@ fn path_matches(templated: &syn::TypePath, written: &syn::TypePath) -> bool {
 /// The type arguments among angle-bracketed generic arguments, in order, with
 /// every lifetime and const argument dropped.
 #[implements(spec::AngleBracketedArgumentsExtractOnlyTypeArguments)]
-fn angle_bracketed_types(angle: &syn::AngleBracketedGenericArguments) -> Vec<&syn::Type> {
+fn angle_bracketed_types(#[lid(untraced)] angle: &syn::AngleBracketedGenericArguments) -> Vec<&syn::Type> {
     angle
         .args
         .iter()
@@ -953,7 +956,7 @@ fn angle_bracketed_types(angle: &syn::AngleBracketedGenericArguments) -> Vec<&sy
 /// for parenthesized ones, and [`angle_bracketed_types`]'s answer for
 /// angle-bracketed ones.
 #[implements(spec::TheGenericArgumentPositionDispatchesOnPathArguments)]
-fn generic_arguments(arguments: &syn::PathArguments) -> Vec<&syn::Type> {
+fn generic_arguments(#[lid(untraced)] arguments: &syn::PathArguments) -> Vec<&syn::Type> {
     match arguments {
         syn::PathArguments::None => Vec::new(),
         syn::PathArguments::AngleBracketed(angle) => angle_bracketed_types(angle),
@@ -964,7 +967,7 @@ fn generic_arguments(arguments: &syn::PathArguments) -> Vec<&syn::Type> {
 /// Whether two path segments' type arguments are equal in count and
 /// [`type_matches`] accepts every pair, in order.
 #[implements(spec::UnequalGenericArgumentCountsNeverMatch, spec::EqualCountGenericArgumentsMatchPairwise)]
-fn arguments_match(template: &syn::PathArguments, written: &syn::PathArguments) -> bool {
+fn arguments_match(#[lid(untraced)] template: &syn::PathArguments, #[lid(untraced)] written: &syn::PathArguments) -> bool {
     let template_types = generic_arguments(template);
     let written_types = generic_arguments(written);
     template_types.len() == written_types.len()
@@ -974,7 +977,7 @@ fn arguments_match(template: &syn::PathArguments, written: &syn::PathArguments) 
 /// Whether two tuples hold as many elements and [`type_matches`] accepts every
 /// pair, in order; `()` is the tuple of none.
 #[implements(spec::MatchingTuplesCompareTheirElementsPairwiseIncludingUnit, spec::MismatchedTupleArityNeverMatches)]
-fn tuple_matches(template: &syn::TypeTuple, written: &syn::TypeTuple) -> bool {
+fn tuple_matches(#[lid(untraced)] template: &syn::TypeTuple, #[lid(untraced)] written: &syn::TypeTuple) -> bool {
     template.elems.len() == written.elems.len()
         && template.elems.iter().zip(written.elems.iter()).all(|(templated, actual)| type_matches(templated, actual))
 }
@@ -982,14 +985,14 @@ fn tuple_matches(template: &syn::TypeTuple, written: &syn::TypeTuple) -> bool {
 /// Whether two references agree in mutability and [`type_matches`] accepts
 /// their inner types.
 #[implements(spec::AReferenceMatchesOnlyWithTheSameMutability, spec::MatchingReferencesPeelToTheirInnerTypes)]
-fn reference_matches(template: &syn::TypeReference, written: &syn::TypeReference) -> bool {
+fn reference_matches(#[lid(untraced)] template: &syn::TypeReference, #[lid(untraced)] written: &syn::TypeReference) -> bool {
     template.mutability.is_some() == written.mutability.is_some() && type_matches(&template.elem, &written.elem)
 }
 
 /// Whether two types are equal by `syn`'s derived structural equality: the
 /// comparison of every pair of shapes [`type_matches`] does not name.
 #[implements(spec::UnhandledTypeShapesCompareByDerivedEquality)]
-fn token_equal(template: &syn::Type, actual: &syn::Type) -> bool {
+fn token_equal(#[lid(untraced)] template: &syn::Type, #[lid(untraced)] actual: &syn::Type) -> bool {
     template == actual
 }
 

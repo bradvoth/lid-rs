@@ -30,7 +30,7 @@ use crate::spec;
     spec::ABodyWithMoreThanOneDecisionStructureIsALeafUnderF2,
     spec::AClosureOrANonArmBlockMakesTheBodyALeafUnderF4,
 )]
-pub(crate) fn is_decision_structure(stmt: &syn::Stmt) -> bool {
+pub(crate) fn is_decision_structure(#[lid(untraced)] stmt: &syn::Stmt) -> bool {
     let syn::Stmt::Expr(expression, _) = stmt else { return false };
     if let syn::Expr::If(branch) = expression {
         return branch.else_branch.is_some();
@@ -57,7 +57,7 @@ fn is_call(expression: &syn::Expr) -> bool {
 /// The decision structure F2 admits is not tested here — [`fails_f1`] admits it
 /// beside these — so this item answers for the call forms alone.
 #[implements(spec::ABodyWithAStatementThatIsNoCallFormIsALeafUnderF1)]
-fn is_admitted_statement(stmt: &syn::Stmt) -> bool {
+fn is_admitted_statement(#[lid(untraced)] stmt: &syn::Stmt) -> bool {
     match stmt {
         syn::Stmt::Local(bound) => bound.init.as_ref().is_some_and(|init| init.diverge.is_none() && is_call(&init.expr)),
         syn::Stmt::Macro(_) => true,
@@ -69,21 +69,21 @@ fn is_admitted_statement(stmt: &syn::Stmt) -> bool {
 /// **F1** — whether the body holds a statement that is neither one of the call
 /// forms F1 admits nor the decision structure F2 admits.
 #[implements(spec::ABodyWithAStatementThatIsNoCallFormIsALeafUnderF1)]
-pub(crate) fn fails_f1(body: &syn::Block) -> bool {
+pub(crate) fn fails_f1(#[lid(untraced)] body: &syn::Block) -> bool {
     body.stmts.iter().any(|stmt| !is_admitted_statement(stmt) && !is_decision_structure(stmt))
 }
 
 /// **F2, first half** — whether the body holds a second decision structure. One
 /// is admitted; two is a body making two flow decisions in one function.
 #[implements(spec::ABodyWithMoreThanOneDecisionStructureIsALeafUnderF2)]
-pub(crate) fn fails_f2_a_second_decision_structure(body: &syn::Block) -> bool {
+pub(crate) fn fails_f2_a_second_decision_structure(#[lid(untraced)] body: &syn::Block) -> bool {
     body.stmts.iter().filter(|stmt| is_decision_structure(stmt)).count() > 1
 }
 
 /// **F2, second half** — whether an arm of the decision structure the body
 /// holds is anything but a single call.
 #[implements(spec::ADecisionArmThatIsNoSingleCallMakesTheBodyALeafUnderF2)]
-pub(crate) fn fails_f2_an_arm_that_is_no_single_call(body: &syn::Block) -> bool {
+pub(crate) fn fails_f2_an_arm_that_is_no_single_call(#[lid(untraced)] body: &syn::Block) -> bool {
     body.stmts.iter().filter(|stmt| is_decision_structure(stmt)).any(|stmt| !arms_are_single_calls(stmt))
 }
 
@@ -123,7 +123,7 @@ fn is_single_call_block(block: &syn::Block) -> bool {
 /// **F3** — whether a call in the body takes an argument outside the forms F3
 /// admits: a path, a field access, a reference, an accessor chain.
 #[implements(spec::AnArgumentOutsideTheAdmittedFormsMakesTheBodyALeafUnderF3)]
-pub(crate) fn fails_f3(body: &syn::Block) -> bool {
+pub(crate) fn fails_f3(#[lid(untraced)] body: &syn::Block) -> bool {
     body.stmts.iter().flat_map(statement_calls).flat_map(arguments_of).any(|argument| !is_admitted_argument(argument))
 }
 
@@ -218,7 +218,7 @@ fn is_admitted_argument(argument: &syn::Expr) -> bool {
 /// arm is a closure in the body. Which blocks are arms is
 /// [`is_decision_structure`]'s answer, read from inside this rule.
 #[implements(spec::AClosureOrANonArmBlockMakesTheBodyALeafUnderF4)]
-pub(crate) fn fails_f4(body: &syn::Block) -> bool {
+pub(crate) fn fails_f4(#[lid(untraced)] body: &syn::Block) -> bool {
     body.stmts.iter().any(|stmt| is_non_arm_block(stmt) || holds_a_closure(stmt))
 }
 
@@ -244,7 +244,7 @@ fn statement_expressions(stmt: &syn::Stmt) -> Vec<&syn::Expr> {
 
 /// **F5** — whether the body holds a literal other than `()`.
 #[implements(spec::ALiteralOtherThanUnitMakesTheBodyALeafUnderF5)]
-pub(crate) fn fails_f5(body: &syn::Block) -> bool {
+pub(crate) fn fails_f5(#[lid(untraced)] body: &syn::Block) -> bool {
     body.stmts.iter().flat_map(statement_expressions).any(|expression| matches!(expression, syn::Expr::Lit(_)))
 }
 
@@ -253,7 +253,7 @@ pub(crate) fn fails_f5(body: &syn::Block) -> bool {
 /// The set is the caller's and this rule holds none of its own, so a project
 /// that allows a macro is a project that passed it in.
 #[implements(spec::AMacroOutsideTheAllowedSetMakesTheBodyALeafUnderF6)]
-pub(crate) fn fails_f6(body: &syn::Block, allow_macros: &[String]) -> bool {
+pub(crate) fn fails_f6(#[lid(untraced)] body: &syn::Block, allow_macros: &[String]) -> bool {
     body.stmts.iter().flat_map(macro_names).any(|invoked| !allow_macros.contains(&invoked))
 }
 
@@ -290,7 +290,7 @@ fn last_segment(path: &syn::Path) -> Option<String> {
 /// dozen kinds counted as routing among none is a leaf the rule cannot see. The
 /// three items that make the count therefore cite the rule they feed.
 #[implements(spec::ALeafRoutingAmongTheGivenArmCountIsAFindingUnderRuleA)]
-pub(crate) fn dispatch_arity(body: &syn::Block) -> usize {
+pub(crate) fn dispatch_arity(#[lid(untraced)] body: &syn::Block) -> usize {
     body.stmts.iter().filter_map(routed_arms).max().unwrap_or(0)
 }
 
@@ -302,7 +302,7 @@ pub(crate) fn dispatch_arity(body: &syn::Block) -> usize {
 /// value, because a body routing among a dozen kinds routes among them either
 /// way, and rule A is stated over what a function routes among.
 #[implements(spec::ALeafRoutingAmongTheGivenArmCountIsAFindingUnderRuleA)]
-fn routed_arms(stmt: &syn::Stmt) -> Option<usize> {
+fn routed_arms(#[lid(untraced)] stmt: &syn::Stmt) -> Option<usize> {
     let decided = match stmt {
         syn::Stmt::Local(bound) => bound.init.as_ref().map(|init| &*init.expr),
         syn::Stmt::Expr(expression, _) => Some(expression),
@@ -324,7 +324,7 @@ fn routed_arms(stmt: &syn::Stmt) -> Option<usize> {
 /// how many arms it has and a chain has to be walked — so this is the arity
 /// rule A is most easily given wrong.
 #[implements(spec::ALeafRoutingAmongTheGivenArmCountIsAFindingUnderRuleA)]
-fn branches(branch: &syn::ExprIf) -> usize {
+fn branches(#[lid(untraced)] branch: &syn::ExprIf) -> usize {
     let Some((_, otherwise)) = &branch.else_branch else { return 1 };
     if let syn::Expr::If(chained) = &**otherwise {
         return 1 + branches(chained);

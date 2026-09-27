@@ -41,7 +41,7 @@ pub struct Config {
 
 /// One row of a crate's per-slice table: a slice, its effective level, and how
 /// many of the crate's findings are attributed to it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct SliceRow {
     /// The slice's name, as `layout` spells it.
     pub slice: String,
@@ -56,7 +56,7 @@ pub struct SliceRow {
 }
 
 /// One library member: its name and its manifest directory.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Crate {
     /// The member's package name.
     pub name: String,
@@ -142,7 +142,7 @@ pub fn config_of(project: &Project) -> Result<Config, String> {
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
-fn slice_levels_of(project: &Project, node: Option<&Value>) -> Result<BTreeMap<String, Level>, String> {
+fn slice_levels_of(project: &Project, #[lid(untraced)] node: Option<&Value>) -> Result<BTreeMap<String, Level>, String> {
     match node {
         None => Ok(BTreeMap::new()),
         Some(Value::Object(table)) => levels_in(&workspace_slice_names(project), table),
@@ -159,7 +159,7 @@ fn slice_levels_of(project: &Project, node: Option<&Value>) -> Result<BTreeMap<S
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
-fn levels_in(names: &BTreeSet<String>, table: &Map<String, Value>) -> Result<BTreeMap<String, Level>, String> {
+fn levels_in(names: &BTreeSet<String>, #[lid(untraced)] table: &Map<String, Value>) -> Result<BTreeMap<String, Level>, String> {
     table.iter().map(|(slice, value)| slice_level_of(names, slice, value)).collect()
 }
 
@@ -171,7 +171,7 @@ fn levels_in(names: &BTreeSet<String>, table: &Map<String, Value>) -> Result<BTr
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
-fn slice_level_of(names: &BTreeSet<String>, slice: &str, value: &Value) -> Result<(String, Level), String> {
+fn slice_level_of(names: &BTreeSet<String>, slice: &str, #[lid(untraced)] value: &Value) -> Result<(String, Level), String> {
     names
         .get(slice)
         .ok_or_else(|| format!("`shape.slices` names `{slice}`, which is no slice of the workspace"))
@@ -184,7 +184,7 @@ fn slice_level_of(names: &BTreeSet<String>, slice: &str, value: &Value) -> Resul
     spec::ASlicesEntryIsReadAsTheLevelItSpells,
     spec::AMalformedSliceLevelIsRefusedNamingTheSliceAndItsValue
 )]
-fn level_spelled(slice: &str, value: &Value) -> Result<Level, String> {
+fn level_spelled(slice: &str, #[lid(untraced)] value: &Value) -> Result<Level, String> {
     match value.as_str() {
         Some("warn") => Ok(Level::Warn),
         Some("deny") => Ok(Level::Deny),
@@ -204,7 +204,7 @@ const DEFAULT_WRAPPERS: [&str; 7] = ["&", "&mut", "Option", "Result", "Vec", "Bo
 /// The `shape` node as a table: an absent node is the empty table, and any
 /// node that is not a table is refused naming `shape`.
 #[implements(spec::AShapeNodeThatIsNotATableIsRefused, spec::AnAbsentLevelIsWarn)]
-fn table_of(node: Option<Value>) -> Result<Map<String, Value>, String> {
+fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, String> {
     match node {
         None => Ok(Map::new()),
         Some(Value::Object(table)) => Ok(table),
@@ -220,7 +220,7 @@ fn table_of(node: Option<Value>) -> Result<Map<String, Value>, String> {
     spec::AnAbsentLevelIsWarn,
     spec::AMalformedLevelIsRefusedNamingItsValue
 )]
-fn level_of(value: Option<&Value>) -> Result<Level, String> {
+fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, String> {
     match (value, value.and_then(Value::as_str)) {
         (None, _) | (_, Some("warn")) => Ok(Level::Warn),
         (_, Some("deny")) => Ok(Level::Deny),
@@ -235,7 +235,7 @@ fn level_of(value: Option<&Value>) -> Result<Level, String> {
     spec::APresentWellFormedSettingIsCarriedAsWritten,
     spec::AMalformedDispatchArmsIsRefusedNamingItsValue
 )]
-fn arms_of(value: Option<&Value>) -> Result<usize, String> {
+fn arms_of(#[lid(untraced)] value: Option<&Value>) -> Result<usize, String> {
     match value {
         None => Ok(DEFAULT_DISPATCH_ARMS),
         Some(written) => written
@@ -254,7 +254,7 @@ fn arms_of(value: Option<&Value>) -> Result<usize, String> {
     spec::APresentWellFormedSettingIsCarriedAsWritten,
     spec::AListSettingThatIsNotAnArrayOfStringsIsRefusedNamingItsValue
 )]
-fn names_of(key: &str, value: Option<&Value>, default: &[&str]) -> Result<Vec<String>, String> {
+fn names_of(key: &str, #[lid(untraced)] value: Option<&Value>, default: &[&str]) -> Result<Vec<String>, String> {
     match value {
         None => Ok(default.iter().map(|name| (*name).to_string()).collect()),
         Some(written) => {
@@ -269,7 +269,7 @@ fn names_of(key: &str, value: Option<&Value>, default: &[&str]) -> Result<Vec<St
     spec::APresentWellFormedSettingIsCarriedAsWritten,
     spec::AListSettingThatIsNotAnArrayOfStringsIsRefusedNamingItsValue
 )]
-fn strings_in(value: &Value) -> Option<Vec<String>> {
+fn strings_in(#[lid(untraced)] value: &Value) -> Option<Vec<String>> {
     value.as_array()?.iter().map(|element| element.as_str().map(str::to_string)).collect()
 }
 

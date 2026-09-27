@@ -2,7 +2,7 @@
 //! § A phase is a session, § The ending): the phase agent's session, its
 //! prompt, and the stop protocol driven through the phase library.
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use serde_json::json;
 
 use super::Precondition;
@@ -22,7 +22,7 @@ pub const WORKER_TOOLS: [Tool; 5] = [Tool::Read, Tool::Grep, Tool::Glob, Tool::E
 pub const STOP_ROUNDS: usize = 9;
 
 /// How a worker session ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub enum WorkerEnd {
     /// The check passed and the phase committed: the hash, and the
     /// decisions the commit's body recorded.

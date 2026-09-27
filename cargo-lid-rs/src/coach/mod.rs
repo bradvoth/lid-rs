@@ -100,7 +100,7 @@
 
 use std::path::{Path, PathBuf};
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -185,7 +185,7 @@ pub fn path_line(path: &Path) -> String {
 }
 
 /// The flags `coach` takes, with their defaults.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Traceable)]
 pub struct Flags {
     /// `--package <name>` or `--workspace`; none when neither was given,
     /// which only a project can settle.
@@ -217,7 +217,7 @@ impl Default for Flags {
 /// else. [`Flag::of`] classifies one argument into it and [`applied`] settles
 /// what each one means, so an argument outside the set has one place to be
 /// refused and a flag has one place to be applied.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 pub enum Flag {
     /// `--package <name>`: the workspace member the document goes under.
     Package,
@@ -368,7 +368,7 @@ pub fn slice_of(project: &Project, given: Option<String>) -> Result<String, Stri
 
 /// Where the document goes, as the flags name it — never as the directory the
 /// command was run in implies it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub enum Where {
     /// `--package <name>`: the workspace member of that name.
     Package(String),
@@ -381,7 +381,7 @@ pub enum Where {
 /// gives, beside its manifest directory, which the document goes under. The
 /// project reports the two separately, and pairing them is what lets a name
 /// be matched and the members be listed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Member {
     /// The package's name, as `--package` would name it.
     pub name: String,
@@ -472,6 +472,7 @@ pub fn slice_named(path: &Path) -> String {
 /// bounded one session at a time rather than in total. The dialling is done by
 /// the items that build a dial — [`coaching_settings`] and [`reader_settings`]
 /// — which is where that budget is asserted; this only carries it to them.
+#[derive(Traceable)]
 pub struct Coach {
     /// The door every session of this run is dialled on.
     pub door: Door,
@@ -489,7 +490,7 @@ pub struct Coach {
 /// the turn has settled — held by the turn rather than by the session, and
 /// never inferred from the model's words. A turn starts with none of them
 /// true, which is what its `Default` is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Traceable)]
 pub struct Noted {
     /// Whether the turn called `draft`.
     pub drafted: bool,
@@ -888,7 +889,7 @@ pub fn converse(project: &Project, coach: &mut Coach, opening: &str) -> Result<O
 /// turn to the next because the judges answer at most one drafting turn in a
 /// row: a turn answering the judges is the human's to answer, whatever it
 /// drafts, so every second drafting turn is a decision the human makes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 pub enum Answering {
     /// The turn is answering the human: their own message, or the opening the
     /// loop lands on their behalf before they are read.
@@ -898,7 +899,7 @@ pub enum Answering {
 }
 
 /// What lands the next user message once a turn has settled.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 pub enum Next {
     /// The human, who is read for their next line.
     Human,
@@ -983,7 +984,7 @@ pub const DONE: &str = "done";
 /// One line from the human, classified — what a person typed, as [`human_turn`]
 /// and [`replied`] each go on to decide over it, kept here so that a test can
 /// make one without a terminal.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub enum Typed {
     /// [`DONE`] alone on a line, or end of file: the conversation is over.
     Ended,
@@ -1037,7 +1038,7 @@ pub fn human_turn(line: Option<String>) -> Option<String> {
 /// [`COACH_TOOLS`] is the set itself, and both what the session declares
 /// ([`declarations`]) and what its dispatch admits ([`declared`]) are derived
 /// from it, so no second list of names can drift from this one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 #[implements(spec::TheCoachDeclaresExactlyTheReadGrepDraftAndAskTools)]
 pub enum Tool {
     /// A file's text or a directory's entries, through the canopy client's own
@@ -1153,7 +1154,7 @@ pub struct AskArgs {
 /// announcing nor the dispatch is the other's condition — a call whose line
 /// says nothing is still routed, and a call that fails was still announced.
 #[implements(spec::EveryToolCallIsAnnouncedBeforeItIsRouted)]
-pub fn executed(project: &Project, path: &Path, noted: &mut Noted, op: &str, args: &Value) -> ToolResult {
+pub fn executed(project: &Project, path: &Path, noted: &mut Noted, op: &str, #[lid(untraced)] args: &Value) -> ToolResult {
     announce(path, op, args);
     execute(project, path, noted, op, args)
 }
@@ -1175,7 +1176,7 @@ pub fn executed(project: &Project, path: &Path, noted: &mut Noted, op: &str, arg
     spec::AskAnnouncesNothing,
     spec::ACallWhoseArgumentsLackItsSubjectAnnouncesNothing,
 )]
-pub fn announce(path: &Path, op: &str, args: &Value) {
+pub fn announce(path: &Path, op: &str, #[lid(untraced)] args: &Value) {
     if let Some(line) = announced(path, op, args) {
         println!("{line}");
     }
@@ -1207,7 +1208,7 @@ pub fn announce(path: &Path, op: &str, args: &Value) {
     spec::AskAnnouncesNothing,
     spec::ACallWhoseArgumentsLackItsSubjectAnnouncesNothing,
 )]
-pub fn announced(path: &Path, op: &str, args: &Value) -> Option<String> {
+pub fn announced(path: &Path, op: &str, #[lid(untraced)] args: &Value) -> Option<String> {
     match op {
         "read" => announcing(op, argument_named(args, "path")),
         "grep" | "glob" => announcing(op, argument_named(args, "pattern")),
@@ -1236,7 +1237,7 @@ pub fn announcing(op: &str, subject: Option<String>) -> Option<String> {
 /// or carry something that is not a string — which is the whole of how a call
 /// whose arguments lack its subject comes to be announced with nothing.
 #[implements(spec::ACallWhoseArgumentsLackItsSubjectAnnouncesNothing)]
-pub fn argument_named(args: &Value, key: &str) -> Option<String> {
+pub fn argument_named(#[lid(untraced)] args: &Value, key: &str) -> Option<String> {
     args.get(key).and_then(Value::as_str).map(str::to_string)
 }
 
@@ -1272,7 +1273,7 @@ pub fn narrate(text: &str) {
     spec::AGrepIsRoutedToTheCanopyClientsGrepOverItsConfinement,
     spec::DraftWritesTheSlicesLldAndNoOtherPath,
 )]
-pub fn execute(project: &Project, path: &Path, noted: &mut Noted, op: &str, args: &Value) -> ToolResult {
+pub fn execute(project: &Project, path: &Path, noted: &mut Noted, op: &str, #[lid(untraced)] args: &Value) -> ToolResult {
     match declared(op)? {
         Tool::Read => read_call(project, args),
         Tool::Grep => grep_call(project, args),
@@ -1290,7 +1291,7 @@ pub fn execute(project: &Project, path: &Path, noted: &mut Noted, op: &str, args
 /// it, so a search reaches the coach exactly as it reaches a phase worker. No
 /// verdict is asked: a coaching session carries no phase.
 #[implements(spec::AGrepIsRoutedToTheCanopyClientsGrepOverItsConfinement)]
-pub fn grep_call(project: &Project, args: &Value) -> ToolResult {
+pub fn grep_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: GrepArgs = arguments(args)?;
     let root = project.root()?;
     let under = confine(&root, search_dir(args.path.as_deref()))?;
@@ -1306,7 +1307,7 @@ pub fn grep_call(project: &Project, args: &Value) -> ToolResult {
 /// no reason for two answers to one question. No verdict is asked: a coaching
 /// session carries no phase.
 #[implements(spec::AReadIsRoutedToTheCanopyClientsReadOverItsConfinement)]
-pub fn read_call(project: &Project, args: &Value) -> ToolResult {
+pub fn read_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: ReadArgs = arguments(args)?;
     let path = confine(&project.root()?, Path::new(&args.path))?;
     read_tool(&path, &args)
@@ -1325,7 +1326,7 @@ pub fn read_call(project: &Project, args: &Value) -> ToolResult {
     spec::DraftWritesTheSlicesLldAndNoOtherPath,
     spec::DraftAnswersWithThePathAndTheBytesWrittenNotAVerdict,
 )]
-pub fn draft_call(path: &Path, noted: &mut Noted, args: &Value) -> ToolResult {
+pub fn draft_call(path: &Path, noted: &mut Noted, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: DraftArgs = arguments(args)?;
     noted.drafted = true;
     let bytes = draft(path, &args.content)?;

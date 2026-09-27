@@ -4,7 +4,7 @@ pub mod spec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use lid_rs::{implements, leaf};
+use lid_rs::{Traceable, implements, leaf};
 use serde_json::Value;
 
 use crate::layout;
@@ -18,7 +18,7 @@ use crate::shape_report;
 
 /// The `[workspace.metadata.lid_rs.runtime]` setting this slice reads: where
 /// the collecting run writes its trace files.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 struct Config {
     /// `runtime.capture`, resolved to its default where the manifest omits
     /// it — a path fragment, joined onto the workspace root by
@@ -55,7 +55,7 @@ fn config_of(project: &Project) -> Result<Config, String> {
 /// `dispatch_arms` threshold — the same two-step shape
 /// `conformance::level_of`/`level_spelled` already use for their own setting.
 #[implements(spec::AnAbsentCaptureKeyDefaultsToTargetLidTraces)]
-fn capture_setting(value: Option<&Value>) -> Result<PathBuf, String> {
+fn capture_setting(#[lid(untraced)] value: Option<&Value>) -> Result<PathBuf, String> {
     match value {
         None => Ok(default_capture()),
         Some(spelled) => capture_spelled(spelled),
@@ -65,7 +65,7 @@ fn capture_setting(value: Option<&Value>) -> Result<PathBuf, String> {
 /// A present `capture` value: a JSON string is read on by [`capture_path`],
 /// anything else refused by [`malformed_capture_value`].
 #[implements(spec::ACaptureValueThatIsNotAStringIsRefusedNamingIt)]
-fn capture_spelled(spelled: &Value) -> Result<PathBuf, String> {
+fn capture_spelled(#[lid(untraced)] spelled: &Value) -> Result<PathBuf, String> {
     match spelled.as_str() {
         Some(written) => capture_path(PathBuf::from(written)),
         None => malformed_capture_value(spelled),
@@ -103,7 +103,7 @@ fn default_capture() -> PathBuf {
 
 /// The refusal of a `capture` value that is not a string, naming it.
 #[implements(spec::ACaptureValueThatIsNotAStringIsRefusedNamingIt)]
-fn malformed_capture_value(other: &Value) -> Result<PathBuf, String> {
+fn malformed_capture_value(#[lid(untraced)] other: &Value) -> Result<PathBuf, String> {
     Err(format!("`runtime.capture` must be a string, found {other}"))
 }
 
@@ -238,7 +238,7 @@ fn min_inputs_env_action(value: Option<String>) -> MinInputsEnv {
 /// findings text, and each span's own file and name. Checks 23/24 come only
 /// from `findings`, never recomputed from `spans` (README's own rule for
 /// this join).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 struct TraceFile {
     /// The crate-qualified validator the file was written for.
     validator: String,
@@ -261,7 +261,7 @@ struct Span {
 
 /// One trace file's own span: its `file` and `name` fields, both required.
 #[implements(spec::ATraceFilesSpansParseTheirFileAndName)]
-fn span_of(value: &Value) -> Result<Span, String> {
+fn span_of(#[lid(untraced)] value: &Value) -> Result<Span, String> {
     let file = value.pointer("/file").and_then(Value::as_str).ok_or("span has no /file")?;
     let name = value.pointer("/name").and_then(Value::as_str).ok_or("span has no /name")?;
     Ok(Span { file: file.to_string(), name: name.to_string() })
@@ -378,7 +378,7 @@ fn reached_set(files: &[TraceFile]) -> BTreeSet<(String, String)> {
 
 /// What one `findings` line reports: check 23's finding for a claim, check
 /// 24's, or neither.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 enum LineFinding {
     /// `"unreached: "`, naming the claim.
     Unreached(String),
@@ -470,7 +470,7 @@ fn claim_slice(project: &Project, root: &Path, crate_root: &Path, claim: &str, s
 /// One cited item: a citing function's own path and its file, deduplicated
 /// so a function citing several claims contributes one entry, not one per
 /// claim it cites.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Traceable)]
 struct CitedItem {
     /// Workspace-relative source file of the citing function.
     file: String,
@@ -596,7 +596,7 @@ fn flow_node_slice(project: &Project, crate_root: &Path, root: &Path, item: &Cit
 
 /// One slice's own tally of checks 23, 24 and 25 (never split by pattern;
 /// Deferred).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Traceable)]
 struct SliceCounts {
     /// Unreached-claim findings attributed to the slice.
     c23: usize,
@@ -708,6 +708,7 @@ struct CrateFindings {
 /// what one crate or one item adds, never with the whole pipeline's own
 /// inputs (clippy's `too_many_arguments`, satisfied by restructuring rather
 /// than an `#[allow]`).
+#[derive(Traceable)]
 struct RuntimeCtx<'a> {
     /// The project the whole pipeline runs against.
     project: &'a Project,

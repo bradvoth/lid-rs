@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -17,7 +17,7 @@ use super::spec;
 /// the dial and the refresh and nowhere else. Stateless: every method is one
 /// request through [`Door::request`], over one ureq agent that hands every
 /// status back as a response.
-#[derive(Clone)]
+#[derive(Clone, Traceable)]
 pub struct Door {
     /// The door's base URL.
     url: String,
@@ -45,7 +45,14 @@ impl Door {
     /// when there is none ([`refusal_of`]), as the error, which stops the
     /// run.
     #[implements(spec::ADoorRefusalStopsTheRunWithItsSentence)]
-    pub fn request(&self, method: &str, path: &str, bearer: &str, body: Option<&Value>, idem: Option<&str>) -> Result<Value, String> {
+    pub fn request(
+        &self,
+        method: &str,
+        path: &str,
+        bearer: &str,
+        #[lid(untraced)] body: Option<&Value>,
+        idem: Option<&str>,
+    ) -> Result<Value, String> {
         let (status, text) = self.sent(method, path, bearer, body, idem)?;
         if (200..300).contains(&status) { answer_json(method, path, &text) } else { Err(refusal_of(status, &text)) }
     }
@@ -61,7 +68,14 @@ impl Door {
     /// idempotency key, so a shed that in fact landed does not land twice;
     /// anything else stands as the answer [`Door::request`] then judges.
     #[implements(spec::AShedIsWaitedOutAndTheSameRequestSentAgain, spec::ARetriedSendCarriesTheFirstAttemptsIdempotencyKey)]
-    fn sent(&self, method: &str, path: &str, bearer: &str, body: Option<&Value>, idem: Option<&str>) -> Result<(u16, String), String> {
+    fn sent(
+        &self,
+        method: &str,
+        path: &str,
+        bearer: &str,
+        #[lid(untraced)] body: Option<&Value>,
+        idem: Option<&str>,
+    ) -> Result<(u16, String), String> {
         let (mut status, mut header, mut text) = self.exchange(method, path, bearer, body, idem)?;
         for attempt in 0..SHED_ATTEMPTS {
             let Some(pause) = shed(status, header.as_deref(), attempt) else { break };
@@ -225,7 +239,7 @@ pub fn cursor_of(answer: &Value) -> Result<u64, String> {
 /// What the door returns from a dial or a refresh: the session's id, the
 /// credential for it, when that credential expires (seconds since the
 /// epoch), and the stream the session's records are read from.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Traceable)]
 pub struct Started {
     /// The session's id — the join to its sealed log.
     pub session: String,
@@ -249,7 +263,7 @@ pub struct Page {
 /// One landed record on the log: what the door assigned when it landed
 /// (`cursor`, `producer`, `envelope`) and what its producer wrote (`kind`,
 /// `body`).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Traceable)]
 pub struct Record {
     /// The record's position on the log.
     pub cursor: u64,
@@ -278,7 +292,7 @@ pub struct Envelope {
 
 /// What the client offers the door to land: `kind` and `body` alone; the
 /// door assigns the rest when it lands.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Traceable)]
 pub struct Offered {
     /// The record's kind: `app.client.user_message` or `app.invoke.completed`.
     pub kind: String,
@@ -290,7 +304,7 @@ pub struct Offered {
 /// the phase agent's body, the inline policy fixing the tool surface, empty
 /// `params` for the model's defaults, and the session's `max_cost`. Every
 /// other budget is the config's.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Traceable)]
 #[implements(spec::TheDialCarriesExactlyFourSettings)]
 pub struct Settings {
     /// The system prompt: the synced agent file's body.
@@ -326,7 +340,7 @@ pub struct Allow {
 /// host hands [`policy_for`] and [`super::turn::Session::open`], whatever
 /// tools it declares: the name it is shown by, the principal that executes
 /// it, the `op` a forward names, and the schema its description lives in.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Traceable)]
 pub struct ToolDecl {
     /// The name the model sees and calls the tool by.
     pub name: String,

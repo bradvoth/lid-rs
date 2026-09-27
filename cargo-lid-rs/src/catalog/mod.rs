@@ -80,7 +80,7 @@ pub enum Status {
 /// called [`Question`](Unbuilt::Question), which is the lie a field typed
 /// `slice` would have told about the rows that wait on a deferral, in the other
 /// shape and for three of the seventeen rows.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 #[implements(spec::AnUnbuiltEntryNamesASliceAQuestionOrAnOwnerElsewhere)]
 pub enum Unbuilt {
     /// The slice the command lands with, named as the design names it.
@@ -97,7 +97,7 @@ pub enum Unbuilt {
 /// and why. One enum, so a built entry has exactly one invocation — a real
 /// one or `NothingToDo` — and an unbuilt one exactly one reason, and none of
 /// the three can contradict another.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub enum Invocation {
     /// A cargo invocation that emits a JSON diagnostic stream, whose findings
     /// are read from that stream.
@@ -129,7 +129,7 @@ pub enum Invocation {
 }
 
 /// An atomic command: its name, and what it is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Command {
     /// The name `cargo lid-rs <command>` runs it by, which the report file is
     /// named for.
@@ -145,7 +145,7 @@ pub struct Command {
 /// that the choice between them is made in [`run_with`], where a wrong answer
 /// about a command's provenance can be seen, and not in the spawning half,
 /// which carries no citation.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Traceable)]
 pub struct ToolOutput {
     /// What the tool wrote to stdout — cargo's JSON diagnostic stream, where
     /// the tool emits one.
@@ -442,7 +442,7 @@ fn cargo_output(project: &Project, args: &[String], env: &[(String, String)]) ->
     spec::AnUnbuiltCommandRefusesWithTheCatalogsReason,
     spec::ARunThatReachesNoAnswerIsTheToolingStatus,
 )]
-pub fn run_with(command: &str, root: &Path, publishing: &[String], gates: &str, runner: &mut impl Runner) -> Report {
+pub fn run_with(command: &str, root: &Path, publishing: &[String], gates: &str, #[lid(untraced)] runner: &mut impl Runner) -> Report {
     match table(publishing).into_iter().find(|entry| entry.name == command) {
         None => refused(command, format!("`{command}` is no command this catalog holds an entry for")),
         Some(Command { name, invocation: Invocation::Unbuilt(reason) }) => {
@@ -462,7 +462,7 @@ pub fn run_with(command: &str, root: &Path, publishing: &[String], gates: &str, 
 /// listed by it. An `Ok` is an output to be read the way the entry's provenance
 /// names, whose findings are then what the run amounts to.
 #[implements(spec::ACommandRunsTheFixedInvocationItsEntryNames, spec::ARunThatReachesNoAnswerIsTheToolingStatus)]
-fn run_entry(entry: &Command, gates: &str, runner: &mut impl Runner) -> Report {
+fn run_entry(entry: &Command, gates: &str, #[lid(untraced)] runner: &mut impl Runner) -> Report {
     match runner.run(&entry.invocation) {
         Err(why) => refused(entry.name, why),
         Ok(output) => report_of(entry.name, findings_of(&entry.invocation, &output, gates, entry.name)),

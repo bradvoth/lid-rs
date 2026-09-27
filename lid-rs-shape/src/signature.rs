@@ -29,7 +29,7 @@ pub(crate) fn signature_of(function: &Function) -> Signature {
 /// is a resolution, and this pass resolves nothing. A receiver is a parameter
 /// like any other where the declaration wrote a type for it.
 #[implements(spec::EveryFunctionOfTheCrateHasItsSignatureTokens)]
-fn parameter_tokens(sig: &syn::Signature) -> Vec<String> {
+fn parameter_tokens(#[lid(untraced)] sig: &syn::Signature) -> Vec<String> {
     sig.inputs.iter().map(written_type).collect()
 }
 
@@ -53,7 +53,7 @@ fn written_type(input: &syn::FnArg) -> String {
 /// out of it. Rule V reads the `Ok` type from this and a consumer that wants
 /// the whole type cannot recover it from a part.
 #[implements(spec::TheReturnTokensAreTheWholeWrittenTypeAndNotTheOkTypeAlone)]
-fn return_tokens(sig: &syn::Signature) -> Option<String> {
+fn return_tokens(#[lid(untraced)] sig: &syn::Signature) -> Option<String> {
     match &sig.output {
         syn::ReturnType::Default => None,
         syn::ReturnType::Type(_, written) => Some(written.to_token_stream().to_string()),

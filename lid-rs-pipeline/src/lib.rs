@@ -147,7 +147,7 @@ pub enum Restart {
 /// commit rather than the newest commit's trailers, `uncommitted` holds work
 /// the tree has not committed rather than being a reason to refuse, and
 /// `restart` is absent where the reading could not reach that verdict at all.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Traceable)]
 #[implements(
     spec::EveryPhaseCommitOnTheBranchIsReportedWithItsTrailers,
     spec::ADirtyWorkingTreeIsReportedAndNotRefused,

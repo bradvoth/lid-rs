@@ -24,7 +24,7 @@ pub struct Mutant {
 }
 
 /// One registered claim: its name and the file it is defined in.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct SpecRecord {
     /// The spec's `NAME`.
     pub name: String,

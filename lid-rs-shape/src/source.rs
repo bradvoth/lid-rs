@@ -108,7 +108,7 @@ const ROOT_STEMS: [&str; 3] = ["lib", "main", "mod"];
 /// and does not evaluate, so the file a gated declaration stands for is walked
 /// like any other and the functions it holds are classified as written.
 #[implements(spec::ACfgGatedModuleIsClassifiedAsWritten)]
-fn declared_modules(parsed: &syn::File) -> Vec<(PathBuf, &syn::ItemMod)> {
+fn declared_modules(#[lid(untraced)] parsed: &syn::File) -> Vec<(PathBuf, &syn::ItemMod)> {
     let mut standing = Vec::new();
     let mut pending: Vec<(PathBuf, &syn::Item)> =
         parsed.items.iter().rev().map(|item| (PathBuf::new(), item)).collect();
@@ -136,7 +136,7 @@ fn declared_modules(parsed: &syn::File) -> Vec<(PathBuf, &syn::ItemMod)> {
 /// module cycle before this pass runs. See "What the pass does when it
 /// cannot answer" in the LLD.
 #[implements(spec::APathAttributeThatIsNoLiteralIsReportedUnreachable)]
-fn declared_file(dir: &Path, from: &Path, module: &syn::ItemMod) -> Result<PathBuf, Finding> {
+fn declared_file(dir: &Path, from: &Path, #[lid(untraced)] module: &syn::ItemMod) -> Result<PathBuf, Finding> {
     let Some(attribute) = module.attrs.iter().find(|attribute| attribute.path().is_ident("path")) else {
         return Ok(beside(dir, &module.ident.to_string()));
     };

@@ -24,7 +24,7 @@ pub const DOCUMENT: &str = "docs/intent/trace.md";
 /// same shape when it has a caller. The free ramp is the one count the registry
 /// can answer today, from
 /// [`ClaimMeta::language`](crate::claim::ClaimMeta::language).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, crate::Traceable)]
 pub struct Ledger {
     /// How many of the claims carry
     /// [`Language::Controlled`].
@@ -42,7 +42,7 @@ pub struct Ledger {
 /// the two mark kinds are counted and burned down independently (owner
 /// decision Q17 A) — a third field on `Ledger` would either redefine `total`
 /// or add a number nothing reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, crate::Traceable)]
 pub struct MarkLedger {
     /// How many of the marks carry [`MarkKind::Untraced`].
     pub untraced: usize,

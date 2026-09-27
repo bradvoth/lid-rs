@@ -46,7 +46,7 @@ const VERSION_PREFIX: &str = "version = \"";
 /// A phase with a check of its own — the closed set `TryFrom<u8>` accepts.
 /// Phases 0, 6, and 8 have no check and no stop hook to run one; 6 and 8
 /// do have commits, made by hand.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 #[implements(spec::PhasesWithoutACommitHaveNoCheck)]
 pub enum Phase {
     /// The LLD: docs and doctests.
@@ -189,7 +189,7 @@ pub enum Tag {
 }
 
 /// One validation's outcome at phase 5.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Traceable)]
 pub struct Outcome {
     /// The claim the test cites.
     pub claim: String,
@@ -298,7 +298,7 @@ fn announce(line: &str) -> Result<(), String> {
 
 /// What a hook reads from the JSON Claude Code passes on stdin — the
 /// boundary type; everything past it takes plain values.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Traceable)]
 pub struct HookInput {
     /// The subagent's id, the key its tally is filed under.
     pub agent_id: String,
@@ -601,6 +601,7 @@ fn refuse_stop(project: &Project, input: &HookInput, reason: String) -> Result<H
 /// root git runs at. The staged set is asked for where the commit is staged
 /// (`policy::staged_paths`), since it differs from this one only by what the
 /// hook itself writes.
+#[derive(Traceable)]
 struct CommitPlan {
     /// The slice, from the branch, and its crates.
     crates: SliceCrates,
@@ -972,7 +973,7 @@ fn inline_check(project: &Project, phase: Phase, input: &HookInput, plan: &Commi
 /// The branch tip as it reads, from one `git log -1`: the hash the undo and
 /// the restore name, the subject whose tag `tag_of` reads, and the body the
 /// `Lid-Rs-*` trailers are in.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Tip {
     /// The commit's hash.
     pub hash: String,
@@ -1035,7 +1036,7 @@ pub fn on_the_trunk(project: &Project, commit: &str) -> Result<bool, String> {
 }
 
 /// What a stop replacing the branch tip needs from it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Replaced {
     /// The commit being replaced, as `tip` read it: its hash for the undo and
     /// the restore, its subject and body for the message the restore
@@ -1812,7 +1813,7 @@ fn with_environment(mut command: Command, env: &[(&str, Option<&str>)]) -> Comma
 /// One slice's free-mark rise: the slice's own name, its free count as
 /// committed at `HEAD`, and its free count in the working tree now — which
 /// crate it belongs to is the caller's bookkeeping, not this value's.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct FreeMarkRise {
     /// The `## <slice>` heading's own trimmed name.
     pub slice: String,
@@ -2654,7 +2655,7 @@ mod tests {
     /// reads none of its parameters, citing the claim name the reword retired.
     /// Both warn; neither is an error.
     const WARNING_MODULE: &str =
-        "//! The hello slice.\n\n/// Greets, warmly.\n#[lid_rs::implements(crate::spec::Greets)]\npub fn greet_warmly(name: &str) -> String {\n    todo!()\n}\n";
+        "//! The hello slice.\n\n/// Greets, warmly.\n#[lid_rs::implements(crate::spec::Greets)]\npub fn greet_warmly(name: &str) -> String {\n    let unused = 0;\n    todo!()\n}\n";
 
     /// The same module with an error in place of the warnings.
     const BROKEN_MODULE: &str = "//! The hello slice.\n\n/// Greets, warmly.\npub fn greet_warmly() -> String {\n    42\n}\n";

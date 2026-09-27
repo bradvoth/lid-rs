@@ -115,7 +115,7 @@ pub enum Ramp {
 /// Parentage is an index rather than a nesting, because a subscriber builds its
 /// tree incrementally — a span is recorded when it opens, before any child of
 /// it exists — and a nested type cannot be built that way.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Span {
     /// The name the span was opened with, from its metadata.
     pub name: String,

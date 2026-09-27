@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use quote::ToTokens;
 
 use crate::spec;
@@ -17,6 +17,7 @@ use crate::spec;
 /// The pieces are the written ones and nothing is derived here: whether the
 /// declaration says `pub`, whether it carries a mark, and what its body is
 /// shaped like are each read from these by the item that answers for them.
+#[derive(Traceable)]
 pub(crate) struct Function {
     /// The file the tokens were read from.
     pub(crate) file: PathBuf,
@@ -51,7 +52,7 @@ pub(crate) struct Function {
     spec::EveryFunctionOfTheCrateHasItsSignatureTokens,
     spec::ACfgGatedModuleIsClassifiedAsWritten,
 )]
-pub(crate) fn functions_in(file: &Path, parsed: &syn::File) -> Vec<Function> {
+pub(crate) fn functions_in(file: &Path, #[lid(untraced)] parsed: &syn::File) -> Vec<Function> {
     functions_among(file, &parsed.items)
 }
 
@@ -75,7 +76,7 @@ fn functions_among(file: &Path, items: &[syn::Item]) -> Vec<Function> {
 /// owned by the block's self type, and a trait's method by the trait. What
 /// each of those is spelled as is one unit of work apiece, below.
 #[implements(spec::ASignaturesOwnerIsTheBlockItWasReadFrom)]
-fn functions_of(file: &Path, item: &syn::Item) -> Vec<Function> {
+fn functions_of(file: &Path, #[lid(untraced)] item: &syn::Item) -> Vec<Function> {
     if let syn::Item::Fn(declared) = item {
         return vec![function(
             file,
@@ -136,13 +137,13 @@ fn owner_of_free_function() -> Option<String> {
 /// The owner a method of an `impl` block carries: the block's self type, as
 /// the source wrote it.
 #[implements(spec::ASignaturesOwnerIsTheBlockItWasReadFrom)]
-fn owner_of_impl_block(self_ty: &syn::Type) -> Option<String> {
+fn owner_of_impl_block(#[lid(untraced)] self_ty: &syn::Type) -> Option<String> {
     Some(self_ty.to_token_stream().to_string())
 }
 
 /// The owner a method of a `trait` block carries: the trait's name.
 #[implements(spec::ASignaturesOwnerIsTheBlockItWasReadFrom)]
-fn owner_of_trait_block(name: &syn::Ident) -> Option<String> {
+fn owner_of_trait_block(#[lid(untraced)] name: &syn::Ident) -> Option<String> {
     Some(name.to_string())
 }
 

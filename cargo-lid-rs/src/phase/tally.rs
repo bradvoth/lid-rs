@@ -13,7 +13,7 @@ use crate::project::Project;
 use super::spec;
 
 /// One thing the hooks count.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 pub enum Event {
     /// A tool call of this kind reached the pre-tool hook.
     Tool(ToolKind),

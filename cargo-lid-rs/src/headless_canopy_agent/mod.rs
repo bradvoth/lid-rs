@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 
 pub mod door;
 pub mod ending;
@@ -35,7 +35,7 @@ pub const KEY_VARIABLE: &str = "CANOPY_KEY";
 pub const PHASES: [Phase; 5] = [Phase::Two, Phase::Three, Phase::Four, Phase::Five, Phase::Seven];
 
 /// The flags `canopy` takes, with their defaults.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Traceable)]
 pub struct Flags {
     /// `--slice <name>`; the branch's slice when absent.
     pub slice: Option<String>,
@@ -121,7 +121,7 @@ pub fn api_key(found: Option<String>) -> Result<String, Stop> {
 /// What the precondition established, from git and the phase library: the
 /// slice and its branch, the slice's crate, and the phases already
 /// committed on the branch.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Precondition {
     /// The slice, from `--slice` or from the branch.
     pub slice: String,
@@ -146,7 +146,7 @@ pub enum At {
 }
 
 /// A run that stopped: where, and the decisions that stopped it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Stop {
     /// Where.
     pub at: At,
@@ -369,7 +369,7 @@ fn unaccepted(slice: &str, remedy: &str) -> Stop {
 }
 
 /// The two terminal states; there is no third and no waiver.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub enum Outcome {
     /// Every phase committed and the gate passed.
     PrReady {
@@ -383,6 +383,7 @@ pub enum Outcome {
 
 /// What every phase's sessions share, the rework budget among them: it is
 /// the run's, not a phase's, and every phase spends from the same pool.
+#[derive(Traceable)]
 struct Run<'a> {
     /// The workspace.
     project: &'a Project,

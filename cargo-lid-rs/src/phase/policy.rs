@@ -5,7 +5,7 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use lid_rs::implements;
+use lid_rs::{Traceable, implements};
 use serde_json::{Map, Value};
 
 use super::Phase;
@@ -55,7 +55,7 @@ pub enum ExecutionClass {
 }
 
 /// Which of a slice's crates a path is judged against — one table each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 pub enum Seat {
     /// The slice's own crate, whose manifest directory holds its LLD.
     Own,
@@ -65,7 +65,7 @@ pub enum Seat {
 }
 
 /// The crates a phase may write for one slice, resolved once per hook call.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct SliceCrates {
     /// The slice, as the branch names it.
     pub slice: String,
@@ -274,7 +274,7 @@ pub fn gate_extra(project: &Project) -> Result<Vec<Vec<String>>, String> {
     spec::GateExtraIsReadFromTheMetadataCargoReportsNeverFromAManifest,
     spec::AGateExtraEntryThatIsNotANonEmptyListOfStringsFailsTheCheckNamingTheEntry,
 )]
-fn extra_entry(value: &Value) -> Result<Vec<String>, String> {
+fn extra_entry(#[lid(untraced)] value: &Value) -> Result<Vec<String>, String> {
     value
         .as_array()
         .filter(|words| !words.is_empty())
@@ -289,7 +289,7 @@ fn extra_entry(value: &Value) -> Result<Vec<String>, String> {
 /// the value as written. The same three-way shape `shape_report::table_of`
 /// has for `shape`.
 #[implements(spec::AnAbsentRuntimeTableIsEmpty, spec::AWellFormedRuntimeTableIsCarriedAsWritten, spec::ARuntimeNodeThatIsNotATableIsRefused)]
-pub fn runtime_table_of(node: Option<Value>) -> Result<Map<String, Value>, String> {
+pub fn runtime_table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, String> {
     match node {
         None => Ok(Map::new()),
         Some(Value::Object(table)) => Ok(table),
@@ -312,7 +312,7 @@ const RUNTIME_KEY: &str = "runtime";
     spec::APositiveMinInputsSettingIsCarriedAsItsDecimalString,
     spec::AMinInputsSettingThatIsNotAPositiveIntegerIsRefusedNamingItsValue,
 )]
-pub fn min_inputs_setting(node: Option<&Value>) -> Result<Option<String>, String> {
+pub fn min_inputs_setting(#[lid(untraced)] node: Option<&Value>) -> Result<Option<String>, String> {
     match node {
         None => Ok(None),
         Some(written) => written
@@ -368,7 +368,7 @@ const CRATE_SRC: &str = "src";
 /// directory taken from one door and a subtraction from another could be
 /// passed without each other, and the half that goes missing is silently the
 /// wider permission rather than a failure anything observes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct SliceCode {
     /// The slice's directory, crate-relative.
     dir: PathBuf,
@@ -1255,7 +1255,7 @@ fn in_this_seats_scope(path: &Path, prefix: &Path, seat: Seat, claims: &Path, co
 }
 
 /// What one changed entry's porcelain status classifies into.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
 pub enum ChangeKind {
     /// The file `HEAD` already holds and the working tree still does: the one
     /// kind either forced form has a shape for.

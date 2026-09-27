@@ -67,7 +67,7 @@ pub struct Shape {
 /// every part is public and plain, so a caller renders it in whatever schema it
 /// writes. This crate derives no serialisation of its own — it knows no
 /// workspace path, writes no file, and takes no dependency that would let it.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Traceable)]
 pub struct Classification {
     /// One shape per function the pass read, in the order it read them, and
     /// empty for a crate with nothing to classify.
@@ -85,7 +85,7 @@ pub struct Classification {
 /// owner is spelled the same way — the `impl` block's self type as the source
 /// wrote it, the `trait`'s name, or none for a free function — so a `Self` in
 /// either type position stays `Self` and the owner is what explains it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
 pub struct Signature {
     /// The file the function's tokens were read from.
     pub file: PathBuf,
