@@ -132,7 +132,7 @@ pub struct Span {
     /// unit return records `()` rather than nothing. That is the one inference
     /// in the wire contract, and what [`no_panics`] reads.
     pub outcome: Option<String>,
-    /// Every other field the span carried — `lid.noun.<n>`, `lid.feature`,
+    /// Every other field the span carried — `lid.param.<name>`, `lid.feature`,
     /// `lid.state` — as name and value, in the order they were recorded.
     pub fields: Vec<(String, String)>,
     /// The file the callsite's own metadata named — the cited function's
@@ -207,7 +207,7 @@ impl Fields<'_> {
     ///
     /// `lid.claims` is the cited claims, split at the unit separator by
     /// [`cited_claims`]; `lid.outcome` is what the body closed with; and every
-    /// other field the contract names — `lid.noun.<n>`, `lid.feature`,
+    /// other field the contract names — `lid.param.<name>`, `lid.feature`,
     /// `lid.state` — is kept under the name it was recorded with, for the rules
     /// that read it.
     #[implements(
@@ -611,15 +611,16 @@ pub fn enough_spans(trace: &Trace, spec: &SpecMeta, minimum: usize) -> bool {
     citing(trace, spec).len() >= minimum
 }
 
-/// Whether the spans citing the claim carry differing `lid.noun.*` fields.
+/// Whether the spans citing the claim carry differing `lid.param.*` fields.
 ///
-/// It cannot be satisfied by a real trace until a `Traceable` recording method
-/// exists — a span records a parameter's noun, not its value, and every call of
-/// one signature records the same nouns. That is the LLD's Deferred 7 and the
-/// reason [`LEVEL`] arrives at [`Ramp::Warn`].
+/// It cannot be satisfied by a real trace until a span actually calls
+/// `Traceable::record` — the wire contract names the field, but nothing in the
+/// workspace emits it yet, so every call of one signature carries the same
+/// empty set. That is the LLD's Deferred 7 and the reason [`LEVEL`] arrives at
+/// [`Ramp::Warn`].
 #[implements(
-    spec::TheDistinctInputsRuleIsSatisfiedByDifferingNouns,
-    spec::TheDistinctInputsRuleIsNotSatisfiedByRepeatedNouns,
+    spec::TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters,
+    spec::TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters,
 )]
 #[leaf]
 pub fn distinct_inputs(trace: &Trace, spec: &SpecMeta) -> bool {
@@ -628,8 +629,8 @@ pub fn distinct_inputs(trace: &Trace, spec: &SpecMeta) -> bool {
         .map(|span| {
             span.fields
                 .iter()
-                .filter(|(name, _)| name.starts_with("lid.noun."))
-                .map(|(_, noun)| noun.as_str())
+                .filter(|(name, _)| name.starts_with("lid.param."))
+                .map(|(_, value)| value.as_str())
                 .collect()
         })
         .collect();
@@ -659,16 +660,19 @@ pub fn no_panics(trace: &Trace, spec: &SpecMeta) -> bool {
 /// "[`wrong_outcome`] carries no finding for this claim", which nothing in a
 /// [`Trace`] alone can answer.
 ///
-/// The `[flow]` marker and the `[redacted]` field of README §6.4's worked
-/// output are the LLD's Deferred 6 — the first needs `lid-rs-shape`'s
-/// classification, which is behind a package cycle, and the second needs the
-/// policy attributes. The column the marker will stand in is left.
+/// It also prints each span's recorded parameters, `name = value` pairs
+/// comma-separated, immediately after the span's name — a column that is
+/// empty on every trace today, since nothing yet emits a `lid.param.*` field.
+/// The `[flow]` marker of README §6.4's worked output is the LLD's Deferred
+/// 6: it needs `lid-rs-shape`'s classification, which is behind a package
+/// cycle. The column it will stand in is left.
 ///
 /// The test's output *is* the requirements it exercised, so this is a
 /// deliverable and not a debugging aid.
 #[implements(
     spec::TheRenderedTreeNamesEverySpanOfTheTrace,
     spec::TheRenderedTreeSetsAChildSpanBelowItsParent,
+    spec::TheRenderedTreeNamesEachSpansRecordedParameters,
 )]
 #[leaf]
 pub fn render(trace: &Trace, specs: &[&SpecMeta]) -> String {
@@ -696,10 +700,17 @@ pub fn render(trace: &Trace, specs: &[&SpecMeta]) -> String {
     spec::TheRenderedTreeSetsAChildSpanBelowItsParent,
     spec::TheRenderedTreeNamesTheClaimBesideTheSpanThatCitesIt,
     spec::TheRenderedTreeNamesEachSpansRecordedOutcome,
+    spec::TheRenderedTreeNamesEachSpansRecordedParameters,
 )]
 fn line(trace: &Trace, index: usize, specs: &[&SpecMeta]) -> String {
     let span = &trace.spans[index];
+    let params: Vec<String> = span
+        .fields
+        .iter()
+        .filter_map(|(name, value)| name.strip_prefix("lid.param.").map(|name| format!("{name} = {value}")))
+        .collect();
     let mut parts = vec![span.name.clone()];
+    parts.extend((!params.is_empty()).then(|| params.join(", ")));
     parts.extend(span.claims.iter().map(|claim| format!("{claim}{}", mark(trace, specs, claim))));
     parts.extend(span.outcome.iter().map(|outcome| format!("→ {outcome}")));
     format!("{}├─ {}", "   ".repeat(depth(trace, index)), parts.join("  "))
@@ -1085,7 +1096,7 @@ mod tests {
 
     use super::{
         Capture, MIN_INPUTS, Returned, SPAN_LEVEL, Span, TARGET, Trace, any_returned, captured,
-        cited_claims, distinct_inputs, enough_spans, escape, event_driven, min_inputs_from,
+        cited_claims, distinct_inputs, enough_spans, escape, event_driven, line, min_inputs_from,
         no_panics, optional, persist, render, spec, report, state_driven, trace_contents,
         trace_span_json, ubiquitous, unreached, unwanted, wrong_outcome,
     };
@@ -1661,7 +1672,7 @@ mod tests {
             .map(|n| {
                 carrying(
                     closed(span("read", &[UBIQUITOUS.name]), "Ok(())"),
-                    "lid.noun.0",
+                    "lid.param.0",
                     &format!("Noun{n}"),
                 )
             })
@@ -1859,9 +1870,9 @@ mod tests {
         let (satisfied, few) = ubiquitous_traces();
         let mut repeated = ubiquitous_spans(MIN_INPUTS);
         repeated[MIN_INPUTS - 1] =
-            carrying(closed(span("read", &[UBIQUITOUS.name]), "Ok(())"), "lid.noun.0", "Noun0");
+            carrying(closed(span("read", &[UBIQUITOUS.name]), "Ok(())"), "lid.param.0", "Noun0");
         let mut unwound = ubiquitous_spans(MIN_INPUTS);
-        unwound[0] = carrying(span("read", &[UBIQUITOUS.name]), "lid.noun.0", "Noun0");
+        unwound[0] = carrying(span("read", &[UBIQUITOUS.name]), "lid.param.0", "Noun0");
         let broken = [
             ("one span short of enough", few),
             ("two spans carrying one noun", trace(repeated)),
@@ -1964,17 +1975,40 @@ mod tests {
     /// nonetheless this slice's to get right.
     #[test]
     #[validates(
-        spec::TheDistinctInputsRuleIsSatisfiedByDifferingNouns,
-        spec::TheDistinctInputsRuleIsNotSatisfiedByRepeatedNouns
+        spec::TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters,
+        spec::TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters
     )]
-    fn the_distinct_inputs_rule_is_satisfied_by_differing_nouns() {
+    fn the_distinct_inputs_rule_is_satisfied_by_differing_recorded_parameters() {
         let differing = trace(ubiquitous_spans(2));
         let repeated = trace(vec![
-            carrying(span("read", &[UBIQUITOUS.name]), "lid.noun.0", "Noun0"),
-            carrying(span("read", &[UBIQUITOUS.name]), "lid.noun.0", "Noun0"),
+            carrying(span("read", &[UBIQUITOUS.name]), "lid.param.0", "Noun0"),
+            carrying(span("read", &[UBIQUITOUS.name]), "lid.param.0", "Noun0"),
         ]);
+        // The trap: the same two span values `differing` carries, `"Noun0"` and
+        // `"Noun1"`, with only the field name changed back from `lid.param.0` to
+        // `lid.noun.0` — built by struct update from `differing`'s own spans so
+        // the values themselves are never re-typed. A body that never migrated
+        // off `"lid.noun."` would still read a differing field here and wrongly
+        // answer satisfied; the correct body sees no `lid.param.*` field on
+        // either span, both extracted sets are empty, and it answers
+        // unsatisfied — the same vacuous match `repeated`'s own "no field at
+        // all" case would give it.
+        let trap = trace(
+            differing
+                .spans
+                .iter()
+                .map(|span| {
+                    let value = span.fields[0].1.clone();
+                    Span { fields: vec![("lid.noun.0".to_string(), value)], ..span.clone() }
+                })
+                .collect(),
+        );
         assert!(distinct_inputs(&differing, &UBIQUITOUS));
-        assert!(!distinct_inputs(&repeated, &UBIQUITOUS), "two spans read one noun");
+        assert!(!distinct_inputs(&repeated, &UBIQUITOUS), "two spans recorded one parameter");
+        assert!(
+            !distinct_inputs(&trap, &UBIQUITOUS),
+            "differing lid.noun values with no lid.param field are vacuously equal, not distinct"
+        );
     }
 
     /// The panic rule from both sides: an outcome on every citing span, against
@@ -2044,6 +2078,31 @@ mod tests {
         assert_eq!(
             render(&tree, &[&EVENT_DRIVEN]),
             "├─ verify_password  fixture::AnAccountIsLoaded  → Err(NoSuchAccount)"
+        );
+    }
+
+    /// A span's own recorded parameters are named immediately after its name —
+    /// and a span that recorded none gets no extra segment at all, rather than
+    /// an empty one, which every other fixture in this file already carries and
+    /// this case pins directly so a stray join cannot slip in unnoticed.
+    #[test]
+    #[validates(spec::TheRenderedTreeNamesEachSpansRecordedParameters)]
+    fn the_rendered_tree_names_each_spans_recorded_parameters() {
+        let carrying_params = trace(vec![carrying(
+            carrying(span("authenticate", &[]), "lid.param.store", "CredentialStore"),
+            "lid.param.creds",
+            "Credentials",
+        )]);
+        assert_eq!(
+            line(&carrying_params, 0, &[]),
+            "├─ authenticate  store = CredentialStore, creds = Credentials"
+        );
+
+        let carrying_none = trace(vec![span("authenticate", &[])]);
+        assert_eq!(
+            line(&carrying_none, 0, &[]),
+            "├─ authenticate",
+            "no recorded parameter adds no segment at all"
         );
     }
 

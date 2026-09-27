@@ -474,15 +474,31 @@ pub struct TheEnoughSpansRuleIsNotSatisfiedByFewerCitingSpans;
 
 /// When [`distinct_inputs`](fn@crate::validate::distinct_inputs) is given a
 /// [`Trace`](crate::validate::Trace) in which the spans citing the claim carry
-/// differing `lid.noun` fields, it shall be satisfied.
+/// differing `lid.param` fields, it shall be satisfied.
 #[derive(Spec)]
-pub struct TheDistinctInputsRuleIsSatisfiedByDifferingNouns;
+pub struct TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters;
+
+/// The name [`TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters`]
+/// carried while the wire contract's field was `lid.noun.<n>`, a parameter's
+/// noun name rather than its recorded value. The alias registers no claim, so
+/// the graph sees only the claim it points at; every citation of this name
+/// warns with its replacement.
+#[deprecated = "replaced by TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters"]
+pub type TheDistinctInputsRuleIsSatisfiedByDifferingNouns =
+    TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters;
 
 /// When [`distinct_inputs`](fn@crate::validate::distinct_inputs) is given a
 /// [`Trace`](crate::validate::Trace) in which two spans citing the claim carry
-/// the same `lid.noun` fields, it shall not be satisfied.
+/// the same `lid.param` fields, it shall not be satisfied.
 #[derive(Spec)]
-pub struct TheDistinctInputsRuleIsNotSatisfiedByRepeatedNouns;
+pub struct TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters;
+
+/// The name [`TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters`]
+/// carried while the wire contract's field was `lid.noun.<n>`. Same reason as
+/// its sibling alias above.
+#[deprecated = "replaced by TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters"]
+pub type TheDistinctInputsRuleIsNotSatisfiedByRepeatedNouns =
+    TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters;
 
 /// When [`no_panics`](fn@crate::validate::no_panics) is given a
 /// [`Trace`](crate::validate::Trace) in which every span citing the claim
@@ -542,6 +558,14 @@ pub struct TheRenderedTreeNamesTheClaimBesideTheSpanThatCitesIt;
 /// the line it carries for that span shall name that outcome.
 #[derive(Spec)]
 pub struct TheRenderedTreeNamesEachSpansRecordedOutcome;
+
+/// When [`render`](fn@crate::validate::render) is given a
+/// [`Trace`](crate::validate::Trace) holding a span that recorded a
+/// parameter, the line it carries for that span shall name that parameter
+/// and the value [`Traceable::record`](crate::vocab::Traceable::record)
+/// wrote for it.
+#[derive(Spec)]
+pub struct TheRenderedTreeNamesEachSpansRecordedParameters;
 
 /// When [`render`](fn@crate::validate::render) is given a
 /// [`Trace`](crate::validate::Trace) and a claim

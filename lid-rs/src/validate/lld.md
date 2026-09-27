@@ -169,7 +169,7 @@ A span opened by `#[implements]` carries these fields and no others:
 |---|---|---|
 | `lid.claims` | the cited claims' `Spec::NAME`s, `'\x1f'`-separated — the same `<Path as Spec>::NAME` form `Edge.spec` already uses (`expand.rs:365`), so the two sides of the join can never disagree about naming. A unit separator rather than a comma because a `NAME` is a path and may not contain one | check 23, and every rule of check 24 to find its citing spans |
 | `lid.outcome` | reserved with `field::Empty` at creation and recorded as `()` when the body returns, by a `Returned` guard whose `Drop` checks `std::thread::panicking()`. **Present means returned, absent means unwound**, and today that is all it means: the `Outcome`-derived rendering README §6.4 asks for needs a bound on every cited fn's return type, which the workspace's 549 citation sites do not carry. Deferred 11 | `no_panics` today; `any_returned`, for presence alone, since the 2026-09-25 no-object amendment below; `closed_ok`/`closed_err`, comparing its value against the claim's object — the typed rendering still waits on the bound |
-| `lid.noun.<n>` | for each parameter position `n`, `noun_of::<T>()` — the parameter's **noun name**, not its value. See the decision below on why no value is recorded | `distinct_inputs`, once values are recorded |
+| `lid.param.<name>` | **Amendment 2026-09-27 (recorded parameters).** For each parameter that is not a receiver, not marked `#[lid(untraced)]`, and whose type's `Traceable::RECORDED` is `true` — `<name>` is the parameter's own identifier and the value is what `Traceable::record` wrote for it. Absent for a receiver, a marked parameter, or one whose type's `RECORDED` is `false`. The capture layer preserves the order fields arrive in — measured against `tracing-core` 0.1.36's own source, `ValueSet::record` (`src/field.rs:1068-1089`) visits its held slice in the order given, neither sorting nor filtering by anything but callsite identity — so `Span::fields` and every reader of it, `render` included, see a span's recorded parameters in the order the `span!` invocation that opened it named them; this document does not choose that order, since the invocation is the emission's own | `distinct_inputs`; `render` |
 | `lid.feature` | the `feature` gate the item stands behind, absent when there is none | `optional` |
 | `lid.state` | the state the span observed, absent when the claim is not state-driven | `state_driven` |
 
@@ -510,7 +510,7 @@ and not the flip from `warn` to `deny` — all in Deferred below.
 | `tracing` only, with a hand-written `Subscriber` | `tracing = { version = "0.1", default-features = false, features = ["std"] }`, and `Capture` implementing `Subscriber` | `tracing-subscriber`'s `Registry` and a `Layer`; a `lid-rs`-owned recorder with no `tracing` at all; `tracing` with default features | Spiked today: the hand-written subscriber captures names, targets, fields, parentage, an exit-recorded value and close, with a four-crate dependency tree. `tracing-subscriber` adds a large tree to do span storage this slice does not need, since the capture is per-test and the tree is kept whole. An own recorder was refused at `hld.md:238` because it proves the checks and gives no production story. Default features pull `tracing-attributes` and with it `syn`, needed only by `#[tracing::instrument]`, which is the async path this slice defers. |
 | `Capture` implements `register_callsite` explicitly, returning `Interest::sometimes()` | One extra method, one line | Rely on the default, which derives interest from `enabled` | Spiked today and the hazard **did not** reproduce: a later dispatcher still saw a callsite an earlier filtering `Capture` had rejected. It is recorded as a decision anyway because the default caches `Interest::never()` per callsite, the interaction with scoped dispatchers is undocumented, and the mitigation is one method — where the failure it prevents is a silently empty tree in a test that runs after another test, which is the hardest possible thing to diagnose. |
 | The emission reaches `tracing` through `lid_rs::__private::tracing` | A re-export beside `Declared` and `linkme` | Add `tracing` to all five members' manifests; name `::tracing::` in the expansion | Four of the five crates carrying `#[implements]` have no `tracing` dependency and no reason to gain one — `cargo-lid-rs` alone has 443 sites. Naming `::tracing::` in an expansion requires every consumer to depend on it, which is the mistake `__private::linkme` already exists to avoid (`expand.rs:362-363`). Five manifests are five things to keep in step and none of them is in a phase's row. |
-| A span records a parameter's **noun**, not its value | `lid.noun.<n> = noun_of::<T>()`, and no `Traceable` method is added | Add a required recording method to `Traceable`; add a provided method with a default; record a `Debug` rendering | vocab's Open 1 handed this slice the decision and named its cost: "adding a required method to a published trait is a breaking change that only `cargo package` reports". There is nothing to enforce a policy *over* until `derive(Traceable)` exists, so a *required* method would ship with no user of it and one breaking release. **Corrected, 2026-09-26 (recording):** a provided method with a default does not carry that same cost after all — the vocab slice's own 2026-09-26 (recording) amendment landed exactly that (a provided `record` defaulting to `NOUN`, a provided `RECORDED` const), confirmed additive by `cargo check -q --workspace --all-targets` exiting 0. That landing does not revisit this slice's own decision, though: the surface still records nothing for `distinct_inputs` to read, since no span calls `record` with a value, and no `#[implements]` carries the parameter bound such a call would need. A `Debug` rendering requires `T: Debug` at every traced boundary, which is a bound on user code this slice has no claim to impose — and it would record exactly the unredacted values README §6.5 exists to prevent. The consequence is stated rather than hidden: `distinct_inputs` still cannot be satisfied by a real trace — not for want of the method now, but because nothing records a parameter's *value* from a span yet, which waits on the parameter bound `#[implements]` would need — which is why the ramp still arrives at `warn`. |
+| A span records a parameter's **noun**, not its value | `lid.noun.<n> = noun_of::<T>()`, and no `Traceable` method is added | Add a required recording method to `Traceable`; add a provided method with a default; record a `Debug` rendering | vocab's Open 1 handed this slice the decision and named its cost: "adding a required method to a published trait is a breaking change that only `cargo package` reports". There is nothing to enforce a policy *over* until `derive(Traceable)` exists, so a *required* method would ship with no user of it and one breaking release. **Corrected, 2026-09-26 (recording):** a provided method with a default does not carry that same cost after all — the vocab slice's own 2026-09-26 (recording) amendment landed exactly that (a provided `record` defaulting to `NOUN`, a provided `RECORDED` const), confirmed additive by `cargo check -q --workspace --all-targets` exiting 0. That landing does not revisit this slice's own decision, though: the surface still records nothing for `distinct_inputs` to read, since no span calls `record` with a value, and no `#[implements]` carries the parameter bound such a call would need. A `Debug` rendering requires `T: Debug` at every traced boundary, which is a bound on user code this slice has no claim to impose — and it would record exactly the unredacted values README §6.5 exists to prevent. The consequence is stated rather than hidden: `distinct_inputs` still cannot be satisfied by a real trace — not for want of the method now, but because nothing records a parameter's *value* from a span yet, which waits on the parameter bound `#[implements]` would need — which is why the ramp still arrives at `warn`. **Superseded, 2026-09-27 (recorded parameters):** the wire field itself is renamed to `lid.param.<name>` by that amendment (the wire contract, above); this row's own decision — that no value is recorded, only a name — is unchanged by the rename and still stands until the parameter bound on `#[implements]` lands. |
 | The checks take a `Trace` and a `SpecMeta` as plain arguments | `fn(&Trace, &SpecMeta) -> bool` for every rule and for `unreached`; `render(&Trace, &[&SpecMeta]) -> String` | `&ClaimMeta`, as the first draft said; `(&Trace, &str, &ClaimMeta)`, the name passed beside the meta; adding `name` to `ClaimMeta`; checks that run a closure under a live capture | `&ClaimMeta` cannot work: it carries no name, so a rule cannot select its citing spans, and a free claim's value is `Ubiquitous` with every part empty so 294 claims share one. Passing the name beside the meta needs no Phase 2 rework, but it is two values that always come from the same `SpecMeta` and may be made to disagree — which is exactly what `Edge.spec` being produced from `<Path as Spec>::NAME` exists to prevent (`registry/mod.rs:10`). Adding `name` to `ClaimMeta` edits slice 15's published type and spells the same string in two places one level apart. A live capture cannot be tested at Phase 5, when the emission does not exist. |
 | `captured` catches an unwinding body and resumes the unwind | `std::panic::catch_unwind(AssertUnwindSafe(body))`, then the checks and the rendered tree, then `resume_unwind` | Let the body unwind and lose the trace, as the first draft did; catch and swallow | README §6.4's deliverable is that `#[validates]` "captures the span tree, and **prints it on failure**" — and a validator's failure is a panic, so a `captured` that unwinds with the body drops precisely the trace that was worth printing. Phase 3 found this: it also means `no_panics`, whose whole subject is a span that recorded no `lid.outcome` because something unwound, could be reddened by a hand-built fixture and never fed by the real emission. Swallowing the panic would make a failing test pass, which is the one thing a test harness may never do. `AssertUnwindSafe` is the standard harness pattern; the closure is `FnOnce` and nothing observable is left half-written. |
 | The rendered tree draws one branch for every span, and the `✓ promised` mark stands beside the claim | `├─` for every span regardless of position; the mark immediately after the claim it is about | README §6.4's `├─` for a span with a later sibling and `└─` for the last; the mark at the end of the line, as README draws it | No claim of this slice tells a last sibling from any other, and a renderer that decided it would be deciding something nobody wrote down — the dispatch/work rule's "a leaf with a branch in it is a requirement nobody wrote down", met in the renderer. The mark moves because a span cites as many claims as its `#[implements]` names — up to eight in this slice's own code — and one mark at the end of a line naming two claims cannot say which of them was kept. Both are deviations from README §6.4's worked block and both are Phase 5's to pin exactly; they join the `[flow]` marker and `[redacted]` fields in Deferred 6's reconciliation. |
@@ -534,6 +534,12 @@ and not the flip from `warn` to `deny` — all in Deferred below.
 | **2026-09-26 (K1).** The swallowed I/O error | `write_trace` discards the `Result` of both `std::fs::create_dir_all` and `std::fs::write` with `let _ =` | Panic on either error; return a `Result` `persist` propagates; log to stderr | A validator's own assertions are the reason its run should fail, not a capture directory or a disk this module could not write to — the same reading `min_inputs`'s own environment read and `Capture`'s own filter already give an absent or malformed input: fail the thing being tested, not the machinery reading around it. `persist` is `#[leaf]` and returns `()`; propagating a `Result` would make every call site handle an error condition K1's own claims never speak of, and README §6.4 names no failure mode for a validator that could not persist. Silent loss is accepted because the file's own existence — asserted directly by `persist_emits_a_file_named_for_the_crate_and_validator` — is the only promise this amendment makes about it. |
 | **2026-09-26 (K1).** `Span` gains two `pub` fields (`file`, `line`) on a struct every one of whose fields is already `pub`, with no `#[non_exhaustive]` | Ship it as a breaking release | Mark `Span` `#[non_exhaustive]`; add a builder or a constructor function in place of the public fields | Grepped: exactly two `Span { .. }` literals exist in the crate today (`mod.rs:306`, `Capture::new_span`; `mod.rs:967`, the test module's own `span()` helper), both updated by this amendment; every other constructor (`closed`, `under`, the new `at`) uses `..span` struct-update syntax and inherits the new fields with no edit. A struct with every field already `pub` and no `#[non_exhaustive]` is exhaustively constructible outside the crate, so adding a field breaks any such external literal — the same breaking-release cost this document's own Decisions table already accepted for a required `Traceable` method, and it is accepted the same way here: the owner is this crate's sole external user, so a version bump is the whole cost, not a design constraint to build around. `#[non_exhaustive]` or a builder would spend a permanent API surface guarding against a cost that is one-time and already paid. |
 | **2026-09-26.** What Phase 5's validators assert, after landing once already | Two full span entries in the Format block; the file-content case asserting the document's own comma-separation and no-trailing-comma close, not only substring presence; every one of the seven text values (the validator, both claims arrays, the span name, the file, the outcome, the fields and the findings) exercised, including a Windows-style file and a closed outcome carrying a quote; `escape`'s case also asserting DEL and a C1 control pass through unchanged; the no-capture-directory case asserting absence at both README §7's own default path and directly in the working directory, with any stale file removed first; three spans, `[root, root, child-of-0]`, in the index/parent case; and the positive `persist` case reading its written file back to assert the `"validator"` field | Leave the thirteen validators as Phase 5 first wrote them | A substring-only check on `"spans"` admitted a document with a stray comma or a missing entry separator between spans, since it never read the whole string. Escaping was exercised on only two of the seven text values a real trace file carries (a span's name and one recorded field), leaving the validator, both claims arrays, the file, the outcome and the findings unexercised — a body escaping no backslash, or one that split on a value's own `/` instead of `\`, would still pass. A fallback write straight into the working directory, skipping README §7's own subdirectory, went unobserved: the one existing assertion checked only the default path's absence. |
+| **2026-09-27.** The wire contract's parameter field is renamed from `lid.noun.<n>` to `lid.param.<name>`, ahead of anything emitting it | `distinct_inputs` and `render` are rewired to read `lid.param.<name>` now; no span carries the field until a later change (`lid-rs-macros`) adds the bound that calls `Traceable::record` from a span | Wait for the emission to land first, then update the reading side in the same commit; keep reading `lid.noun.*` until the emission changes too | The reading side and the emission are two different crates' Phase 7 seats three commits apart (the same reasoning "The wire contract, spelled once" already gives): writing the grammar and reading it are independent of whether anything produces it yet, the same way this document's own wire contract was written and read against hand-built fixtures for six phases before any span existed at all. Splitting lets `lid-rs` alone gate cleanly, which the emission's own much larger blast radius across every `#[implements]` site in the workspace does not need to hold up. |
+| **2026-09-27.** `distinct_inputs`'s two claims are renamed and reworded from nouns to recorded parameter values, as a Phase 8 rename | `TheDistinctInputsRuleIsSatisfiedByDifferingNouns` → `TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters`; `TheDistinctInputsRuleIsNotSatisfiedByRepeatedNouns` → `TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters`; each old name kept as a `#[deprecated]` type alias pointing directly at the new struct, the same shape `lid-rs/src/graph/spec.rs:154-156` already uses | Narrow the existing claims in place, keeping their names, as the 2026-09-25 amendment did for its own has-object pair; drop the old names outright | The 2026-09-25 precedent narrowed rather than renamed because its own body was already correct and a rename would have had no red run to prove. Here the body's own filter string changes too (`"lid.noun."` to `"lid.param."`), so a rename has a real claim to make and a real fixture to redden it against — measured directly (below): a fixture built from `lid.param.*` fields answers unsatisfied against today's unmodified, `lid.noun.`-filtering body, which is a genuine red. Dropping the old names outright is what the rename discipline (README §8) exists to avoid: a citation nobody repointed yet would fail to compile rather than warn. |
+| **2026-09-27.** `render` gains one new claim for the recorded-parameters column, cited on both `render` (its actor, for check 20's S2-op) and `line` (where the column is printed, for check 12), rather than folded into an existing claim | `TheRenderedTreeNamesEachSpansRecordedParameters`, a fourth claim on `line` and a third on `render`, following `TheRenderedTreeNamesEachSpansRecordedOutcome`'s own shape exactly | Extend `TheRenderedTreeNamesEachSpansRecordedOutcome`'s own sentence to cover parameters too; no new claim, reasoning that printing a field is not a decision | The outcome and the parameters are two different things a span may or may not carry, each independently falsifiable — a mutant that deleted only the parameter-printing statement would leave the outcome claim's own fixture unaffected and go uncaught if the two shared one claim. Printing a field a span carries is exactly what the existing outcome claim already treats as claim-worthy (a rendering decision worth a sentence, not merely worth prose), so the parameters column gets the same treatment for the same reason. |
+| **2026-09-27.** Where the recorded-parameters segment stands in the printed line | Immediately after the span's name, before its claims and its outcome — `line`'s existing `parts` vector gains one more conditional entry, inserted first | At the end of the line, after the outcome and the mark; interleaved with the claims, one parameter beside each claim | README §6.4's own worked block (`README.md:1153`) places the parameter list immediately after the name, in the position `[flow]` will eventually stand beside — a span's parameters describe what it was called with, which precedes both what it decided (its claims) and what it returned (its outcome) in reading order. Interleaving with claims has no join to make one against the other: a span's parameters are properties of the call, not of any one claim it cites. |
+| **2026-09-27.** A span with no recorded parameter prints no extra segment at all, rather than an empty one | `parts.extend` over zero-or-one strings, the same shape `span.outcome.iter().map(..)` already uses for the outcome column | Always push a segment, empty when there is nothing to name | Every real span today carries no `lid.param.*` field (nothing emits one until a later change), so `line`'s output for every existing fixture and every real trace must stay byte-identical to what it prints today — an unconditional empty segment would insert a stray `"  "` join between the name and the claims on every line that has none, which is every line that exists right now. |
+| **2026-09-27.** Persisted traces (K1) need no change to carry a recorded parameter | Unchanged: `trace_span_json`'s `"fields"` string already walks `Span::fields` generically and `escape` already escapes every character below `U+0020`, the quote and the backslash | Add a parameter-specific branch to `trace_contents`/`trace_span_json`; widen `escape`'s rule table for a new character class | `trace_span_json` (`mod.rs:900-923`) does not read field names against `"lid.noun."`, `"lid.param."`, or any other prefix at all — it walks `span.fields` in full and joins every pair it holds, whatever their names. Measured directly, not assumed: a throwaway program reproducing `escape` and the `SEPARATOR`-join round-tripped a value containing a tab, a newline, a backslash and a quote through `escape`, embedded it in a JSON string literal, decoded it back with a hand-written `\"`/`\\`/`\uXXXX` reader, and split it at the separator, recovering the original bytes exactly. A parameter's recorded value needs no new escape rule the outcome and claims fields do not already share. |
 
 ## Open Questions & Future Decisions
 
@@ -633,10 +639,14 @@ it is closed, and the flip is what makes the slice's checks gate anything.
    is the fourth slice to record it, which is the argument for fixing the reader
    as its own work rather than a fifth deviation.
 
-6. **The `[flow]` marker and `[redacted]` fields in the rendered tree.** Cause:
-   the marker needs `lid-rs-shape`'s classification, behind the cycle of item 3;
-   redaction needs the policy attributes of item 7. The renderer leaves the
-   column and the format is otherwise README's.
+6. **The `[flow]` marker in the rendered tree.** Cause: it needs
+   `lid-rs-shape`'s classification, behind the cycle of item 3. **Narrowed by
+   the 2026-09-27 (recorded parameters) amendment**: the `[redacted]` half of
+   this item is closed at the code level — the renderer now prints each
+   span's recorded parameters exactly as `Traceable::record` wrote them, with
+   no special case for a redacted one — though it prints nothing yet on any
+   real trace, since no span carries a `lid.param.*` field until a later
+   change (below) lands. What remains deferred is the `[flow]` marker alone.
 
 7. **The policy attributes `#[trace(redact)]`, `#[trace(skip)]` and the field
    selection (README §6.5), and wiring `Traceable`'s own `record` method into a
@@ -645,8 +655,15 @@ it is closed, and the flip is what makes the slice's checks gate anything.
    landed in the vocab slice's own 2026-09-26 (recording) amendment. The policy
    attributes themselves are `noun_assertion`'s own, delivered by its "Amendment
    2026-09-26 (trace policies)" — no longer blocked on a human's acceptance file.
-   What remains open: wiring `Traceable`'s own `record` method into a span, which
-   nothing calls yet, since no span-side caller exists for it to be wired into.
+   **Narrowed by the 2026-09-27 (recorded parameters) amendment**: this slice's
+   own reading side is ready — the wire contract, `distinct_inputs` and
+   `render` all read `lid.param.<name>` the moment a span carries one. What
+   remains open, unnarrowed by that amendment, is exactly what this item
+   already named: wiring `Traceable`'s own `record` method into a span, which
+   nothing calls yet, since no span-side caller exists for it to be wired
+   into — the parameter bound on `#[implements]`, a `lid-rs-macros` change.
+   That change's own landing closes this item in full; its closing text is
+   given as a landing obligation below, for that change's own Phase 1 to use.
 
 8. **The flip from `warn` to `deny`.** Cause: it cannot happen until Open
    question 4 is closed — the ubiquitous rule needs recorded inputs, which need
@@ -864,11 +881,15 @@ Thirteen things a red test of this slice gets wrong by default.
 
 5. **Assert the rendered tree exactly**, against the format this slice
    produces — which differs from README §6.4's worked block in four ways, all
-   deliberate and all recorded: no `[flow]` marker and no `[redacted]` field
-   (Deferred 6), one `├─` branch for every span rather than `└─` for a last
-   sibling, and the `✓ promised` mark beside the claim it is about rather than
-   at the end of the line. Do not paste README's block. `render` returns a `String`, so check 12 substitutes `""` for
-   its body and a non-empty assertion is a free survivor.
+   deliberate and all recorded: no `[flow]` marker (Deferred 6), a
+   recorded-parameters column that prints exactly what a span's `lid.param.*`
+   fields hold and nothing where there are none — which is every span in every
+   fixture and every real trace today, since nothing emits the field yet (the
+   2026-09-27 amendment) — one `├─` branch for every span rather than `└─` for
+   a last sibling, and the `✓ promised` mark beside the claim it is about
+   rather than at the end of the line. Do not paste README's block. `render`
+   returns a `String`, so check 12 substitutes `""` for its body and a
+   non-empty assertion is a free survivor.
 
 6. **A `Trace` built by hand must come from a helper the tests share.** Eight
    leaves' worth of cases each constructing spans inline is eight chances for
@@ -2572,6 +2593,520 @@ the same reading burn-down 3.1 already gave `LID_RS_MIN_INPUTS` — a
 documented surface would be a key README does not yet read from anywhere,
 which is a different gap (Not in this change, above).
 
+## Amendment 2026-09-27 (recorded parameters)
+
+This is the reading half of a split announced by this document's own
+Decisions table (below the wire contract): `distinct_inputs` and `render` are
+rewired to a wire field named `lid.param.<name>` — the parameter's own
+identifier, and the value `Traceable::record` writes for it — in place of
+`lid.noun.<n>`, the parameter's noun name alone. **Nothing here calls
+`Traceable::record` from a span.** That is a `lid-rs-macros` change, touching
+every `#[implements]` site in the workspace, and it lands after this one. This
+amendment is green alone: no span carries `lid.param.<name>` yet, so
+`distinct_inputs` stays exactly as unsatisfiable by a real trace as it is
+today, for the same reason (Deferred 7).
+
+Three things change, all in `lid-rs/src/validate/`: the wire contract's own
+row (above), `distinct_inputs`'s two claims, renamed and reworded, and
+`render`'s one new claim, printing what `distinct_inputs` now reads.
+Persisted traces (K1) need no change at all — see the Decisions table row
+above and "Not in this change" below.
+
+### The design
+
+**`distinct_inputs`** keeps its signature and its shape; only the field
+prefix and the claims it carries change:
+
+```rust,ignore
+#[implements(
+    spec::TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters,
+    spec::TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters,
+)]
+#[leaf]
+pub fn distinct_inputs(trace: &Trace, spec: &SpecMeta) -> bool {
+    let read: Vec<Vec<&str>> = citing(trace, spec)
+        .iter()
+        .map(|span| {
+            span.fields
+                .iter()
+                .filter(|(name, _)| name.starts_with("lid.param."))
+                .map(|(_, value)| value.as_str())
+                .collect()
+        })
+        .collect();
+    read.iter().collect::<BTreeSet<_>>().len() == read.len()
+}
+```
+
+The comparison drops each field's own name and compares only the ordered list
+of values, exactly as today — spans citing one claim share one signature, so
+the wire contract's own ordering guarantee (above) makes two calls' recorded
+values comparable position-by-position without needing the parameter names
+alongside them.
+
+**`line`** gains one segment, built the same way its outcome segment already
+is — a zero-or-one-item iterator extended onto `parts`, not a branch:
+
+```rust,ignore
+#[implements(
+    spec::TheRenderedTreeSetsAChildSpanBelowItsParent,
+    spec::TheRenderedTreeNamesTheClaimBesideTheSpanThatCitesIt,
+    spec::TheRenderedTreeNamesEachSpansRecordedOutcome,
+    spec::TheRenderedTreeNamesEachSpansRecordedParameters,
+)]
+fn line(trace: &Trace, index: usize, specs: &[&SpecMeta]) -> String {
+    let span = &trace.spans[index];
+    let params: Vec<String> = span
+        .fields
+        .iter()
+        .filter_map(|(name, value)| name.strip_prefix("lid.param.").map(|name| format!("{name} = {value}")))
+        .collect();
+    let mut parts = vec![span.name.clone()];
+    parts.extend((!params.is_empty()).then(|| params.join(", ")));
+    parts.extend(span.claims.iter().map(|claim| format!("{claim}{}", mark(trace, specs, claim))));
+    parts.extend(span.outcome.iter().map(|outcome| format!("→ {outcome}")));
+    format!("{}├─ {}", "   ".repeat(depth(trace, index)), parts.join("  "))
+}
+```
+
+`params` is built inline rather than through a shared helper, the same
+reading `optional` and `state_driven` already give their own `lid.feature`/
+`lid.state` filters: each rule and each rendering step owns its own field
+selection rather than sharing one, since the three prefixes name three
+different things a caller might ask about. A value containing a `,` or a `=`
+of its own — `Traceable::record`'s own output, never escaped by this
+function — is printed exactly as written, the same "no special case" rule
+`escape` follows one layer down at persistence.
+
+### Facts, measurements taken for this amendment
+
+| Fact | Where |
+|---|---|
+| `tracing_core::field::ValueSet::record` visits its held slice — `Values::Explicit`'s `&[(&Field, Option<&dyn Value>)]` or `Values::All`'s zip with the field set — in the order given, filtering only by callsite identity and presence, never reordering | `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tracing-core-0.1.36/src/field.rs:1068-1089` (the workspace's own pinned version, `Cargo.lock:797`) |
+| `Span::fields` is populated by `Fields::take` inside `Capture::new_span`'s call to `attrs.record(&mut Fields { .. })`, which is exactly `ValueSet::record` above — so the order a real span's fields arrive in this slice is the order the `span!` invocation that opened it named them, whatever that invocation's own author (the emission) chooses | `lid-rs/src/validate/mod.rs:317-331` (`new_span`), `:219-225` (`Fields::take`) |
+| `trace_span_json`'s `"fields"` string is built from `span.fields` directly, with no read of any field's own name against `"lid.noun."`, `"lid.param."`, or any other prefix — every pair is joined and escaped whatever it is named | `lid-rs/src/validate/mod.rs:900-923` |
+| `escape` escapes a quote, a backslash, and every character below `U+0020` (which includes a tab, `0x09`, and a newline, `0x0a`) — measured directly: a scratch program reproducing `escape` and the `SEPARATOR`-join round-tripped a value containing all three plus a quote through a hand-written JSON-string decoder, recovering the original bytes exactly | `lid-rs/src/validate/mod.rs:860-879`; the scratch program was written, run and discarded for this amendment, not committed |
+| `optional` and `state_driven` each filter `span.fields` inline for their own field name (`"lid.feature"`, `"lid.state"`), with no shared helper between them or with `distinct_inputs` | `lid-rs/src/validate/mod.rs:547-563` |
+| README §6.4's worked block places the parameter list immediately after the span's name, in the position `[flow]` will eventually stand beside, before any claim name | `README.md:1153` |
+
+### Claims
+
+Three claims: two renamed and reworded, one new.
+
+```rust,ignore
+/// When [`distinct_inputs`](fn@crate::validate::distinct_inputs) is given a
+/// [`Trace`](crate::validate::Trace) in which the spans citing the claim carry
+/// differing `lid.param` fields, it shall be satisfied.
+#[derive(Spec)]
+pub struct TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters;
+
+/// The name [`TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters`]
+/// carried while the wire contract's field was `lid.noun.<n>`, a parameter's
+/// noun name rather than its recorded value. The alias registers no claim, so
+/// the graph sees only the claim it points at; every citation of this name
+/// warns with its replacement.
+#[deprecated = "replaced by TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters"]
+pub type TheDistinctInputsRuleIsSatisfiedByDifferingNouns =
+    TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters;
+
+/// When [`distinct_inputs`](fn@crate::validate::distinct_inputs) is given a
+/// [`Trace`](crate::validate::Trace) in which two spans citing the claim carry
+/// the same `lid.param` fields, it shall not be satisfied.
+#[derive(Spec)]
+pub struct TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters;
+
+/// The name [`TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters`]
+/// carried while the wire contract's field was `lid.noun.<n>`. Same reason as
+/// its sibling alias above.
+#[deprecated = "replaced by TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters"]
+pub type TheDistinctInputsRuleIsNotSatisfiedByRepeatedNouns =
+    TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters;
+
+/// When [`render`](fn@crate::validate::render) is given a
+/// [`Trace`](crate::validate::Trace) holding a span that recorded a
+/// parameter, the line it carries for that span shall name that parameter
+/// and the value [`Traceable::record`](crate::vocab::Traceable::record)
+/// wrote for it.
+#[derive(Spec)]
+pub struct TheRenderedTreeNamesEachSpansRecordedParameters;
+```
+
+All three sentences were compiled, standalone, against this branch during
+this amendment's own drafting — appended to `validate/spec.rs`, checked with
+`cargo check -q -p lid-rs --all-targets`, exit 0, then reverted before this
+document was committed, leaving no trace of the spike in the tree.
+
+Both aliases point directly at the live struct, never at each other or at a
+further alias — the shape `lid-rs/src/graph/spec.rs:154-156` already
+establishes and the reason a `#[deprecated]` type alias does not suppress its
+own warning through a second one (it is a warning on the *use* of the old
+name, not on the alias declaration itself, so a chain would still warn at
+every real citation, just under a name one hop further from the one that
+compiles).
+
+### Citations
+
+- `distinct_inputs` carries its own renamed pair — unchanged in shape, just
+  the two struct names.
+- `line` carries its existing three claims plus
+  `TheRenderedTreeNamesEachSpansRecordedParameters`, and `render` carries the
+  same new claim too, beside its own two existing ones — measured, not
+  assumed, below.
+
+Check 20 (S2-op) requires the actor a claim's own doc names to cite that
+claim itself, the same reading the "### Citations" section under "Amendment
+2026-09-26 (K1: trace persistence)" above already establishes for `persist`.
+The same reading applies here, measured the same way: citing
+`TheRenderedTreeNamesEachSpansRecordedParameters` only on `line` left the
+validate-specific findings a `cargo lid-rs conform` run reports at ten, one
+over this slice's own baseline of nine, the new one an S2-op finding reading
+"the actor `crate::validate::render` does not cite the claim" — the claim's
+own doc (above, under "Claims") names `render`, not `line`, as its actor. So
+the claim is cited on both:
+
+- `render` carries `TheRenderedTreeNamesEachSpansRecordedParameters` beside
+  its own two existing claims — a mutation to `render`'s own body, which
+  only joins `line`'s output across every span ("The design" above), is what
+  check 20's actor reading needs caught, redundantly with the leaf whose
+  mutation check 12 actually needs to catch.
+- `line` carries it too, alongside its existing three claims — the same
+  redundancy `persist` and its private leaves already carry above. `line` is
+  where the claim's own behaviour actually lives, and check 12 runs only the
+  validators of a *mutated function's own* cited claims, so the claim has to
+  be on `line` as well for a mutation to `line`'s body to be caught at all.
+
+### Phase 2: claims
+
+Renames `TheDistinctInputsRuleIsSatisfiedByDifferingNouns` and
+`TheDistinctInputsRuleIsNotSatisfiedByRepeatedNouns` in `validate/spec.rs`,
+adds the two `#[deprecated]` aliases beside them, and adds
+`TheRenderedTreeNamesEachSpansRecordedParameters` as a new struct. No other
+sentence in `spec.rs`'s module doc is touched by this amendment: grepped for
+`lid.noun` and `Nouns` across the file, the only occurrences are the two
+struct doc comments this Phase renames.
+
+### Phase 3: skeleton
+
+**The no-body-change rule, stated explicitly because no other rule of this
+document says it:** every function this phase touches keeps its current
+body, unedited, byte for byte. Only a citation list, a struct name inside
+one, or a doc comment named below may change. Setting `distinct_inputs`'s
+body to `todo!()` would panic every `#[validates]` test in the workspace —
+`report`'s own check-24 evaluation runs inside every validator's capture, so
+every red-green boundary in every crate would move to this phase's own
+commit — and leaving the body as *working, unmigrated* code is what keeps
+that boundary where README §8 puts it: at the phase that actually changes
+the behaviour.
+
+Repoints `distinct_inputs`'s own `#[implements]` list to the two renamed
+structs. The function's body is **not** touched here — it still filters
+`"lid.noun."`, unchanged — because Phase 5 needs a body that has not yet
+learned the new field name to redden against (below). Adds
+`TheRenderedTreeNamesEachSpansRecordedParameters` to `line`'s `#[implements]`
+list, `line`'s own body also left unchanged. `cargo check` passes: both
+functions still compile, citing struct names that now exist. Nothing at this
+phase is itself a new decision needing a claim — the citations are wiring,
+not behaviour.
+
+**This phase does not also add the claim to `render`'s own `#[implements]`
+list.** `render` needs it too, for check 20's S2-op reading ("Citations"
+above), but Phase 3's own check is `cargo check` alone, which does not run
+`cargo lid-rs conform` and so cannot see an S2-op gap; the omission compiles
+clean and passes this phase's own check regardless of which function carries
+the citation. Phase 7 (below) is where `render` actually gains it, at the
+point the full gate first runs `conform` over this amendment's own citations.
+
+**Beside the production citation, this phase also renames the existing test
+that exercises it:** `the_distinct_inputs_rule_is_satisfied_by_differing_nouns`
+becomes `the_distinct_inputs_rule_is_satisfied_by_differing_recorded_parameters`,
+and its `#[validates]` list is repointed from the two deprecated names to the
+two live structs. This has to happen at Phase 3, not Phase 5: the moment
+Phase 2 renames the structs, the old names are `#[deprecated]` aliases, so
+the test's own citation of them warns, and `cargo clippy -- -D warnings`
+fails from Phase 3 onward until every citation is repointed — the test module
+lives in the same file `mod.rs` that carries the production repoint, so
+leaving it for Phase 5 would mean a phase in between where clippy cannot
+pass. Renaming the test also keeps check 14 satisfied: a validator's own name
+must match one of its cited claims, and a test still named for "nouns" citing
+two structs named for "recorded parameters" would not. **The test's body is
+left alone at this phase, the same rule as `distinct_inputs`'s own** — its
+fixtures still build `"lid.noun.0"`-tagged spans, unchanged, so the test
+still passes `cargo check` and still exercises the same (unmigrated) claim it
+always did, under its new name.
+
+**Two doc comments this phase corrects, because they merely name a field
+format as an example and describe no function's own changing behaviour** —
+the same reasoning `Fields::take`'s neighbours in this file already apply
+(a mechanical fact, safe to state as soon as the wire contract's row above
+says it, not tied to when any one function's body catches up):
+
+- `Span::fields`'s own doc comment (the struct field, `mod.rs:135-136`).
+  Current: "Every other field the span carried — `lid.noun.<n>`,
+  `lid.feature`, `lid.state` — as name and value, in the order
+  they were recorded." New: "Every other field the span carried —
+  `lid.param.<name>`, `lid.feature`, `lid.state` — as name
+  and value, in the order they were recorded."
+- `Fields::take`'s own doc comment (`mod.rs:207-211`). Current: "`lid.claims`
+  is the cited claims, split at the unit separator by [`cited_claims`];
+  `lid.outcome` is what the body closed with; and every other field the
+  contract names — `lid.noun.<n>`, `lid.feature`,
+  `lid.state` — is kept under the name it was recorded with, for the
+  rules that read it." New: the same sentence with `lid.param.<name>`
+  in place of `lid.noun.<n>`.
+
+### Phase 4
+
+None. Neither function gains a new layer to descend into: `distinct_inputs`
+and `line` are both already whole leaves, and this amendment changes what one
+filters on and what the other prints, not their shape.
+
+### Phase 5: validators, and the fixture that must vary both dimensions
+
+**`the_distinct_inputs_rule_is_satisfied_by_differing_recorded_parameters`
+(Phase 3's new name for the test) is rewritten here to carry the fixture the
+rename needs — its citations already point at the two live structs, but its
+body still builds `"lid.noun.0"`-tagged spans until this phase.** Its
+`differing` fixture becomes `ubiquitous_spans(2)` (see below — moved to
+`lid.param.0` by this same phase), and its `repeated` fixture keeps its own
+shape, `"lid.param.0"` in place of `"lid.noun.0"`, both spans still carrying
+the same value. **This is genuinely red against Phase 3's unmodified body,
+measured directly** (the scratch program above, reused): the `differing`
+fixture, now carrying `lid.param.*` fields with differing values, answers
+*unsatisfied* against the still-`"lid.noun."`-filtering body — every span's
+extracted set is empty, so all spans compare equal — where the renamed claim
+demands *satisfied*. This is a real failing-first case, not a manufactured
+one: the 2026-09-25 amendment's own Decision row rejected a rename with
+nothing left to redden; this rename is not that case, because the underlying
+filter genuinely still needs to change.
+
+**Confirm the red is on this assertion and no other, by reading the failure,
+not merely by seeing the test fail.** `phase-check 5` passes on any red at
+all — a validator that fails for an unrelated reason, or one that still
+asserts the old behaviour and happens not to compile, would satisfy it just
+as well. Run the renamed test alone, filtered by its own name, and read the
+panic: it must name the `differing` assertion
+(`assert!(distinct_inputs(&differing, &UBIQUITOUS))`), not the `repeated` one
+beside it and not a compile error.
+
+**The same test also carries the trap the wire contract's rename must
+survive, built by struct update from `differing` rather than as an
+independent literal — the same two span values, `"Noun0"`/`"Noun1"`, with
+only the field name changed from `lid.param.0` back to `lid.noun.0`.** That
+is what makes it a *trap* rather than an ordinary negative: the values still
+differ, so a body still reading `"lid.noun."` would wrongly answer
+*satisfied* on it, exactly as it does on `differing` itself, and this is what
+`TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters`'s own
+sentence already covers — "carry the same `lid.param` fields", which two
+spans with no `lid.param` field at all satisfy vacuously, both being empty.
+Measured, both ways: against the corrected `"lid.param."`-filtering body
+neither span has a matching field, so both extracted sets are empty and the
+trace is correctly unsatisfied; against a body that never migrated off
+`"lid.noun."`, the same fixture wrongly answers *satisfied*. A case that only
+ever supplies `lid.param.*` fixtures cannot catch a body that silently kept
+reading the old prefix, since such a body would just see nothing on every
+span and always answer *unsatisfied* — indistinguishable, on that fixture
+alone, from a correct implementation reading no legacy trace at all. Varying
+*which* prefix a fixture's fields carry, not only what values they hold, is
+what closes that gap; varying only that one field, and building the trap
+from the positive fixture rather than from scratch, is what stops a body
+keyed on some other difference between the two fixtures from passing by
+accident. This case is not a new claim: it is additional coverage of the
+existing negative claim, which a new claim would only restate.
+
+**`line`'s validator for the new claim is genuinely red against Phase 3's
+unmodified body**: a fixture with one span carrying two `lid.param.*` fields
+asserts the exact line `{name}  store = CredentialStore, creds = {value}`
+(the format the Decisions table above fixes); today's unmodified `line`
+prints no such segment, since nothing in its body reads `lid.param.` yet. A
+second case, a span with no `lid.param.*` field at all — every span in every
+other fixture in this file, and every real span today — asserts the line is
+**byte-identical** to what `line` prints without this amendment, proving the
+empty case adds nothing rather than an empty segment or a stray join.
+
+**`ubiquitous_spans`'s own tag moves to the new wire contract at this same
+phase, and it is shared by tests beyond this one.** It tags every span
+`"lid.noun.0"` today (`mod.rs:1664`); this phase changes that literal to
+`"lid.param.0"`, keeping the differing `"Noun{n}"` values unchanged, and
+makes the same substitution at the two inline `"lid.noun.0"` literals inside
+`the_ubiquitous_rule_is_satisfied_by_its_three_rules_together`'s own
+`repeated`/`unwound` fixtures (`mod.rs:1862`, `:1864`) so that test's own
+citations of the *other* claim it validates keep meaning what they did.
+
+**This move makes two tests genuinely, expectedly red from this phase until
+Phase 7, and neither is this change's own claim to fix:**
+`the_ubiquitous_rule_is_satisfied_by_its_three_rules_together`'s own
+`assert!(ubiquitous(&satisfied, &UBIQUITOUS), ..)` (its `satisfied` fixture
+is `ubiquitous_traces().0`, built from `ubiquitous_spans`) and
+`a_satisfied_rule_is_no_finding`'s assertion that no arm, `UBIQUITOUS`
+included, carries a finding — both rely on `distinct_inputs` reading the
+tag `ubiquitous_spans` now carries, and until Phase 7 flips the filter,
+`distinct_inputs` still reads `"lid.noun."` and finds nothing on a
+`"lid.param.0"`-tagged span, so `ubiquitous` answers unsatisfied where both
+tests expect satisfied. `phase-check 5` reports only the change's own red
+set — the claims whose `struct` line was added since the last gate — so this
+collateral red, on claims this change does not touch
+(`TheUbiquitousRuleIsSatisfiedByItsThreeRulesTogether`,
+`ASatisfiedRuleIsNoFinding`), does not block Phase 5's own check. It is named
+here so a reader of a red `cargo test` between Phase 5 and Phase 7 finds the
+reason rather than mistaking it for a regression, and Phase 7's own run
+(below) is where both go green again.
+
+### Phase 7: leaves
+
+One seat: `distinct_inputs`'s filter string changes from `"lid.noun."` to
+`"lid.param."`; `line` gains the `params` segment "The design" shows. Both
+land together because they are independent leaves with independent red
+cases, and nothing about wiring one constrains the other.
+`cargo lid-rs shape` is expected unchanged for both — neither gains a decision structure,
+`distinct_inputs` keeps its existing `#[leaf]` pin, and `line` stays private
+and unpinned exactly as it is today, so rule B does not reach it either way.
+
+`cargo test --lib` is expected to return to fully green here: the two
+collateral tests Phase 5 named
+(`the_ubiquitous_rule_is_satisfied_by_its_three_rules_together`,
+`a_satisfied_rule_is_no_finding`) read `distinct_inputs` through `ubiquitous`,
+and the filter flip is exactly what makes them satisfied again.
+
+This phase also adds `TheRenderedTreeNamesEachSpansRecordedParameters` to
+`render`'s own `#[implements]` list, beside its two existing claims —
+"Citations" above measures why: `cargo lid-rs conform`, run as part of this
+phase's own gate, is what first exposes the S2-op gap Phase 3 could not see,
+so this is where it is fixed, not before.
+
+**Two doc comments this phase corrects, because each describes what its own
+function currently does or cannot do, and neither sentence is true until the
+body changes here** — the same reasoning the 2026-09-25 amendment already
+gives for rewriting `event_driven`/`unwanted`'s doc comments at the phase
+that rewrites their bodies, not before:
+
+- `distinct_inputs`'s own doc comment (`mod.rs:614-618`). Current: "Whether
+  the spans citing the claim carry differing `lid.noun.*` fields. It
+  cannot be satisfied by a real trace until a `Traceable` recording
+  method exists — a span records a parameter's noun, not its value, and
+  every call of one signature records the same nouns. That is the LLD's
+  Deferred 7 and the reason [`LEVEL`] arrives at [`Ramp::Warn`]." New:
+  "Whether the spans citing the claim carry differing `lid.param.*`
+  fields. It cannot be satisfied by a real trace until a span actually calls
+  `Traceable::record` — the wire contract names the field, but nothing
+  in the workspace emits it yet, so every call of one signature carries the
+  same empty set. That is the LLD's Deferred 7 and the reason [`LEVEL`]
+  arrives at [`Ramp::Warn`]."
+- `render`'s own doc comment (`mod.rs:662-665`). Current: "The `[flow]`
+  marker and the `[redacted]` field of README §6.4's worked output are
+  the LLD's Deferred 6 — the first needs `lid-rs-shape`'s
+  classification, which is behind a package cycle, and the second needs the
+  policy attributes. The column the marker will stand in is left." New: "It
+  also prints each span's recorded parameters, `name = value` pairs
+  comma-separated, immediately after the span's name — a column that is
+  empty on every trace today, since nothing yet emits a `lid.param.*`
+  field. The `[flow]` marker of README §6.4's worked output is the
+  LLD's Deferred 6: it needs `lid-rs-shape`'s classification, which is
+  behind a package cycle. The column it will stand in is left."
+
+### Not in this change
+
+- **The emission.** No `#[implements]` site anywhere in the workspace calls
+  `Traceable::record` from a span, and no bound exists yet to make one do so.
+  That is the change this document's own Decisions table and Deferred 7
+  point at, landing after this one.
+- **Persisted traces (K1).** Verified, not changed — see the Decisions table
+  and the Facts above: `trace_span_json` already carries whatever
+  `Span::fields` holds, under whatever name, escaped the same way regardless.
+- **The `[flow]` marker.** Deferred 6's other half, unaffected — it needs
+  `lid-rs-shape`'s classification, behind the package cycle Deferred 3 names.
+- **The `warn`-to-`deny` flip.** Deferred 8, unaffected: this amendment adds
+  and renames claims but changes nothing about when a finding fails a test.
+- **Receivers, marks, and `RECORDED = false`.** All three are properties of
+  what the emission chooses to record, stated in the wire contract's own row
+  above as a contract this slice reads by, not a behaviour this slice
+  produces.
+
+### Landing obligations
+
+**The search, redone over the whole workspace, not only `validate/`.** Run
+from the worktree root:
+
+```text
+git grep -n "lid\.noun" -- . ':!target'
+git grep -n -E "DifferingNouns|RepeatedNouns" -- . ':!target'
+```
+
+Every hit and its disposition:
+
+- `lid-rs/src/validate/lld.md` — this document's own text: the wire-contract
+  row, the Decisions table's new rows, Deferred 6 and 7 (all narrowed above),
+  the Facts table, the Claims block (the two aliases' own doc comments
+  correctly describe the retired name), the Phase 2/3/5/7 sections above, and
+  the Shape table's `distinct_inputs` row. All either state the change
+  directly or refer to the retired name by name on purpose (an alias's own
+  doc, a "renamed from" sentence). One exception, corrected by this same
+  revision: the Decisions table's earlier "A span records a parameter's
+  noun, not its value" row (below the wire contract) quoted the retired field
+  name in its own "Chosen" cell with no note that this amendment supersedes
+  it — annotated below.
+- `lid-rs/src/validate/mod.rs:135`, `:210` (`Span::fields`, `Fields::take`
+  doc comments), `:614-618` (`distinct_inputs`'s own doc comment), and the
+  `render` doc comment at `:662-665` — named and rewritten above, at Phase 3
+  or Phase 7 as stated there.
+- `lid-rs/src/validate/mod.rs:631` — `distinct_inputs`'s own filter string,
+  Phase 7's edit, already in "The design" above.
+- `lid-rs/src/validate/mod.rs:1664` (`ubiquitous_spans`), `:1862`, `:1864`
+  (`the_ubiquitous_rule_is_satisfied_by_its_three_rules_together`'s own
+  fixtures), `:1973`, `:1974` (the renamed test's own `repeated` fixture) —
+  all named above, at Phase 5.
+- `lid-rs/src/validate/mod.rs:2416`, `:2427` — the K1 trace-persistence
+  test's own JSON-escaping fixture, which tags a span `"lid.noun.0"` as an
+  arbitrary example field beside `"lid.state"`. Unaffected: this case tests
+  `trace_span_json`'s escaping of *any* field generically, reads no field
+  name against a prefix, and needs no change for this amendment to be
+  correct — renaming the literal would cost a test edit for no coverage
+  gained, so it is left as this amendment's own "not in this change".
+- `lid-rs/src/validate/spec.rs:477`, `:483` — the two struct doc comments
+  Phase 2 rewrites in place (already in "Claims" above); not additional
+  findings.
+- `lid-rs/docs/intent/trace.md:293-294` — generated, not hand-edited: this
+  file is `cargo lid-rs`'s own regenerated trace document, and it already
+  carries a citation-line shift whenever a claim's own `struct` line moves,
+  settled by a regen pass the same way the K1 amendment's own landing was
+  (`cargo test -p lid-rs --lib -- --ignored regen`). It updates itself once
+  Phase 2's rename lands; no phase of this change edits it by hand.
+- `cargo-lid-rs/src/phase/lld.md:5358`, `:7877` — a different slice's own
+  LLD, quoting the retired field name while reasoning about a fixture design
+  of its own (why a single-span fixture makes `distinct_inputs` trivially
+  true). Out of scope: this change may only edit `validate/lld.md`, and nothing
+  in that document asserts the wire contract's own current name as a living
+  fact — it reasons from the field being empty, which stays true regardless
+  of which prefix is empty. Left for that slice's own maintainers.
+
+**One correction inside this document, found by the search above.** The
+Decisions table's row "A span records a parameter's **noun**, not its
+value" (below the wire contract) reads, in its "Chosen" cell,
+`lid.noun.<n> = noun_of::<T>()`. That literal is retired by this amendment's
+own wire contract row. The row gains one sentence at the end of its
+Rationale cell:
+"**Superseded, 2026-09-27 (recorded parameters):** the wire field itself is
+renamed to `lid.param.<name>` by that amendment (the wire contract, above);
+this row's own decision — that no value is recorded, only a name — is
+unchanged by the rename and still stands until the parameter bound on
+`#[implements]` lands."
+
+**Owed to the `lid-rs-macros` change that adds the parameter bound — not
+drafted here.** Three sentences only that change's own Phase 1 can honestly
+close: README §12's "nothing calls `record`" clause, the first item of HLD
+row 20's own "Not delivered" list, and this document's Deferred item 7. Exact
+replacement text is not given: README §12's own paragraph also carries a
+checks-23–25 clause naming check 25 "not yet wired into `phase-check 7`'s
+floor" — exactly this document's own Deferred item 3's own remaining wiring
+— so whichever change closes that wiring edits the same paragraph, and
+drafting this change's own hunk first risks the two colliding on one
+paragraph; the HLD's own version-number cell has no maintainer until that
+change's own Phase 7 assigns one. That change's own Phase 1 drafts each
+replacement against the tree it actually lands on. **Check, for this
+amendment's own landing:** this revision's own search above found nothing
+outside `validate/lld.md` and the two `mod.rs`/`spec.rs` locations already
+named and disposed of — so this amendment's own landing changes nothing outside
+`lid-rs/src/validate/`.
+
 ## Shape
 
 | Item | Role |
@@ -2613,10 +3148,10 @@ which is a different gap (Not in this change, above).
 | `lid_rs::validate::state_driven` | Check 24's state-driven rule: at least two distinct `lid.state` values across the citing spans — a transition actually occurred. Needs no expected value, which is why every rule takes `&SpecMeta` rather than a pre-extracted string. |
 | `lid_rs::validate::ubiquitous` | Check 24's ubiquitous rule, the conjunction of the three below. A leaf that calls leaves and makes no decision: README writes the row as one sentence, but a count, a distinctness and an absence of panics are independently falsifiable and one leaf holding all three is two free mutants. It is `enough_spans`'s one caller, passing `min_inputs()` rather than letting `enough_spans` read a constant itself; `ubiquitous` gains no claim over the value it hands along, since which minimum applies is not a decision it makes. |
 | `lid_rs::validate::enough_spans` | At least `minimum` citing spans: `enough_spans(trace: &Trace, spec: &SpecMeta, minimum: usize) -> bool` — a third parameter appended last, the existing two kept in their spelling and order. Its caller `ubiquitous` (`mod.rs:510`) passes `min_inputs()`; the test module's five call sites (`mod.rs:1511-1515`) carry the argument too, some `MIN_INPUTS` and some a non-default minimum. Its two claims are restated over *the minimum it is given* rather than "the configured minimum" — naming a configured value while the signature stayed a constant-reading `enough_spans()` is this workspace's own known trap, a reworded claim whose fixture never varies the changed dimension, satisfiable by a Phase 6 that wires nothing. Phase 5's validators exercise a non-default minimum (3, say: three citing spans satisfies, two does not) as well as `MIN_INPUTS`, which is what makes the parameter — not just the wording — the fix. |
-| `lid_rs::validate::distinct_inputs` | The citing spans' `lid.noun.*` fields are distinct. Cannot be satisfied by a real trace until a span records a parameter's value (the parameter bound on `#[implements]`) — **since the 2026-09-26 (recording) amendment**, not for want of a `Traceable` recording method, which now exists and is additive, but because nothing calls it from a span yet (Deferred 7) — which is why the ramp arrives at `warn`. |
+| `lid_rs::validate::distinct_inputs` | The citing spans' `lid.param.*` fields are distinct — renamed from `lid.noun.*` and reworded to `TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters`/`...NotSatisfiedByRepeatedRecordedParameters` **by the 2026-09-27 (recorded parameters) amendment**, the old names kept as `#[deprecated]` aliases. Still cannot be satisfied by a real trace until a span records a parameter's value (the parameter bound on `#[implements]`), not for want of a `Traceable` recording method, which exists and is additive, but because nothing calls it from a span yet (Deferred 7) — which is why the ramp arrives at `warn`. |
 | `lid_rs::validate::no_panics` | No citing span unwound — which is to say, every one of them recorded a `lid.outcome`. The one inference in the wire contract, and the one thing Phase 3 confirms against the real emission. |
-| `lid_rs::validate::render` | Work leaf: `render(&Trace, &[&SpecMeta]) -> String`. The tree as this slice can print it: box-drawing, the claim beside the span that cites it, the outcome, and the `✓ promised` mark. **It takes the claims as well as the trace**, because the mark means "`wrong_outcome` carries no finding for this claim" and nothing in a `Trace` alone says that — the first draft of this row named no inputs at all, and Phase 2 reported that two of its claims had no implementer under the reading that omitted them. The test's output *is* the requirements it exercised, so this is a deliverable and not a debugging aid. The `[flow]` marker and `[redacted]` fields are Deferred 6. |
-| `lid_rs::validate::line` | One span's line: its name, then each claim it cites with `mark`'s verdict beside it, then its outcome, indented by `depth`. Three of the renderer's claims are here, because a line is where they are visible. |
+| `lid_rs::validate::render` | Work leaf: `render(&Trace, &[&SpecMeta]) -> String`. The tree as this slice can print it: box-drawing, the span's own recorded parameters (since the 2026-09-27 amendment, below), the claim beside the span that cites it, the outcome, and the `✓ promised` mark. **It takes the claims as well as the trace**, because the mark means "`wrong_outcome` carries no finding for this claim" and nothing in a `Trace` alone says that — the first draft of this row named no inputs at all, and Phase 2 reported that two of its claims had no implementer under the reading that omitted them. The test's output *is* the requirements it exercised, so this is a deliverable and not a debugging aid. The `[flow]` marker is Deferred 6; the `[redacted]` half of that item is closed at the code level by the 2026-09-27 amendment, unexercised until a span carries the field. |
+| `lid_rs::validate::line` | One span's line: its name, then its recorded parameters if it carries any (since the 2026-09-27 amendment), then each claim it cites with `mark`'s verdict beside it, then its outcome, indented by `depth`. Four of the renderer's claims are here, up from three, because a line is where they are visible. |
 | `lid_rs::validate::depth` | How many spans stand above one span — the length of its parent chain, and the indentation `line` draws. Bounded by the trace's length, so a `parent` pointing at itself prints a wrong depth rather than hanging the renderer: a wrong answer a test can see instead of a run that never ends. Uncited for `citing`'s reason. |
 | `lid_rs::validate::mark` | The `✓ promised` mark for one claim on one line, or nothing. Beside the claim rather than at the end of the line, because a span cites as many claims as its `#[implements]` names and an end-of-line mark could not say which was kept. |
 | `lid_rs::validate::finding` | The dispatch under `report`: `unreached`, `wrong outcome`, or the empty string where neither check has anything. Uncited for `citing`'s reason, and the same reading `claim::is_free` takes under `claim::free`. |
