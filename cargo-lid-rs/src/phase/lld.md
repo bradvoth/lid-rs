@@ -7889,7 +7889,7 @@ from the manifest," above) adds its own decisions, below.
 | Anchoring the parser on the slice table's own header, not a bare pipe-row scan | `shape_slice_rows` finds `text`'s own `Slice`/`Level`/`Findings` header line (`shape_report/mod.rs:545`, three cells), immediately followed by its own separator line, and reads only the rows after that separator | Scan the whole document for any line shaped like a pipe row, wherever it sits | `document_text` (`shape_report/mod.rs:579-588`) renders the crate-wide `Rule`/`Findings` table's own two-cell rows in the identical pipe-bounded shape a bare scan would also match, with the finding lines (never pipe-bounded) sitting between the two tables in a real document. Anchoring on the slice table's own header, rather than a bare shape scan, is what keeps the rule table's rows from ever reaching `shape_finding_count` at all, rather than reaching it and being refused as malformed by a parser that never should have looked at them in the first place. **Claims:** `TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable`, proposed, on `shape_slice_rows` and `shape_counts_by_slice`. |
 | The `Step::ShapeCounts` arm's own claim | Cited: `run_step`'s `Step::ShapeCounts` arm cites `TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument` (proposed) — precedent `TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember`, cited on `Step::FreeMarks`'s arm the same way ("The `Step::FreeMarks` arm's own claim," above) | *First and only reading considered*: an uncited arm, on the reasoning already rejected for `Step::Shape` and `Step::FreeMarks` | Every arm `run_step` dispatches on already carries a claim reachable through its own citation list; an uncited `Step::ShapeCounts => Ok(())` arm would be exactly the branch the dispatch/work rule warns nobody wrote a requirement for. **Claims:** `TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument`, proposed: when `run_step` runs `Step::ShapeCounts` over a project, every library member's committed and working `docs/intent/shape.md` are compared per slice — each crate's own `Slice`/`Level`/`Findings` table, never its rule table above it — and the step answers `free_marks_refusal`'s own result, naming any rise's crate, slice, committed count and new count as shape findings, never as free marks. Cited on `run_step`, on `crate_shape_count_rises`, and on `shape_counts_by_slice` (Shape, above). Its own validator asserts a rise's line equal to `free_mark_rise_line("owner", &rise(…), "shape findings")` exactly (Behaviour: "The step," above), so passing `"free marks"` or ignoring the noun fails this claim's own test directly. |
 | How the shape-counts step runs | In-process: `run_step`'s new arm calls `shape_counts_step(project)` directly, the way `Step::FreeMarks`'s already calls `free_marks_step(project)` | A `cargo lid-rs shape-counts` subprocess, `cargo_step`'s own path with a bespoke argument list | The hook is `cargo-lid-rs` itself with the `Project` already loaded and every leaf this step needs already linked in — the identical reasoning "How the free-marks step runs" (above) already gives, including the same stale-binary risk a subprocess would reintroduce (Deferred item 45, below, names the concrete instance this very change hits). `args_of(&Step::ShapeCounts)` therefore answers nothing, joining `Step::LldChecks`, `Step::SyncCheck`, `Step::Shape`, `Step::FreeMarks`, `Step::Mutants` and `Step::Red`. `gate_job::job_step`'s exhaustive match gains `Step::ShapeCounts` on the same delegating list every other undiverted step already sits on — the identical one-line addition `Step::FreeMarks`'s own landing made there. **Claims:** none beyond `TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument` ("The `Step::ShapeCounts` arm's own claim," above); this row is mechanism, and the arm it describes already carries the claim. |
-| Where `Step::Conform` runs in the floor | Immediately after `Step::Shape`, immediately before `Step::Regen` | Immediately after `Step::Regen`, ahead of `Step::LibTests`; at the very end of the floor; early, right after `Step::LldChecks` | `conform`'s own findings feed no other step's input the way `Step::Regen`'s freshly written tree feeds `Step::LibTests`, so no hard dependency fixes its slot the way one fixes `Step::FreeMarks`'s — the placement is chosen, not forced. Keeping it beside `Step::Shape` groups the floor's two document-writing passes together, the same reasoning "Where the shape step runs in the floor" (above) already gives for keeping `Step::Shape` and `Step::Regen` adjacent; between them, `Step::Conform` does not touch what either writes, so no ordering hazard is introduced by sitting between two steps that already ran adjacent. Early or at the end are rejected on the identical ground given there: at the configured `warn`, `Step::Conform` never fails the run at all (`FindingsAtWarnNeverFailTheRun`, `conformance::spec`), so fail-fast buys nothing yet. Phase 7 only, for the reason `Step::Shape`'s own placement already gives: the document this step writes is staged only at Phase 7. **Claims:** `TheShapeStepRunsImmediatelyBeforeTheConformStepInThePhaseSevenFloor` (renamed from `TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`, `#[deprecated]` alias kept) and `TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor` (new), both proposed, on `plan`/`gate`. |
+| Where `Step::Conform` runs in the floor | Immediately after `Step::Shape`, immediately before `Step::Regen` | Immediately after `Step::Regen`, ahead of `Step::LibTests`; at the very end of the floor; early, right after `Step::LldChecks` | `conform`'s own findings feed no other step's input the way `Step::Regen`'s freshly written tree feeds `Step::LibTests`, so no hard dependency fixes its slot the way one fixes `Step::FreeMarks`'s — the placement is chosen, not forced. Keeping it beside `Step::Shape` groups the floor's two document-writing passes together, the same reasoning "Where the shape step runs in the floor" (above) already gives for keeping `Step::Shape` and `Step::Regen` adjacent; between them, `Step::Conform` does not touch what either writes, so no ordering hazard is introduced by sitting between two steps that already ran adjacent. Early or at the end are rejected on the identical ground given there: at the configured `warn`, `Step::Conform` never fails the run at all (`FindingsAtWarnNeverFailTheRun`, `conformance::spec`), so fail-fast buys nothing yet. Phase 7 only, for the reason `Step::Shape`'s own placement already gives: the document this step writes is staged only at Phase 7. **Superseded 2026-09-27 (runtime-step):** `Step::Runtime` now sits between `Step::Conform` and `Step::Regen` (Decisions: "Where `Step::Runtime` runs in the floor," below); `TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`'s own sentence is false the moment it does, renamed to `TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor` with a `#[deprecated]` alias kept under the retired name — this row's own "document writers adjacent" reasoning is unchanged, now naming four. **Claims:** `TheShapeStepRunsImmediatelyBeforeTheConformStepInThePhaseSevenFloor` (renamed from `TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`, `#[deprecated]` alias kept) and `TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor` (new), both proposed, on `plan`/`gate` (historical; see the superseding note just above). |
 | The `Step::Conform` arm's own claim | Cited: `run_step`'s `Step::Conform` arm cites `TheConformStepRunsTheConformanceReportOverTheProject` (proposed) — precedent `TheShapeStepRunsTheShapeReportOverTheProject`, cited on `Step::Shape`'s arm the same way (above) | *First and only reading considered*: an uncited arm, on the reasoning already rejected for `Step::Shape`, `Step::FreeMarks` and `Step::ShapeCounts` | Every arm `run_step` dispatches on already carries a claim reachable through its own citation list; an uncited `Step::Conform => Ok(())` arm would be exactly the branch the dispatch/work rule warns nobody wrote a requirement for. **Claims:** `TheConformStepRunsTheConformanceReportOverTheProject`, proposed: when `run_step` runs `Step::Conform` over a project, every library member's `docs/intent/conformance.md` is written and the step answers `conformance::report`'s own result for that project. Cited on `run_step`. |
 | The `Step::ConformCounts` arm's own claim | Cited: `run_step`'s `Step::ConformCounts` arm, `conform_counts_step` and `crate_conform_count_rises` all cite `TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument` (proposed) — precedent `TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument`, cited the same way on `Step::ShapeCounts`'s own arm, `shape_counts_step` and `crate_shape_count_rises` | An uncited arm, the identical reasoning already rejected for `Step::Conform`'s own row, above | The dispatch/work rule again: a `Step::ConformCounts => Ok(())` arm would satisfy every other rule this table names for the step and still fail this one. Its own validator (Hazards, "The `Step::ConformCounts` validator: mirrors the shape-counts one," below) mirrors `the_shape_counts_step_runs_the_ratchet_over_every_library_members_shape_document` (`mod.rs:3368-3402`) exactly. **Claims:** `TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument`, proposed: when `run_step` runs `Step::ConformCounts` over a project, the step's answer shall be `free_marks_refusal`'s own result over every library member's rises, sorted by crate name, each crate's `docs/intent/conformance.md` as committed at `HEAD` compared per slice against its working copy, an absent copy on either side read as the empty document, and every rise named as conformance findings. Cited on `run_step`, `conform_counts_step` and `crate_conform_count_rises`. |
 | How `Step::Conform` runs | In-process: `run_step`'s new arm calls `crate::conformance::report(project)` directly, passing the very `project` this function already holds — the same shape `Step::Shape`'s arm already takes with `crate::shape_report::report(project)` | A `cargo lid-rs conform` subprocess, `cargo_step`'s own path with a bespoke argument list; `conformance::run(&[])`, which reloads its own `Project` instead of taking this one (rejected; Decisions, "Why `report` is `pub(crate)`, not `run(&[])`," below) | The identical reasoning "How the shape step runs" (above) already gives: the hook is `cargo-lid-rs` itself with the `Project` already loaded, and a subprocess would only re-resolve which `cargo-lid-rs` binary happens to be on `PATH`, which can lag the tree. `args_of(&Step::Conform)` therefore answers nothing — not because the arm invokes no cargo (it does, through `report`'s own call to `dump`), but because `cargo_step`/`args_of` is never the path that invocation takes, the same standing `Step::Mutants` already has for `mutants::run` (Decisions: "Whether `Step::Conform` belongs on `EveryCargoStepIsLocked`'s own set," below). `gate_job::job_step`'s exhaustive match gains `Step::Conform` on the same delegating list every other undiverted step already sits on — `super::run_step(project, Some(slice), step)`, unchanged. **Claims:** none beyond `TheConformStepRunsTheConformanceReportOverTheProject` (above); this row is mechanism, and the arm it describes already carries the claim. |
@@ -7897,6 +7897,8 @@ from the manifest," above) adds its own decisions, below.
 | The two hand commits `report`'s widening needs | Two, both by the PO, both before this change's own Phase 2, right after this Phase 1 commit: (a) a `phase 1:` amendment to `conformance/lld.md`'s Visibility Decisions row, adding `report` as `pub(crate)`; (b) a `cascade:` commit changing `fn report` to `pub(crate) fn report` in `conformance/mod.rs` | One combined commit; folding the visibility bump into this change's own Phase 3 instead | `PhasesThreeAndFourMayWriteTheOwnCratesSliceCodeAndLibraryRootNotItsIntentNorAnotherSlices` forbids a `phase`-slice Phase 2/3/4 seat from touching `cargo-lid-rs/src/conformance/mod.rs` or `conformance/lld.md` — another slice's own files — so neither can land inside this slice's own phases at all, the same "hand step" shape `conformance/lld.md`'s own `syn.workspace = true` addition already set (that document's Deferred item 1). Splitting the LLD amendment from the code change, rather than combining them, mirrors the eight-phase discipline itself: an LLD document changes first (a `phase 1:` commit, human-owned), then the code that makes it true (a `cascade:` commit) — the same two-commit shape a slice's own Phase 1 and Phase 3 already keep apart, applied here to a companion slice's document and code in turn. Exact text for (a), below (Landing obligations). **Claims:** none; a documented visibility bump with no body change is not itself a decision, the "one claim, one deciding leaf" convention `document_path`'s own bump already establishes (`conformance/lld.md`). |
 | Whether `Step::Conform` belongs on `EveryCargoStepIsLocked`'s own set | No: `EveryCargoStepIsLocked` binds `args_of`'s own answer for "a step that invokes cargo," and `args_of` is asked only by `cargo_step`, which `Step::Conform` never reaches — `args_of(&Step::Conform)` answers nothing because the step is never routed through that mechanism at all, the identical standing `Step::Mutants` already holds today despite `mutants::run` itself invoking cargo (`Project::load()`'s own `cargo metadata`, and the engine's own builds) | Reading "a step that invokes cargo" literally, over the step's real behaviour rather than `args_of`'s own input domain, and adding `Step::Conform` (and, by the same reading, `Step::Mutants`) to `args_of`'s cargo-carrying arms with `--locked` appended to `dump`'s own argument list | The claim's own sentence — "When `args_of` is asked for a step that invokes cargo, the argument list it answers with shall carry `--locked`" — binds `args_of`'s answer, and the codebase's own existing validator (`every_cargo_step_is_locked`, `mod.rs:3735-3743`) already treats `Step::Mutants` as belonging to the "invokes no cargo" loop (`assert!(args_of(&step).is_empty())`) despite `mutants::run` plainly invoking cargo — establishing, in the working code itself, that the claim's own scope is `args_of`'s input domain, not a literal audit of every step's transitive process spawns. `Step::Conform` joining that same bucket is not a new interpretation, only a second instance of the one already made. **Reported, not designed around:** `dump`'s own `cargo test` invocation (`conformance/mod.rs:236-249`) carries no `--locked` — a pre-existing fact about `conformance`'s own implementation, true whether or not `Step::Conform` ever joins the gate floor, and unrelated to any claim this change adds. Making `Step::Conform` carry `--locked` would mean editing `dump` itself, in `cargo-lid-rs/src/conformance/mod.rs` — another slice's file, forbidden to this slice's own phases the same way the visibility bump is (above) — so this document records the fact and leaves it for `conformance`'s own future amendment, unresolved and unrouted-around here. **Claims:** none; `every_cargo_step_is_locked`'s own second loop (Validators, below) is widened to name `Step::Conform` and `Step::ConformCounts` alongside the steps it already lists, incomplete-but-not-false coverage, not a new fact. |
 | Where `Step::ConformCounts` runs in the floor | Immediately after `Step::ShapeCounts` | Immediately after `Step::Conform`, ahead of `Step::Regen`; grouped with `Step::FreeMarks` instead, ahead of `Step::ShapeCounts`; at the very end of the floor | The step reads `Step::Conform`'s own freshly written working-tree `conformance.md`, but that dependency is satisfied the moment `Step::Conform` has run once anywhere earlier in the floor, the same fact `Step::ShapeCounts`'s own placement already rests on for `Step::Shape`'s write. Sitting immediately after `Step::Conform` would insert a step between it and `Step::Regen`, falsifying `TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`'s own sentence for no gain the freshness requirement needs — the identical reasoning "Where the shape-counts step runs in the floor" (above) already gives for not wedging itself between `Step::Shape` and `Step::Regen`. Grouping with `Step::FreeMarks` ahead of `Step::ShapeCounts` would separate the two ratchets that already sit together; the workspace's three ratchets — free marks, shape counts, conformance counts — read most naturally as one run of cheap, in-process checks immediately after the lib tests, and appending the newest after the other two keeps every existing adjacency among them intact rather than renumbering two of the three. At the end is rejected on the same cheapest-first ground "Where the free-marks step runs in the floor" (above) already gives. **Claims:** `TheConformCountsStepRunsImmediatelyAfterTheShapeCountsStepInThePhaseSevenFloor`, proposed, on `plan`/`gate`. |
+| Where `Step::Runtime` runs in the floor (2026-09-27, runtime-step) | Immediately after `Step::Conform`, immediately before `Step::Regen` | Immediately after `Step::Regen`, ahead of `Step::LibTests`; immediately after `Step::LibTests`, grouped with the three counts ratchets; at the very end of the floor, after `Step::Mutants`; early, right after `Step::LldChecks` | `Step::Runtime` writes `docs/intent/runtime.md` per library member, exactly the shape `Step::Shape` and `Step::Conform` already write theirs in — grouping the floor's document writers stays "Where the shape step runs in the floor"'s own reasoning, now naming four. It shares no dependency with the three counts ratchets: unlike them, this step reads no committed baseline back and rises nothing, so it has no reason to sit beside `Step::FreeMarks`/`Step::ShapeCounts`/`Step::ConformCounts`, which read a working-tree document a writer step already produced earlier in the same floor — a fact this step's own placement does not need, since nothing downstream of it reads `runtime.md` back. At the very end is rejected on cost: `Step::Package`, `Step::SyncCheck` and `Step::Mutants` are the floor's three most expensive remaining steps, and a genuine `Step::Runtime` refusal (a registered validator missing its trace file) should stop the gate before those run, not after — the same fail-fast reasoning "Where the free-marks step runs in the floor" already gives for a ratchet that can genuinely refuse, extended here to a step that can too (unlike `Step::Shape`/`Step::Conform` at `warn`, which cannot). Early, right after `Step::LldChecks`, buys nothing beyond what adjacency to `Step::Conform` already buys: the step's own dominant cost is its internal collecting suite (Decisions: "One collecting run inside `Step::Runtime`, or `Step::LibTests` carrying `LID_RS_CAPTURE`," below), which runs at the same wall-clock cost wherever the step sits, so moving it earlier saves only the (measured, negligible) cost of `Step::Check`/`Step::Clippy`/`Step::Doc`/`Step::DocTests`/`Step::Shape`/`Step::Conform` on the rare run where it refuses, at the expense of breaking the document-writer grouping for every ordinary run. **Claims:** `TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor` (renamed from `TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`, `#[deprecated]` alias kept) and `TheRuntimeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor` (new), both proposed, on `plan`/`gate`. |
+| One collecting run inside `Step::Runtime`, or `Step::LibTests` carrying `LID_RS_CAPTURE` (2026-09-27, runtime-step) | `Step::Runtime` calls `crate::runtime::report(project)` unchanged — clearing the capture directory and running its own collecting suite (`cargo test --lib --workspace --no-fail-fast --locked` under `LID_RS_CAPTURE`) a second time, after `Step::LibTests`'s own plain `cargo test --lib --locked` has already run the same tests once | Widening `Step::LibTests`'s own arguments and environment to carry `--no-fail-fast` and `LID_RS_CAPTURE`, and clearing the capture directory ahead of it, so `Step::Runtime` only reads the trace files that run already wrote and skips its own collecting run entirely | Measured on this worktree, a private `TMPDIR` both times, no other test or mutants run in flight: `cargo run -q -p cargo-lid-rs -- runtime` (the branch build) — real 81.82 s, its own `report` timing the collecting suite alone at 70.9 s; `cargo test -q --lib --locked` (`Step::LibTests`'s own exact argument list, `args_of`) — real 83.05 s. The two figures agree within measurement noise: the workspace has no `default-members` key (`Cargo.toml:1-3`), so a bare `cargo test --lib` at the workspace root already runs every member, the same scope `--workspace` names explicitly, and `Step::Runtime`'s own internal run duplicates almost exactly what `Step::LibTests` just did. Chosen because it needs no change to `runtime`'s own public surface: `report` already composes clear-directory, run-suite and read-join-write as one `pub(crate)` function (`cargo-lid-rs/src/runtime/mod.rs:820`; Design, `cargo-lid-rs/src/runtime/lld.md:421`), so `run_step`'s new arm is the one-line call `Step::Shape`/`Step::Conform` already set the precedent for. The rejected alternative would add roughly 70–80 s to every Phase 7 floor (against a whole-gate figure measured elsewhere in this document at 1087 s, dominated by `Step::Mutants` — a real but proportionally modest cost) at the price of a design this document does not make: `report` would need splitting into a run-only half (folded into a widened `Step::LibTests`) and a read-join-write half with no clear-or-run of its own, a new entry point `runtime/lld.md` does not today expose, and `Step::LibTests`'s own existing claim, `TheMinInputsSettingIsPassedToStepRegenAndStepLibTests`, would need a sibling for the capture-directory behaviour moving onto it. That split is a companion change to `cargo-lid-rs/src/runtime/lld.md`, not something this document designs around silently: it is named here as a candidate for a later change, ruled on by the PO, not adopted. **Claims:** none beyond the dispatch claim above (`TheRuntimeStepRunsTheRuntimeReportOverTheProject`, Amendment 2026-09-27, below) — this row decides which existing function the new arm calls, not a new one. |
 | Reusing the shape-counts parser, unmodified | `shape_slice_rows`, `shape_finding_count`, `shape_counts_by_slice`, `free_mark_rises`, `free_marks_refusal` and `free_mark_rise_line` are called by `crate_conform_count_rises`/`conform_counts_step` exactly as they stand — no rename, no new parameter, no second copy; only `crate_conform_count_rises` and `conform_counts_step` themselves are new | Generalise the parser's names (e.g. `shape_slice_rows` to `slice_findings_rows`) to stop the "shape" prefix describing a function that now reads two document kinds; write a second, `conformance`-specific copy of the three parsing functions | Measured, not assumed: `conformance.md`'s own count table is byte-for-byte the same `Slice`/`Level`/`Findings` header, separator and three-cell-row shape `shape.md`'s per-slice table already is (`conformance/lld.md`, Owner ruling 1) — the parser resolves no name and reads no field specific to either document kind, so the identical functions answer both correctly with no change to either. Every one of the four claims already cited on the parser (`TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable`, `ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap`, `AWellFormedShapeTableRowAnswersItsSlicesFindingsCount`, `AMalformedShapeTableRowRefusesNamingTheFileAndSlice`) states a fact about a `Path`, a `str`, or a row — never "a shape document" as the only text it is ever given — so every one stays true, word for word, the moment a second caller hands the same functions a `conformance.md` reader's text instead: `TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable`'s own precondition ("holding both the rule table and the slice table") simply does not fire for a `conformance.md` text, which carries no rule table at all — vacuously true, not falsified. `free_mark_rises`/`free_marks_refusal`/`free_mark_rise_line` already carry this same reuse precedent twice over (Decisions: "Reusing the free-marks machinery, leaf by leaf," above, then again for `Step::ShapeCounts` itself): a third caller passing a third `noun` (`"conformance findings"`) needs no further change to either. Generalising the names would be a Phase 2 fn rename cascading onto every claim whose name embeds "Shape" (`TheShapeSliceTableIsFoundOnlyUnderItsOwnHeaderNeverTheRuleTable`, `ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap`, `AWellFormedShapeTableRowAnswersItsSlicesFindingsCount`, `AMalformedShapeTableRowRefusesNamingTheFileAndSlice`) even though not one of their sentences becomes false — a rename with no false sentence to fix, purely cosmetic, and the larger of the two cascades for a workspace whose own precedent (the free-mark functions, kept under their own name for a second and third caller) already answers "reuse under the old name" the same question asks. A second, `conformance`-specific copy duplicates the parser check 12 already exercises once, doubling the mutant surface for no behavioural difference and reintroducing exactly the "two copies to keep in sync" failure mode `free_mark_rise_line`'s own reuse decision (above) already rejected once. **Tradeoff, stated:** the four parser claims' names now describe a function two unrelated document kinds share, which reads as shape-specific to a name-only skim — the same cosmetic cost the free-mark claims already carry for `Step::ShapeCounts`, accepted there and accepted again here for the identical reason: the smallest cascade that leaves no false sentence and no functionally misleading name (the sentences bind to a `str`'s shape, not a document's identity) beats a larger, purely-cosmetic one. |
 | Whether `Step::Conform`/`Step::ConformCounts` also join Phase 3/4's plan | No. `Step::Conform` and `Step::ConformCounts` run only in the Phase 7 floor; `plan`'s combined `Phase::Three`/`Phase::Four` arm stays `vec![Step::Check]`. Owner decision 2026-09-25, Q11 = A. `PhasesThreeAndFourCheckTheSkeletonTypeChecks` stays true and untouched — no retirement, no alias, no validator rename, no new sibling claim | **B**, `Step::Conform` report-only at Phase 3/4, no `Step::ConformCounts` ratchet there; **C**, both steps at Phase 3/4 (`vec![Step::Check, Step::Conform, Step::ConformCounts]`, the original three-phase design, via a new `PhasesThreeAndFoursPlanIsCheckThenConformThenConformCounts` claim) | Rejected B: it still runs `cargo test` (the registry dump), executing agent-written code at a stop the README (`README.md:1417`, `:1986`) and `lid-rs/skill/SKILL.md:135` say never runs agent code. Rejected C for the same reason; it would also refuse a new slice's own Phase 3 stop, since its claims have no validators yet — `unmatched_join` (`conformance/mod.rs:505-510`) answers `ActorJoin::Unmatched` (a counted S2-op finding, `AnUnmatchedInCrateEdgeFailsS2Op`) against a baseline of 0 findings for a slice with none. Both alternatives also cost about 24 s or more per Phase 3/4 stop (Hazard (c), below), paid on every stop rather than once at the gate. `lid-rs-pipeline/docs/intent/pipeline.md` §4.1 lists `conform` at Phases 3 through 6 as the pipeline's own target design (`pipeline.md:152-159`, `:287-297`) — this decision governs the hook, `cargo lid-rs phase-check N`, alone, which today implements none of §4.1's per-phase sets in full regardless of `conform`; reconciling §4.1 itself was decided separately: owner decision 2026-09-25, Q12 = A, keeps §4.1 as the pipeline's target and records the gap as Deferred item 50. **Claims:** none here. |
 | `TheRegeneratedConformanceDocumentsJoinTheStagedSetAtPhaseSevenOnly` joins the staged set | A third sibling of `TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly`/`TheRegeneratedShapeDocumentsJoinTheStagedSetAtPhaseSevenOnly`, on `policy::tolerated_document_paths`'s third `.chain()` | Widen one of the two existing claims' own sentences to cover a third document by name | Each existing claim names one document by its own path (`docs/intent/trace.md`, `docs/intent/shape.md`) and neither says anything about a third — widening either would put a false clause (a claim about `trace.md` also asserting something about `conformance.md`) into a sentence that gates a single, already-passing behaviour, the identical "sibling, not a widening" reasoning the shape claim's own landing already gives (Behaviour, above: "That sentence still says only what it says, of `docs/intent/trace.md` alone, though the function it is cited on now answers both documents"). **Claims:** `TheRegeneratedConformanceDocumentsJoinTheStagedSetAtPhaseSevenOnly`, proposed, cited by `staged_paths`, `regenerated_document_paths` **and** `library_member_documents` — all three already cite both the trace and shape siblings directly (`policy.rs:755-762`, `:797-800`, `:828-831`), so the new claim joins the same three-function set rather than a two-function one; `library_member_documents` is generic in its own body (parameterized over `document`), but its one definition is what proves each document-specific claim true for its own mapping, and its citation list accumulates one entry per document kind, exactly as it already does for trace and shape. `tolerated_document_paths` itself is a different, tolerance-only leaf (below) that cites no staging claim at all. |
@@ -9992,16 +9994,44 @@ one, is what tells them apart):
 
 ### Hazards
 
-**(a) The gate fingerprint, at the first post-install gate.** Both
-`Step::Shape` and `Step::Conform` write documents mid-gate; a stale one
-rekeys the job — the gate's own fingerprint covers any file the gate writes
-mid-run, so a document that comes out different from last time's changes
-the key partway through, rekeying the job. This
-change's own Phase 7 gate cannot hit this hazard at all — it runs under the
-installed binary, which has neither step (Phase 7, above). It first matters
-at the first gate run *after* `cargo install --path cargo-lid-rs --locked`
-refreshes the binary, whether that is a later commit on this same branch or
-a later slice's own gate. Measured on this branch's own tree as a proxy for
+**(a) The installed binary writes the document — not the gate's own
+fingerprint (corrected 2026-09-27, runtime-step).** This hazard originally
+read the fingerprint as covering any file the gate writes mid-run. Verified
+directly against `gate_job.rs`/`policy.rs`, that reading is false, and the
+correction is recorded here rather than left standing: `gate_job::key`'s own
+fingerprint hashes only `policy::workspace_paths`'s answer — each seat's own
+`allowed_paths` for the phase, prefixed by that crate's own directory
+(Decisions: "The fingerprint, decided now," above) — and no phase's own
+table admits a crate's `docs/` at all. `policy.rs`'s own Phase 7 policy test
+refuses `docs/intent/hello/lld.md` for the slice's own crate, the identical
+shape `shape.md`, `conformance.md`, `trace.md` and, once this document's own
+Amendment 2026-09-27 lands, `runtime.md` all share. A document `Step::Shape`
+or `Step::Conform` writes mid-gate therefore never re-keys the job, whatever
+it comes out reading.
+
+The double gate observed on 2026-09-23 (`lld/claim--three-roles`, a
+companion-seat slice) had a different cause, needing no fingerprint/`docs`
+interaction to explain it: that slice's own Phase 7 table admits the
+companion's `tests/ui`, where the claim lexicon's own `cargo check` rewrites
+git-ignored `Cargo.lock` files after the hook's version bump — squarely
+inside that slice's own editing set, and enough on its own to account for
+the re-key.
+
+What still matters at the first post-install gate is narrower than the
+original reading: the installed binary is what actually runs `Step::Shape`/
+`Step::Conform`, not this branch's own working tree (The trusted binary,
+above) — this change's own Phase 7 gate cannot exercise either step at all,
+since the installed binary has neither yet (Phase 7, above). It first
+matters at the first gate run *after* `cargo install --path cargo-lid-rs
+--locked` refreshes the binary, whether that is a later commit on this same
+branch or a later slice's own gate — the moment the installed binary's own
+`shape`/`conform` passes start reflecting whatever this branch changed in
+them. If that change would write a document different from what is
+committed, the first gate under the refreshed binary is the first to
+notice, and its own `Step::ShapeCounts`/`Step::ConformCounts` ratchet then
+compares a fresh count against a baseline this branch never updated — an
+ordinary stale-baseline hazard, the same shape (a′), below, already names,
+not a fingerprint one. Measured on this branch's own tree as a proxy for
 that gate: `cargo run -q -p cargo-lid-rs -- conform` (the branch build) over
 the unmodified worktree wrote nothing — every one of the six committed
 `conformance.md` files was already byte-identical to what `conform` would
@@ -10009,11 +10039,13 @@ write (`git status --short` empty after the run). **The PO's own check,
 after landing and before or at the first post-install gate:** run the
 branch build's `cargo run -p cargo-lid-rs -- conform` and confirm
 `git status --short` is clean; if it is not, commit the fresh documents first,
-in their own commit, recording the baseline change in its body — the same
-remedy shape's own hazard already needs (below), for the identical reason:
-the hook's own `Step::Shape` also writes `shape.md` under the installed
-binary, not this branch's own working tree, so a branch that narrows the
-shape pass itself can leave a committed `shape.md` stale the same way.
+in their own commit, recording the baseline change in its body — so the
+ratchet compares a fresh count against a baseline that already reflects
+this branch's own change, not a stale one. The same remedy shape's own
+hazard already needs (below), for the identical reason: the hook's own
+`Step::Shape` also writes `shape.md` under the installed binary, not this
+branch's own working tree, so a branch that narrows the shape pass itself
+can leave a committed `shape.md` stale the same way.
 
 **(a′) The stale-HEAD hazard, ongoing.** Once `Step::Conform` is live, any
 hand commit that changes a crate's claims or citations without also
@@ -10438,6 +10470,531 @@ the committed ratchet leaves open, and this change's own bootstrap gap.
 Owner decision Q11 (whether `Step::Conform`/`Step::ConformCounts` also
 join Phase 3/4's plan) is resolved, Q11 = A, floor only — recorded in
 Decisions, above, not Deferred.
+
+## Amendment 2026-09-27 (runtime-step)
+
+**The ruling this discharges.** The `runtime` slice
+(`cargo-lid-rs/src/runtime/lld.md`, HLD row 24) deferred two items to "a
+later `phase`-slice change": Deferred 1, wiring `cargo lid-rs runtime` into
+`phase-check 7`'s floor, and Deferred 6, `runtime::document_path`'s own
+tolerance at a phase stop. This change discharges both. Owner decision Q15 B
+stands, unchanged by this change: `runtime.md` carries no never-rise rule and
+no warn-to-deny ramp (runtime Deferred 2 stays deferred) — the new step keeps
+the page fresh; it does not judge findings. Runtime Deferred 3 (a per-claim
+pattern split), 4 (`FlowJoin::Many` exercised by live data) and 5
+(serialising the collecting run against another worktree's own test or
+mutants run) are untouched by this change and stay deferred.
+
+### The design
+
+**One new step, no ratchet.** `Step::Runtime` runs
+`crate::runtime::report(project)` in-process, the same call `run_step`
+already makes for `Step::Shape`/`crate::shape_report::report` and
+`Step::Conform`/`crate::conformance::report`. Unlike those two, this step
+gets no `Step::RuntimeCounts` sibling: owner decision Q15 B is explicit that
+`runtime.md` carries no never-rise rule, so there is nothing for a ratchet to
+compare a working-tree count against. `report` is already `pub(crate)`
+(`cargo-lid-rs/src/runtime/mod.rs:820`; Design, `runtime/lld.md:421`, "pub(crate);
+the whole pipeline") — the exact visibility `Step::Conform`'s own landing
+needed a companion hand commit to reach for `conformance::report`
+(Decisions, above, "One companion visibility bump, by two hand commits").
+This change needs no companion visibility bump at all: `runtime`'s own
+Phase 1 already anticipated a caller in the same crate.
+
+**Where `Step::Runtime` runs in the floor, and why.** Immediately after
+`Step::Conform`, immediately before `Step::Regen`
+(Decisions: "Where `Step::Runtime` runs in the floor," above) — the floor's
+document-writing passes, `Step::Shape`, `Step::Conform` and now
+`Step::Runtime`, stay adjacent, ahead of the regen, the same reasoning
+"Where the shape step runs in the floor" gave when there were only two and
+"Where `Step::Conform` runs in the floor" gave when there were three. The one
+place this step differs from its two neighbours: at the configured level,
+`Step::Shape` and `Step::Conform` cannot fail the run at all
+(`WarnNeverFails`, `FindingsAtWarnNeverFailTheRun`), while `Step::Runtime`
+genuinely can — a registered validator with no trace file at all
+(Refusal, below).
+That difference argues for placing it ahead of the floor's three most
+expensive remaining steps, `Step::Package`, `Step::SyncCheck` and
+`Step::Mutants` — which the document-writer slot already does, immediately
+before `Step::Regen` and `Step::LibTests` and well ahead of packaging, sync
+and mutation. It does not argue for moving the step earlier still: its own
+dominant cost is the collecting run inside `crate::runtime::report`
+(Decisions, "One collecting run inside `Step::Runtime`," above), which pays
+the same wall-clock price wherever in the floor it sits, so nothing about
+fail-fast is bought by breaking the document-writer grouping to move it
+ahead of `Step::Check`/`Step::Clippy`/`Step::Doc`/`Step::DocTests`.
+
+**One collecting run, not two, and the companion change this does not make.**
+`crate::runtime::report(project)` clears the capture directory and runs its
+own collecting suite (`cargo test --lib --workspace --no-fail-fast --locked`
+under `LID_RS_CAPTURE`) unchanged — a second full lib-test run, back to back
+with `Step::LibTests`'s own plain `cargo test --lib --locked`. Measured
+directly on this worktree, a private `TMPDIR` and no other test or mutants
+run in flight: `cargo run -q -p cargo-lid-rs -- runtime` (the branch build)
+— real 81.82 s, `/usr/bin/time -p`, with the collecting suite alone timed
+internally at 70.9 s by `report`'s own `println!`; `cargo test -q --lib
+--locked` (`Step::LibTests`'s own exact argument list) — real 83.05 s. The
+two agree within noise: the workspace's root manifest carries no
+`default-members` key (`Cargo.toml:1-3`), so a bare `cargo test --lib` at the
+workspace root already runs every member, the same scope `--workspace`
+names explicitly, and `Step::Runtime`'s own internal run duplicates almost
+exactly what `Step::LibTests` just ran. Neither measurement run left
+anything changed in the worktree (`git status --porcelain` empty
+afterward): every crate's committed `docs/intent/runtime.md` was already
+what a fresh run against this checkout writes.
+
+The rejected alternative — `Step::LibTests` itself carrying
+`LID_RS_CAPTURE` and `--no-fail-fast` and clearing the capture directory,
+with `Step::Runtime` then only reading the trace files that run already
+wrote — would remove roughly 70–80 s from every Phase 7 floor, a real cost
+against a whole-gate figure this document measures elsewhere at 1087 s
+(dominated by `Step::Mutants`), but it needs a change to `runtime`'s own
+public surface: `report` would have to split into a run-only half (folded
+into a widened `Step::LibTests`) and a read-join-write half with no
+clear-or-run of its own, and `runtime/lld.md` exposes no such entry point
+today. `Step::LibTests`'s own existing claim,
+`TheMinInputsSettingIsPassedToStepRegenAndStepLibTests`, would also need a
+sibling for the capture-directory behaviour moving onto a step that is not
+`runtime`'s own to redesign from here. This document does not design that
+split, and does not adopt it: it is named as a candidate companion change to
+`cargo-lid-rs/src/runtime/lld.md`, for the PO to rule on, not designed
+around silently. Chosen instead: `Step::Runtime` calls `crate::runtime::report`
+exactly as `run_step` already calls `crate::shape_report::report` and
+`crate::conformance::report` — a one-line arm, no new function, at the
+measured, accepted cost above.
+
+**The gate's own fingerprint: unaffected.** `gate_job::key`'s own
+`fingerprint` field hashes only `policy::workspace_paths(project, phase,
+crates)`'s answer (`gate_job.rs:145-152`) — every regular file under each
+seat's own admitted entries, walked recursively (`gate_job.rs:167-176`).
+Those entries are `SliceCode::entries()` (`policy.rs:414-424`): a module
+slice's module-file candidate and its own directory, or, for a crate-root
+slice, its module-file candidate (`crate_root.join("lib.rs")`, a separate
+path handled elsewhere) and `crate_src(crate_root)` — literally
+`crate_root.join("src")` (`layout/mod.rs:911-913`) — plus, at Phases 5 and 7,
+the companion's own `tests/ui` (`policy.rs:596-599`, `companion_table`). Every
+one of these is a path under a crate's own `src`, or `tests/ui`; none is
+ever `docs/` — confirmed directly: every crate's `shape.md`, `conformance.md`,
+`trace.md` and (once this slice's own seed commit lands) `runtime.md` sits at
+`<crate_root>/docs/intent/<name>.md` (measured: `find . -name shape.md`,
+`find . -name runtime.md`, both under the worktree root), a sibling of that
+same crate's `src`, never a descendant of it. `Step::Runtime` writing
+`docs/intent/runtime.md` for every library member therefore touches no path
+`workspace_paths` ever admits, for any slice, crate-root or module alike —
+the identical reasoning already applies to `Step::Shape`'s and
+`Step::Conform`'s own document writes, which the same
+`workspace_paths`/`SliceCode::entries` reading finds outside the
+fingerprint's reach for the same structural reason (`docs` is never under
+`src`). `policy.rs`'s own Phase 7 policy test confirms it directly: it
+refuses `docs/intent/hello/lld.md` for the slice's own crate, the identical
+shape every generated document shares. This corrects Amendment
+2026-09-25's own Hazard (a), which read the fingerprint as covering any file
+the gate writes mid-run — verified against the code above, PO-confirmed, and
+fixed in place there rather than left standing (Hazards, above). The gate
+observed to double there had a different cause: a companion-seat slice
+whose own Phase 7 table admits the companion's `tests/ui`, where the claim
+lexicon's own `cargo check` rewrites git-ignored `Cargo.lock` files after the
+hook's version bump — squarely inside that slice's own editing set, and
+enough on its own to explain the re-key, with no fingerprint/`docs`
+interaction needed. The established pre-gate remedy for `shape.md`/
+`conformance.md` (Hazard (a), above) still extends to `cargo lid-rs runtime`
+at no incremental cost, for the reason that hazard's own corrected text now
+gives: the installed binary is what writes the document during a real gate,
+not this branch's own tree, not the fingerprint.
+
+**Refusal.** `Step::Runtime`'s own failure reaches the gate through the one
+mechanism every step already shares, `ACheckStopsAtTheFirstFailingStep`
+(`execute_with`, `mod.rs:1534-1536`): the first failing step's error is the
+check's own result, naming that step, and no later step runs. No new claim
+is needed for this — `Step::Runtime` is simply another arm of the same
+closed match. `crate::runtime::report` makes exactly one refusal on its own account
+(`runtime/lld.md`, Context and Design): a registered validator with no trace
+file at all, named by `refuse_if_incomplete`, which writes no document for
+any crate. Every other `Err` `report` can answer is a configuration or IO
+error it propagates rather than a refusal of its own — a malformed or unsafe
+`runtime.capture` setting (`config_of`, `capture_setting`, `capture_spelled`,
+`capture_path`), a failed workspace-root lookup (`capture_dir`), a failed
+spawn of the collecting suite (`run_collecting_suite`), a malformed trace
+file (`trace_file_of`), or a failed document write (`write_document`).
+Placed immediately before `Step::Regen`, a `Step::Runtime` refusal stops the
+floor before `Step::Regen`, `Step::LibTests`, the three counts ratchets,
+packaging, sync and mutation ever run. Because `crate::runtime::report`'s
+own collecting run passes `--no-fail-fast` and never consults the child's
+exit status — completeness is its own verdict, not the child's status
+(`runtime/lld.md`, Decisions, "Completeness is the verdict, not the child's
+exit status") — an ordinary failing test elsewhere in the workspace does
+not, by itself, make `Step::Runtime` refuse: the same test failure is what
+`Step::LibTests`, running immediately afterward with no `--no-fail-fast`,
+still fails the gate over, exactly as it already does today. `Step::Runtime`
+adds a genuinely new, earlier failure mode only for its own
+missing-trace-file condition above; it does not change which ordinary test
+failure ultimately fails the gate, or when, relative to `Step::LibTests`.
+The recursion guard naming `LID_RS_CAPTURE` (`refuse_if_capturing`) belongs
+to `run` alone, which `Step::Runtime` never calls: outside this step's own
+path, and unneeded on it, because `run_collecting_suite` sets the child's
+own `LID_RS_CAPTURE` to the resolved capture directory, overriding whatever
+this process's environment already carries.
+
+**Reaching the Phase 7 commit.** Identical to `trace.md`, `shape.md` and
+`conformance.md` today: `policy::tolerated_document_paths` gains a fourth
+chained call, `library_member_documents(project, crate::runtime::document_path)`
+(`runtime::document_path` is already `pub`, `cargo-lid-rs/src/runtime/mod.rs:613`
+— nothing else in `runtime` needs to change for this).
+`regenerated_document_paths(Phase::Seven)` already answers
+`tolerated_document_paths(project)` (`policy.rs:805`) and `staged_paths`
+already chains it (`policy.rs:764`), so the fourth document is staged for
+free the moment the one `.chain()` above lands — `after_undo`'s own
+`changed_within(project, &staged_paths(project, phase, &plan.crates)?)`
+(`mod.rs:920`) and `commit_now`'s own `stage_and_commit(project, &paths, ...)`
+(`mod.rs:1385-1390`) need no change at all. `outside_policy_clean` reads the
+same `tolerated_document_paths` (`integrity.rs:38-40`), so the identical
+`.chain()` also closes runtime Deferred 6: `runtime.md` changed outside a
+Phase 7 stop no longer refuses the next phase's own stop.
+
+**The three exhaustive matches.** `enum Step` (`mod.rs:91`) gains one
+variant, `Runtime`, documented the way `Shape`/`Conform` already are: runs
+`crate::runtime::report` in-process, writing every library member's
+`docs/intent/runtime.md`; placed in the Phase 7 floor immediately after
+`Step::Conform`, immediately before `Step::Regen`. Three exhaustive matches
+over `Step` must gain an arm or the tree does not compile: `run_step`
+(`mod.rs:1570-1588`) gains `Step::Runtime => crate::runtime::report(project),`
+beside the `Shape`/`Conform` arms; `args_of` (`mod.rs:1644-1667`) joins
+`Step::Runtime` to the existing no-cargo-arguments set, beside
+`Step::Shape`/`Step::Conform`/the three counts ratchets; `gate_job::job_step`
+(`gate_job.rs:725-745`) joins `Step::Runtime` to the existing delegating arm
+beside the same set. `gate()` (`mod.rs:1502-1519`) inserts `Step::Runtime`
+between `Step::Conform` and `Step::Regen` in its own literal list.
+
+### Claims: Phase 2, sketch
+
+Four new claims, one rename with a `#[deprecated]` alias, one in-place
+correction of a `#[lid(free)]` claim whose own name never enumerated the
+floor. Doc comments below are a sketch for Phase 2 to propose from this
+document, in the house form `cargo-lid-rs/src/phase/spec.rs` already sets
+beside each precedent this mirrors.
+
+```rust,ignore
+// Renamed: `TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`'s
+// own sentence is false the moment `Step::Runtime` sits between `Step::Conform`
+// and `Step::Regen`. Kept as a `#[deprecated]` type alias under the old name,
+// mirroring `TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`'s
+// own precedent exactly.
+
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
+/// answers with shall carry `Step::Conform` immediately before
+/// [`Step::Runtime`](crate::phase::Step::Runtime), so the conformance
+/// document is on disk before the runtime document is written, behind
+/// `Step::Shape` and ahead of the regen and the lib tests.
+#[derive(Spec)]
+pub struct TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor;
+
+/// The name
+/// [`TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor`]
+/// carried while `Step::Conform` ran immediately before `Step::Regen`, with
+/// nothing between them. The alias registers no claim, so the graph sees
+/// only the claim it points at; every citation of this name warns with its
+/// replacement.
+#[deprecated = "replaced by TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor"]
+pub type TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor =
+    TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor;
+
+// New: the runtime step's own placement, its own dispatch, and its own
+// staging/tolerance — the identical three-claim shape `Step::Conform`'s own
+// landing gave, with no fourth (ratchet) claim, per owner decision Q15 B.
+
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
+/// answers with shall carry [`Step::Runtime`](crate::phase::Step::Runtime)
+/// immediately before [`Step::Regen`](crate::phase::Step::Regen), so the
+/// runtime document is on disk before the regen step writes the trace
+/// documents, behind `Step::Conform` and ahead of the lib tests.
+#[derive(Spec)]
+pub struct TheRuntimeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor;
+
+/// When [`run_step`](fn@crate::phase::run_step) reaches
+/// [`Step::Runtime`](crate::phase::Step::Runtime) for a project, the step's
+/// answer shall be [`runtime::report`](fn@crate::runtime::report)'s own
+/// result for that project — every library member's
+/// `docs/intent/runtime.md` written afresh on the way, as that pass writes
+/// them.
+#[derive(Spec)]
+pub struct TheRuntimeStepRunsTheRuntimeReportOverTheProject;
+
+/// When [`staged_paths`](fn@crate::phase::policy::staged_paths) is asked for
+/// Phase 7, the set it answers with shall carry each of
+/// `project.library_members()`'s own `docs/intent/runtime.md`, under that
+/// member's manifest directory, beside the phase's allowed paths and the
+/// bump's root files, and at every other phase none of those documents — so
+/// the stop stages what `Step::Runtime` wrote wherever in the workspace it
+/// wrote it.
+#[derive(Spec)]
+pub struct TheRegeneratedRuntimeDocumentsJoinTheStagedSetAtPhaseSevenOnly;
+
+/// When
+/// [`outside_policy_clean`](fn@crate::phase::integrity::outside_policy_clean)
+/// finds a library member's `docs/intent/runtime.md` changed at a phase
+/// whose staged set does not carry it, the stop shall not be refused over
+/// that document — which, being outside the staged set, is still never
+/// committed there.
+#[derive(Spec)]
+pub struct AChangedRuntimeDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop;
+
+// Corrected in place, same name, no alias — the fifth such correction of
+// this `#[lid(free)]` claim; its own name never promised the floor's exact
+// enumeration, so the sentence gains one more word rather than a new claim:
+// "...shape, conform, runtime, regen, lib tests, free marks, shape counts,
+// conform counts, then, only when the workspace has a publishing member,
+// one `cargo package` naming all of them at once, then `sync --check`, then
+// `mutants` — and when the workspace has none, that same order with no
+// package step in it at all."
+```
+
+### Validators
+
+`phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once`
+(`mod.rs:2798`) and `the_shape_step_runs_immediately_before_the_conform_step_in_the_phase_seven_floor`
+(`mod.rs:2941`) each gain `Step::Runtime` in their own literal `Vec`/`vec!`,
+red from Phase 5 until Phase 6 lands `gate()`'s own floor literal. The
+existing test `the_conform_step_runs_immediately_before_the_regen_step_in_the_phase_seven_floor`
+is renamed to `the_conform_step_runs_immediately_before_the_runtime_step_in_the_phase_seven_floor`
+and its `#[validates]` repointed from the now-deprecated
+`spec::TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`
+alias to the live `spec::TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor`;
+its body is changed to assert `Step::Runtime`, not `Step::Regen`, as the
+step immediately after the one conformance pass — this is the renamed
+claim's own validator, not a second one added beside the old test. Red from
+Phase 5 until Phase 6 lands `gate()`'s own floor literal, the identical way
+its two neighbours above are.
+`the_regen_step_runs_immediately_before_lib_tests_in_the_phase_seven_floor`
+(`mod.rs:2902`) is untouched: nothing lands between `Step::Regen` and
+`Step::LibTests`. Only one new validator, for the one placement claim the
+renamed test does not already cover
+(`the_runtime_step_runs_immediately_before_the_regen_step_in_the_phase_seven_floor`),
+plus one for the dispatch claim
+(`the_runtime_step_runs_the_runtime_report_over_the_project`) and one each
+for the staging and tolerance claims
+(`the_regenerated_runtime_documents_join_the_staged_set_at_phase_seven_only`,
+`a_changed_runtime_document_outside_its_staged_phase_does_not_refuse_the_stop`),
+all red from Phase 5 the identical way `Step::Conform`'s own four did.
+Collateral, own claim untouched: `every_cargo_step_is_locked`'s own second
+loop (`mod.rs:4008-4018`, the no-cargo-arguments list) gains `Step::Runtime`
+alongside the steps it already lists, at Phase 6, alongside the literal edit
+every prior floor-order amendment's own collateral bookkeeping already
+lands in.
+
+### Order-claim disposition
+
+- `TheShapeStepRunsImmediatelyBeforeTheConformStepInThePhaseSevenFloor` —
+  stays true, untouched. Nothing lands between `Step::Shape` and
+  `Step::Conform`.
+- `TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor` —
+  false; renamed to
+  `TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor`,
+  `#[deprecated]` alias kept (above).
+- `TheRegenStepRunsImmediatelyBeforeLibTestsInThePhaseSevenFloor` — stays
+  true, untouched. Nothing lands between `Step::Regen` and `Step::LibTests`.
+- `TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor`,
+  `TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`,
+  `TheConformCountsStepRunsImmediatelyAfterTheShapeCountsStepInThePhaseSevenFloor`
+  — all stay true, untouched. `Step::Runtime` sits well ahead of
+  `Step::LibTests`; nothing about the three counts ratchets' own adjacency
+  to each other or to `Step::LibTests` changes.
+- `PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish`
+  — its own enumeration falls one short; corrected in place (a fifth
+  in-place correction, same name — the name itself never enumerated the
+  floor).
+- `PhasesThreeAndFourCheckTheSkeletonTypeChecks` — stays true, untouched.
+  `Step::Runtime`, like `Step::Shape` and `Step::Conform` before it, is
+  floor-only: `plan`'s combined `Phase::Three`/`Phase::Four` arm is not
+  touched by this change at all.
+- `TheRegeneratedTraceDocumentsJoinTheStagedSetAtPhaseSevenOnly`,
+  `TheRegeneratedShapeDocumentsJoinTheStagedSetAtPhaseSevenOnly`,
+  `TheRegeneratedConformanceDocumentsJoinTheStagedSetAtPhaseSevenOnly` — all
+  stay true, untouched. Each names one document by its own path; none says
+  anything about a fourth.
+- `ARegeneratedDocumentChangedOutsideItsStagedPhaseDoesNotRefuseTheStop`,
+  `AChangedConformanceDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop` —
+  both stay true, untouched, for the identical reason `conformance`'s own
+  landing gave for not editing the first of these in place: tolerating
+  `docs/intent/runtime.md` too is new behaviour neither existing claim's own
+  sentence already covers, so a new sibling claim,
+  `AChangedRuntimeDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop`, carries
+  it instead.
+- `EveryCargoStepIsLocked` — stays true, untouched. `Step::Runtime` does not
+  join this set, for the identical reason `Step::Conform` and `Step::Mutants`
+  do not: it invokes cargo internally, through `crate::runtime::report`, and
+  never through `args_of`. **Claims:** none; `every_cargo_step_is_locked`'s
+  own second loop (Validators, above) is widened to name `Step::Runtime`
+  alongside the steps it already lists, the identical incomplete-but-not-false
+  coverage widening `Step::Conform`/`Step::ConformCounts` already had.
+
+### Hazards
+
+This change's own gate runs under the *installed* `cargo-lid-rs`
+(the same boundary Hazard (b), above, already names), which carries neither
+`Step::Runtime` nor the new `.chain()` in `tolerated_document_paths` until
+after this commit lands and `cargo install --path cargo-lid-rs --locked`
+refreshes the binary — so this change's own Phase 7 gate cannot exercise
+either at all, the identical shape Hazard (a)/(b) above already record for
+`Step::Conform`/`Step::ConformCounts`. The PO's own pre-gate check for
+`shape.md`/`conformance.md` extends to `cargo lid-rs runtime` at the first
+post-install gate too, at no incremental cost (The design, "The gate's own
+fingerprint," above): run the branch build's `cargo lid-rs runtime` and
+confirm `git status --short` clean, alongside `shape`/`conform`.
+
+### Landing obligations
+
+A documentation commit, separate from this slice's own phase commits, makes
+these changes once the runtime-step change is gated. Every hunk below quotes
+this worktree's own current lines exactly, as "replace lines X–Y with";
+search performed against this change's own base, `74d2929`.
+
+- **README §4.5** and **`CLAUDE.md`'s own gate list** need no edit. Measured:
+  neither section's own bash listing names `Step::Shape`, `Step::Conform`,
+  `Step::Regen` or any of the three counts ratchets today, although all six
+  have been gate steps since before this change (`grep -n "shape\|conform"
+  README.md` inside that code block, and the identical block in `CLAUDE.md`,
+  both empty); by that same precedent `Step::Runtime` needs no line of its
+  own either. Check 25 stays covered by the existing "15–26 + behaviour"
+  annotation on the `cargo test --lib` line, the same way checks 23 and 24
+  already are.
+- **README §4.8** (`README.md:918`), replace "The one check that needs the
+  union of all traces, so only the full `--lib` run can evaluate it —
+  `cargo lid-rs runtime` (row 24 of the HLD)." with "The one check that
+  needs the union of all traces; `cargo lid-rs runtime` (row 24 of the HLD)
+  computes it, wired into `phase-check 7`'s own floor."
+- **README §6.6** and **§7** need no edit. Measured: §6.6
+  (`README.md:1177-1184`) already names `cargo lid-rs runtime` as check 25's
+  reader with no claim about gate wiring one way or the other; §7
+  (`README.md:1271-1281`) already says runtime's findings are committed the
+  same way shape's and conformance's are, first seeded by a hand commit —
+  true before and after this change, since the seed commit already landed
+  (`74d2929`) and this change adds no ratchet for §7's own "ramps" paragraph
+  to describe.
+- **README §11.1** (`README.md:1808`), replace:
+
+  ```text
+      runtime.md                 generated per crate, committed; no gate step regenerates it yet (§11.2, Deferred 1)
+  ```
+
+  with:
+
+  ```text
+      runtime.md                 generated per crate, committed; regenerated by the Phase 7 gate too (§11.2)
+  ```
+
+- **README §11.2** (`README.md:1910-1912`), replace "Runtime's own findings
+  are committed the same way too, one document per crate at
+  `docs/intent/runtime.md`, written by `cargo lid-rs runtime` and first
+  seeded by a hand commit once the slice lands; no gate step regenerates it
+  yet." with "Runtime's own findings are committed the same way too, one
+  document per crate at `docs/intent/runtime.md`, written by `cargo lid-rs
+  runtime` and first seeded by a hand commit once the slice lands; a
+  `Step::Runtime` step regenerates it at Phase 7 too, the way `Step::Shape`
+  and `Step::Conform` already do for their own documents — it gets no
+  ratchet of its own: the step keeps the page fresh, it does not judge
+  findings."
+- **README §12** (`README.md:2026-2029`), replace "Exists but does not yet
+  gate, each waiting on the step named: checks 23–25 (printed at warn for 23
+  and 24; check 25 is `cargo lid-rs runtime`, not yet wired into
+  `phase-check 7`'s floor; parameter recording not built);" with "Exists but
+  does not yet gate, each waiting on the step named: checks 23–24 (printed
+  at warn; parameter recording not built); check 25 is wired into
+  `phase-check 7`'s own floor as `Step::Runtime`, which keeps `runtime.md`
+  fresh but does not fail on a finding, only on the command's own
+  refusals;".
+- **HLD row 24**'s own **Not delivered** clause, replacing the current one:
+  "**Not delivered:** a per-claim-pattern split of checks 23/24 (Deferred 3),
+  a warn-to-deny ramp (Deferred 2), and `FlowJoin::Many` exercised by live
+  data (Deferred 4)." This drops "gate-step integration (`phase-check 7`'s
+  floor does not yet run it, Deferred 1)" and "`runtime::document_path`'s
+  own tolerance at a phase stop (Deferred 6)", both closed by this change.
+- **HLD row 20** needs no edit. Measured: its own **Not delivered** clause
+  (`hld.md:200`) already reads "check 25's rule, union and join are
+  `cargo lid-rs runtime` (row 24)" — a fact about which slice owns check 25,
+  unaffected by whether that slice's own step is wired into the gate.
+- **`cargo-lid-rs/src/runtime/lld.md`**, Deferred item 1, given here in full,
+  replacing the current text: "1. **Gate-step integration.** Closed by
+  `cargo-lid-rs/src/phase/lld.md`'s own Amendment 2026-09-27 (runtime-step):
+  `Step::Runtime` runs `report` in-process, immediately after `Step::Conform`
+  and immediately before `Step::Regen`. That step sees zero self-findings, as
+  predicted here: `run` carries no citation of its own (Decisions, "`run`'s
+  own exemption"), so it can never appear in `cited_items`, and this
+  command's own module raises no check-25 finding against itself."
+- **`cargo-lid-rs/src/runtime/lld.md`**, Deferred item 6, given here in
+  full, replacing the current text: "6. **`runtime::document_path`'s own
+  tolerance at a phase stop.** Closed by `cargo-lid-rs/src/phase/lld.md`'s
+  own Amendment 2026-09-27 (runtime-step): `phase::policy::tolerated_document_paths`
+  now chains `runtime::document_path` beside the three documents it already
+  chained. Running `cargo lid-rs runtime` inside an in-progress checkout no
+  longer leaves a changed `docs/intent/runtime.md` outside every phase's own
+  staged set."
+- **`cargo-lid-rs/src/runtime/lld.md`**'s own "Per-phase sequence" section
+  cites exact line numbers in `cargo-lid-rs/src/phase/mod.rs` that this
+  change's own insertion of `Step::Runtime` into `gate()` shifts. Fixed here,
+  at Phase 1, rather than left for Phase 7 — the phase agents cannot edit a
+  companion slice's own LLD, and a line number in prose is a fact with no
+  maintainer once it is wrong. Current text, quoted exactly as it stands at
+  `74d2929`:
+
+  ```text
+  It does not stop phase-check 3: `cargo-lid-rs/src/phase/mod.rs:1470` gives Phase 3 (and 4)'s
+  own plan as `vec![Step::Check]` alone, and `mod.rs:1645` gives `Step::Check`'s
+  own arguments as `["check", "--all-targets", "--locked"]` — no `-D warnings`.
+  Clippy's own `-D warnings` (`mod.rs:1646`,
+  `["clippy", "--all-targets", "--locked", "--", "-D", "warnings"]`) is a
+  `Step::Clippy`, which appears only in `gate()`'s own Phase-7 floor
+  (`mod.rs:1502-1513`), never in Phase 3 or 4's plan — so a warning, dead-code
+  or otherwise, cannot stop a phase-check 3 run; only Phase 7, once every leaf
+  is implemented and nothing is left dead, has to answer for it, and by then
+  none of the 33 remains.
+  ```
+
+  Replacement, naming the items rather than their line numbers, so this
+  change's own reordering inside `mod.rs` cannot make the citation false:
+
+  ```text
+  It does not stop phase-check 3: `plan`'s combined `Phase::Three`/`Phase::Four` arm gives their
+  own plan as `vec![Step::Check]` alone, and `args_of`'s own `Step::Check` arm gives its
+  own arguments as `["check", "--all-targets", "--locked"]` — no `-D warnings`.
+  Clippy's own `-D warnings` (`args_of`'s own `Step::Clippy` arm,
+  `["clippy", "--all-targets", "--locked", "--", "-D", "warnings"]`) belongs to a
+  `Step::Clippy`, which `gate`'s own Phase-7 floor alone carries, never Phase 3 or 4's plan
+  — so a warning, dead-code or otherwise, cannot stop a phase-check 3 run; only Phase 7, once
+  every leaf is implemented and nothing is left dead, has to answer for it, and by then
+  none of the 33 remains.
+  ```
+
+  Landed by the same documentation commit as every other hunk in this
+  section, applied by the PO — not by this change's own Phase 7 seat, which
+  cannot write outside `cargo-lid-rs/src/phase/`.
+- **`cargo-lid-rs/src/runtime/spec.rs`**'s module doc needs no edit.
+  Measured (`grep -n "Deferred\|gate-step\|phase-check\|tolerat"
+  cargo-lid-rs/src/runtime/spec.rs`): nothing in that file names
+  gate-step integration, tolerance, or either deferred item this change
+  closes.
+
+### Deferred
+
+1. **A workspace-wide lock serialising `cargo lid-rs runtime`'s own
+   collecting run against another worktree's own test or mutants run.**
+   Unchanged from runtime Deferred 5; this change adds a second caller
+   (`phase-check 7`'s own gate) to the same hazard runtime's own Context
+   section already names, without closing it. A gate running `Step::Runtime`
+   while another worktree runs `cargo mutants`/`cargo test` against the same
+   repository can still see 35 `phase::tests`-style fixture collisions
+   (`runtime/lld.md`, Context, "The collecting run must never overlap
+   another test or mutants run of this workspace"). Cause: a workspace-wide
+   lock is a change to how every test-spawning command in this crate works,
+   not something this one gate step's own addition should own alone.
+2. **Splitting `Step::LibTests`/`Step::Runtime`'s collecting run.** Widening
+   `Step::LibTests` to carry `LID_RS_CAPTURE`/`--no-fail-fast` and clearing
+   the capture directory ahead of it, with `Step::Runtime` reading only the
+   trace files that run already wrote, would remove roughly 70-80 s from
+   every Phase 7 floor (measured: `cargo lid-rs runtime` 81.82 s real, its
+   collecting suite 70.9 s; `cargo test -q --lib --locked` 83.05 s real) at
+   the cost of a companion change to `cargo-lid-rs/src/runtime/lld.md`'s own
+   public surface. Cause: that redesign belongs to `runtime`'s own reader, not
+   this step's one-line addition.
 
 ## References
 

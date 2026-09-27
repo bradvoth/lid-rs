@@ -118,11 +118,20 @@ pub struct PhasesThreeAndFourCheckTheSkeletonTypeChecks;
 // and the sentence gains "shape counts" in the one place that order puts it.
 // Its validator's literal vector gains `Step::ShapeCounts` under the same edit
 // the floor itself needs, and again no second validator edit is owed.
+//
+// Corrected in place, same name, no alias — the fifth such correction of
+// this `#[lid(free)]` claim; its own name never promised the floor's exact
+// enumeration, so the sentence gains one more word rather than a new claim:
+// "...shape, conform, runtime, regen, lib tests, free marks, shape counts,
+// conform counts, then, only when the workspace has a publishing member,
+// one `cargo package` naming all of them at once, then `sync --check`, then
+// `mutants` — and when the workspace has none, that same order with no
+// package step in it at all."
 
 /// When phase 7 is checked, the tool shall run the README §4.5 gate in its
 /// order, beginning with the LLD checks, then check, clippy, doc, doctests,
-/// shape, conform, regen, lib tests, free marks, shape counts, conform
-/// counts, then, only when the workspace has a publishing member, one
+/// shape, conform, runtime, regen, lib tests, free marks, shape counts,
+/// conform counts, then, only when the workspace has a publishing member, one
 /// `cargo package` naming all of them at once, then `sync --check`, then
 /// `mutants` — and when the workspace has none, that same order with no
 /// package step in it at all.
@@ -2448,13 +2457,69 @@ pub struct TheConformStepRunsTheConformanceReportOverTheProject;
 #[derive(Spec)]
 pub struct TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument;
 
+// Renamed: `TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`'s
+// own sentence is false the moment `Step::Runtime` sits between `Step::Conform`
+// and `Step::Regen`. Kept as a `#[deprecated]` type alias under the old name,
+// mirroring `TheShapeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor`'s
+// own precedent exactly.
+
 /// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
 /// answers with shall carry `Step::Conform` immediately before
-/// [`Step::Regen`](crate::phase::Step::Regen), so the conformance document is
-/// on disk before the regen step writes the trace documents, behind
-/// `Step::Shape` and ahead of the lib tests.
+/// [`Step::Runtime`](crate::phase::Step::Runtime), so the conformance
+/// document is on disk before the runtime document is written, behind
+/// `Step::Shape` and ahead of the regen and the lib tests.
 #[derive(Spec)]
-pub struct TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor;
+pub struct TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor;
+
+/// The name
+/// [`TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor`]
+/// carried while `Step::Conform` ran immediately before `Step::Regen`, with
+/// nothing between them. The alias registers no claim, so the graph sees
+/// only the claim it points at; every citation of this name warns with its
+/// replacement.
+#[deprecated = "replaced by TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor"]
+pub type TheConformStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor =
+    TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor;
+
+// New: the runtime step's own placement, its own dispatch, and its own
+// staging/tolerance — the identical three-claim shape `Step::Conform`'s own
+// landing gave, with no fourth (ratchet) claim, per owner decision Q15 B.
+
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
+/// answers with shall carry [`Step::Runtime`](crate::phase::Step::Runtime)
+/// immediately before [`Step::Regen`](crate::phase::Step::Regen), so the
+/// runtime document is on disk before the regen step writes the trace
+/// documents, behind `Step::Conform` and ahead of the lib tests.
+#[derive(Spec)]
+pub struct TheRuntimeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor;
+
+/// When [`run_step`](fn@crate::phase::run_step) reaches
+/// [`Step::Runtime`](crate::phase::Step::Runtime) for a project, the step's
+/// answer shall be [`runtime::report`](fn@crate::runtime::report)'s own
+/// result for that project — every library member's
+/// `docs/intent/runtime.md` written afresh on the way, as that pass writes
+/// them.
+#[derive(Spec)]
+pub struct TheRuntimeStepRunsTheRuntimeReportOverTheProject;
+
+/// When [`staged_paths`](fn@crate::phase::policy::staged_paths) is asked for
+/// Phase 7, the set it answers with shall carry each of
+/// `project.library_members()`'s own `docs/intent/runtime.md`, under that
+/// member's manifest directory, beside the phase's allowed paths and the
+/// bump's root files, and at every other phase none of those documents — so
+/// the stop stages what `Step::Runtime` wrote wherever in the workspace it
+/// wrote it.
+#[derive(Spec)]
+pub struct TheRegeneratedRuntimeDocumentsJoinTheStagedSetAtPhaseSevenOnly;
+
+/// When
+/// [`outside_policy_clean`](fn@crate::phase::integrity::outside_policy_clean)
+/// finds a library member's `docs/intent/runtime.md` changed at a phase
+/// whose staged set does not carry it, the stop shall not be refused over
+/// that document — which, being outside the staged set, is still never
+/// committed there.
+#[derive(Spec)]
+pub struct AChangedRuntimeDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop;
 
 /// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
 /// answers with shall carry `Step::ConformCounts` immediately after
