@@ -256,3 +256,63 @@ pub struct AMarkOnAValidatesCitationFailsToCompile;
 /// mark, naming `cannot mark`.
 #[derive(Spec)]
 pub struct AMarkOnAReceiverFailsToCompile;
+
+// ---- Amendment 2026-09-27 (the parameter bound) --------------------------
+
+/// When [`implements`](macro@crate::implements) is written on a fn, sync or
+/// async, the `tracing::Span` it opens shall carry a `lid.param.<name>`
+/// field, left `Empty`, for every parameter that is neither a receiver, nor
+/// marked `#[lid(untraced)]`, nor a closure or fn-value type.
+#[derive(Spec)]
+pub struct ARecordableParametersFieldIsCarriedOnTheSpan;
+
+/// When [`implements`](macro@crate::implements) is written on a method, its
+/// receiver shall carry no `lid.param` field.
+#[derive(Spec)]
+pub struct AReceiverIsNeverRecorded;
+
+/// When a parameter carries `#[lid(untraced)]`, the `tracing::Span`
+/// [`implements`](macro@crate::implements) opens shall carry no `lid.param`
+/// field for it: the parameter bound treats it the same way it treats a
+/// receiver.
+#[derive(Spec)]
+pub struct AMarkedParameterCarriesNoParamField;
+
+/// When a parameter's declared type is a closure or fn-value type, the
+/// `tracing::Span` [`implements`](macro@crate::implements) opens shall carry
+/// no `lid.param` field for it, the same way a marked parameter's does not.
+#[derive(Spec)]
+pub struct AClosureOrFnValueParameterCarriesNoParamField;
+
+/// When [`implements`](macro@crate::implements) is given a parameter the
+/// parameter bound covers whose pattern is not a plain identifier pattern
+/// with no sub-pattern, compilation shall fail with one diagnostic naming the
+/// rewrite: bind a name here and destructure in the body.
+#[derive(Spec)]
+pub struct ANonIdentifierPatternCoveredParameterFailsToCompile;
+
+/// When [`record_param`](fn@crate::__private::record_param) is called with a
+/// value whose type's `RECORDED` is `true`, the span field it was given
+/// shall carry what `Traceable::record` wrote for the value.
+#[derive(Spec)]
+pub struct ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded;
+
+/// When [`record_param`](fn@crate::__private::record_param) is called with a
+/// value whose type's `RECORDED` is `false`, the span field it was given
+/// shall be `Empty`.
+#[derive(Spec)]
+pub struct ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded;
+
+/// When [`implements`](macro@crate::implements) covers a parameter whose
+/// declared type is not `Traceable`, compilation shall fail with one
+/// diagnostic spanned on the parameter's own type where it can be named, or
+/// on the parameter's own identifier for an argument-position `impl Trait`
+/// parameter.
+#[derive(Spec)]
+pub struct ACoveredParameterThatIsNotTraceableFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is written on an `async fn`
+/// with a parameter the parameter bound covers, the recording call shall run
+/// once, during that fn's future's first poll, not once per poll.
+#[derive(Spec)]
+pub struct AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll;

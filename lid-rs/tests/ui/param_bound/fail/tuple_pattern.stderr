@@ -1,0 +1,5 @@
+error: lid-rs: `#[implements]` records this parameter by name; bind a name here and destructure in the body
+  --> tests/ui/param_bound/fail/tuple_pattern.rs:16:11
+   |
+16 | fn traced((a, b): (i32, i32)) {
+   |           ^^^^^^

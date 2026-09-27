@@ -503,4 +503,406 @@ mod tests {
             ),
         }
     }
+
+    // ---- The parameter bound -------------------------------------------------
+    //
+    // Two validators, one per red-table shape (`lid-rs-macros/src/lld.md`,
+    // "Amendment 2026-09-27 (the parameter bound)", "Validation" and "Red at
+    // Phase 5, per claim"): the shared trybuild harness over
+    // `tests/ui/param_bound/{pass,fail}/`, and the widened clippy scratch-crate
+    // validator, whose own fixture crate carries two `#[cfg(test)]` tests of
+    // its own — the async counter test and the end-to-end validator, over a
+    // real, `#[implements]`-cited fn and a real captured trace (Phase 1
+    // correction 0b9fbda: an earlier draft ran the end-to-end validator as a
+    // fixture claim inside this crate's own test module instead, which rose
+    // `trace.md`'s own free-claim count and so was refused by
+    // `Step::FreeMarks`).
+
+    /// One `TestCases` over `tests/ui/param_bound/{pass,fail}/` is the whole
+    /// proof for six of this document's own nine claims. `observed` is still
+    /// today's, so neither `fail/` fixture is refused: `compile_fail` reports
+    /// both as unexpected passes and the one shared test is red for that
+    /// reason alone — which is also why the three claims implemented by
+    /// `recordable_param`'s own filtering data
+    /// (`AReceiverIsNeverRecorded`, `AMarkedParameterCarriesNoParamField`,
+    /// `AClosureOrFnValueParameterCarriesNoParamField`) and the trybuild half
+    /// of `ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded` are red
+    /// only through this same neighbour, never on their own `pass/` fixture
+    /// (README §6.4; `lid-rs-macros/src/lld.md`, "Red at Phase 5, per
+    /// claim"). `ARecordableParametersFieldIsCarriedOnTheSpan`'s own sync
+    /// half, `ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded`, and
+    /// `AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll` share the
+    /// widened clippy scratch-crate validator below, whose own fixture crate
+    /// carries both the end-to-end check and the async counter check as its
+    /// own two tests.
+    #[test]
+    #[validates(
+        crate::lid_rs_macros::spec::AReceiverIsNeverRecorded,
+        crate::lid_rs_macros::spec::AMarkedParameterCarriesNoParamField,
+        crate::lid_rs_macros::spec::AClosureOrFnValueParameterCarriesNoParamField,
+        crate::lid_rs_macros::spec::ANonIdentifierPatternCoveredParameterFailsToCompile,
+        crate::lid_rs_macros::spec::ACoveredParameterThatIsNotTraceableFailsToCompile,
+        crate::lid_rs_macros::spec::ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded,
+    )]
+    fn a_receiver_is_never_recorded() {
+        let t = trybuild::TestCases::new();
+        t.pass("tests/ui/param_bound/pass/*.rs");
+        t.compile_fail("tests/ui/param_bound/fail/*.rs");
+    }
+
+    // ---- The parameter bound: the widened clippy scratch-crate validator ----
+
+    /// A scratch directory only this test uses — distinct from
+    /// [`mark_fixture_dir`] and [`doclink_fixture_dir`], which other tests
+    /// use concurrently.
+    fn param_bound_fixture_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join("lid-rs-macros-param-bound-fixture");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).expect("scratch dir");
+        dir
+    }
+
+    /// The parameter-bound clippy fixture's own `src/lib.rs`: one `pub`,
+    /// documented, `#[implements]`-cited fn per `pass/` shape under
+    /// `tests/ui/param_bound/pass/`, plus one `async fn` shape whose covered
+    /// parameter's own `Traceable::record` increments a static counter, and
+    /// one further, private `#[implements]`-cited fn on the fixture's own
+    /// claim. Its own `#[cfg(test)] mod tests` reads the counter back three
+    /// times, the only place its increment can be observed, and calls the
+    /// further fn under two real captured traces so `distinct_inputs` can be
+    /// asked of a real, recorded trace rather than a hand-built one
+    /// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+    /// bound)", "Validation").
+    const PARAM_BOUND_FIXTURE_LIB: &str = r#"
+//! Parameter-bound clippy fixture: one `pub`, documented, `#[implements]`-
+//! cited fn per `pass/` shape under `tests/ui/param_bound/pass/`, plus one
+//! `async fn` shape with a covered parameter, and one further, private
+//! `#[implements]`-cited fn its own `#[cfg(test)] mod tests` calls under a
+//! real captured trace, built under the workspace's own `[lints]` table.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// This fixture's own claim.
+mod spec {
+    use lid_rs::Spec;
+
+    /// When probed, the fixture shall compile.
+    #[derive(Spec)]
+    #[lid(free)]
+    pub struct FixtureClaim;
+}
+
+/// Not `Traceable`: the receiver and marked-parameter shapes' own type.
+pub struct NotTraceable(u32);
+
+impl NotTraceable {
+    /// A method whose receiver's own type is not `Traceable`, plus one
+    /// concrete, covered parameter — the receiver shape.
+    #[lid_rs::implements(spec::FixtureClaim)]
+    pub fn receiver_shape(&self, value: u32) -> u32 {
+        value
+    }
+}
+
+/// A parameter marked `#[lid(untraced)]` on a type that is not `Traceable`
+/// — the marked-parameter shape.
+#[lid_rs::implements(spec::FixtureClaim)]
+pub fn marked_param_shape(#[lid(untraced)] value: NotTraceable) -> u32 {
+    value.0
+}
+
+/// `handler: impl FnMut(&str)` — the `impl Fn` closure shape.
+#[lid_rs::implements(spec::FixtureClaim)]
+pub fn closure_param_shape(mut handler: impl FnMut(&str)) {
+    handler("closure_param_shape");
+}
+
+/// `handler: &mut dyn FnMut(&str)` — the reference-to-closure shape.
+#[lid_rs::implements(spec::FixtureClaim)]
+pub fn reference_to_closure_param_shape(handler: &mut dyn FnMut(&str)) {
+    handler("reference_to_closure_param_shape");
+}
+
+/// A bare generic parameter bounded by `FnMut` — the bare-generic-bound
+/// shape.
+#[lid_rs::implements(spec::FixtureClaim)]
+pub fn bare_generic_fn_param_shape<F: FnMut(&str)>(mut handler: F) {
+    handler("bare_generic_fn_param_shape");
+}
+
+/// Three closure/fn-value shapes at once: boxed, optionally referenced, and
+/// nested inside a `Vec` — the container-of-closure shape.
+#[lid_rs::implements(spec::FixtureClaim)]
+pub fn container_of_closure_param_shape(
+    boxed: Box<dyn Fn()>,
+    optional: Option<&dyn Fn(u8)>,
+    nested: Vec<Box<dyn Fn()>>,
+) {
+    boxed();
+    if let Some(f) = optional {
+        f(1);
+    }
+    for f in &nested {
+        f();
+    }
+}
+
+/// `value: impl core::fmt::Debug + lid_rs::Traceable` — the non-`Fn`-family
+/// `impl Trait` shape, whose own written bound names `Traceable`.
+#[lid_rs::implements(spec::FixtureClaim)]
+pub fn non_fn_impl_trait_param_shape(value: impl core::fmt::Debug + lid_rs::Traceable) -> String {
+    format!("{value:?}")
+}
+
+/// `#[trace(skip)]`: `RECORDED` is `false` — the recorded-skip shape's own
+/// type.
+#[derive(lid_rs::Traceable)]
+#[trace(skip)]
+pub struct Hidden(u32);
+
+/// A parameter whose type's `RECORDED` is `false` — the recorded-skip
+/// shape.
+#[lid_rs::implements(spec::FixtureClaim)]
+pub fn recorded_skip_param_shape(value: Hidden) -> u32 {
+    value.0
+}
+
+/// How many times [`Counted`]'s own `record` ran.
+pub static CALLS: AtomicUsize = AtomicUsize::new(0);
+
+/// A `Traceable` type whose `record` increments [`CALLS`] — how the async
+/// shape's "exactly one call" is read back, in the same process it was
+/// incremented.
+pub struct Counted(pub u32);
+
+impl lid_rs::Traceable for Counted {
+    const NOUN: &'static str = "Counted";
+
+    fn record(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        CALLS.fetch_add(1, Ordering::SeqCst);
+        write!(f, "{}", self.0)
+    }
+}
+
+/// A future that returns `Pending` exactly once, waking itself first, then
+/// `Ready(())` — so the async shape below is polled more than once, which
+/// is what a once-per-poll bug would over-count against.
+struct Yield {
+    /// Whether this future has already returned `Pending` once.
+    yielded: bool,
+}
+
+impl std::future::Future for Yield {
+    type Output = ();
+
+    fn poll(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<()> {
+        if self.yielded {
+            std::task::Poll::Ready(())
+        } else {
+            self.yielded = true;
+            cx.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }
+    }
+}
+
+/// An `async fn` with one covered parameter, yielding twice before it
+/// returns — the async shape.
+#[lid_rs::implements(spec::FixtureClaim)]
+pub async fn async_shape(value: Counted) -> u32 {
+    Yield { yielded: false }.await;
+    Yield { yielded: false }.await;
+    value.0
+}
+
+#[cfg(test)]
+mod tests {
+    //! Two end-to-end checks over this fixture's own real, `#[implements]`-
+    //! cited fns: [`AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll`]'s
+    //! own "compiles, and only one call is made" half, where
+    //! [`super::async_shape`] is driven to completion under a captured
+    //! trace, polled by hand more than once, and [`super::CALLS`] is read
+    //! back in this same process three times — the only place its
+    //! increment can be observed; and a real-trace check of
+    //! `distinct_inputs` over [`traced`], a second `#[implements]`-cited fn
+    //! this module adds.
+
+    use super::*;
+    use std::task::{Context, Poll};
+
+    /// A no-op waker: nothing here drives an executor's own wake queue, since
+    /// the test below polls the future by hand. Lives here, not at the
+    /// crate root: nothing outside this test module ever calls it, and the
+    /// crate root's own `lib` build denies dead code.
+    fn noop_waker() -> std::task::Waker {
+        use std::task::{RawWaker, RawWakerVTable, Waker};
+
+        /// The vtable's clone, wake, wake-by-ref and drop functions: all no-ops.
+        fn no_op(_: *const ()) {}
+        /// The vtable's clone function: hands back the same no-op raw waker.
+        fn clone(_: *const ()) -> RawWaker {
+            RawWaker::new(std::ptr::null(), &VTABLE)
+        }
+        /// The waker's own vtable, built from the two functions above.
+        static VTABLE: RawWakerVTable = RawWakerVTable::new(clone, no_op, no_op, no_op);
+        unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) }
+    }
+
+    /// Drives [`async_shape`](super::async_shape) to completion under a
+    /// captured trace, polling it by hand more than once, and reads
+    /// [`CALLS`](super::CALLS) back three times: before any poll, after the
+    /// first poll (which returns `Pending`, since the body yields before it
+    /// completes), and after completion — pinning the recording call to the
+    /// first poll itself, not merely to some point before completion.
+    #[test]
+    fn async_shape_records_its_parameter_once() {
+        let waker = noop_waker();
+        let mut cx = Context::from_waker(&waker);
+
+        let (trace, done) = lid_rs::validate::captured(|| {
+            let mut fut = std::pin::pin!(async_shape(Counted(7)));
+            let before_any_poll = CALLS.load(Ordering::SeqCst);
+            let _ = fut.as_mut().poll(&mut cx);
+            let after_first_poll = CALLS.load(Ordering::SeqCst);
+            let value = loop {
+                if let Poll::Ready(value) = fut.as_mut().poll(&mut cx) {
+                    break value;
+                }
+            };
+            let after_completion = CALLS.load(Ordering::SeqCst);
+            (value, before_any_poll, after_first_poll, after_completion)
+        });
+        let (value, before_any_poll, after_first_poll, after_completion) =
+            done.expect("async_shape must not panic");
+
+        assert_eq!(value, 7);
+        assert_eq!(trace.spans.len(), 1, "expected exactly one span, found {:?}", trace.spans);
+        assert_eq!(before_any_poll, 0, "CALLS read before any poll");
+        assert_eq!(after_first_poll, 1, "CALLS read after the first poll");
+        assert_eq!(after_completion, 1, "CALLS read after completion");
+    }
+
+    /// A real, `#[implements]`-cited fn with one concrete, `Traceable`
+    /// parameter and one `#[trace(skip)]`-typed parameter, called under a
+    /// real captured trace by the test below.
+    #[lid_rs::implements(super::spec::FixtureClaim)]
+    fn traced(value: u32, hidden: Hidden) -> u32 {
+        value + hidden.0
+    }
+
+    /// The end-to-end check (real values, real trace): with two differing
+    /// values, `distinct_inputs` must accept the trace; with two repeated
+    /// values, it must not; and the recorded set must be exactly the
+    /// concrete parameter's own field, never the `#[trace(skip)]`-typed
+    /// one's. All three conditions are checked independently — a single
+    /// failing `assert!` would stop before the others ran — and reported
+    /// together.
+    #[test]
+    fn traced_parameters_drive_distinct_inputs() {
+        let fixture_spec = lid_rs::SPECS
+            .iter()
+            .find(|s| s.name == <super::spec::FixtureClaim as lid_rs::Spec>::NAME)
+            .expect("the fixture's own claim is registered");
+
+        let (differing, done) = lid_rs::validate::captured(|| {
+            traced(1, Hidden(9));
+            traced(2, Hidden(9));
+        });
+        done.expect("traced must not panic");
+
+        let (repeated, done) = lid_rs::validate::captured(|| {
+            traced(1, Hidden(9));
+            traced(1, Hidden(9));
+        });
+        done.expect("traced must not panic");
+
+        let mut failures = Vec::new();
+        if !lid_rs::validate::distinct_inputs(&differing, fixture_spec) {
+            failures.push(format!(
+                "two differing recorded values must satisfy distinct_inputs: {:?}",
+                differing.spans
+            ));
+        }
+        if lid_rs::validate::distinct_inputs(&repeated, fixture_spec) {
+            failures.push(format!(
+                "two repeated recorded values must not satisfy distinct_inputs: {:?}",
+                repeated.spans
+            ));
+        }
+        let expected = vec![("lid.param.value".to_string(), "1".to_string())];
+        if differing.spans[0].fields != expected {
+            failures.push(format!(
+                "the covered parameter's field must be recorded and the `#[trace(skip)]`-typed \
+                 one must stay absent: expected {expected:?}, found {:?}",
+                differing.spans[0].fields
+            ));
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+}
+"#;
+
+    /// Writes the parameter-bound clippy fixture package: its own
+    /// `[workspace]` table, a path dependency on this checkout's `lid-rs`,
+    /// the real root manifest's own `[lints]` table with `warnings = "deny"`
+    /// spliced in — the same manifest shape [`write_mark_fixture`] builds —
+    /// and [`PARAM_BOUND_FIXTURE_LIB`] as `src/lib.rs`.
+    fn write_param_bound_fixture(dir: &Path) {
+        let lid_rs = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let lints = workspace_lints_table().replacen("[lints.rust]\n", "[lints.rust]\nwarnings = \"deny\"\n", 1);
+        let manifest = format!(
+            "[workspace]\n\n[package]\nname = \"lid-rs-param-bound-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
+             [dependencies]\nlid-rs = {{ path = \"{}\" }}\n\n{}\n",
+            lid_rs.display(),
+            lints
+        );
+        std::fs::write(dir.join("Cargo.toml"), manifest).expect("fixture manifest writes");
+        std::fs::write(dir.join("src/lib.rs"), PARAM_BOUND_FIXTURE_LIB).expect("fixture lib.rs writes");
+    }
+
+    /// The widened clippy scratch-crate validator (PO ruling 2026-09-27
+    /// (mark vocabulary Phase 5 vacuity review) W1's own shape), and the home
+    /// of the end-to-end validator (Phase 1 correction 0b9fbda): every
+    /// `pass/` shape must compile clean under the workspace's own lint
+    /// table; `cargo test` inside the fixture then runs the fixture's own two
+    /// tests — the async shape's own recording call read back at exactly
+    /// one, and a real, `#[implements]`-cited fn's recorded parameters
+    /// driving `distinct_inputs` — both genuinely red today, since nothing
+    /// calls `record_param` yet: the counter stays zero and no span carries
+    /// `lid.param.*` (`lid-rs-macros/src/lld.md`, "Red at Phase 5, per
+    /// claim").
+    #[test]
+    #[validates(
+        crate::lid_rs_macros::spec::ARecordableParametersFieldIsCarriedOnTheSpan,
+        crate::lid_rs_macros::spec::ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded,
+        crate::lid_rs_macros::spec::ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded,
+        crate::lid_rs_macros::spec::AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll,
+        crate::validate::spec::TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters,
+        crate::validate::spec::TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters,
+    )]
+    fn an_async_implements_span_records_its_parameters_once_not_once_per_poll() {
+        let dir = param_bound_fixture_dir();
+        write_param_bound_fixture(&dir);
+
+        let build = cargo_in_fixture(&dir, &["build"], &[]);
+        assert!(build.ok, "param-bound fixture failed to build:\n{}", build.output);
+
+        let clippy = cargo_in_fixture(&dir, &["clippy"], &[]);
+        assert!(
+            clippy.ok,
+            "param-bound fixture's own generated code is not clean under the workspace's own \
+             lint table plus `warnings = \"deny\"`:\n{}",
+            clippy.output
+        );
+
+        let test = cargo_in_fixture(&dir, &["test"], &[]);
+        assert!(
+            test.ok,
+            "the fixture's own tests failed — either the async shape's own recording call did \
+             not run exactly once, before its future completes, not once per poll, or the traced \
+             fn's own recorded parameters did not drive distinct_inputs correctly:\n{}",
+            test.output
+        );
+    }
+
 }

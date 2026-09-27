@@ -90,7 +90,16 @@ pub use ::lid_rs_macros::{flow, leaf};
 [`crate::lid_rs_macros::spec::AMarkOnANonIdentifierParameterFailsToCompile`], \
 [`crate::lid_rs_macros::spec::AnArgumentPositionImplTraitParameterSkipsTheStaleProbe`], \
 [`crate::lid_rs_macros::spec::AMarkOnAValidatesCitationFailsToCompile`], \
-[`crate::lid_rs_macros::spec::AMarkOnAReceiverFailsToCompile`]."]
+[`crate::lid_rs_macros::spec::AMarkOnAReceiverFailsToCompile`], \
+[`crate::lid_rs_macros::spec::ARecordableParametersFieldIsCarriedOnTheSpan`], \
+[`crate::lid_rs_macros::spec::AReceiverIsNeverRecorded`], \
+[`crate::lid_rs_macros::spec::AMarkedParameterCarriesNoParamField`], \
+[`crate::lid_rs_macros::spec::AClosureOrFnValueParameterCarriesNoParamField`], \
+[`crate::lid_rs_macros::spec::ANonIdentifierPatternCoveredParameterFailsToCompile`], \
+[`crate::lid_rs_macros::spec::ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded`], \
+[`crate::lid_rs_macros::spec::ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded`], \
+[`crate::lid_rs_macros::spec::ACoveredParameterThatIsNotTraceableFailsToCompile`], \
+[`crate::lid_rs_macros::spec::AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll`]."]
 const _: () = {
     /// One hand edge per (claim, macro item) pair.
     macro_rules! macro_edge {
@@ -155,6 +164,31 @@ const _: () = {
     macro_edge!(crate::lid_rs_macros::spec::AnArgumentPositionImplTraitParameterSkipsTheStaleProbe, "lid_rs_macros::expand");
     macro_edge!(crate::lid_rs_macros::spec::AMarkOnAValidatesCitationFailsToCompile, "lid_rs_macros::expand");
     macro_edge!(crate::lid_rs_macros::spec::AMarkOnAReceiverFailsToCompile, "lid_rs_macros::expand");
+    // The parameter bound: kept by `recordable_params`,
+    // `recordable_param`, `recordable_param_identifier`,
+    // `refuse_non_identifier_covered_param`, `is_closure_or_fn_value`,
+    // `transparent_wrapper`, `fn_family_bounds`, `is_closure_or_fn_value_path`,
+    // `bound_is_fn_family`, `param_field_decl`, `param_record_span`,
+    // `param_record_call` and `param_record_tokens` in `lid_rs_macros::expand`,
+    // the module these edges name — the same hand-edge granularity as the
+    // rows above (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the
+    // parameter bound)").
+    macro_edge!(crate::lid_rs_macros::spec::ARecordableParametersFieldIsCarriedOnTheSpan, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AReceiverIsNeverRecorded, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AMarkedParameterCarriesNoParamField, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AClosureOrFnValueParameterCarriesNoParamField, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::ANonIdentifierPatternCoveredParameterFailsToCompile, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::ACoveredParameterThatIsNotTraceableFailsToCompile, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll, "lid_rs_macros::expand");
+    // The parameter bound's own two `record_param` claims: kept by
+    // `record_param` in this crate's own `__private` module, not by
+    // `lid_rs_macros::expand` like every edge above — hand-edged for a
+    // different reason than theirs (self-recursion through its own
+    // `Traceable`-bounded parameter, not the proc-macro boundary)
+    // (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+    // bound)").
+    macro_edge!(crate::lid_rs_macros::spec::ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded, "lid_rs::__private::record_param");
+    macro_edge!(crate::lid_rs_macros::spec::ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded, "lid_rs::__private::record_param");
 };
 
 // The same exception, for the controlled-language slice: the language is
@@ -434,5 +468,37 @@ pub mod __private {
     /// behind `if false`.
     pub fn never<T>() -> T {
         panic!("lid-rs: unreachable fake return edge")
+    }
+
+    /// Every covered parameter's own recording call reaches this: writes
+    /// what `Traceable::record` renders for `value` into `span`'s `field`
+    /// when `T::RECORDED` is `true` — the genuine new content behind
+    /// `ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded` — and leaves
+    /// the field exactly as reserved, `Empty`, otherwise — the genuine new
+    /// content behind `ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded`
+    /// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+    /// bound)").
+    ///
+    /// Carries no `#[implements]` citation of its own, despite being a real,
+    /// linkable fn: `value: &T` is itself a covered parameter once this fn is
+    /// cited (`T: Traceable` already holds by this fn's own signature), and
+    /// `&T: Traceable` holds for any `T: Traceable`, so a live citation would
+    /// recurse into itself without bound. Hand-edged instead, the same
+    /// mechanism `lid-rs-macros`'s own private functions use, for a different
+    /// reason (self-recursion here, the proc-macro boundary there). Calls
+    /// `Traceable::record` directly, never `vocab::recorded`/`vocab::render`,
+    /// for the same reason: neither would recurse, but routing through
+    /// either lives in `vocab/mod.rs`, another slice's file (same document,
+    /// Decisions).
+    pub fn record_param<T: crate::vocab::Traceable + ?Sized>(span: &tracing::Span, field: &str, value: &T) {
+        if T::RECORDED {
+            struct AsRecorded<'a, T: ?Sized>(&'a T);
+            impl<T: crate::vocab::Traceable + ?Sized> core::fmt::Display for AsRecorded<'_, T> {
+                fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                    self.0.record(f)
+                }
+            }
+            span.record(field, tracing::field::display(AsRecorded(value)));
+        }
     }
 }

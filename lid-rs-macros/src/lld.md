@@ -4052,3 +4052,1093 @@ future change is where a mention of the mark's exemption belongs, not here.
 
 The remaining hunks are line-neutral: 1 line in, 1 line out for the HLD row;
 5 lines in, 5 lines out for README §12; README §6.5 carries no hunk.
+
+## Amendment 2026-09-27 (the parameter bound)
+
+### Context
+
+This is the bound itself: for each parameter of an `#[implements]`-cited fn
+that is not a receiver, not marked `#[lid(untraced)]`, and not a closure or
+fn-value type, the span records `lid.param.<name>`, written by
+`Traceable::record`. The mark vocabulary's own Deferred list named this as
+"a later, separate change" and reserved the never-rising, counted mark as its
+exemption; this document is that later change, over parameters only — an
+error type at a traced boundary is not addressed here (see "Deferred",
+below).
+
+This seat is `lid-rs-macros`'s crate root (own table) plus its companion,
+`lid-rs/src/lid_rs_macros/` (`spec.rs` the claims, `mod.rs` the harness), plus
+`lid-rs/src/lib.rs` (the hand edges). Unlike the mark vocabulary, most of this
+design's own observable behaviour lives in a real, linkable fn at the
+companion crate's own root — `record_param`, in `lid-rs/src/lib.rs`'s
+`__private` module — not purely inside `lid-rs-macros`'s private `expand.rs`.
+That fn cannot itself carry a live `#[implements]` citation without
+recursing into itself (see "Decisions", below), so it is still hand-edged,
+but for a different reason than the proc-macro boundary the existing hand
+edges cite.
+
+Two changes are already on main, ahead of this document's own phases:
+
+- a workspace-wide cascade giving every workspace type that appears as an
+  unbound `#[implements]` parameter type a bare `#[derive(Traceable)]`, with
+  `#[lid(untraced)]` where a derive cannot go (a foreign type, a type or
+  const generic parameter, and the one non-closure `impl Iterator` parameter
+  this design's own closure exemption does not cover) — 86 marks ("Facts",
+  below; "A precondition, met", below);
+  the phase-2 clippy fixture's own unused-variable fixture gains an unrelated
+  unused local in the same commit, so its warning source survives this bound
+  landing later (this is that fixture's own concern, not this document's);
+- the `validate` change that rewires `distinct_inputs` and `render` to read
+  `lid.param.<name>` in place of `lid.noun.<n>`
+  (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (recorded
+  parameters)"). It is green alone: no span carries the field yet, so
+  `distinct_inputs` stays exactly as unsatisfiable by a real trace as it is
+  today.
+
+That document's own landing-obligations paragraph names three sentences only
+this document's own Phase 1 can honestly close — README §12's "nothing calls
+`record`" clause, HLD row 20's first "Not delivered" item, and its own
+Deferred item 7. A separate, already-landed change (the runtime-step
+landing) has already rewritten README §12's own check-25 clause into its own
+sentence, wired into `phase-check 7`'s own floor as `Step::Runtime`; that
+split is not this document's own concern and is left exactly as that change
+put it. "Landing obligations", below, drafts all three closing sentences
+against this document's own base, re-quoted against the tree these phases
+run on.
+
+**A precondition, met.** The mark vocabulary's own Deferred item 5 required
+a never-rising ratchet over per-slice mark counts to land before owner
+decision Q13 A's own bound could. That ratchet is built —
+`Step::MarkCounts`, immediately after `Step::FreeMarks` in the Phase 7 floor
+(`cargo-lid-rs/src/phase/lld.md`, "Amendment 2026-09-27 (mark counts)") —
+and sits on main ahead of this document's own phases, the same tree the
+cascade above already seeds with the first 86 real marks (measured directly
+against this tree, "Facts", below): the count `Step::MarkCounts` now guards
+against a rise, not a rise it lets through unenforced.
+
+### Facts
+
+| Fact | Measured | Method |
+|---|---|---|
+| The unsatisfied-bound diagnostic's location | A plain `quote!`-built call (the reference spike's own form) reports `E0277` on the `#[implements]` attribute line, for both a named non-Traceable type and a non-Traceable `impl Trait` parameter. A call built with `quote_spanned!`, spanned on the parameter's own declared type where it can be named, reports on the parameter's own declaration line instead — for a named type, split across the identifier (`unsatisfied trait bound`) and the type (`required by a bound introduced by this call`), both still on that one line; for an `impl Trait` parameter (whose type cannot be named), spanned on the identifier alone instead gives one tight span under the identifier alone; spanning `impl Trait`'s own type tokens instead (measured as a third variant) gives the same wider, split-underline shape the named-type case has, no clearer than the identifier alone | a standalone two-crate scratch workspace (`proc-macro2`/`quote`/`syn`, pinned to this workspace's own versions), one attribute macro per variant, over a `NotTraceable` named-type fixture and an `impl std::fmt::Debug` fixture; `cargo build --offline`, output read directly; built and torn down for this measurement, nothing committed |
+| The cascade's own seeded marks | 86: `cargo-lid-rs` 61 (its own `trace.md`'s roll-up line, matching the sum of its own thirteen per-slice lines), `lid-rs-shape` 25 | read directly off both crates' own committed `trace.md` on current main, the generator's own authoritative count, not a source-level `grep` |
+| Check 12's scope | The reference spike's own emission commit diffs to 32 mutants across 19 functions. Four of those (`render`, `recorded`, two each) sit in `lid-rs/src/vocab/mod.rs`, a file this document's own design never writes (it calls `Traceable::record` directly, "Design", below); two more (`recorded_params_for`) belong to a dispatch fn this document's own design deletes, its one decision folded into `observed`'s own two `Implements` arms. This document's own scope is the remaining 26, across 16 functions the spike and this document share, plus this document's own split of the spike's combined `require_identifier_pattern` into `recordable_param_identifier` and `refuse_non_identifier_covered_param` (predicted, not spike-measured, for that split alone) — 28 mutants across 18 functions ("Check 12", below) | `cargo mutants -d <the reference spike's own worktree> -p lid-rs-macros -p lid-rs --list --json --in-diff <a fresh diff of that commit against its own base, covering expand.rs, lib.rs and vocab/mod.rs>`, counted by function name from the JSON, re-run directly against the current tree rather than carried forward |
+| Real existing sites exercising the closure/fn-value exemption's `impl`/`dyn Fn` branch | `cargo-lid-rs/src/mutants.rs::run_groups_with` (`run: impl FnMut(usize, &TestPlan, &[String]) -> Result<GroupOutcome, String>`), `cargo-lid-rs/src/phase/mod.rs::execute_with` (`run: impl FnMut(&Step) -> Result<(), String>`), and `lid-rs/src/validate/mod.rs::captured` (`body: impl FnOnce() -> T`) — all three `#[implements]`-cited today; a fourth, private `recorded` in the same file, takes `body: impl FnOnce()` but carries no citation | a workspace-wide search for `impl Fn` and for `dyn Fn` parameter types, each hit read against its own fn's attributes |
+| Real existing sites exercising the reference-wrapped `dyn Fn` branch | Six `#[implements]`-cited fns in `cargo-lid-rs/src/headless_canopy_agent/turn.rs` take `executor: &mut dyn FnMut(&Project, &Session, &str, &Value) -> ToolResult` and/or `narrator: &mut dyn FnMut(&str)` directly, the `Executor`/`Narrator` aliases the earlier draft named already written out by the cascade: `drive` (line 358), `acted` (457), `answered` (500), `completed` (519), `responded` (567), `asked_for_tools` (581) | a search for `executor: &mut dyn FnMut` and for `narrator: &mut dyn FnMut` over `turn.rs`, each hit read against its own fn's attributes |
+| No real site exercises the bare-generic-parameter branch (`fn foo<F: Fn(..)>(x: F)`, no `impl`/`dyn` keyword at the parameter itself) or the recursive container-of-closure branch (`Vec<Box<dyn Fn()>>`-shaped) | Zero hits, both patterns (one blanket-impl generic bound, `impl<F: FnMut(&Invocation) -> Result<ToolOutput, String>> Runner for F`, is a trait impl's own type parameter, not an `#[implements]`-cited fn's parameter, and does not count) | three searches: a bare generic parameter bounded by `Fn`, `FnMut` or `FnOnce` written as a type-parameter bound, the same written as a `where`-clause bound, and a `Vec<Box<dyn Fn(..)>>`-shaped parameter; workspace-wide, excluding `target/` |
+| A covered argument-position `impl Trait` parameter meets the bound only when its own written bound names `Traceable` | `value: impl core::fmt::Debug` alone fails: "error\[E0277\]: the trait bound `impl core::fmt::Debug: Traceable` is not satisfied", reported at the definition, the call site never appearing in it; `value: impl core::fmt::Debug + lid_rs::Traceable` compiles, and called with `42_u32` the recorded field equals `"42"` | a scratch trybuild fixture against the reference spike, called with `42_u32`; built and torn down for this measurement, nothing committed |
+| Ratchets, on the reference spike's own final tree | `cargo lid-rs shape`: 441 lines, no diff to any committed `shape.md`. `cargo lid-rs conform`: 236 lines, no diff to any committed `conformance.md`. Neither rises (both tools' own output is byte-identical to what is already committed) | `cargo run -q -p cargo-lid-rs -- shape`, piped to a line count, and the same for `-- conform`; `git status --short` immediately after each, both empty, in a private `TMPDIR` |
+| The nine claims below compile as plain `#[derive(Spec)]` structs, and `conform` does not rise | Exit 0 on `cargo check`; the `lid-rs-macros` slice's own conformance count is 0 findings both before and after, and none of the nine claims, including the two whose actor is a real fn (`record_param`) rather than the macro, produces a finding line of its own | the nine claims and their hand edges (exact text below) added to the companion's own `spec.rs`/`lib.rs` on the reference spike's own worktree, `cargo run -q -p cargo-lid-rs -- conform` before and after, each run's output searched for every claim's own name; reverted before this document was committed, leaving no trace in the tree |
+| The two mutants this document's own predicted check-12 table left open (`is_closure_or_fn_value_path`'s bare-generic-bound arm) | Caught, alongside the other two the same scoped run examines: 4 mutants total (2 whole-function replace-with-`true`/`false`, a short-circuit-`and` swapped for logical-or, and `==` swapped for `!=`, on the bare-generic-bound arm), all 4 caught | nine temporary `#[cfg(test)]` unit tests added to the reference spike's own `expand.rs`, each parsing a fixture type or signature with `syn::parse_str` and asserting `is_closure_or_fn_value_path`'s own answer directly — one pair per branch (a `Fn`-bound and a non-`Fn`-bound bare generic, a second generic added to one case to catch the short-circuit swap, `Box<dyn Fn()>`/`Box<i32>`, `Option<&dyn Fn(u8)>`, `Vec<Box<dyn Fn()>>`/`Vec<Box<i32>>`); `cargo mutants -F is_closure_or_fn_value_path --baseline run` in a private `TMPDIR`; reverted before this document was committed |
+| The dead-code set a Phase 3 landing of every new fn but `cite_fn`/`observed`/`span_around`/`async_span_around` raises | 13 private functions, each its own `clippy::dead_code` error under `-D warnings`; `record_param` (`pub`) raises none | every fn in "Design", below, minus the four left untouched, applied over the tree immediately before the cascade above (a disposable detached worktree at that commit), `cargo clippy -p lid-rs-macros -p lid-rs --all-targets -- -D warnings`, the error list read directly; the worktree removed after |
+| A second finding from that same run | `param_record_span`'s own match, `syn::Type::ImplTrait(_) => .., other => ..`, fails to compile under this workspace's own `wildcard_enum_match_arm = "deny"` (`Cargo.toml`, `[workspace.lints.clippy]`): a `match` with a wildcard arm over an explicitly-named variant of a non-exhaustive enum is denied regardless of whether every new fn is wired. Fixed here (below) by testing `matches!(ty, syn::Type::ImplTrait(_))` and branching on the boolean instead, the same idiom `is_closure_or_fn_value`'s own body already uses and this lint already tolerates | same run, the one non-`dead_code`, non-`missing_docs` error in it |
+| No cascade | Zero hits | `git grep -n "records this parameter by name"` over the tree — this document's own new diagnostic text appears nowhere yet |
+| `tracing`'s per-span field limit, and this workspace's largest cited-fn parameter count | Carried forward from the reference spike, not re-measured here: no fixed arity, bounded only by rustc's own `#![recursion_limit]` (default 128); largest real parameter count on any `#[implements]`-cited fn, 6 | `lid-rs-macros/src/lld.md`, this same reference spike's own report, quoted rather than re-run (no new fact to add) |
+| Trace-size growth | Carried forward, not re-measured: `target/lid/traces` grew roughly 11.8% under the reference spike's own emission, `runtime.md` unchanged (same five unreached flow nodes, all in `lid_rs::validate`) | same reference spike |
+| `observed`'s own shape, computing the covered set inline in each `Implements` arm (this document's own first draft, and what Phase 7 wired) | Wrong: `lid-rs-macros`'s own shape-findings count rises from 0 at `HEAD` to 1, `observed` itself read as a leaf routing among 3 kinds under F2 — a `let` plus the wrapped call makes one arm two statements, which the shape pass reads correctly as a second decision, not a false positive. Moving the covered-set read into `span_around` and `async_span_around` themselves (each now taking the whole signature and answering `syn::Result<Block>`), with `capture_around` also answering `syn::Result<Block>` so no arm needs an `Ok(..)` wrapper either, measures 0 findings again, matching `HEAD` | a disposable detached worktree on `lld/lid-rs-macros--parameter-bound`, the Phase 7 seat's own uncommitted edits to `expand.rs` applied, each shape tried in turn; `cargo lid-rs shape`, read from `lid-rs-macros/docs/intent/shape.md`'s own slice table, in a private `TMPDIR`; the worktree removed after |
+| Wrapping `capture_around`'s own unchanged call instead (`Ok(capture_around(paths, &f.block))`, `capture_around` left answering plain `Block`) | Also wrong, one rule later: `lid-rs-macros`'s own count still rises to 1, this time under F3 — the arm's own call (`Ok(..)`) is admitted, but its one argument is itself a call, a form F3 denies | same worktree, the same two fns edited back and forth, each shape re-measured with `cargo lid-rs shape` |
+| The corrected shape's own gate subset | Clean: `cargo clippy -p lid-rs-macros -p lid-rs --all-targets -- -D warnings` exits 0; `cargo test -p lid-rs --lib -- lid_rs_macros::` passes every trybuild and scratch-crate case, the `param_bound` fixtures included | same worktree, same private `TMPDIR`, both commands run directly against the corrected shape |
+| This document's own Check 12 scope, on the corrected shape | The wiring diff's own mutants: 6, not 5 — `cite_fn`, `observed`, `span_around`, `async_span_around` and `refuse_non_identifier_covered_param` unchanged from the row already predicted; `capture_around` newly in scope, its own signature and body both changing under this correction; `param_record_tokens` never in scope at all — its own body is untouched by the wiring diff at either shape, so it carries no mutant of its own here, and the row that named it was one function too many | same worktree, `cargo mutants -p lid-rs-macros -p lid-rs --list --json --in-diff` against a diff of the wiring change over the branch's own last Phase 1 commit, run once per shape, mutants counted by function name from the JSON; the worktree removed after |
+
+### Design
+
+The bound is the recording call itself (owner decision Q13 A, over
+parameters): there is no separate assertion. Five ideas, each a decision
+with its own claim below:
+
+1. A covered parameter's field is reserved `Empty` on the span the moment it
+   opens, the same way `lid.outcome` already is.
+2. A receiver, a marked parameter, or a closure/fn-value-typed parameter is
+   never covered — no field, no call.
+3. A covered parameter whose pattern is not a plain identifier is refused at
+   compile time, checked after mark-stripping and after the closure
+   exemption, so a marked or exempt parameter's own pattern stays whatever
+   grammar already governs it, not this bound's.
+4. The recording call itself is bounded on `Traceable`; a covered
+   parameter's type that does not carry it fails to compile there, spanned
+   on the parameter's own declared type where it can be named, or on the
+   parameter's own identifier for an argument-position `impl Trait`
+   parameter whose type cannot be named at all (measured, "Facts", above).
+5. The call honours `RECORDED`: `false` leaves the field exactly as
+   reserved, `Empty`.
+
+```rust,ignore
+// ---- The parameter bound (owner decision Q13 A, over parameters) --------
+
+/// Every parameter of `sig` the parameter bound covers: not a receiver, not
+/// marked `#[lid(untraced)]` (read here, before `mark_statements` strips
+/// it — a marked parameter's own pattern stays that grammar's concern, not
+/// this one's), and not a closure or fn-value type (`is_closure_or_fn_value`,
+/// unchanged from the reference spike). A covered parameter whose pattern is
+/// not a plain identifier is refused (`recordable_param_identifier`): the
+/// field name this bound records it under needs one. Called only from
+/// `observed`'s own `Implements` arms — `#[validates]` records no parameter,
+/// and that is `capture_around`'s own arm never calling this at all, not a
+/// dispatch decision this fn or any other makes.
+fn recordable_params(sig: &syn::Signature) -> syn::Result<Vec<(Ident, syn::Type)>> {
+    sig.inputs
+        .iter()
+        .filter_map(|arg| match arg {
+            syn::FnArg::Receiver(_) => None,
+            syn::FnArg::Typed(pat_type) => recordable_param(pat_type, &sig.generics),
+        })
+        .collect::<syn::Result<Vec<_>>>()
+}
+
+/// One typed parameter, when the bound covers it: `None` for an
+/// already-marked parameter or a closure/fn-value type, `Some(Err(_))` for a
+/// covered parameter whose pattern is not a plain identifier.
+fn recordable_param(pat_type: &syn::PatType, generics: &syn::Generics) -> Option<syn::Result<(Ident, syn::Type)>> {
+    if lid_mark(&pat_type.attrs).is_some() {
+        return None;
+    }
+    if is_closure_or_fn_value(&pat_type.ty, generics) {
+        return None;
+    }
+    Some(recordable_param_identifier(&pat_type.pat).map(|ident| (ident, (*pat_type.ty).clone())))
+}
+
+/// The identifier a covered parameter's pattern names, or the refusal when
+/// it is not a plain identifier pattern with no sub-pattern — `mut`/`ref`
+/// allowed, the same shape the mark grammar already allows of a marked
+/// parameter (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark
+/// vocabulary)"). Complete at Phase 3: the decision needs nothing this
+/// document has not already built; only its refusal is genuinely new.
+fn recordable_param_identifier(pat: &syn::Pat) -> syn::Result<Ident> {
+    if let syn::Pat::Ident(ident) = pat
+        && ident.subpat.is_none()
+    {
+        return Ok(ident.ident.clone());
+    }
+    Err(refuse_non_identifier_covered_param(pat))
+}
+
+/// The error a covered parameter's own pattern reports when it is not a
+/// plain identifier: the genuine new content behind
+/// `ANonIdentifierPatternCoveredParameterFailsToCompile`. A separate fn from
+/// the mark grammar's own `refuse_non_identifier_pattern`, not a shared one:
+/// the two grammars' own wording differs (this one names the rewrite the
+/// bound wants; the mark's names the mark it strips), and sharing one
+/// constructor would let an edit to either message silently change the
+/// other's.
+fn refuse_non_identifier_covered_param(pat: &syn::Pat) -> syn::Error {
+    syn::Error::new_spanned(
+        pat,
+        "lid-rs: `#[implements]` records this parameter by name; bind a name here and destructure in the body",
+    )
+}
+
+/// Whether `ty` is a closure or fn-value type, exempt from the parameter
+/// bound: an argument-position `impl Fn*`, a `dyn Fn*` trait object (bare or
+/// behind `Box`/`Rc`/`Arc`/a reference), a fn-pointer type, or a bare generic
+/// type parameter of the enclosing fn whose own declared bound names a `Fn`
+/// family trait. Non-`Fn` argument-position `impl Trait` is not exempt: the
+/// parameter's value is in hand even though its type cannot be named, so the
+/// recording call still reports a comprehensible `E0277` naming it.
+/// Syntactic and shallow, like every other pass in this workspace (README
+/// §12) — it cannot see through a type alias.
+fn is_closure_or_fn_value(ty: &syn::Type, generics: &syn::Generics) -> bool {
+    if let Some(inner) = transparent_wrapper(ty) {
+        return is_closure_or_fn_value(inner, generics);
+    }
+    if matches!(ty, syn::Type::BareFn(_)) {
+        return true;
+    }
+    if let Some(bounds) = fn_family_bounds(ty) {
+        return bounds.iter().any(bound_is_fn_family);
+    }
+    is_closure_or_fn_value_path(ty, generics)
+}
+
+/// The inner type a reference, a parenthesized type, or a token group
+/// transparently wraps.
+fn transparent_wrapper(ty: &syn::Type) -> Option<&syn::Type> {
+    if let syn::Type::Reference(r) = ty {
+        return Some(&r.elem);
+    }
+    if let syn::Type::Paren(p) = ty {
+        return Some(&p.elem);
+    }
+    if let syn::Type::Group(g) = ty {
+        return Some(&g.elem);
+    }
+    None
+}
+
+/// The bounds an argument-position `impl Trait` or a `dyn`-trait-object type
+/// carries.
+fn fn_family_bounds(ty: &syn::Type) -> Option<&syn::punctuated::Punctuated<syn::TypeParamBound, syn::Token![+]>> {
+    if let syn::Type::ImplTrait(it) = ty {
+        return Some(&it.bounds);
+    }
+    if let syn::Type::TraitObject(to) = ty {
+        return Some(&to.bounds);
+    }
+    None
+}
+
+/// `is_closure_or_fn_value`'s `syn::Type::Path` case: an angle-bracketed
+/// generic argument that is itself a closure or fn-value (recursively) makes
+/// the whole path exempt; a bare path with none names a bare generic type
+/// parameter of the enclosing fn, exempt when its own bound names a `Fn`
+/// family trait.
+fn is_closure_or_fn_value_path(ty: &syn::Type, generics: &syn::Generics) -> bool {
+    let syn::Type::Path(p) = ty else { return false };
+    let Some(seg) = p.path.segments.last() else { return false };
+    if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+        return args
+            .args
+            .iter()
+            .any(|arg| matches!(arg, syn::GenericArgument::Type(inner) if is_closure_or_fn_value(inner, generics)));
+    }
+    generics.params.iter().any(|param| {
+        let syn::GenericParam::Type(tp) = param else { return false };
+        tp.ident == seg.ident && tp.bounds.iter().any(bound_is_fn_family)
+    })
+}
+
+/// Whether `bound` names `Fn`, `FnMut`, or `FnOnce`.
+fn bound_is_fn_family(bound: &syn::TypeParamBound) -> bool {
+    let syn::TypeParamBound::Trait(t) = bound else { return false };
+    t.path.segments.last().is_some_and(|seg| matches!(seg.ident.to_string().as_str(), "Fn" | "FnMut" | "FnOnce"))
+}
+
+/// One recordable parameter's span field declaration: `lid.param.<name> =
+/// field::Empty,`, reserved at span creation the same way `lid.outcome` is.
+fn param_field_decl((ident, _ty): &(Ident, syn::Type)) -> TokenStream {
+    quote! { lid.param.#ident = ::lid_rs::__private::tracing::field::Empty, }
+}
+
+/// The span `param_record_call`'s own call is attributed to: the parameter's
+/// own declared type, where it can be named, or its identifier, for an
+/// argument-position `impl Trait` parameter whose type cannot be named at
+/// all (measured, "Facts", above). Tested with `matches!`, not a `match`
+/// naming one variant and a wildcard for the rest: `syn::Type` is
+/// non-exhaustive, and this workspace denies `wildcard_enum_match_arm`
+/// (`Cargo.toml`, `[workspace.lints.clippy]`) — measured, "Facts", above,
+/// the same idiom `is_closure_or_fn_value`'s own `matches!(ty,
+/// syn::Type::BareFn(_))` already uses. `ty.span()` needs
+/// `syn::spanned::Spanned` in scope, imported locally in this fn's own body
+/// rather than at the file's top: no other fn in this file spans a
+/// `syn::Type` directly.
+fn param_record_span(ident: &Ident, ty: &syn::Type) -> proc_macro2::Span {
+    use syn::spanned::Spanned;
+    if matches!(ty, syn::Type::ImplTrait(_)) {
+        ident.span()
+    } else {
+        ty.span()
+    }
+}
+
+/// One recordable parameter's recording call, run once right after the span
+/// opens: `::lid_rs::__private::record_param(&__lid_span, "lid.param.<name>",
+/// &<name>)`, spanned by `param_record_span` so an unsatisfied `Traceable`
+/// bound is reported at the parameter, not at `#[implements]`'s own
+/// attribute line — the reference spike's own, plainer form did the latter
+/// (measured, "Facts", above).
+fn param_record_call((ident, ty): &(Ident, syn::Type)) -> TokenStream {
+    let field = format!("lid.param.{ident}");
+    let span = param_record_span(ident, ty);
+    quote_spanned! {span=>
+        ::lid_rs::__private::record_param(&__lid_span, #field, &#ident);
+    }
+}
+
+/// The two token groups a slice of recordable parameters contributes to a
+/// span's construction, each already joined into one stream: their
+/// `field::Empty` declarations for `span!`'s own argument list (`span_around`
+/// and `async_span_around` splice this once, with no repetition operator of
+/// their own), and their `record_param` calls to run once the span exists.
+fn param_record_tokens(recorded_params: &[(Ident, syn::Type)]) -> (TokenStream, TokenStream) {
+    let fields = recorded_params.iter().map(param_field_decl).collect();
+    let records = recorded_params.iter().map(param_record_call).collect();
+    (fields, records)
+}
+```
+
+This is Phase 7's own wiring, the last edit that slice lands ("Per-phase
+sequence", below) — every fn above lands complete at Phase 3, uncalled, and
+these four stay exactly as they are today until Phase 7 reaches them.
+
+`span_around` and `async_span_around` each compute the covered set
+themselves, from the whole signature `observed` already hands them, rather
+than `observed` computing it once, inline in its own arms, and passing it
+down. The inline form was tried and measured wrong: it turns one arm into a
+two-statement block — a `let` for the covered set, then the wrapped call —
+which the shape pass reads correctly as a second decision, not a false
+positive (`ABodyWithMoreThanOneDecisionStructureIsALeafUnderF2`; "Facts",
+above). Read before stripping, on the same signature, is already this
+crate's own established idiom (the mark vocabulary's own text, same
+reasoning); each of `span_around` and `async_span_around` performs that read
+itself now, and `capture_around` performs none — a `#[validates]` fn records
+no parameter, so its own arm calls `capture_around` and nothing else.
+`recorded_params_for` is not a fn this document keeps: its own
+`Verb::Validates` arm answered a value `observed`'s own `Validates` arm never
+read, a decision no claim owned and no validator could observe (the
+dispatch/work rule). `cite_fn` still calls `observed` — and assigns its own
+wrapped block — before `mark_statements` runs:
+
+```rust,ignore
+fn cite_fn(mut f: ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<TokenStream> {
+    refuse_async(&f.sig, verb)?;
+    let item_expr = item_path_expr(&f.sig.ident);
+    f.block = Box::new(observed(&f, paths, verb)?);
+    let marks = mark_statements(&mut f, verb, &item_expr)?;
+    for path in paths {
+        let registration = edge_registration(verb, path, &item_expr);
+        f.block.stmts.insert(0, parse_quote!(#registration));
+    }
+    for statement in marks {
+        f.block.stmts.insert(0, parse_quote!(#statement));
+    }
+    f.attrs.extend(doc_attrs(&f.sig.ident, verb, paths));
+    Ok(f.into_token_stream())
+}
+
+fn observed(f: &ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<Block> {
+    match (verb, f.sig.asyncness.is_some()) {
+        (Verb::Implements, true) => async_span_around(&f.sig, paths, &f.block),
+        (Verb::Implements, false) => span_around(&f.sig, paths, &f.block),
+        (Verb::Validates, _) => capture_around(paths, &f.block),
+    }
+}
+
+fn span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    let recorded_params = recordable_params(sig)?;
+    let name = sig.ident.to_string();
+    let (param_fields, param_records) = param_record_tokens(&recorded_params);
+    Ok(parse_quote!({
+        let __lid_span = ::lid_rs::__private::tracing::span!(
+            target: ::lid_rs::validate::TARGET,
+            ::lid_rs::__private::tracing::Level::INFO,
+            #name,
+            lid.claims = paths_joined(),
+            lid.outcome = ::lid_rs::__private::tracing::field::Empty,
+            #param_fields
+        );
+        #param_records
+        let __lid_entered = __lid_span.enter();
+        let __lid_returned = ::lid_rs::validate::Returned::of(&__lid_span);
+        #body
+    }))
+}
+
+fn async_span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    let recorded_params = recordable_params(sig)?;
+    let name = sig.ident.to_string();
+    let fake_return_edge = fake_return_edge(&sig.output);
+    let (param_fields, param_records) = param_record_tokens(&recorded_params);
+    Ok(parse_quote! {{
+        let __lid_span = ::lid_rs::__private::tracing::span!(
+            target: ::lid_rs::validate::TARGET,
+            ::lid_rs::__private::tracing::Level::INFO,
+            #name,
+            lid.claims = paths_joined(),
+            lid.outcome = ::lid_rs::__private::tracing::field::Empty,
+            #param_fields
+        );
+        #param_records
+        let __lid_inner = __lid_span.clone();
+        ::lid_rs::__private::tracing::Instrument::instrument(
+            async move { #fake_return_edge #body },
+            __lid_inner,
+        )
+        .await
+    }})
+}
+
+fn capture_around(paths: &[Path], body: &Block) -> syn::Result<Block> {
+    Ok(parse_quote!({ /* unchanged from today: captures, reports, resumes */ }))
+}
+```
+
+`capture_around` is unchanged from today except its own return type: always
+`Ok`, so `observed`'s `Validates` arm is the call alone, no wrapping needed —
+the same reason neither `Implements` arm needs one either. Wrapping its
+unchanged call instead (`Ok(capture_around(paths, &f.block))`, leaving
+`capture_around` answering plain `Block`) was tried and measured wrong too:
+the arm is still one call (`Ok(..)`), which the shape pass's own F2 admits,
+but that call's one argument is itself a call — a form F3 denies — so the
+same finding returns, one rule later ("Facts", above; "Decisions", below).
+
+`param_records` runs once, before the body is wrapped in `async move { .. }`
+and handed to `Instrument::instrument` — but this whole block is the
+`async fn`'s own body, and nothing in an `async fn`'s body runs before its
+returned future is first polled: rustc's own desugaring turns the block into
+a state machine whose first poll executes every statement up to its own
+first `.await` point, span creation and `param_records` included, then
+suspends there. So an async fn's covered parameters are read and recorded
+once, during that first poll, never once per poll: the same statement
+placement `span_around`'s own sync case already uses, one line earlier than
+the `async move` block that would otherwise move the value away from it.
+
+**The companion's own `record_param`** (`lid-rs/src/lib.rs`'s `__private`
+module) is the leaf every covered parameter's call reaches:
+
+```rust,ignore
+pub fn record_param<T: crate::vocab::Traceable + ?Sized>(span: &tracing::Span, field: &str, value: &T) {
+    if T::RECORDED {
+        struct AsRecorded<'a, T: ?Sized>(&'a T);
+        impl<T: crate::vocab::Traceable + ?Sized> core::fmt::Display for AsRecorded<'_, T> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                self.0.record(f)
+            }
+        }
+        span.record(field, tracing::field::display(AsRecorded(value)));
+    }
+}
+```
+
+It calls `Traceable::record` directly, never `vocab::recorded`/
+`vocab::render`: the reference spike routed its own equivalent call through
+`vocab::recorded`, which is itself `#[implements]`-cited, so its own sole
+parameter fell inside this same bound's scope and the two functions
+recursed without bound (`record_param::<T>` rendering via `recorded::<T>`,
+whose own instrumentation called `record_param::<&T>`, one reference deeper
+every round trip, forever — measured there: `cargo build`/`cargo test --doc`
+overflow the trait solver or, past a raised `#[recursion_limit]`,
+monomorphization itself; `cargo check`/`clippy` stay green either way, since
+neither performs codegen). The spike's own fix extracted a second, uncited
+`vocab::render` fn — but that fn lives in `vocab/mod.rs`, another slice's
+file this document's own phases may not write. Calling `Traceable::record`
+directly instead needs no such fn at all: `record` is `Traceable`'s own
+provided method (`lid-rs/src/vocab/mod.rs`, landed in the vocab slice's own
+"Amendment 2026-09-26 (recording)"), already public, and none of its own
+family impls calls back into `recorded` or `record_param`: the forwarding
+family (`&T`, `&mut T`, `Box<T>`, `Arc<T>`) has its own `record` call
+`(**self).record(f)` directly, one level of indirection at a time, never
+through `recorded`, so this path cannot recurse the way the spike's own did.
+**The gate step that would catch a regression back to the recursive form:**
+`cargo test --doc` (or a plain `cargo build`) — `cargo check` and `clippy`
+perform no codegen and stay green under either form, exactly as the
+reference spike measured.
+
+**`record_param` itself carries no `#[implements]` citation — a rejected
+alternative, not an oversight.** `recorded`/`captured` are real,
+`#[implements]`-cited fns and this document initially modelled
+`record_param` the same way. But `record_param<T: Traceable + ?Sized>`'s own
+third parameter, `value: &T`, is itself a covered parameter under this same
+bound once `record_param` is cited: `T: Traceable` is already true by
+`record_param`'s own signature, so `recordable_param` would include it, and
+`cite_fn` would splice a call
+`record_param(&__lid_span, "lid.param.value", &value)` into `record_param`'s
+own generated body. That call's own third argument has type `&(&T)`, i.e. it
+resolves to `record_param::<&T>` — the
+exact recursion class the paragraph above already measures, here through
+self-citation rather than through `vocab::recorded`, and unbounded for the
+same reason (`&T: Traceable` holds for any `T: Traceable`, so the next
+round's own bound is satisfied too, forever). `record_param` is instead
+hand-edged, the same mechanism `lid-rs-macros`'s own private functions
+already use, for a different reason than theirs (self-recursion here, the
+proc-macro boundary there — "Decisions", below).
+
+### Shape
+
+Measured shape-clean on the shape below, not the first attempt at it: computing
+the covered set inline in `observed`'s own arms measured one finding
+(`lid-rs-macros`'s own slice rising from 0 to 1, under F2); moving that
+computation into `span_around` and `async_span_around` themselves, with
+`capture_around` also answering `syn::Result<Block>` so neither arm needs a
+wrapping call, measures 0 findings again, matching HEAD ("Facts", above).
+Every row below is the corrected shape.
+
+| Item | Role |
+|---|---|
+| `recordable_params` | Leaf: iterator composition over `recordable_param`, no decision of its own. |
+| `recordable_param` | Flow: two decisions in sequence — marked, then closure/fn-value — each answering `None`; delegates the covered case to `recordable_param_identifier`. |
+| `recordable_param_identifier` | Flow: one decision (a let-chain, not a `match`), over whether `pat` is a plain identifier with no sub-pattern, delegating the false arm to `refuse_non_identifier_covered_param`. |
+| `refuse_non_identifier_covered_param` | Leaf: pure construction, the genuine new content behind `ANonIdentifierPatternCoveredParameterFailsToCompile`. |
+| `is_closure_or_fn_value` | Flow: routing among four kinds — transparent wrapper, bare fn, `impl`/`dyn` bounds, path. |
+| `transparent_wrapper` | Flow: routing among three kinds, no decision beyond which variant `ty` is. |
+| `fn_family_bounds` | Flow: routing between two kinds. |
+| `is_closure_or_fn_value_path` | Flow: routing among generic-argument recursion and bare-generic-bound, over `syn::Type::Path`'s own shape. |
+| `bound_is_fn_family` | Leaf: one lookup over a fixed word set, no decision of its own beyond `syn`'s own non-exhaustive match, guarded structurally. |
+| `param_field_decl` | Leaf: pure construction. |
+| `param_record_span` | Flow: one decision, over whether `ty` is `impl Trait`. |
+| `param_record_call` | Leaf: pure construction, the genuine new content behind `ACoveredParameterThatIsNotTraceableFailsToCompile`'s own spanning. |
+| `param_record_tokens` | Leaf: iterator composition over `param_field_decl` and `param_record_call`, no decision of its own. |
+| `cite_fn` | Flow: unchanged shape; calls `observed` before `mark_statements` now, not after, and propagates its own `?`. |
+| `observed` | Flow: one decision, unchanged shape (`verb` × asyncness); every arm is the one call to `async_span_around`, `span_around` or `capture_around` and nothing else — the covered-parameter read moved into the two `Implements` leaves themselves, so no arm carries a second statement. |
+| `span_around` | Leaf: pure construction, now also the genuine new content behind `ARecordableParametersFieldIsCarriedOnTheSpan`'s sync half; its own first statement, `recordable_params(sig)?`, is the read `observed`'s arm no longer performs. |
+| `async_span_around` | Leaf: pure construction, now also the genuine new content behind `ARecordableParametersFieldIsCarriedOnTheSpan`'s async half and `AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll`; reads its own covered-parameter set the same way `span_around` now does. |
+| `capture_around` | Leaf: pure construction, answering `syn::Result<Block>`, always `Ok` — so `observed`'s `Validates` arm needs no wrapping call, the same reason neither `Implements` arm does. |
+| `record_param` (companion) | Flow: one decision, over `T::RECORDED`; the genuine new content behind `ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded` and `ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded`. |
+
+### Phase 2: exact text
+
+Nine claims, appended to `lid-rs/src/lid_rs_macros/spec.rs` after
+`AMarkOnAReceiverFailsToCompile`; nothing already registered is touched.
+
+```rust,ignore
+// ---- Amendment 2026-09-27 (the parameter bound) --------------------------
+
+/// When [`implements`](macro@crate::implements) is written on a fn, sync or
+/// async, the `tracing::Span` it opens shall carry a `lid.param.<name>`
+/// field, left `Empty`, for every parameter that is neither a receiver, nor
+/// marked `#[lid(untraced)]`, nor a closure or fn-value type.
+#[derive(Spec)]
+pub struct ARecordableParametersFieldIsCarriedOnTheSpan;
+
+/// When [`implements`](macro@crate::implements) is written on a method, its
+/// receiver shall carry no `lid.param` field.
+#[derive(Spec)]
+pub struct AReceiverIsNeverRecorded;
+
+/// When a parameter carries `#[lid(untraced)]`, the `tracing::Span`
+/// [`implements`](macro@crate::implements) opens shall carry no `lid.param`
+/// field for it: the parameter bound treats it the same way it treats a
+/// receiver.
+#[derive(Spec)]
+pub struct AMarkedParameterCarriesNoParamField;
+
+/// When a parameter's declared type is a closure or fn-value type, the
+/// `tracing::Span` [`implements`](macro@crate::implements) opens shall carry
+/// no `lid.param` field for it, the same way a marked parameter's does not.
+#[derive(Spec)]
+pub struct AClosureOrFnValueParameterCarriesNoParamField;
+
+/// When [`implements`](macro@crate::implements) is given a parameter the
+/// parameter bound covers whose pattern is not a plain identifier pattern
+/// with no sub-pattern, compilation shall fail with one diagnostic naming the
+/// rewrite: bind a name here and destructure in the body.
+#[derive(Spec)]
+pub struct ANonIdentifierPatternCoveredParameterFailsToCompile;
+
+/// When [`record_param`](fn@crate::__private::record_param) is called with a
+/// value whose type's `RECORDED` is `true`, the span field it was given
+/// shall carry what `Traceable::record` wrote for the value.
+#[derive(Spec)]
+pub struct ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded;
+
+/// When [`record_param`](fn@crate::__private::record_param) is called with a
+/// value whose type's `RECORDED` is `false`, the span field it was given
+/// shall be `Empty`.
+#[derive(Spec)]
+pub struct ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded;
+
+/// When [`implements`](macro@crate::implements) covers a parameter whose
+/// declared type is not `Traceable`, compilation shall fail with one
+/// diagnostic spanned on the parameter's own type where it can be named, or
+/// on the parameter's own identifier for an argument-position `impl Trait`
+/// parameter.
+#[derive(Spec)]
+pub struct ACoveredParameterThatIsNotTraceableFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is written on an `async fn`
+/// with a parameter the parameter bound covers, the recording call shall run
+/// once, during that fn's future's first poll, not once per poll.
+#[derive(Spec)]
+pub struct AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll;
+```
+
+`AReceiverIsNeverRecorded` and `AMarkedParameterCarriesNoParamField` and
+`AClosureOrFnValueParameterCarriesNoParamField` are each implemented by
+`recordable_params`/`recordable_param`'s own filtering data alone (an
+excluded parameter's absence from the recorded set, not a fallible
+computation), so each is true from Phase 3 onward and cannot go red at Phase
+5 the ordinary way; each is held to its own trybuild `pass/` fixture (a
+receiver-plus-covered-parameter method, a marked non-Traceable parameter, and
+a closure parameter, respectively — "Validation", below) rather than to a
+red/green toggle, the same standing this document's own precedent gives a
+claim implemented only by data (README §6.4).
+
+The companion's doc-attribute list (`lid-rs/src/lib.rs`, current text ending
+`... [`crate::lid_rs_macros::spec::AMarkOnAReceiverFailsToCompile`]."]`)
+gains nine more links, appended in the same order as the claims above, before
+the closing `."]`. The `const _` block gains one new comment and nine
+`macro_edge!` lines, after the existing mark-vocabulary block and before its
+closing `};`:
+
+```rust,ignore
+// The parameter bound: kept by `recordable_params`,
+// `recordable_param`, `recordable_param_identifier`,
+// `refuse_non_identifier_covered_param`, `is_closure_or_fn_value`,
+// `transparent_wrapper`, `fn_family_bounds`, `is_closure_or_fn_value_path`,
+// `bound_is_fn_family`, `param_field_decl`, `param_record_span`,
+// `param_record_call` and `param_record_tokens` in `lid_rs_macros::expand`,
+// and by `record_param` in this crate's own `__private` module — hand-edged
+// despite being a real, linkable fn, since a live citation on it would
+// recurse into itself through its own `Traceable`-bounded parameter
+// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+// bound)").
+macro_edge!(crate::lid_rs_macros::spec::ARecordableParametersFieldIsCarriedOnTheSpan, "lid_rs_macros::expand");
+macro_edge!(crate::lid_rs_macros::spec::AReceiverIsNeverRecorded, "lid_rs_macros::expand");
+macro_edge!(crate::lid_rs_macros::spec::AMarkedParameterCarriesNoParamField, "lid_rs_macros::expand");
+macro_edge!(crate::lid_rs_macros::spec::AClosureOrFnValueParameterCarriesNoParamField, "lid_rs_macros::expand");
+macro_edge!(crate::lid_rs_macros::spec::ANonIdentifierPatternCoveredParameterFailsToCompile, "lid_rs_macros::expand");
+macro_edge!(crate::lid_rs_macros::spec::ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded, "lid_rs::__private::record_param");
+macro_edge!(crate::lid_rs_macros::spec::ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded, "lid_rs::__private::record_param");
+macro_edge!(crate::lid_rs_macros::spec::ACoveredParameterThatIsNotTraceableFailsToCompile, "lid_rs_macros::expand");
+macro_edge!(crate::lid_rs_macros::spec::AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll, "lid_rs_macros::expand");
+```
+
+### Validation
+
+Two new directories, each its own harness, following the mark vocabulary's
+own precedent (PO ruling 2026-09-26 (marks survey) Q5, the top-level
+`tests/ui/{pass,fail}` globs already citing other, gated claims):
+`lid-rs/tests/ui/param_bound/pass/` and `.../fail/`.
+
+**Compile-fail (`fail/`), each with a pinned `.stderr`:**
+
+- `non_traceable_named.rs` — a covered parameter of a plain named,
+  non-Traceable type. Validates `ACoveredParameterThatIsNotTraceableFailsToCompile`'s
+  named-type half.
+- `non_traceable_impl_trait.rs` — a covered, non-Traceable
+  argument-position `impl Trait` parameter (not `Fn`-family). Validates the
+  same claim's `impl Trait` half.
+- `tuple_pattern.rs` — `(a, b): (i32, i32)`. Validates
+  `ANonIdentifierPatternCoveredParameterFailsToCompile`'s tuple-pattern half.
+- `wildcard_param.rs` — `_: NotTraceable`. Validates the same claim's
+  wildcard half.
+
+**Compile-pass (`pass/`):**
+
+- `receiver.rs` — a method whose receiver's own type is explicitly
+  `NotTraceable` (the same fixture type `marked_param.rs` uses, so a
+  regression that started recording the receiver would fail to compile
+  there, not pass by accident because the receiver happened to be
+  `Traceable` too), plus one concrete Traceable parameter. Validates
+  `AReceiverIsNeverRecorded` (via the assertion below, not a red/green
+  toggle) and `ARecordableParametersFieldIsCarriedOnTheSpan`.
+- `marked_param.rs` — `#[lid(untraced)] value: NotTraceable`. Validates
+  `AMarkedParameterCarriesNoParamField`.
+- `closure_param.rs` — `handler: impl FnMut(&str)`. Validates
+  `AClosureOrFnValueParameterCarriesNoParamField`'s `impl Fn` half.
+- `reference_to_closure_param.rs` — `handler: &mut dyn FnMut(&str)`, the
+  same shape six real `turn.rs` sites already carry directly (`drive`,
+  `acted`, `answered`, `completed`, `responded`, `asked_for_tools`, "Facts",
+  above) — guards `transparent_wrapper`'s reference-unwrap step in this
+  fixture set too, not only through those real citations.
+- `bare_generic_fn_param.rs` — `fn traced<F: FnMut(&str)>(handler: F)`. No
+  real site anywhere in the workspace exercises `is_closure_or_fn_value_path`'s
+  own bare-generic-bound branch (measured, "Facts", above); this fixture is
+  the only guard on it.
+- `container_of_closure_param.rs` — three covered parameters on one fn:
+  `boxed: Box<dyn Fn()>`, `optional: Option<&dyn Fn(u8)>`, and
+  `nested: Vec<Box<dyn Fn()>>`, each called so the closures inside actually
+  run. No real site anywhere in the workspace exercises
+  `is_closure_or_fn_value_path`'s own recursive angle-bracketed-argument
+  branch (measured, "Facts", above); this fixture is the only guard on it,
+  and on all three of its shapes at once rather than only the first one
+  found.
+- `non_fn_impl_trait_param.rs` — `value: impl core::fmt::Debug + Traceable`,
+  called with `42_u32`, asserting `lid.param.value` is present and equal to
+  `"42"`. The written bound must itself name `Traceable`: an
+  argument-position `impl Trait` parameter is an anonymous type parameter
+  checked at its own definition, so `Debug` alone can never satisfy
+  `record_param`'s own `T: Traceable` bound, whatever a caller passes
+  (measured, "Facts", above). Validates that a non-`Fn`-family `impl Trait`
+  parameter is covered and recorded (guards `bound_is_fn_family`'s own "not
+  every `impl`/`dyn` bound is exempt" reading).
+- `recorded_skip_param.rs` — a parameter typed `#[trace(skip)]`
+  (`RECORDED = false`). Validates `ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded`
+  via the assertion below.
+
+A widened clippy scratch-crate validator (the same shape PO ruling
+2026-09-27 (mark vocabulary Phase 5 vacuity review) W1 gave the mark
+vocabulary's own fixture) compiles one `pub`, documented,
+`#[implements]`-cited fn per `pass/` shape above under
+`cargo clippy --all-targets -- -D warnings` with the root lint table copied in, proving
+each shape compiles under no warnings — the receiver, the marked, the two
+closure shapes, the bare generic, the container-of-closure shapes, the
+non-`Fn` `impl Trait`, and the `RECORDED = false` shapes together, plus one
+`async fn` shape with a covered parameter, for
+`AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll`'s own timing:
+the fixture's own `#[cfg(test)]` test polls that future by hand and reads
+its `Traceable` impl's own `static` call counter three times — `0` once
+the future is created and before any poll, `1` once the first poll returns
+(`Pending`, since the future yields before it completes), and `1` again
+after it completes — pinning the call to the first poll itself, not merely
+to some point before completion.
+
+**The end-to-end validator (real values, real trace).** Home: a second
+`#[test]` inside that same scratch fixture crate's own
+`#[cfg(test)] mod tests`, beside the async counter test above — not
+`lid-rs`'s own test module, and not `validate`'s test module the reference
+spike used. A real, `#[implements]`-cited fixture fn,
+`traced(value: u32, hidden: Hidden)` (`Hidden` a `#[trace(skip)]`-typed
+parameter, the same shape `pass/recorded_skip_param.rs` uses), cited on the
+scratch crate's own
+`spec::FixtureClaim` — the same claim every `pass/` shape above already
+carries, so no second scratch claim is needed. Called from inside that same
+test, under `lid_rs::validate::captured`:
+
+- with two differing values, `distinct_inputs` accepts the trace;
+- with two equal values, it rejects the trace;
+- the first span's own fields equal exactly `[("lid.param.value", "1")]`,
+  so the `#[trace(skip)]`-typed parameter never appears there.
+
+`distinct_inputs`'s own `&SpecMeta` argument is the scratch claim's own
+registration, found in that build's own `lid_rs::SPECS` by
+`<spec::FixtureClaim as lid_rs::Spec>::NAME` — the scratch crate's own
+nested build, never `lid-rs`'s own, so nothing this slice registers rises
+in `lid-rs`'s own `trace.md`.
+
+One `#[validates]` test in `lid-rs`'s own `lid_rs_macros::mod.rs` — the same
+test that already builds, lints and runs the widened clippy scratch-crate
+validator above — cites the union of the claims the two in-crate validators
+once cited separately:
+`ARecordableParametersFieldIsCarriedOnTheSpan`,
+`ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded`,
+`ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded`,
+`AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll`, and
+`validate`'s own
+`TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters` and
+`TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters`. Check 14
+lets one test cite several claims by any one of their names; it keeps its
+own already-established name,
+`AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll`'s.
+
+Rejected alternatives: an in-process fixture claim inside `lid-rs`'s own
+test module, `lid_rs::lid_rs_macros::tests`, the shape this document once
+used — measured on the Phase 5 tree:
+`cargo test -p lid-rs --lib --locked -- --ignored regen` (the gate's own
+`Step::Regen` command) rewrote `lid-rs/docs/intent/trace.md` with a new
+section, `## lid_rs_macros::tests`,
+reading `Claims: 0 controlled, 1 free, 1 total.`; `free_mark_rises`
+(`cargo-lid-rs/src/phase/mod.rs`) compares a slice HEAD's copy lacks against
+zero, so `Step::FreeMarks` would refuse the Phase 7 gate on that 0-to-1
+free-mark rise. No workspace test module registers an in-process claim
+today; the one precedent, the runtime end-to-end test, keeps its own
+fixture claim inside a scratch crate too (`cargo-lid-rs/src/runtime/mod.rs`'s
+own `probed_fixture`). Also rejected: moving the baseline instead of the
+fixture, which games the ratchet rather than answering it; a second,
+separate scratch crate, costing one more scratch build for every mutant
+whose cited claims reach it, for no gain; and `validate`'s own test module,
+the reference spike's own placement — `validate`'s own file is another
+slice's, and this document's phases may edit only the companion and
+`lid-rs-macros` itself.
+
+### Check 12 (predicted, not measured — the gate's own run at Phase 7 is the real one)
+
+This document's own scope excludes the reference spike's own `render`/
+`recorded` mutants (`vocab/mod.rs`, a file this document never writes) and
+`recorded_params_for`'s own two mutants (a dispatch fn this document
+deletes); it adds a row for `refuse_non_identifier_covered_param`, a fn the
+spike's own combined `require_identifier_pattern` did not separate out
+("Facts", above).
+
+`cargo mutants --list --in-diff`, run against the wiring diff itself (a
+disposable detached worktree, "Facts", above), corrects the first row below:
+`capture_around` is now part of the wiring diff, its own signature and body
+both changing under this document's shape correction, and `param_record_tokens`
+never was — its own body is untouched by the wiring diff at either shape, so
+it carries no mutant here at all.
+
+| Function(s) | Mutants | Predicted verdict |
+|---|---|---|
+| `cite_fn`, `observed`, `span_around`, `async_span_around`, `capture_around` | 6 | Caught: each is called unconditionally by every `#[implements]`/`#[validates]` citation in the workspace; forcing any of them to a default/empty value breaks compilation of virtually every dependent crate, or — for `capture_around` — silently empties every `#[validates]`-cited test's own body, which the workspace's own existing test suite, run broadly across every citing crate, is expected to notice. |
+| `recordable_params` | 2 | Caught: an always-empty answer silences every real recording (caught by the end-to-end validator's differing-values half); an always-one-bogus-parameter answer names an identifier not in scope at almost every citation, breaking compilation. |
+| `recordable_param` | 2 | Caught: an always-`None` answer silences recording everywhere (end-to-end validator); an always-`Some` answer reaches the ~86 marked parameters the cascade already added, most of them marked because their type is foreign, and calls `record_param` on a non-`Traceable` type there — a real compile break. |
+| `recordable_param_identifier` | 2 | The "always `Ok`" mutant caught: `fail/tuple_pattern.rs` and `fail/wildcard_param.rs` would then compile, and trybuild's own `compile_fail` expectation reports the fixture succeeded when it should not have — the same shape the mark vocabulary's own `stale_check_blocks` empty-vec mutant is caught by. The let-chain's own operator-swap mutant is predicted unviable, the same reasoning already measured for the mark grammar's own `param_identifier` (the right-hand binding is not always live under a logical-or join). |
+| `refuse_non_identifier_covered_param` | 1 | Predicted caught: a changed or emptied message mismatches `fail/tuple_pattern.rs` and `fail/wildcard_param.rs`'s own pinned `.stderr`, the same way a misspanned call is caught below. |
+| `is_closure_or_fn_value`, `fn_family_bounds`, `bound_is_fn_family` | 6 | Caught: "always exempt" silences recording everywhere (end-to-end validator); "never exempt" reaches the real `impl`/`dyn Fn` sites named in "Facts", above, and the six real reference-to-closure sites in `turn.rs`, each a real compile break. |
+| `transparent_wrapper` | 2 | Caught: "never unwraps" reaches `turn.rs`'s real reference-wrapped `dyn FnMut` sites (a compile break); "always unwraps to a leaked default" is unviable — `syn::Type` derives no `Default`. |
+| `is_closure_or_fn_value_path` | 4 | Measured, not merely predicted ("Facts", above): 2 whole-function replace-with-`true`/`false` mutants and 2 operator-swap mutants on the bare-generic-bound arm, all 4 caught, against a fixture set covering both the bare-generic-bound arm (`pass/bare_generic_fn_param.rs`, plus a second, differently-bound generic parameter in the scratch test set to catch a short-circuit swap) and the recursive container arm (`pass/container_of_closure_param.rs`) — both gaps found here rather than left for Phase 7 to discover. |
+| `param_field_decl`, `param_record_span`, `param_record_call` | 3 | Caught: each is reached by every covered parameter workspace-wide once wired; a malformed or misspanned token breaks compilation broadly, and the span choice itself is additionally guarded by the two compile-fail fixtures' own pinned `.stderr` (a wrong span pins the wrong line). |
+| `record_param` | 1 | Caught by the end-to-end validator: forcing it to `()` silences every recording, so the differing-values half no longer differs. |
+
+Totals: 29 mutants, 27 predicted caught by the reasoning above and 2 (both
+on `is_closure_or_fn_value_path`'s bare-generic-bound arm) measured caught
+directly, method in "Facts", above. None missed; none unviable except
+`transparent_wrapper`'s own leaked-default mutant and
+`recordable_param_identifier`'s own operator swap.
+
+### What lands by hand
+
+- **Before Phase 5** — the twelve fixture sources above (four `fail/`,
+  eight `pass/`), without `.stderr` pins, the same "an empty glob passes
+  vacuously" reasoning the mark vocabulary's own hand commit already gives.
+- **After Phase 7's first gate** — the four `.stderr` pins, in a hand
+  commit, generated with `TRYBUILD=overwrite` over the Phase 7 edits, which
+  is the only way to produce them. The first gate is expected to refuse at
+  LibTests on their absence.
+- The gate-written documents are **not** in that hand commit. These are
+  each library member's `trace.md` and `conformance.md`, `runtime.md`, and
+  `lid-rs-macros/docs/intent/shape.md`. The gate writes them, and they land
+  with the Phase 7 commit.
+- Why (PO ruling 2026-09-27): `Step::FreeMarks`, `Step::MarkCounts`,
+  `Step::ShapeCounts` and `Step::ConformCounts` each compare a working
+  document against HEAD's copy. A hand-committed post-change copy makes the
+  two equal, so a rise is hidden from the ratchet that must judge this
+  change.
+
+### Decisions
+
+| Decision | Chosen | Rejected alternatives | Rationale |
+|---|---|---|---|
+| Where the unsatisfied-bound diagnostic points | `quote_spanned!`, spanned on the parameter's own declared type, or its identifier for `impl Trait` | The reference spike's own plain `quote!` (attribute-line span) | Measured, "Facts", above: the plain form points at `#[implements]`, telling a reader nothing about which of a fn's several parameters failed; the spanned form points at the parameter's own declaration. |
+| `record_param`'s own citation | A hand edge, naming `lid_rs::__private::record_param`, despite being a real, linkable fn | A live `#[implements]` citation on it, the same treatment `recorded`/`captured` get | A live citation recurses into itself through its own `Traceable`-bounded `value: &T` parameter — the same recursion class the vocab-routing fix already measures, here through self-citation rather than through `vocab::recorded` ("Design", above). |
+| `vocab::render`'s own routing | `record_param` calls `Traceable::record` directly | Extracting a second, uncited `vocab::render` fn, as the reference spike did | That fn lives in `vocab/mod.rs`, another slice's file this document's phases may not write (README constraint on slice ownership, this workspace's own convention); calling `record` directly needs no such fn and cannot recurse, since none of `Traceable`'s own family impls calls back into `recorded`/`record_param`. |
+| The refusal fn for a non-identifier covered parameter | A new `refuse_non_identifier_covered_param`, parallel to the mark grammar's own `refuse_non_identifier_pattern` | Reusing the mark grammar's own fn | The two grammars' own wording differs; sharing one constructor would let an edit to either message silently change the other's. |
+| `AReceiverIsNeverRecorded`/`AMarkedParameterCarriesNoParamField`/`AClosureOrFnValueParameterCarriesNoParamField`'s own proof | Each held to its own `pass/` fixture plus the widened clippy validator, not a red/green toggle | A synthetic Phase 5 red run | Each claim is implemented by `recordable_param`'s own filtering data alone — an excluded parameter's absence, not a fallible computation — so each is true from Phase 3 onward and cannot go red the ordinary way (README §6.4's own standing for a data-implemented claim). |
+| Phase sequencing under the emission constraint | Every fn in "Design", above, lands complete at Phase 3 — including `record_param` and every closure/fn-value detection and field-construction fn — except `refuse_non_identifier_covered_param`, `todo!()` until Phase 7; `cite_fn`, `observed`, `span_around` and `async_span_around` are not touched at all until Phase 7, which wires them last | Wiring the emission at Phase 3 too, alongside the rest (makes Phase 5's own red check unsatisfiable — the paragraph below); or the reference spike's own shape, every new fn left undeclared until one Phase 7 commit | With `record_param` already complete, wiring `cite_fn`/`observed`/`span_around`/`async_span_around` at Phase 3 too would break nothing `cargo check` itself walks — the recording would already work, which is exactly the problem: `phase-check 5` requires every claim this change adds to be red for its own reason, and a working recording call answers that wrong. `ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded` would already be green from Phase 3 (the end-to-end validator would already pass), and every `fail/` fixture would already fail to compile — `E0277` for the two non-`Traceable` cases, a proc-macro panic from `refuse_non_identifier_covered_param`'s own `todo!()` for the two pattern cases — each red only through its own missing `.stderr` pin, which is not a red at all. Leaving every new fn undeclared trades that for phases with nothing to review and no compile-time skeleton for Phase 4 to descend into. Declaring but not wiring keeps Phase 3/4 real review material and a real red at Phase 5 (below) — the recording claims red by absence, the `fail/` fixtures red because they still compile — at the cost of a bounded, named dead-code window (below). |
+| `record_param`'s body lands complete at Phase 3 | Its own leaf, and its `Display` wrapper, implemented in `lib.rs` at Phase 3, with the hand edges, rather than deferred to Phase 7 | Deferring it to Phase 7 alongside `refuse_non_identifier_covered_param`; moving it into the companion module and re-exporting it from `__private` | `record_param` lives in `lib.rs`, the companion's own crate root: the phase path policy's companion table (`cargo-lid-rs/src/phase/policy.rs`'s own `companion_table`) admits `src/lib.rs` at Phases 3 and 4, and only `tests/ui` at Phases 5 and 7 — a Phase 7 seat would be refused the one file its leaf is in. `record_param` is `pub` and unreached until Phase 7 wires the emission, so a complete body is inert until then, the same as every other Phase 3-complete fn. Re-exporting it from a companion module instead would change the path the hand edges and the `fn@` actor name both cite, already measured conformance-clean under the path this document uses ("Facts", above), and would put a non-test function in a module whose own build conditions this document does not own. |
+| The end-to-end validator's home | A second `#[test]` inside the widened clippy scratch-crate validator's own fixture crate ("Validation", above), not `lid-rs`'s own test module, and not `validate`'s test module | The reference spike's own placement, in `validate`; this document's own earlier placement, a live fixture claim inside `lid-rs`'s own `lid_rs_macros::tests` | Check 14 lets one test cite several claims by any one of their names, so the merged `lid-rs` test cites this slice's own claims alongside `validate`'s two without editing `validate`'s own file; a fixture claim registered inside `lid-rs`'s own test module instead rises `trace.md`'s own free-claim count, which `Step::FreeMarks` refuses ("Validation", above) — the scratch crate's own claim registers only in its own nested build. |
+| Where each `Implements` arm's covered-parameter set is computed | Inside `span_around` and `async_span_around` themselves, from the whole signature each already takes | Inline in `observed`'s own arms, one `let` plus the wrapped call (this document's own first draft, and what Phase 7 wired); once, in `cite_fn`, for every verb | The inline form makes one arm two statements, which the shape pass reads correctly as a second decision under F2 — `observed` stops being flow (measured, "Facts", above). Computing it once in `cite_fn` for every verb instead would run `recordable_params`, and its own refusal `refuse_non_identifier_covered_param`, against a `#[validates]` fn's parameters too; `capture_around` records no parameter, so a `#[validates]` fn refused over a tuple- or wildcard-patterned parameter it never needed to name is a refusal no claim of this document owns (the dispatch/work rule). |
+| `capture_around`'s own return type | `syn::Result<Block>`, always `Ok`, so `observed`'s `Validates` arm is the call alone | `Ok(capture_around(paths, &f.block))`, `capture_around` left answering plain `Block` | Measured, "Facts", above: the arm's own call (`Ok(..)`) is admitted under F2, but its one argument is itself a call — a form F3 denies — reintroducing the same finding one rule later. Answering `syn::Result<Block>` directly needs no wrapping call in the arm at all. |
+
+**Phase sequencing, settled.** The mark vocabulary's own dispatch functions
+could land complete at Phase 3 because the mark grammar is opt-in and zero
+real sites carried a mark then — every dispatch fn answered "nothing to do"
+correctly for every existing citation. This bound is not opt-in:
+`recordable_params` answers non-empty for virtually every existing citation
+with a typed parameter, and `record_param` itself lands complete at Phase 3
+regardless ("Decisions", above). Wiring `cite_fn`/`observed`/`span_around`/
+`async_span_around` at Phase 3 too, alongside the rest, would break nothing
+`cargo check` itself walks — with `record_param` already real, the
+recording would already work, before Phase 5 writes a single validator.
+That is exactly what `phase-check 5`'s own red check forbids: it requires
+every claim this change adds to be red for its own reason, and a recording
+call that already works answers that wrong. The end-to-end validator would
+already pass, so `ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded`
+would be green from Phase 3 onward, never toggling red-to-green the way
+"Red at Phase 5" (below) requires. Every `fail/` fixture would already fail
+to compile too — `E0277` for the two non-`Traceable` cases
+(`fail/non_traceable_named.rs`, `fail/non_traceable_impl_trait.rs`), a
+proc-macro panic from `refuse_non_identifier_covered_param`'s own `todo!()`
+for the two pattern cases (`fail/tuple_pattern.rs`,
+`fail/wildcard_param.rs`) — but each only through its own missing `.stderr`
+pin, which trybuild has nothing yet to compare against; that is not a red
+for the claim's own reason, the same "an empty glob passes vacuously" trap
+this document's own hand commit already names ("What lands by hand",
+above).
+
+Leaving every new fn undeclared until one Phase 7 commit — the reference
+spike's own shape — avoids that, but at a different cost: Phases 3
+and 4 then carry nothing to review, and Phase 4 has no compile-time
+skeleton to descend into. It is not adopted for that reason, not because
+Phase 5 could not confirm a real red run — red by absence is genuine
+(below), and this document's own earlier reading of that point was wrong.
+
+Declaring every fn but the four above at Phase 3 gives Phase 3/4 real
+review material and a real, panic-free red at Phase 5, at the cost of a
+bounded, named dead-code window between Phase 3 and Phase 7: nothing calls
+the twelve new closure-detection and field-construction fns, or
+`refuse_non_identifier_covered_param`, until `observed` is wired at Phase 7,
+so each is individually unreachable and each raises its own
+`clippy::dead_code` error under `-D warnings` (measured on a scratch copy of
+this exact split, "Facts", above; the precedent is `a86f3e7`, whose commit
+body names its own predicted dead set the same way):
+
+`recordable_params`, `recordable_param`, `recordable_param_identifier`,
+`refuse_non_identifier_covered_param`, `is_closure_or_fn_value`,
+`transparent_wrapper`, `fn_family_bounds`, `is_closure_or_fn_value_path`,
+`bound_is_fn_family`, `param_field_decl`, `param_record_span`,
+`param_record_call`, `param_record_tokens` — thirteen fns, each its own
+Phase 3 commit-body line, no `#[allow]`, no underscore rename, no dummy
+caller. `record_param` (`pub`, in `lid-rs/src/lib.rs`) raises none.
+
+**Red at Phase 5, per claim.** The shared trybuild harness test (below) runs
+both globs from one `#[test]` fn, the same shape the mark vocabulary's own
+`mark` test already uses (`t.pass(..); t.compile_fail(..);` on one
+`TestCases`): its own single pass/fail verdict is one test, not one per
+fixture.
+
+| Claim | Validator | Why red at Phase 5 |
+|---|---|---|
+| `ARecordableParametersFieldIsCarriedOnTheSpan` | the end-to-end validator | Genuinely red: `observed` is still today's, so no span anywhere carries `lid.param.*`. |
+| `AReceiverIsNeverRecorded` | the shared trybuild harness test's own `pass/receiver.rs` | Red only through a neighbour: every `fail/` fixture in the same test unexpectedly compiles (below), so the one shared test is red; `receiver.rs` itself never toggles on its own (data-implemented, README §6.4). |
+| `AMarkedParameterCarriesNoParamField` | the same shared test's own `pass/marked_param.rs` | Red only through the same neighbour. |
+| `AClosureOrFnValueParameterCarriesNoParamField` | the same shared test's own `pass/closure_param.rs`, `pass/reference_to_closure_param.rs`, `pass/bare_generic_fn_param.rs`, `pass/container_of_closure_param.rs` | Red only through the same neighbour. |
+| `ANonIdentifierPatternCoveredParameterFailsToCompile` | the same shared test's own `fail/tuple_pattern.rs`, `fail/wildcard_param.rs` | Genuinely red: `observed` never calls `recordable_params`, so nothing refuses either pattern and both fixtures compile when trybuild expects them not to. |
+| `ACoveredParameterThatIsNotTraceableFailsToCompile` | the same shared test's own `fail/non_traceable_named.rs`, `fail/non_traceable_impl_trait.rs` | Genuinely red, the same way: the `Traceable` bound is applied nowhere yet, so both fixtures compile. |
+| `ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded` | the end-to-end validator's differing-values half | Genuinely red: no span carries the field, so `distinct_inputs` never sees two differing recorded values. |
+| `ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded` | the same shared trybuild test's own `pass/recorded_skip_param.rs`, and the end-to-end validator | The trybuild half is red only through the same neighbour; the end-to-end validator's own half is genuinely red — there is no field to be empty or otherwise, so its own assertion fails outright rather than confirming emptiness. |
+| `AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll` | the widened clippy scratch-crate validator's own `async fn` fixture (a `static` call counter) | Genuinely red: the counter is never incremented, since nothing calls `record_param` yet, so both of the readings that should equal `1` — after the first poll, and after completion — read `0` instead. |
+
+`AReceiverIsNeverRecorded`, `AMarkedParameterCarriesNoParamField` and
+`AClosureOrFnValueParameterCarriesNoParamField` never toggle red-to-green on
+their own even once the shared test turns green at Phase 7 — each is
+implemented by `recordable_param`'s own filtering data alone, true from
+Phase 3 onward (README §6.4). Once Phase 7 wires the emission, check 12's
+own per-function mutants are their only guard against a wrong filter.
+
+### Deferred
+
+1. Owner decision Q13 A's own bound over an error type at a traced
+   boundary — not addressed here; this document covers parameters only, per
+   the mark vocabulary's own Deferred item 1, narrowed.
+2. **The landing-order precondition Deferred item 5 named.** Met: "A
+   precondition, met", above.
+3. **The never-rising ratchet itself.** Built:
+   `cargo-lid-rs/src/phase/lld.md`, "Amendment 2026-09-27 (mark counts)".
+
+### Per-phase sequence
+
+1. Phase 1 — this amendment.
+2. Phase 2 — the nine claims above, appended to
+   `lid-rs/src/lid_rs_macros/spec.rs`, "Phase 2: exact text", above.
+3. Phase 3 (own crate, `lid-rs-macros/src/expand.rs`; companion,
+   `lid-rs/src/lib.rs`): every fn in "Design", above, lands complete —
+   including `record_param` and its `Display` wrapper — except
+   `refuse_non_identifier_covered_param`, `todo!()`, the same
+   `let _ = (<params>,); todo!("<leaf name>")` form the mark vocabulary's
+   own leaves use so `-D warnings` stays quiet without a `Debug` impl `syn`
+   does not carry. `lib.rs` gains all nine doc-attribute links and all nine
+   `macro_edge!` lines in its `const _` block — seven naming
+   `lid_rs_macros::expand`, two naming `lid_rs::__private::record_param` —
+   the exact text "Phase 2: exact text", above, gives. `cite_fn`,
+   `observed`, `span_around` and `async_span_around` are **not** touched —
+   they stay exactly as they are today; nothing calls the new fns, so
+   nothing reaches a `todo!()`, and the thirteen new private ones are dead
+   code until Phase 7 (named above). `record_param` lands complete here
+   rather than at Phase 7 because it must: `lib.rs`'s own phase path policy
+   admits `src/lib.rs` only at Phases 3 and 4
+   (`cargo-lid-rs/src/phase/policy.rs`'s own `companion_table`), so a Phase
+   7 seat could not write the one file its leaf is in.
+   `intent_graph::every_spec_has_an_implementer` fails until all nine
+   `macro_edge!` lines are in, and no phase check between Phase 3 and the
+   Phase 7 gate runs it, so this step's own exit is checked by hand:
+   `cargo test -p lid-rs --lib -- intent_graph::`.
+
+   **Hand commit** (before Phase 5, "What lands by hand", above): the
+   twelve fixture sources, without `.stderr`.
+4. Phase 4 — skipped; no seat, the same outcome the mark vocabulary's own
+   Phase 4 reached: every decision-making fn already landed complete, and
+   the one remaining `todo!()` item is already a leaf.
+5. Phase 5 (companion, `lid-rs/src/lid_rs_macros/mod.rs`): add the trybuild
+   harness over `tests/ui/param_bound/{pass,fail}/*.rs`, and the widened
+   clippy scratch-crate validator — now also the end-to-end validator's own
+   home, a second `#[test]` inside that same scratch crate's own
+   `#[cfg(test)] mod tests` — each citing the claims named in "Validation",
+   above. Confirm the red table above: the shared trybuild test red on the
+   `fail/` half's own unexpected compiles, the end-to-end validator's own
+   assertions unsatisfied inside the scratch crate's own nested test run,
+   and the async counter reading `0` before any poll (as expected), then
+   still `0`, not `1`, after the first poll and after completion — no panic
+   anywhere, since nothing calls the Phase-3 leaf.
+6. Phase 6/7 (own crate only, `lid-rs-macros/src/expand.rs`; the own
+   crate's own Phase 7 row admits it, the same row the mark vocabulary's
+   own Phase 7 wrote) — implement `refuse_non_identifier_covered_param`
+   ("Design", above); this alone leaves every new fn reachable but still
+   uncited. Wire `cite_fn`/`observed`/`span_around`/`async_span_around` as
+   shown, the slice's own last edit — this is what turns Phase 5's red
+   table green and clears the dead-code list at once. The first gate is
+   expected to refuse at LibTests: the four `fail/` fixtures have no
+   `.stderr` pins yet. The pins are then hand-committed ("What lands by
+   hand", above), and the seat is resumed with no edits, which starts the
+   second gate: the full list, including `shape`, `conform` and `mutants`.
+   When it passes, the Phase 7 commit carries the seat's edits and the
+   gate-written documents (each library member's `trace.md` and
+   `conformance.md`, `runtime.md`, and `lid-rs-macros/docs/intent/shape.md`).
+
+No Phase 8: nothing is renamed, deprecated, or aliased.
+
+### Landing obligations
+
+A main-session `docs:` commit, after this amendment's own Phase 7 gate,
+makes the edits below, each re-based against the tree it actually lands on
+(the line numbers quoted are this document's own drafting-time reading of
+current main).
+
+**`lid-rs/src/validate/lld.md`'s Deferred item 7** (its own text ends: "That
+change's own landing closes this item in full; its closing text is given as
+a landing obligation below, for that change's own Phase 1 to use" — no text
+is in fact given there; see that document's own "Landing obligations", which
+says why). Append one sentence:
+
+```text
+Closed, 2026-09-27 (the parameter bound): `record_param`
+(`lid-rs/src/lib.rs`) wires `Traceable::record` into a span from every
+`#[implements]`-covered parameter (`lid-rs-macros/src/lld.md`, "Amendment
+2026-09-27 (the parameter bound)").
+```
+
+**HLD row 20**, first "Not delivered" item (current text: "**Not
+delivered:** `Traceable` recording on spans (check 24's ubiquitous rule,
+whose distinct recorded inputs wait on it), `lid_rs::spawn`, and
+`runtime.level` — check 25's rule, union and join are `cargo lid-rs runtime`
+(row 24)."). Replace with (line-neutral):
+
+```text
+| 20 | "A claim's satisfaction is observable at runtime" | **Delivered** through Phase 8, gated by hand (the record is on `lld/validate` at 8464f36): the `tracing` span opened by `#[implements]`, the capturing subscriber in `#[validates]`, checks 23–24 printed at warn; check 24's rule for an event-driven or unwanted claim with no object, satisfied by one citing span that returned (0.3.64); every `#[validates]` run's trace persisted as one JSON file per validator under the directory `LID_RS_CAPTURE` names, with each span's callsite file and line (0.3.67); `Traceable` recording on every covered parameter (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter bound)"). **Not delivered:** `lid_rs::spawn`, and `runtime.level` — check 25's rule, union and join are `cargo lid-rs runtime` (row 24). |
+```
+
+**README §12.** A separate, already-landed change (the runtime-step landing)
+has already split the checks-23–25 clause into its own sentence, naming
+`Step::Runtime` and the wiring it gives check 25. That split is not this
+document's own concern, and is carried through below unedited. This
+document's own two clauses — "parameter recording not built" and "nothing
+calls `record` until the parameter bound on `#[implements]` lands" — are the
+only edit. Current text, re-quoted against main:
+
+```text
+Exists but does not yet gate, each waiting on the step named: checks 23–24 (printed at warn; parameter recording not
+built); check 25 is wired into `phase-check 7`'s own floor as `Step::Runtime`, which keeps `runtime.md`
+fresh but does not fail on a finding, only on the command's own refusals; the vocab LLD's recording
+surface (`record`, `RECORDED`, and its standard-library, collection and `tracing` impls) and the
+`#[trace(...)]` policies `derive(Traceable)` reads exist, but nothing calls `record` until the parameter
+bound on `#[implements]` lands; `#[implements]` consumes and registers both marks, stale-checks only
+`#[lid(untraced)]`; `MARKS` holds only its canary mark; `trace.md` counts each slice's marks, the canary
+excluded. Not built: `fail` and `refuse` as failure verbs (79 claims wait on them),
+`conformance.aliases` and `runtime.level` in
+[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline beyond
+`status`.
+```
+
+Replace with (every other clause, including check 25's own, carried through
+unedited):
+
+```text
+Exists but does not yet gate, each waiting on the step named: checks 23–24 (printed at warn); check 25
+is wired into `phase-check 7`'s own floor as `Step::Runtime`, which keeps `runtime.md` fresh but does
+not fail on a finding, only on the command's own refusals; the vocab LLD's recording surface
+(`record`, `RECORDED`, and its standard-library, collection and `tracing` impls), the
+`#[trace(...)]` policies `derive(Traceable)` reads, and the parameter bound on `#[implements]` all
+exist: every covered parameter's `record` is called from its span (`lid-rs-macros/src/lld.md`,
+"Amendment 2026-09-27 (the parameter bound)"); `#[implements]` consumes and registers both marks,
+stale-checks only `#[lid(untraced)]`; `MARKS` holds only its canary mark; `trace.md` counts each
+slice's marks, the canary excluded. Not built: `fail` and `refuse` as failure verbs (79 claims wait on
+them), `conformance.aliases` and `runtime.level` in
+[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and
+the pipeline beyond `status`.
+```
+
+**README §6.5** (current text, "`Traceable`: the logging policy lives with
+the noun"; the mark vocabulary's own Deferred item 6 names this exact
+paragraph as the place its own exemption belongs "where it describes the
+bound itself," once this document's change lands). Its own last sentence
+already reads "The trait bound on traced parameters enforces the policy at
+compile time: an untraceable noun at a traced boundary does not compile." —
+true as this document leaves it, and no longer describing a future change
+alone. Append two sentences: one naming the exemption the mark vocabulary
+already built, one on the argument-position `impl Trait` case this
+document's own bound adds:
+
+```text
+### 6.5 `Traceable`: the logging policy lives with the noun
+
+A traced boundary records its parameters, and the noun's definition, not the call site, fixes what
+is recorded: `#[derive(Traceable)]` reads one type-level `trace` attribute. On a struct with named
+fields, `#[trace(fields(a, b))]` records `{ a: <a>, b: <b> }` in declaration order, leaving out a
+field whose type's `RECORDED` is `false`, key included; a selected field that is not `Traceable`
+fails to compile. `#[trace(redact)]` records `[redacted]`, `#[trace(skip)]` sets `RECORDED` to
+`false`, and with no `trace` attribute a type records its name. A redacted noun's constructor takes
+its input already wrapped, or is not a traced boundary. The trait bound on traced parameters
+enforces the policy at compile time: an untraceable noun at a traced boundary does not compile. A
+parameter marked `#[lid(untraced)]`, or one whose type is a closure or fn-value, is exempt from
+the bound: a counted, never-rising mark for the first, a structural exemption for the second. Any
+other argument-position `impl Trait` parameter meets the bound only when its own written bound names
+`Traceable` directly; otherwise, like any other non-`Traceable` type, it takes a mark
+(`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)" and "Amendment 2026-09-27 (the
+parameter bound)").
+```
+
+**The skeleton convention "name the parameters in `todo!()`."** Searched
+README, both copies of the skill's own `phase-3.md` reference
+(`.claude/skills/lid-rs/references/phase-3.md`,
+`lid-rs/skill/references/phase-3.md`), and both copies of the Phase 3 agent
+prompt (`.claude/agents/lid-rs-phase-3.md`, `lid-rs/agent/lid-rs-phase-3.md`)
+for any explicit statement of it: none exists. It is demonstrated only
+implicitly, through README's own worked skeleton examples (e.g.
+`fn load_account(store: &CredentialStore, username: &Username) -> ... { todo!() }`,
+every parameter named) — which stay accurate after this change lands,
+since naming a parameter was never wrong, only no longer the only way to
+keep `-D warnings` quiet on a covered one. No edit is owed here: there is no
+written rule this change makes false, only an unwritten habit this change
+makes optional for a covered parameter (a marked or closure-typed one still
+needs it, or its own `todo!()` skeleton keeps the unused-variable warning
+`AMarkedParameterCompilesUnderNoWarnings`'s own fixture already accounts
+for).

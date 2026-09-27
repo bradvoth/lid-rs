@@ -1,0 +1,5 @@
+error: lid-rs: `#[implements]` records this parameter by name; bind a name here and destructure in the body
+  --> tests/ui/param_bound/fail/wildcard_param.rs:19:11
+   |
+19 | fn traced(_: NotTraceable) {}
+   |           ^

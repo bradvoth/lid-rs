@@ -3,7 +3,7 @@
 //! `lid-rs`'s registry-content tests.
 
 use proc_macro2::TokenStream;
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 use syn::{
@@ -584,6 +584,198 @@ fn stale_check_block(ty: &syn::Type) -> TokenStream {
     }
 }
 
+// ---- The parameter bound (owner decision Q13 A, over parameters) --------
+
+/// Every parameter of `sig` the parameter bound covers: not a receiver, not
+/// marked `#[lid(untraced)]` (read here, before `mark_statements` strips
+/// it — a marked parameter's own pattern stays that grammar's concern, not
+/// this one's), and not a closure or fn-value type (`is_closure_or_fn_value`,
+/// unchanged from the reference spike). A covered parameter whose pattern is
+/// not a plain identifier is refused (`recordable_param_identifier`): the
+/// field name this bound records it under needs one. Called only from
+/// `observed`'s own `Implements` arms — `#[validates]` records no parameter,
+/// and that is `capture_around`'s own arm never calling this at all, not a
+/// dispatch decision this fn or any other makes.
+fn recordable_params(sig: &syn::Signature) -> syn::Result<Vec<(Ident, syn::Type)>> {
+    sig.inputs
+        .iter()
+        .filter_map(|arg| match arg {
+            syn::FnArg::Receiver(_) => None,
+            syn::FnArg::Typed(pat_type) => recordable_param(pat_type, &sig.generics),
+        })
+        .collect::<syn::Result<Vec<_>>>()
+}
+
+/// One typed parameter, when the bound covers it: `None` for an
+/// already-marked parameter or a closure/fn-value type, `Some(Err(_))` for a
+/// covered parameter whose pattern is not a plain identifier.
+fn recordable_param(pat_type: &syn::PatType, generics: &syn::Generics) -> Option<syn::Result<(Ident, syn::Type)>> {
+    if lid_mark(&pat_type.attrs).is_some() {
+        return None;
+    }
+    if is_closure_or_fn_value(&pat_type.ty, generics) {
+        return None;
+    }
+    Some(recordable_param_identifier(&pat_type.pat).map(|ident| (ident, (*pat_type.ty).clone())))
+}
+
+/// The identifier a covered parameter's pattern names, or the refusal when
+/// it is not a plain identifier pattern with no sub-pattern — `mut`/`ref`
+/// allowed, the same shape the mark grammar already allows of a marked
+/// parameter (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark
+/// vocabulary)"). Complete at Phase 3: the decision needs nothing this
+/// document has not already built; only its refusal is genuinely new.
+fn recordable_param_identifier(pat: &syn::Pat) -> syn::Result<Ident> {
+    if let syn::Pat::Ident(ident) = pat
+        && ident.subpat.is_none()
+    {
+        return Ok(ident.ident.clone());
+    }
+    Err(refuse_non_identifier_covered_param(pat))
+}
+
+/// The error a covered parameter's own pattern reports when it is not a
+/// plain identifier: the genuine new content behind
+/// `ANonIdentifierPatternCoveredParameterFailsToCompile`. A separate fn from
+/// the mark grammar's own `refuse_non_identifier_pattern`, not a shared one:
+/// the two grammars' own wording differs (this one names the rewrite the
+/// bound wants; the mark's names the mark it strips), and sharing one
+/// constructor would let an edit to either message silently change the
+/// other's.
+fn refuse_non_identifier_covered_param(pat: &syn::Pat) -> syn::Error {
+    syn::Error::new_spanned(
+        pat,
+        "lid-rs: `#[implements]` records this parameter by name; bind a name here and destructure in the body",
+    )
+}
+
+/// Whether `ty` is a closure or fn-value type, exempt from the parameter
+/// bound: an argument-position `impl Fn*`, a `dyn Fn*` trait object (bare or
+/// behind `Box`/`Rc`/`Arc`/a reference), a fn-pointer type, or a bare generic
+/// type parameter of the enclosing fn whose own declared bound names a `Fn`
+/// family trait. Non-`Fn` argument-position `impl Trait` is not exempt: the
+/// parameter's value is in hand even though its type cannot be named, so the
+/// recording call still reports a comprehensible `E0277` naming it.
+/// Syntactic and shallow, like every other pass in this workspace (README
+/// §12) — it cannot see through a type alias.
+fn is_closure_or_fn_value(ty: &syn::Type, generics: &syn::Generics) -> bool {
+    if let Some(inner) = transparent_wrapper(ty) {
+        return is_closure_or_fn_value(inner, generics);
+    }
+    if matches!(ty, syn::Type::BareFn(_)) {
+        return true;
+    }
+    if let Some(bounds) = fn_family_bounds(ty) {
+        return bounds.iter().any(bound_is_fn_family);
+    }
+    is_closure_or_fn_value_path(ty, generics)
+}
+
+/// The inner type a reference, a parenthesized type, or a token group
+/// transparently wraps.
+fn transparent_wrapper(ty: &syn::Type) -> Option<&syn::Type> {
+    if let syn::Type::Reference(r) = ty {
+        return Some(&r.elem);
+    }
+    if let syn::Type::Paren(p) = ty {
+        return Some(&p.elem);
+    }
+    if let syn::Type::Group(g) = ty {
+        return Some(&g.elem);
+    }
+    None
+}
+
+/// The bounds an argument-position `impl Trait` or a `dyn`-trait-object type
+/// carries.
+fn fn_family_bounds(ty: &syn::Type) -> Option<&syn::punctuated::Punctuated<syn::TypeParamBound, syn::Token![+]>> {
+    if let syn::Type::ImplTrait(it) = ty {
+        return Some(&it.bounds);
+    }
+    if let syn::Type::TraitObject(to) = ty {
+        return Some(&to.bounds);
+    }
+    None
+}
+
+/// `is_closure_or_fn_value`'s `syn::Type::Path` case: an angle-bracketed
+/// generic argument that is itself a closure or fn-value (recursively) makes
+/// the whole path exempt; a bare path with none names a bare generic type
+/// parameter of the enclosing fn, exempt when its own bound names a `Fn`
+/// family trait.
+fn is_closure_or_fn_value_path(ty: &syn::Type, generics: &syn::Generics) -> bool {
+    let syn::Type::Path(p) = ty else { return false };
+    let Some(seg) = p.path.segments.last() else { return false };
+    if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+        return args
+            .args
+            .iter()
+            .any(|arg| matches!(arg, syn::GenericArgument::Type(inner) if is_closure_or_fn_value(inner, generics)));
+    }
+    generics.params.iter().any(|param| {
+        let syn::GenericParam::Type(tp) = param else { return false };
+        tp.ident == seg.ident && tp.bounds.iter().any(bound_is_fn_family)
+    })
+}
+
+/// Whether `bound` names `Fn`, `FnMut`, or `FnOnce`.
+fn bound_is_fn_family(bound: &syn::TypeParamBound) -> bool {
+    let syn::TypeParamBound::Trait(t) = bound else { return false };
+    t.path.segments.last().is_some_and(|seg| matches!(seg.ident.to_string().as_str(), "Fn" | "FnMut" | "FnOnce"))
+}
+
+/// One recordable parameter's span field declaration: `lid.param.<name> =
+/// field::Empty,`, reserved at span creation the same way `lid.outcome` is.
+fn param_field_decl((ident, _ty): &(Ident, syn::Type)) -> TokenStream {
+    quote! { lid.param.#ident = ::lid_rs::__private::tracing::field::Empty, }
+}
+
+/// The span `param_record_call`'s own call is attributed to: the parameter's
+/// own declared type, where it can be named, or its identifier, for an
+/// argument-position `impl Trait` parameter whose type cannot be named at
+/// all (measured, "Facts", above). Tested with `matches!`, not a `match`
+/// naming one variant and a wildcard for the rest: `syn::Type` is
+/// non-exhaustive, and this workspace denies `wildcard_enum_match_arm`
+/// (`Cargo.toml`, `[workspace.lints.clippy]`) — measured, "Facts", above,
+/// the same idiom `is_closure_or_fn_value`'s own `matches!(ty,
+/// syn::Type::BareFn(_))` already uses. `ty.span()` needs
+/// `syn::spanned::Spanned` in scope, imported locally in this fn's own body
+/// rather than at the file's top: no other fn in this file spans a
+/// `syn::Type` directly.
+fn param_record_span(ident: &Ident, ty: &syn::Type) -> proc_macro2::Span {
+    use syn::spanned::Spanned;
+    if matches!(ty, syn::Type::ImplTrait(_)) {
+        ident.span()
+    } else {
+        ty.span()
+    }
+}
+
+/// One recordable parameter's recording call, run once right after the span
+/// opens: `::lid_rs::__private::record_param(&__lid_span, "lid.param.<name>",
+/// &<name>)`, spanned by `param_record_span` so an unsatisfied `Traceable`
+/// bound is reported at the parameter, not at `#[implements]`'s own
+/// attribute line — the reference spike's own, plainer form did the latter
+/// (measured, "Facts", above).
+fn param_record_call((ident, ty): &(Ident, syn::Type)) -> TokenStream {
+    let field = format!("lid.param.{ident}");
+    let span = param_record_span(ident, ty);
+    quote_spanned! {span=>
+        ::lid_rs::__private::record_param(&__lid_span, #field, &#ident);
+    }
+}
+
+/// The two token groups a slice of recordable parameters contributes to a
+/// span's construction, each already joined into one stream: their
+/// `field::Empty` declarations for `span!`'s own argument list (`span_around`
+/// and `async_span_around` splice this once, with no repetition operator of
+/// their own), and their `record_param` calls to run once the span exists.
+fn param_record_tokens(recorded_params: &[(Ident, syn::Type)]) -> (TokenStream, TokenStream) {
+    let fields = recorded_params.iter().map(param_field_decl).collect();
+    let records = recorded_params.iter().map(param_record_call).collect();
+    (fields, records)
+}
+
 /// Cites a fn: the runtime observation around its body, one registration per
 /// spec at the top of it, and the doc lines — uniform for free fns and
 /// methods, since `impl` blocks admit no free consts but every fn body admits
@@ -591,12 +783,15 @@ fn stale_check_block(ty: &syn::Type) -> TokenStream {
 ///
 /// Its first act is [`refuse_async`], so a signature that cannot be wrapped is
 /// an error at `citation`'s `?` rather than a wrapping that has already
-/// happened.
+/// happened. [`observed`] is called, and its wrapped block assigned, before
+/// [`mark_statements`] runs: it reads the covered-parameter set from the
+/// original signature, before any mark is stripped (`lid-rs-macros/src/lld.md`,
+/// "Amendment 2026-09-27 (the parameter bound)").
 fn cite_fn(mut f: ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<TokenStream> {
     refuse_async(&f.sig, verb)?;
     let item_expr = item_path_expr(&f.sig.ident);
+    f.block = Box::new(observed(&f, paths, verb)?);
     let marks = mark_statements(&mut f, verb, &item_expr)?;
-    f.block = Box::new(observed(&f, paths, verb));
     for path in paths {
         let registration = edge_registration(verb, path, &item_expr);
         f.block.stmts.insert(0, parse_quote!(#registration));
@@ -616,11 +811,18 @@ fn cite_fn(mut f: ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<TokenStrea
 /// instruments its future; a synchronous one gets [`span_around`], which holds
 /// the span's guard inline around the body; a `#[validates]`-cited fn gets
 /// [`capture_around`], its `async` case already refused by [`refuse_async`]
-/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)").
-fn observed(f: &ItemFn, paths: &[Path], verb: &Verb) -> Block {
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)"). Each arm is
+/// the one call and nothing else: the covered-parameter set is read inside
+/// [`span_around`]/[`async_span_around`] themselves, not computed here and
+/// passed down — an arm that also computed it would be a second decision,
+/// which the shape pass reads correctly as a leaf's own violation of F2
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+/// bound)"). This is also why this fn, and the three it dispatches to, now
+/// answer a `syn::Result`.
+fn observed(f: &ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<Block> {
     match (verb, f.sig.asyncness.is_some()) {
         (Verb::Implements, true) => async_span_around(&f.sig, paths, &f.block),
-        (Verb::Implements, false) => span_around(&f.sig.ident, paths, &f.block),
+        (Verb::Implements, false) => span_around(&f.sig, paths, &f.block),
         (Verb::Validates, _) => capture_around(paths, &f.block),
     }
 }
@@ -646,9 +848,25 @@ fn observed(f: &ItemFn, paths: &[Path], verb: &Verb) -> Block {
 /// rendering of the returned value needs a bound on the return type that this
 /// workspace's 549 citation sites do not carry, and that is deferred with the
 /// `Traceable` recording method.
-fn span_around(ident: &Ident, paths: &[Path], body: &Block) -> Block {
-    let name = ident.to_string();
-    parse_quote!({
+///
+/// `span_around` reads the parameter bound's own covered-parameter set
+/// itself, with [`recordable_params`], from the whole signature it is now
+/// given rather than the bare identifier it used to take — reading before
+/// [`mark_statements`] strips any mark, the same idiom the mark vocabulary
+/// already established. That read is this fn's first statement and its own
+/// `?` is this fn's only fallible point, which is why it now answers a
+/// `syn::Result<Block>`, not a bare `Block`: computing that set in
+/// [`observed`]'s own arm and passing it down would make that arm two
+/// statements, which the shape pass reads as a second decision, not a leaf
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+/// bound)"). The covered set's `lid.param.<name>` field declarations are
+/// spliced into `span!`'s own argument list, right after `lid.outcome`, and
+/// its recording calls run once, right after the span opens.
+fn span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    let recorded_params = recordable_params(sig)?;
+    let name = sig.ident.to_string();
+    let (param_fields, param_records) = param_record_tokens(&recorded_params);
+    Ok(parse_quote!({
         let __lid_span = ::lid_rs::__private::tracing::span!(
             target: ::lid_rs::validate::TARGET,
             ::lid_rs::validate::SPAN_LEVEL,
@@ -657,11 +875,13 @@ fn span_around(ident: &Ident, paths: &[Path], body: &Block) -> Block {
                 .join(&::lid_rs::validate::SEPARATOR.to_string())
                 .as_str(),
             lid.outcome = ::lid_rs::__private::tracing::field::Empty,
+            #param_fields
         );
+        #param_records
         let __lid_entered = __lid_span.enter();
         let __lid_returned = ::lid_rs::validate::Returned::of(&__lid_span);
         #body
-    })
+    }))
 }
 
 /// `#[implements]`'s span for an `async fn`: the span [`span_around`] opens for
@@ -675,10 +895,24 @@ fn span_around(ident: &Ident, paths: &[Path], body: &Block) -> Block {
 /// it. It takes the whole signature rather than the name alone because the
 /// wrapped block needs the declared return type back as well
 /// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)").
-fn async_span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> Block {
+///
+/// `async_span_around` reads the parameter bound's own covered-parameter set
+/// itself, with [`recordable_params`], the same way [`span_around`] now does
+/// — from the whole signature, as this fn's first, only-fallible statement,
+/// which is why it now answers a `syn::Result<Block>` rather than a bare
+/// `Block` (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+/// bound)"). Its `lid.param.<name>` fields are spliced into `span!`'s own
+/// argument list, and its recording calls run once, right after the span
+/// opens and one line before the `async move` block that would otherwise move
+/// a covered parameter's value away from them. Nothing in an `async fn`'s
+/// body runs before its returned future is first polled, so those calls run
+/// once, during that first poll, never once per poll.
+fn async_span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    let recorded_params = recordable_params(sig)?;
     let name = sig.ident.to_string();
     let fake_return_edge = fake_return_edge(&sig.output);
-    parse_quote! {{
+    let (param_fields, param_records) = param_record_tokens(&recorded_params);
+    Ok(parse_quote! {{
         let __lid_span = ::lid_rs::__private::tracing::span!(
             target: ::lid_rs::validate::TARGET,
             ::lid_rs::validate::SPAN_LEVEL,
@@ -687,7 +921,9 @@ fn async_span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> Bloc
                 .join(&::lid_rs::validate::SEPARATOR.to_string())
                 .as_str(),
             lid.outcome = ::lid_rs::__private::tracing::field::Empty,
+            #param_fields
         );
+        #param_records
         let __lid_inner = __lid_span.clone();
         ::lid_rs::__private::tracing::Instrument::instrument(
             async move {
@@ -698,7 +934,7 @@ fn async_span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> Bloc
             __lid_span,
         )
         .await
-    }}
+    }})
 }
 
 /// The typed return edge an `async fn`'s wrapped body needs: `if false {
@@ -749,8 +985,15 @@ fn unascribable(ty: &syn::Type) -> bool {
 /// The printing is here and not in `report`, which answers a `String` so that a
 /// validator can read it. The findings do not fail the test: the ramp arrives
 /// at `Ramp::Warn` (`lid-rs/src/validate/lld.md`, Deferred 8).
-fn capture_around(paths: &[Path], body: &Block) -> Block {
-    parse_quote!({
+///
+/// Unchanged from before the parameter bound except its own return type,
+/// always `Ok`: a `#[validates]`-cited fn records no parameter, so
+/// [`observed`]'s own `Validates` arm is this call alone, with no wrapping of
+/// its own needed, the same reason neither `Implements` arm needs one either
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+/// bound)").
+fn capture_around(paths: &[Path], body: &Block) -> syn::Result<Block> {
+    Ok(parse_quote!({
         let (__lid_trace, __lid_done) =
             ::lid_rs::validate::captured(|| #body);
         let __lid_report = ::lid_rs::validate::report(
@@ -766,7 +1009,7 @@ fn capture_around(paths: &[Path], body: &Block) -> Block {
                 ::std::panic::resume_unwind(__lid_panic)
             }
         }
-    })
+    }))
 }
 
 /// Cites a struct: doc lines on the item, sibling registrations after it,
