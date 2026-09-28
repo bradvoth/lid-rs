@@ -23,21 +23,9 @@ use crate::phase::{Phase, Tag};
 use crate::project::Project;
 
 /// The headless canopy agent slice's message error: the text a failing leaf
-/// composed, for door.rs's seven boundary methods over the HTTP library —
-/// [`door::Door::request`], `Door::sent`, [`door::Door::start`],
-/// [`door::Door::send`], [`door::Door::tail`], [`door::Door::refresh`] and
-/// [`door::Door::stop`]; ending.rs's seven fns driving the worker and its
-/// ending — [`ending::agent_body`], [`ending::worker_session`],
-/// [`ending::worker`], `rounds`, `round`, [`ending::turn`] and `ended`;
-/// review.rs's seven fns driving the reviewer — [`review::review_of`],
-/// [`review::review_block`], [`review::verdict_of`],
-/// [`review::review_session`], [`review::review`], `verdicts` and
-/// `second_ask`; this module's own seven fns reading the flags and the git
-/// state — [`flag_applied`], [`flag_pair`], [`amount`], [`fork_point`],
-/// [`log_subjects`], [`commit_paths`] and [`terminal`]; and turn.rs's two —
-/// [`turn::Session::open`] and [`turn::Responded::of`]. The unlinked names
-/// are private to their own module, out of reach of an intra-doc link from
-/// this one.
+/// composed. Every fn of `headless_canopy_agent` whose error is a composed
+/// message carries this type, and so does [`tools::ToolResult`]'s `Err`,
+/// which the coach's tool fns return too.
 ///
 /// A one-variant enum rather than a bare `String`, because the error bound
 /// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
@@ -55,7 +43,7 @@ use crate::project::Project;
 /// Derived as `lid_rs::Outcome` rather than imported bare: this module
 /// already declares its own [`Outcome`], the run's PR-ready-or-stopped
 /// result, and the two names would collide.
-#[derive(Debug, lid_rs::Outcome)]
+#[derive(Debug, Traceable, lid_rs::Outcome)]
 pub enum HeadlessCanopyAgentError {
     /// The one way this error occurs: a message a failing leaf composed.
     Failed {

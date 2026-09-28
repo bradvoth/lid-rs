@@ -439,10 +439,10 @@ What changes is confidentiality, and it changes materially:
 | `payload_digest(to, args) -> String` | `sha256` of canopy's canonical JSON; pinned to canopy's published vector |
 | `canonical_json(value) -> String` | Keys in byte order, numbers as `f64` |
 | `execute(project, session, op, args) -> ToolResult` | This host's executor, handed to `drive` for a turn: dispatch over `Tool`, the pre-tool verdict, the work, the post-edit verdict for edits. A turn takes its executor rather than reaching for one by name, so a host with other tools runs its own |
-| `confine(root, path) -> Result<PathBuf, String>` | The workspace boundary every tool applies first |
+| `confine(root, path) -> Result<PathBuf, HeadlessCanopyAgentError>` | The workspace boundary every tool applies first |
 | `read_tool`, `grep_tool`, `glob_tool`, `edit_tool`, `write_tool` | The work of each tool, over a confined path |
 | `SKIPPED`, `skipped(component) -> bool` | The two directory names `grep` and `glob` never enter, `target` and `.git`, as one predicate the one walk both tools share asks; that walk never enters a symlinked directory and yields no symlinked file, since a link out of the root would let `grep` read and transmit what confinement refuses |
-| `literal_prefix(pattern) -> &Path`, `pattern_components_ok(pattern) -> Result<(), String>` | A glob pattern's text before its first metacharacter, confined like a path; and the whole pattern's refusal when absolute or carrying a `..` component |
+| `literal_prefix(pattern) -> &Path`, `pattern_components_ok(pattern) -> Result<(), HeadlessCanopyAgentError>` | A glob pattern's text before its first metacharacter, confined like a path; and the whole pattern's refusal when absolute or carrying a `..` component |
 | `completion(forward_cursor, pairing, result) -> (Offered, String)` | The `app.invoke.completed` record to offer and its idempotency key |
 | `worker_session(project, phase, state, findings, max_cost) -> Result<(Settings, String), HeadlessCanopyAgentError>` | The phase agent's body as `system`, the five tools, the worker prompt |
 | `worker(project, door, phase, state, findings, max_cost) -> Result<WorkerEnd, HeadlessCanopyAgentError>` | Drives the worker: turn → stop verdict → commit, refusal round, or stop block; ends the session |

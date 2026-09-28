@@ -723,7 +723,7 @@ pub fn completion(forward_cursor: u64, pairing: &Pairing, result: &ToolResult) -
 pub fn completed_body(pairing: &Pairing, result: &ToolResult) -> Value {
     let (outcome, field, text) = match result {
         Ok(answer) => ("success", "result", answer),
-        Err(error) => ("error", "error", error),
+        Err(HeadlessCanopyAgentError::Failed { message }) => ("error", "error", message),
     };
     let mut body = json!({ "to": pairing.producer, "payload_digest": pairing.digest, "outcome": outcome });
     body[field] = Value::String(text.clone());
@@ -994,7 +994,7 @@ mod tests {
         let handed = (settled.as_str(), answered["outcome"].as_str(), answered["result"].as_str());
         assert_eq!(handed, ("ok", Some("success"), Some(ANOTHER_HOSTS_ANSWER)), "the executor's answer is the completion's outcome, not what this host's `read` would have said");
         assert_eq!(ran, [("read".to_string(), args)], "the paired forward's `op` and its payload's args went to the executor this turn was handed");
-        let mut refusing = |_: &Project, _: &Session, _: &str, _: &Value| -> ToolResult { Err(ANOTHER_HOSTS_REFUSAL.to_string()) };
+        let mut refusing = |_: &Project, _: &Session, _: &str, _: &Value| -> ToolResult { Err(ANOTHER_HOSTS_REFUSAL.to_string().into()) };
         let mut second = open(&replay);
         drive(&project, &mut second, &mut refusing, &mut silent(), "read it").expect("settled");
         let refused = replay::completions(&replay.landed("s-executor-error")).remove(0).body;
@@ -1033,7 +1033,7 @@ mod tests {
         let success = json!({ "to": "requestor", "payload_digest": "digest-7", "outcome": "success", "result": "1: text" });
         assert_eq!(completed_body(&pairing, &Ok("1: text".to_string())), success);
         let error = json!({ "to": "requestor", "payload_digest": "digest-7", "outcome": "error", "error": "tool failed" });
-        assert_eq!(completed_body(&pairing, &Err("tool failed".to_string())), error);
+        assert_eq!(completed_body(&pairing, &Err("tool failed".to_string().into())), error);
         let (offered, idem) = completion(12, &pairing, &Ok(String::new()));
         assert_eq!((offered.kind.as_str(), idem.as_str(), offered.body["outcome"].as_str()), (COMPLETED, ":12:65534:0", Some("success")));
     }

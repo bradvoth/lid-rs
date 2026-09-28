@@ -1166,7 +1166,6 @@ pub struct AskArgs {
 /// announcing nor the dispatch is the other's condition — a call whose line
 /// says nothing is still routed, and a call that fails was still announced.
 #[implements(spec::EveryToolCallIsAnnouncedBeforeItIsRouted)]
-#[lid(untyped_error)]
 pub fn executed(project: &Project, path: &Path, noted: &mut Noted, op: &str, #[lid(untraced)] args: &Value) -> ToolResult {
     announce(path, op, args);
     execute(project, path, noted, op, args)
@@ -1286,7 +1285,6 @@ pub fn narrate(text: &str) {
     spec::AGrepIsRoutedToTheCanopyClientsGrepOverItsConfinement,
     spec::DraftWritesTheSlicesLldAndNoOtherPath,
 )]
-#[lid(untyped_error)]
 pub fn execute(project: &Project, path: &Path, noted: &mut Noted, op: &str, #[lid(untraced)] args: &Value) -> ToolResult {
     match declared(op)? {
         Tool::Read => read_call(project, args),
@@ -1305,7 +1303,6 @@ pub fn execute(project: &Project, path: &Path, noted: &mut Noted, op: &str, #[li
 /// it, so a search reaches the coach exactly as it reaches a phase worker. No
 /// verdict is asked: a coaching session carries no phase.
 #[implements(spec::AGrepIsRoutedToTheCanopyClientsGrepOverItsConfinement)]
-#[lid(untyped_error)]
 pub fn grep_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: GrepArgs = arguments(args)?;
     let root = project.root()?;
@@ -1322,7 +1319,6 @@ pub fn grep_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult
 /// no reason for two answers to one question. No verdict is asked: a coaching
 /// session carries no phase.
 #[implements(spec::AReadIsRoutedToTheCanopyClientsReadOverItsConfinement)]
-#[lid(untyped_error)]
 pub fn read_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: ReadArgs = arguments(args)?;
     let path = confine(&project.root()?, Path::new(&args.path))?;
@@ -1342,7 +1338,6 @@ pub fn read_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult
     spec::DraftWritesTheSlicesLldAndNoOtherPath,
     spec::DraftAnswersWithThePathAndTheBytesWrittenNotAVerdict,
 )]
-#[lid(untyped_error)]
 pub fn draft_call(path: &Path, noted: &mut Noted, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: DraftArgs = arguments(args)?;
     noted.drafted = true;
@@ -1437,7 +1432,6 @@ pub fn answered(options: &[String], answer: &str) -> String {
     spec::AskPutsItsQuestionToTheHumanAndAnswersWithWhatTheyTyped,
     spec::TheStallWindowIsPrintedOnceBesideTheQuestion,
 )]
-#[lid(untyped_error)]
 pub fn ask(question: &str, options: &[String], noted: &mut Noted) -> ToolResult {
     println!("{}", asked(question, options));
     replied(options, &typed(read_line()), noted)
@@ -1454,7 +1448,6 @@ pub fn ask(question: &str, options: &[String], noted: &mut Noted) -> ToolResult 
     spec::EndingTheConversationInsideAskIsAToolError,
     spec::AConversationEndedInsideAskEndsTheLoopWhenTheTurnSettles,
 )]
-#[lid(untyped_error)]
 pub fn replied(options: &[String], line: &Typed, noted: &mut Noted) -> ToolResult {
     match line {
         Typed::Answer(answer) => Ok(answered(options, answer)),
@@ -1473,10 +1466,9 @@ pub fn replied(options: &[String], line: &Typed, noted: &mut Noted) -> ToolResul
     spec::EndingTheConversationInsideAskIsAToolError,
     spec::AConversationEndedInsideAskEndsTheLoopWhenTheTurnSettles,
 )]
-#[lid(untyped_error)]
 pub fn ended_in_ask(noted: &mut Noted) -> ToolResult {
     noted.ended = true;
-    Err(CONVERSATION_OVER.to_string())
+    Err(CONVERSATION_OVER.to_string().into())
 }
 
 /// What one judging produced: whether the four document checks hold, and the
@@ -2759,7 +2751,7 @@ mod tests {
         let (read, outside) = (json!({ "path": "src/lib.rs" }), json!({ "path": "../elsewhere" }));
         let mut noted = Noted::default();
         let ran = executed(&project, &path, &mut noted, "read", &read);
-        assert_eq!(ran, execute(&project, &path, &mut Noted::default(), "read", &read), "announced, then routed, and the routing is the answer");
+        assert_eq!(ran.expect("read"), execute(&project, &path, &mut Noted::default(), "read", &read).expect("read"), "announced, then routed, and the routing is the answer");
         let failed = executed(&project, &path, &mut noted, "read", &outside);
         let announcing_both = (announced(&path, "read", &read).is_some(), announced(&path, "read", &outside).is_some());
         assert_eq!((failed.is_err(), announcing_both), (true, (true, true)), "a call whose line says nothing is still routed, and one that fails was still announced");
@@ -2860,7 +2852,7 @@ mod tests {
         let path = root.join("docs/intent/hello/lld.md");
         let mut noted = Noted::default();
         let args = json!({ "path": "src/lib.rs", "old_string": "a", "new_string": "b" });
-        mentions(&execute(&project, &path, &mut noted, "edit", &args).expect_err("the coach declares no `edit`"), &["edit"]);
+        mentions(&String::from(execute(&project, &path, &mut noted, "edit", &args).expect_err("the coach declares no `edit`")), &["edit"]);
         mentions(&declared("edit").expect_err("outside the set"), &["edit"]);
         assert_eq!((noted, path.exists()), (Noted::default(), false), "a call outside the set runs nothing and writes nothing");
     }
@@ -2877,7 +2869,7 @@ mod tests {
         assert_eq!(answer, read_tool(&module, &clients).expect("the canopy client's own read"), "the answer a phase worker gets");
         assert_eq!(answer, "1\t//! the module");
         let climbing = execute(&project, &path, &mut noted, "read", &json!({ "path": "../elsewhere" })).expect_err("confined");
-        mentions(&climbing, &["outside the workspace"]);
+        mentions(&String::from(climbing), &["outside the workspace"]);
         assert_eq!(noted, Noted::default(), "a read is neither a draft nor an ending");
     }
 
@@ -2896,7 +2888,7 @@ mod tests {
         assert_eq!((answer.clone(), answer.lines().count()), (same, 1), "the answer a phase worker gets, over the same confinement");
         mentions(&answer, &["src/lib.rs", NEEDLE]);
         let climbing = execute(&project, &path, &mut noted, "grep", &json!({ "pattern": NEEDLE, "path": "../elsewhere" })).expect_err("confined");
-        mentions(&climbing, &["outside the workspace"]);
+        mentions(&String::from(climbing), &["outside the workspace"]);
         assert_eq!(noted, Noted::default(), "a grep is neither a draft nor an ending");
     }
 
@@ -2956,8 +2948,8 @@ mod tests {
         let by_number = (option_named(&options, "1").map(String::as_str), option_named(&options, "0").map(String::as_str));
         assert_eq!(by_number, (Some("a closed set"), None), "counted from one, as the question printed it");
         let mut noted = Noted::default();
-        let through_reply = (replied(&options, &Typed::Answer("2".to_string()), &mut noted), noted);
-        assert_eq!(through_reply, (Ok("another".to_string()), Noted::default()), "an answer is not an ending");
+        let through_reply = (replied(&options, &Typed::Answer("2".to_string()), &mut noted).expect("an answer"), noted);
+        assert_eq!(through_reply, ("another".to_string(), Noted::default()), "an answer is not an ending");
     }
 
     #[test]
@@ -2980,11 +2972,11 @@ mod tests {
     #[validates(spec::EndingTheConversationInsideAskIsAToolError)]
     fn ending_the_conversation_inside_ask_is_a_tool_error() {
         let mut noted = Noted::default();
-        let directly = (ended_in_ask(&mut noted), noted);
+        let directly = (ended_in_ask(&mut noted).map_err(String::from), noted);
         let recorded = (Err(CONVERSATION_OVER.to_string()), Noted { drafted: false, wrote: false, ended: true });
         assert_eq!(directly, recorded, "a tool has no other channel to say it through");
         let mut typed_as_the_answer = Noted::default();
-        let through_reply = (replied(&[], &Typed::Ended, &mut typed_as_the_answer), typed_as_the_answer.ended);
+        let through_reply = (replied(&[], &Typed::Ended, &mut typed_as_the_answer).map_err(String::from), typed_as_the_answer.ended);
         assert_eq!(through_reply, (Err(CONVERSATION_OVER.to_string()), true), "`done` or end of file, typed at an outstanding question");
     }
 
