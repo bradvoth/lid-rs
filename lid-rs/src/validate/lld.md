@@ -4096,10 +4096,17 @@ agent is spawned, not merely before its commit.
    unless marked `#[lid(untyped_error)]`) is a later, separate change. Its
    read mechanism needs nothing this change has not already built: tier
    one already applies the moment `E` is concretely bound.
+   Closed, 2026-09-28 (the error bound): `lid-rs-macros/src/lld.md`,
+   "Amendment 2026-09-28 (the error bound)" — every `#[implements]`-cited
+   fn's resolved `Result<_, E>` binds `E: Outcome` unless the fn carries
+   `#[lid(untyped_error)]`.
 2. **`lid-rs/tests/ui/async/pass/question_mark.rs`'s mark.** Its error
    type cannot derive `Outcome`; once the bound lands it will need
    `#[lid(untyped_error)]` on the fn that coerces through it. That mark
    lands with the bound's cascade, not this change.
+   Closed, 2026-09-28 (the untyped-error seed): the mark landed in `cb17d10`,
+   ahead of the bound itself, part of the 377-mark cascade
+   (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)").
 3. **The per-slice error enums** the bound will eventually cover are the
    owner's later design, reserved for that later batch.
 4. **Cancellation, claimed.** A recorded-mechanism future dropped while

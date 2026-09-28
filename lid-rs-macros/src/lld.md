@@ -3755,6 +3755,8 @@ No existing `.stderr` anywhere in the tree pins text this change alters
    production marks sit on 377 distinct fns, and the two counts are equal. So
    no mark is stale when the rule lands. The bound's change still owns the
    rule and gates on it.
+   Built, 2026-09-28: "Amendment 2026-09-28 (the error bound)", this same
+   document.
 4. Per-slice mark counts in `trace.md` (rendering only; a later change,
    reading `crate::MARKS`, deferred before this one — `lid-rs/src/registry/lld.md`,
    "Amendment 2026-09-26 (untraced marks)", Deferred item 3), and deleting a
@@ -5909,7 +5911,7 @@ written return type names `impl` or `!`." Replace the clause on `Err(?)`:
 ```
 
 **README §6.5.** Current text ends: "Any other argument-position `impl
-Trait` parameter meets the bound only when its written bound names
+Trait` parameter meets the bound only when its own written bound names
 `Traceable` directly; otherwise, like any other non-`Traceable` type, it
 takes a mark (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark
 vocabulary)" and "Amendment 2026-09-27 (the parameter bound)")." Append

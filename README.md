@@ -1146,9 +1146,12 @@ parameter through its `Traceable` policy — a subject among them — and `lid.o
 on exit: for a `Result<T, E>` return, `Ok` names `T`'s last segment when `T`'s type
 name is a path, or `T`'s whole, qualified type name otherwise, and `Err` names the
 variant the value is once its type is known at the fn to implement `Outcome`;
-`Err(?)` for an error type not known at the fn to implement `Outcome`; `()` for
-every other return type, and for one whose written return type names `impl` or
-`!`. On an `async fn` it instruments that fn's own future with
+`Err(?)` for an error type not known at the fn to implement `Outcome` —
+reachable only through a fn marked `#[lid(untyped_error)]`, since every other
+error type is bound on `Outcome` at compile time (`lid-rs-macros/src/lld.md`,
+"Amendment 2026-09-28 (the error bound)"); `()` for every other return type,
+and for one whose written return type names `impl` or `!`. On an `async fn`
+it instruments that fn's own future with
 `tracing::Instrument`, entering the span once per poll.
 
 `#[validates]` installs a capturing subscriber for the test's duration,
@@ -1185,7 +1188,12 @@ the bound: a counted, never-rising mark for the first, a structural exemption fo
 other argument-position `impl Trait` parameter meets the bound only when its own written bound names
 `Traceable` directly; otherwise, like any other non-`Traceable` type, it takes a mark
 (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)" and "Amendment 2026-09-27 (the
-parameter bound)").
+parameter bound)"). The same compile-time bound reaches a traced boundary's error type: an
+`#[implements]`-cited fn whose resolved return type is `Result<_, E>` binds `E: Outcome`, exempt only
+through a counted, never-rising `#[lid(untyped_error)]` mark, stale-checked the same way. The bound
+does not reach a fn whose written return type names `impl` or `!`, nor one whose resolved return type
+is a bare generic parameter, which is not provably a `Result` (`lid-rs-macros/src/lld.md`, "Amendment
+2026-09-28 (the error bound)").
 
 ### 6.6 The observed call graph
 
@@ -2055,9 +2063,10 @@ fail on a finding, only on the command's own refusals; the vocab LLD's recording
 `RECORDED`, and its standard-library, collection and `tracing` impls), the `#[trace(...)]` policies
 `derive(Traceable)` reads, and the parameter bound on `#[implements]` all exist: every covered parameter's
 `record` is called from its span (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
-bound)"); `#[implements]` consumes and registers both marks, stale-checks only `#[lid(untraced)]`;
-`MARKS` holds the canary mark and every mark the workspace writes; `trace.md` counts each slice's
-marks, the canary excluded;
+bound)"); `#[implements]` consumes and registers both marks and stale-checks both, and bounds a cited
+fn's resolved `Result` error type on `Outcome` unless the fn carries `#[lid(untyped_error)]`
+(`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)"); `MARKS` holds the canary mark
+and every mark the workspace writes; `trace.md` counts each slice's marks, the canary excluded;
 `lid.outcome` recording a real `Ok`/`Err` value through a three-tier autoref probe —
 `Ok`'s type name, reduced to its last segment when it is a path, its whole qualified
 text otherwise; `Err`'s variant once its type is known at the fn to implement
