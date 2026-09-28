@@ -111,7 +111,7 @@ use crate::headless_canopy_agent::tools::{
     grep_tool, read_tool, schema_of, search_dir,
 };
 use crate::headless_canopy_agent::turn::{Halt, Session, drive, silent};
-use crate::headless_canopy_agent::{DEFAULT_MAX_COST, KEY_VARIABLE, PRODUCTION_DOOR, api_key};
+use crate::headless_canopy_agent::{DEFAULT_MAX_COST, KEY_VARIABLE, PRODUCTION_DOOR, Stop, api_key};
 use crate::lld_review::{
     Failure, GUIDELINE, Lld, READER, alternatives, decisions_exist, deferred_numbered, guideline_names_every_check, reader_observes_only, rendered, shape_rows,
 };
@@ -130,7 +130,7 @@ pub const COACH_USAGE: &str = "usage: cargo lid-rs coach [--package <name> | --w
 /// session opens.
 pub fn run(args: &[String]) -> Result<(), String> {
     let flags = parse_args(args)?;
-    let key = api_key(std::env::var(KEY_VARIABLE).ok()).map_err(|stop| stop.decisions.join("\n"))?;
+    let key = api_key(std::env::var(KEY_VARIABLE).ok()).map_err(|Stop::Stop { decisions, .. }| decisions.join("\n"))?;
     let project = Project::load()?;
     coached(&project, &Door::new(&flags.door, &key), &flags)
 }

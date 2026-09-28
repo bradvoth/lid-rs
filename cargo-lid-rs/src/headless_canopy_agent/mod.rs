@@ -28,12 +28,16 @@ use crate::project::Project;
 /// [`door::Door::send`], [`door::Door::tail`], [`door::Door::refresh`] and
 /// [`door::Door::stop`]; ending.rs's seven fns driving the worker and its
 /// ending — [`ending::agent_body`], [`ending::worker_session`],
-/// [`ending::worker`], `rounds`, `round`, [`ending::turn`] and `ended`; and
+/// [`ending::worker`], `rounds`, `round`, [`ending::turn`] and `ended`;
 /// review.rs's seven fns driving the reviewer — [`review::review_of`],
 /// [`review::review_block`], [`review::verdict_of`],
 /// [`review::review_session`], [`review::review`], `verdicts` and
-/// `second_ask`. The unlinked names are private to their own module, out of
-/// reach of an intra-doc link from this one.
+/// `second_ask`; this module's own seven fns reading the flags and the git
+/// state — [`flag_applied`], [`flag_pair`], [`amount`], [`fork_point`],
+/// [`log_subjects`], [`commit_paths`] and [`terminal`]; and turn.rs's two —
+/// [`turn::Session::open`] and [`turn::Responded::of`]. The unlinked names
+/// are private to their own module, out of reach of an intra-doc link from
+/// this one.
 ///
 /// A one-variant enum rather than a bare `String`, because the error bound
 /// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
@@ -132,7 +136,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 }
 
 /// The flags: every `--flag value` pair applied in turn to the defaults.
-fn parse_flags(args: &[String]) -> Result<Flags, String> {
+fn parse_flags(args: &[String]) -> Result<Flags, HeadlessCanopyAgentError> {
     args.chunks(2).try_fold(Flags::default(), flag_applied)
 }
 
@@ -141,43 +145,39 @@ fn parse_flags(args: &[String]) -> Result<Flags, String> {
 /// `--max-cost` the amount ([`amount`]); any other flag is rejected by
 /// name, and the key is never a flag.
 #[implements(spec::CanopyTakesSliceDoorAndMaxCostAsItsFlags)]
-#[lid(untyped_error)]
-fn flag_applied(flags: Flags, pair: &[String]) -> Result<Flags, String> {
+fn flag_applied(flags: Flags, pair: &[String]) -> Result<Flags, HeadlessCanopyAgentError> {
     let (flag, value) = flag_pair(pair)?;
     match flag {
         "--slice" => Ok(Flags { slice: Some(value.to_string()), ..flags }),
         "--door" => Ok(Flags { door: value.to_string(), ..flags }),
         "--max-cost" => Ok(Flags { max_cost: amount(value)?, ..flags }),
-        other => Err(format!("unknown flag `{other}` for canopy; the flags are --slice <name>, --door <url>, --max-cost <amount>")),
+        other => Err(format!("unknown flag `{other}` for canopy; the flags are --slice <name>, --door <url>, --max-cost <amount>").into()),
     }
 }
 
 /// One chunk of the arguments as its flag and its value; a flag without its
 /// value is rejected by name.
 #[implements(spec::CanopyTakesSliceDoorAndMaxCostAsItsFlags)]
-#[lid(untyped_error)]
-fn flag_pair(pair: &[String]) -> Result<(&str, &str), String> {
+fn flag_pair(pair: &[String]) -> Result<(&str, &str), HeadlessCanopyAgentError> {
     match pair {
         [flag, value] => Ok((flag.as_str(), value.as_str())),
-        [flag] => Err(format!("the flag `{flag}` for canopy needs a value")),
-        [] | [_, _, _, ..] => Err("canopy takes its flags as `--flag value` pairs".to_string()),
+        [flag] => Err(format!("the flag `{flag}` for canopy needs a value").into()),
+        [] | [_, _, _, ..] => Err("canopy takes its flags as `--flag value` pairs".to_string().into()),
     }
 }
 
 /// `--max-cost`'s value as an amount in the provider's currency; one that
 /// is not a number is rejected, quoting it.
 #[implements(spec::MaxCostIsTheFlagsAmountOrFive)]
-#[lid(untyped_error)]
-fn amount(value: &str) -> Result<f64, String> {
-    value.parse::<f64>().map_err(|_| format!("`{value}` is not an amount for --max-cost, in the provider's currency"))
+fn amount(value: &str) -> Result<f64, HeadlessCanopyAgentError> {
+    value.parse::<f64>().map_err(|_| format!("`{value}` is not an amount for --max-cost, in the provider's currency").into())
 }
 
 /// The API key as `CANOPY_KEY` holds it; unset, the precondition stop
 /// naming the variable — before any session opens.
 #[implements(spec::TheKeyComesFromCanopyKeyOrTheRunStopsFirst)]
-#[lid(untyped_error)]
 pub fn api_key(found: Option<String>) -> Result<String, Stop> {
-    found.ok_or_else(|| Stop {
+    found.ok_or_else(|| Stop::Stop {
         at: At::Precondition,
         decisions: vec![format!("{KEY_VARIABLE} is unset: set it to an API key bound to the canopy config this run is to use")],
     })
@@ -211,12 +211,31 @@ pub enum At {
 }
 
 /// A run that stopped: where, and the decisions that stopped it.
-#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
-pub struct Stop {
-    /// Where.
-    pub at: At,
-    /// The numbered decisions, in the phase LLD's words where it has them.
-    pub decisions: Vec<String>,
+///
+/// One variant, carrying the run's own two fields rather than a message, so
+/// it derives [`lid_rs::Outcome`] directly instead of wrapping in a message
+/// enum — the error bound (README §6.5) requires the `Result` error type of
+/// every `#[implements]`-cited fn to implement the trait unless the fn
+/// carries `#[lid(untyped_error)]`.
+///
+/// The variant takes the type's own name, as the workspace's canaries do
+/// (`CanaryStripped::CanaryStripped`): `Stopped` already names the run's
+/// terminal state that wraps it, [`Outcome::Stopped`]. Its fields are
+/// named, so a construction is a struct literal and stays a leaf under the
+/// shape pass, where a tuple form would read as a call.
+///
+/// Derived as `lid_rs::Outcome` rather than imported bare: this module
+/// already declares its own [`Outcome`], the run's PR-ready-or-stopped
+/// result, and the two names would collide.
+#[derive(Debug, Clone, PartialEq, Eq, Traceable, lid_rs::Outcome)]
+pub enum Stop {
+    /// The one way a run stops: where, and the decisions that stopped it.
+    Stop {
+        /// Where.
+        at: At,
+        /// The numbered decisions, in the phase LLD's words where it has them.
+        decisions: Vec<String>,
+    },
 }
 
 /// The precondition, read with git and the phase library and no model,
@@ -231,7 +250,7 @@ pub struct Stop {
 pub fn precondition(project: &Project, slice: Option<&str>) -> Result<Precondition, Stop> {
     let branch = current_branch(project).map_err(at_precondition)?;
     let slice = slice_of(&branch, slice)?;
-    let subjects = log_subjects(project).map_err(at_precondition)?;
+    let subjects = log_subjects(project).map_err(|error| at_precondition(String::from(error)))?;
     phase_one_present(&subjects)?;
     clean_tree(&dirty_paths(project).map_err(at_precondition)?)?;
     let crate_root = slice_crate(project, &slice).map_err(at_precondition)?;
@@ -241,7 +260,7 @@ pub fn precondition(project: &Project, slice: Option<&str>) -> Result<Preconditi
 
 /// A failure to read the repository at the precondition, as the stop it is.
 fn at_precondition(reason: String) -> Stop {
-    Stop { at: At::Precondition, decisions: vec![reason] }
+    Stop::Stop { at: At::Precondition, decisions: vec![reason] }
 }
 
 /// The checked-out branch, from `git symbolic-ref --short HEAD`; a detached
@@ -260,12 +279,11 @@ fn current_branch(project: &Project) -> Result<String, String> {
 /// `phase-check` reads it through [`crate::phase::slice_of_branch`]. Any
 /// other branch stops the run naming it.
 #[implements(spec::ThePreconditionNeedsTheSliceBranchCheckedOut)]
-#[lid(untyped_error)]
 pub fn slice_of(branch: &str, given: Option<&str>) -> Result<String, Stop> {
     let wanted = given.unwrap_or("<slice>");
     match crate::phase::slice_of_branch(branch) {
         Some(slice) if given.is_none_or(|name| name == slice) => Ok(slice),
-        Some(_) | None => Err(Stop {
+        Some(_) | None => Err(Stop::Stop {
             at: At::Precondition,
             decisions: vec![format!("the checked-out branch is `{branch}`, not `lld/{wanted}`: the run needs the slice's branch checked out")],
         }),
@@ -292,8 +310,7 @@ fn default_branch(project: &Project) -> Result<String, String> {
 /// branch, a fresh repository's first among them, has its whole history to
 /// itself.
 #[implements(spec::CommittedPhasesAreReadFromTheSubjectTags, spec::ThePreconditionNeedsAPhaseOneCommit)]
-#[lid(untyped_error)]
-pub fn fork_point(project: &Project) -> Result<String, String> {
+pub fn fork_point(project: &Project) -> Result<String, HeadlessCanopyAgentError> {
     let default = default_branch(project)?;
     let output = project.git()?.args(["merge-base", &default, "HEAD"]).output().map_err(|e| format!("running git merge-base: {e}"))?;
     let base = String::from_utf8_lossy(&output.stdout).trim().to_string();
@@ -314,8 +331,7 @@ pub fn own_commits(fork_point: &str) -> String {
 /// in every later branch's ancestry — newest first, from
 /// `git log --format=%s`.
 #[implements(spec::CommittedPhasesAreReadFromTheSubjectTags, spec::ThePreconditionNeedsAPhaseOneCommit)]
-#[lid(untyped_error)]
-pub fn log_subjects(project: &Project) -> Result<Vec<String>, String> {
+pub fn log_subjects(project: &Project) -> Result<Vec<String>, HeadlessCanopyAgentError> {
     let range = own_commits(&fork_point(project)?);
     let log = crate::project::capture(project.git()?.args(["log", "--format=%s", &range]))?;
     Ok(log.lines().map(str::to_string).collect())
@@ -325,8 +341,7 @@ pub fn log_subjects(project: &Project) -> Result<Vec<String>, String> {
 /// what the reviewer is told to read, since its tools reach the worktree
 /// and not git's objects.
 #[implements(spec::TheReviewPromptNamesTheCommitTheLldAndTheSkillFiles)]
-#[lid(untyped_error)]
-pub fn commit_paths(project: &Project, commit: &str) -> Result<Vec<String>, String> {
+pub fn commit_paths(project: &Project, commit: &str) -> Result<Vec<String>, HeadlessCanopyAgentError> {
     let shown = crate::project::capture(project.git()?.args(["show", "--name-only", "--format=", commit]))?;
     Ok(shown.lines().filter(|line| !line.is_empty()).map(str::to_string).collect())
 }
@@ -337,9 +352,8 @@ pub fn commit_paths(project: &Project, commit: &str) -> Result<Vec<String>, Stri
 /// merged slice left behind is not this branch's work and says nothing
 /// about it.
 #[implements(spec::ThePreconditionNeedsAPhaseOneCommit)]
-#[lid(untyped_error)]
 pub fn phase_one_present(subjects: &[String]) -> Result<(), Stop> {
-    subjects.iter().any(|subject| subject.starts_with("phase 1:")).then_some(()).ok_or_else(|| Stop {
+    subjects.iter().any(|subject| subject.starts_with("phase 1:")).then_some(()).ok_or_else(|| Stop::Stop {
         at: At::Precondition,
         decisions: vec!["the branch has no `phase 1:` commit: the LLD is the human's, and the run stops before doing anything".to_string()],
     })
@@ -354,9 +368,8 @@ fn dirty_paths(project: &Project) -> Result<Vec<String>, String> {
 
 /// The tree must be clean; a dirty one stops the run naming the paths.
 #[implements(spec::ThePreconditionNeedsACleanTree)]
-#[lid(untyped_error)]
 pub fn clean_tree(dirty: &[String]) -> Result<(), Stop> {
-    dirty.is_empty().then_some(()).ok_or_else(|| Stop {
+    dirty.is_empty().then_some(()).ok_or_else(|| Stop::Stop {
         at: At::Precondition,
         decisions: vec![format!("the working tree is not clean; commit or discard {} first", dirty.join(", "))],
     })
@@ -385,7 +398,6 @@ pub fn committed_phases(subjects: &[String]) -> Vec<Phase> {
 /// answer, not this crate joined onto a path, so [`accepted`] is given the
 /// workspace and asks.
 #[implements(spec::ACompileTimeSliceStopsAtThePreconditionWithoutAcceptance)]
-#[lid(untyped_error)]
 pub fn acceptance(project: &Project, crate_root: &Path, slice: &str) -> Result<(), Stop> {
     match execution_class(project, crate_root).map_err(at_precondition)? {
         ExecutionClass::Ordinary => Ok(()),
@@ -415,7 +427,6 @@ const ACCEPTANCE_FILE: &str = "compile-time-accepted";
 /// this precondition exists to prevent — a compile-time slice's code run
 /// after every edit without the human having said so.
 #[implements(spec::ACompileTimeSliceStopsAtThePreconditionWithoutAcceptance)]
-#[lid(untyped_error)]
 pub fn accepted(project: &Project, slice: &str) -> Result<(), Stop> {
     match layout::intent_file(project, slice, ACCEPTANCE_FILE) {
         Ok(path) if path.exists() => Ok(()),
@@ -433,7 +444,7 @@ pub fn accepted(project: &Project, slice: &str) -> Result<(), Stop> {
 /// false however right the decision above it was.
 #[implements(spec::ACompileTimeSliceStopsAtThePreconditionWithoutAcceptance)]
 fn unaccepted(slice: &str, remedy: &str) -> Stop {
-    Stop {
+    Stop::Stop {
         at: At::Precondition,
         decisions: vec![format!(
             "`{slice}` is a compile-time slice: editing it executes the model's code after every edit; {remedy}."
@@ -528,7 +539,6 @@ pub fn build(project: &Project, door: &Door, state: &Precondition, max_cost: f64
 /// One phase: skipped, and said so, when the branch already has its commit;
 /// otherwise a worker session with no findings behind it.
 #[implements(spec::CommittedPhasesAreSkippedAndSaidSo)]
-#[lid(untyped_error)]
 fn phase_outcome(run: &mut Run, phase: Phase) -> Result<Vec<String>, Stop> {
     if run.state.committed.contains(&phase) { Ok(skipped(phase)) } else { attempt(run, phase, None) }
 }
@@ -552,7 +562,6 @@ pub fn skipped_line(phase: Phase) -> String {
 /// ending printed ([`ending_line`]), then what it means for the run
 /// ([`phase_ended`]).
 #[implements(spec::EveryPhasePrintsItsSessionsAndItsEnding)]
-#[lid(untyped_error)]
 fn attempt(run: &mut Run, phase: Phase, findings: Option<&[String]>) -> Result<Vec<String>, Stop> {
     let end = worker(run.project, run.door, phase, run.state, findings, run.max_cost).map_err(String::from);
     println!("{}", ending_line(phase, &end));
@@ -569,11 +578,10 @@ fn attempt(run: &mut Run, phase: Phase, findings: Option<&[String]>) -> Result<V
     spec::AWorkersStopBlockEndsTheRunWithItsDecisions,
     spec::TheNinthConsecutiveRefusalEndsTheRun,
 )]
-#[lid(untyped_error)]
 fn phase_ended(run: &mut Run, phase: Phase, end: Result<WorkerEnd, String>) -> Result<Vec<String>, Stop> {
     match end {
-        Err(reason) | Ok(WorkerEnd::Refused(reason)) => Err(Stop { at: At::Phase(phase), decisions: vec![reason] }),
-        Ok(WorkerEnd::Decisions(decisions)) => Err(Stop { at: At::Phase(phase), decisions }),
+        Err(reason) | Ok(WorkerEnd::Refused(reason)) => Err(Stop::Stop { at: At::Phase(phase), decisions: vec![reason] }),
+        Ok(WorkerEnd::Decisions(decisions)) => Err(Stop::Stop { at: At::Phase(phase), decisions }),
         Ok(WorkerEnd::Committed(hash, decisions)) => reviewed(run, phase, &hash, decisions),
     }
 }
@@ -583,7 +591,6 @@ fn phase_ended(run: &mut Run, phase: Phase, end: Result<WorkerEnd, String>) -> R
 /// ([`phase_judged`]) — `decisions` being the commit's, yielded on
 /// approval.
 #[implements(spec::EveryPhasePrintsItsSessionsAndItsEnding)]
-#[lid(untyped_error)]
 fn reviewed(run: &mut Run, phase: Phase, commit: &str, decisions: Vec<String>) -> Result<Vec<String>, Stop> {
     let verdict = review(run.project, run.door, phase, run.state, commit, run.max_cost).map_err(String::from);
     println!("{}", verdict_line(phase, &verdict));
@@ -595,10 +602,9 @@ fn reviewed(run: &mut Run, phase: Phase, commit: &str, decisions: Vec<String>) -
 /// ([`rejected`]); a reason outside the model's doing stops the run at the
 /// review.
 #[implements(spec::EveryCommittedPhaseIsReviewedBeforeTheNextOpens)]
-#[lid(untyped_error)]
 fn phase_judged(run: &mut Run, phase: Phase, verdict: Result<Review, String>, decisions: Vec<String>) -> Result<Vec<String>, Stop> {
     match verdict {
-        Err(reason) => Err(Stop { at: At::Review(phase), decisions: vec![reason] }),
+        Err(reason) => Err(Stop::Stop { at: At::Review(phase), decisions: vec![reason] }),
         Ok(Review::Approved) => Ok(decisions),
         Ok(Review::Rejected(findings)) => rejected(run, phase, findings),
     }
@@ -615,7 +621,6 @@ fn phase_judged(run: &mut Run, phase: Phase, verdict: Result<Review, String>, de
     spec::TheReworkBudgetIsOnePoolOfSixAcrossEveryPhase,
     spec::AReworksCommitIsAnotherPhaseCommitOnTheBranch,
 )]
-#[lid(untyped_error)]
 fn rejected(run: &mut Run, phase: Phase, findings: Vec<String>) -> Result<Vec<String>, Stop> {
     if run.budget.spend() { attempt(run, phase, Some(findings.as_slice())) } else { Err(exhausted(phase, findings)) }
 }
@@ -631,7 +636,7 @@ fn rejected(run: &mut Run, phase: Phase, findings: Vec<String>) -> Result<Vec<St
 )]
 fn exhausted(phase: Phase, findings: Vec<String>) -> Stop {
     let spent = format!("the run's {REWORK_BUDGET} reworks are spent, so this rejection of phase {} ends it rather than opening another session", number(phase));
-    Stop { at: At::Review(phase), decisions: findings.into_iter().chain([spent]).collect() }
+    Stop::Stop { at: At::Review(phase), decisions: findings.into_iter().chain([spent]).collect() }
 }
 
 /// A phase's ending as the run prints it: the commit it made, the decisions
@@ -664,11 +669,10 @@ pub fn verdict_line(phase: Phase, verdict: &Result<Review, String>) -> String {
 /// branch and every decision, *stopped* is `Err` with where and the
 /// decisions — so the exit status follows it.
 #[implements(spec::TheLastLineIsTheTerminalStateAndTheExitStatusFollowsIt)]
-#[lid(untyped_error)]
-pub fn terminal(branch: &str, outcome: Outcome) -> Result<String, String> {
+pub fn terminal(branch: &str, outcome: Outcome) -> Result<String, HeadlessCanopyAgentError> {
     match outcome {
         Outcome::PrReady { decisions } => Ok(pr_ready(branch, &decisions)),
-        Outcome::Stopped(stop) => Err(stopped(&stop)),
+        Outcome::Stopped(stop) => Err(stopped(&stop).into()),
     }
 }
 
@@ -684,8 +688,9 @@ pub fn pr_ready(branch: &str, decisions: &[String]) -> String {
 /// the last line with the state.
 #[implements(spec::TheLastLineIsTheTerminalStateAndTheExitStatusFollowsIt)]
 pub fn stopped(stop: &Stop) -> String {
-    let listed: String = stop.decisions.iter().enumerate().map(|(at, decision)| format!("{}. {decision}\n", at + 1)).collect();
-    let where_at = match stop.at {
+    let Stop::Stop { at, decisions } = stop;
+    let listed: String = decisions.iter().enumerate().map(|(at, decision)| format!("{}. {decision}\n", at + 1)).collect();
+    let where_at = match *at {
         At::Precondition => "the precondition".to_string(),
         At::Phase(phase) => format!("phase {}", number(phase)),
         At::Review(phase) => format!("the review of phase {}", number(phase)),
@@ -719,8 +724,9 @@ mod tests {
 
     /// Asserts a stop is at `at` and its decisions mention every needle.
     fn stop_says(stop: &Stop, at: At, needles: &[&str]) {
-        assert_eq!(stop.at, at, "{stop:?}");
-        mentions(&stop.decisions.join("\n"), needles);
+        let Stop::Stop { at: stop_at, decisions } = stop;
+        assert_eq!(*stop_at, at, "{stop:?}");
+        mentions(&decisions.join("\n"), needles);
     }
 
     /// Asserts the replay opened exactly one session, `id`, dialled with the
@@ -757,8 +763,9 @@ mod tests {
     /// them, one that names the run's spent pool and the phase this rejection
     /// ended; that last decision, for the caller.
     fn the_budget_is_the_last_decision(stop: &Stop, findings: &[String]) -> String {
-        assert_eq!((stop.at, &stop.decisions[..findings.len()]), (At::Review(Phase::Three), findings), "the reviewer's findings, first and unaltered");
-        let said = stop.decisions.last().expect("the decision an exhausted budget adds after them").clone();
+        let Stop::Stop { at, decisions } = stop;
+        assert_eq!((*at, &decisions[..findings.len()]), (At::Review(Phase::Three), findings), "the reviewer's findings, first and unaltered");
+        let said = decisions.last().expect("the decision an exhausted budget adds after them").clone();
         mentions(&said, &[&REWORK_BUDGET.to_string(), "rework", "spent", "phase 3"]);
         said
     }
@@ -778,7 +785,8 @@ mod tests {
     fn rejected_once(run: &mut Run, phase: Phase) -> usize {
         let rejection = Ok(Review::Rejected(strings(&["the leaf branches"])));
         let stop = phase_judged(run, phase, rejection, vec![]).expect_err("the worker the rework opened stopped");
-        assert_eq!(stop.at, At::Phase(phase), "the rework the pool paid for opened this phase's own worker");
+        let Stop::Stop { at, .. } = stop;
+        assert_eq!(at, At::Phase(phase), "the rework the pool paid for opened this phase's own worker");
         run.budget.remaining
     }
 
@@ -846,11 +854,11 @@ mod tests {
     #[test]
     #[validates(spec::CanopyTakesSliceDoorAndMaxCostAsItsFlags)]
     fn any_other_flag_is_rejected_by_name_and_the_key_is_never_a_flag() {
-        let key = parse_flags(&strings(&["--key", "secret"])).expect_err("the key is never a flag");
+        let key = String::from(parse_flags(&strings(&["--key", "secret"])).expect_err("the key is never a flag"));
         assert!(key.contains("--key") && !key.contains("secret"), "{key}");
-        let bare = parse_flags(&strings(&["--slice"])).expect_err("a flag needs its value");
+        let bare = String::from(parse_flags(&strings(&["--slice"])).expect_err("a flag needs its value"));
         assert!(bare.contains("--slice"), "{bare}");
-        let door = parse_flags(&strings(&["--slice", "login", "--dor", "x"])).expect_err("a misspelt flag");
+        let door = String::from(parse_flags(&strings(&["--slice", "login", "--dor", "x"])).expect_err("a misspelt flag"));
         assert!(door.contains("--dor"), "{door}");
     }
 
@@ -859,7 +867,7 @@ mod tests {
     fn max_cost_is_the_flags_amount_or_five() {
         let given = parse_flags(&strings(&["--max-cost", "0.25"])).expect("an amount").max_cost;
         assert_eq!((DEFAULT_MAX_COST, Flags::default().max_cost, given, amount("12").expect("an integer amount")), (5.0, 5.0, 0.25, 12.0));
-        mentions(&amount("lots").expect_err("not a number"), &["lots"]);
+        mentions(&String::from(amount("lots").expect_err("not a number")), &["lots"]);
     }
 
     #[test]
@@ -868,7 +876,8 @@ mod tests {
         assert_eq!(KEY_VARIABLE, "CANOPY_KEY");
         assert_eq!(api_key(Some("k-1".to_string())).expect("set"), "k-1");
         let stop = api_key(None).expect_err("unset");
-        assert_eq!(stop.decisions.len(), 1, "{stop:?}");
+        let Stop::Stop { decisions, .. } = &stop;
+        assert_eq!(decisions.len(), 1, "{stop:?}");
         stop_says(&stop, At::Precondition, &["CANOPY_KEY"]);
     }
 
@@ -885,7 +894,7 @@ mod tests {
         let blocked = "Blocked.\n\n```stop\n1. the gate needs a claim\n2. and an LLD row\n```\n";
         let replay = Replay::serve(vec![SessionScript::new("w7").page(replay::settling_page(blocked))]);
         let before_seven = state(&project, vec![Phase::Two, Phase::Three, Phase::Four, Phase::Five]);
-        let stopped_at_seven = Stop { at: At::Phase(Phase::Seven), decisions: strings(&["the gate needs a claim", "and an LLD row"]) };
+        let stopped_at_seven = Stop::Stop { at: At::Phase(Phase::Seven), decisions: strings(&["the gate needs a claim", "and an LLD row"]) };
         let outcome = build(&project, &replay.door("k"), &before_seven, 5.0);
         assert_eq!(outcome, Outcome::Stopped(stopped_at_seven), "the ending the run reports is the worker's own, decision for decision");
         assert_eq!(replay.opened(), ["w7"], "and the session it names is the one that phase opened");
@@ -917,12 +926,12 @@ mod tests {
     fn the_last_line_is_the_terminal_state_and_the_exit_status_follows_it() {
         let ready = terminal("lld/hello", Outcome::PrReady { decisions: strings(&["a"]) }).expect("PR-ready is Ok: exit 0");
         mentions(last_line(&ready), &["PR-ready"]);
-        let stop = Stop { at: At::Phase(Phase::Five), decisions: strings(&["x", "y"]) };
-        let text = terminal("lld/hello", Outcome::Stopped(stop.clone())).expect_err("stopped is Err: exit 1");
+        let stop = Stop::Stop { at: At::Phase(Phase::Five), decisions: strings(&["x", "y"]) };
+        let text = String::from(terminal("lld/hello", Outcome::Stopped(stop.clone())).expect_err("stopped is Err: exit 1"));
         assert_eq!(text, stopped(&stop));
         mentions(&last_line(&text).to_lowercase(), &["stopped", "5"]);
         mentions(&text, &["1. x", "2. y"]);
-        let at_review = stopped(&Stop { at: At::Review(Phase::Three), decisions: strings(&["z"]) });
+        let at_review = stopped(&Stop::Stop { at: At::Review(Phase::Three), decisions: strings(&["z"]) });
         mentions(&last_line(&at_review).to_lowercase(), &["review", "3"]);
     }
 
@@ -1007,13 +1016,15 @@ mod tests {
     fn the_precondition_needs_a_clean_tree() {
         clean_tree(&[]).expect("clean");
         let stop = clean_tree(&strings(&["src/hello.rs", "notes.md"])).expect_err("dirty");
-        assert_eq!(stop.at, At::Precondition);
-        assert!(stop.decisions[0].contains("src/hello.rs") && stop.decisions[0].contains("notes.md"), "{stop:?}");
+        let Stop::Stop { at, decisions } = &stop;
+        assert_eq!(*at, At::Precondition);
+        assert!(decisions[0].contains("src/hello.rs") && decisions[0].contains("notes.md"), "{stop:?}");
         let (dir, project) = fixture::copy("canopy-precondition-dirty");
         commit_all(&dir, "phase 1: LLD for hello");
         std::fs::write(dir.join("src/hello.rs"), "//! changed\n").expect("write");
         let stop = precondition(&project, None).expect_err("a modified file");
-        assert!(stop.decisions[0].contains("src/hello.rs"), "{stop:?}");
+        let Stop::Stop { decisions, .. } = &stop;
+        assert!(decisions[0].contains("src/hello.rs"), "{stop:?}");
     }
 
     #[test]
@@ -1059,7 +1070,8 @@ mod tests {
         std::fs::write(dir.join("src/hello/lld.md"), "# hello\n\nThe hello slice.\n").expect("the document, beside the code");
         let stop = accepted(&project, "hello").expect_err("no acceptance file, in either layout");
         stop_says(&stop, At::Precondition, &["src/hello/compile-time-accepted"]);
-        assert!(!stop.decisions[0].contains("docs/intent"), "the path named is the one this tree holds, not the form the migration left: {stop:?}");
+        let Stop::Stop { decisions, .. } = &stop;
+        assert!(!decisions[0].contains("docs/intent"), "the path named is the one this tree holds, not the form the migration left: {stop:?}");
         std::fs::write(dir.join("docs/intent/hello/compile-time-accepted"), "").expect("the old form of the file");
         accepted(&project, "hello").expect_err("an acceptance left behind at the old path accepts nothing");
         std::fs::write(dir.join("src/hello/compile-time-accepted"), "").expect("accept, beside the code");
@@ -1097,7 +1109,7 @@ mod tests {
         let replay = Replay::serve(vec![stopping_session("s5", "phase 5 needs a decision")]);
         let committed = state(&project, vec![Phase::One, Phase::Two, Phase::Three, Phase::Four]);
         let outcome = build(&project, &replay.door("k"), &committed, 0.75);
-        assert_eq!(outcome, Outcome::Stopped(Stop { at: At::Phase(Phase::Five), decisions: strings(&["phase 5 needs a decision"]) }));
+        assert_eq!(outcome, Outcome::Stopped(Stop::Stop { at: At::Phase(Phase::Five), decisions: strings(&["phase 5 needs a decision"]) }));
         assert_eq!(replay.opened(), ["s5"]);
         let dial = first_dial(&replay);
         let (system, agent) = (system_of(&dial), agent_text(&dir, "lid-rs-phase-5"));
@@ -1111,7 +1123,7 @@ mod tests {
         let (dir, project) = fixture::copy("canopy-order");
         let replay = Replay::serve(vec![stopping_session("s2", "stop here")]);
         let outcome = build(&project, &replay.door("k"), &state(&project, vec![Phase::One]), 2.5);
-        assert_eq!(outcome, Outcome::Stopped(Stop { at: At::Phase(Phase::Two), decisions: strings(&["stop here"]) }));
+        assert_eq!(outcome, Outcome::Stopped(Stop::Stop { at: At::Phase(Phase::Two), decisions: strings(&["stop here"]) }));
         only_dial_is(&replay, "s2", &dir, "lid-rs-phase-2");
         assert_eq!(max_cost_of(&first_dial(&replay)), 2.5, "the amount given to build reaches the dial, not the default");
     }
@@ -1123,7 +1135,7 @@ mod tests {
         let sentence = "the config pins `params`; the dial may not set it";
         let replay = Replay::serve(vec![SessionScript::new("s2").refusing(Route::Start, 403, sentence)]);
         let outcome = build(&project, &replay.door("k"), &state(&project, vec![Phase::One]), 5.0);
-        assert_eq!(outcome, Outcome::Stopped(Stop { at: At::Phase(Phase::Two), decisions: strings(&[sentence]) }));
+        assert_eq!(outcome, Outcome::Stopped(Stop::Stop { at: At::Phase(Phase::Two), decisions: strings(&[sentence]) }));
         assert_eq!(replay.seen().len(), 1, "the refused dial is the only request");
     }
 
@@ -1133,7 +1145,7 @@ mod tests {
         let (_dir, project) = fixture::copy("canopy-halted");
         let replay = Replay::serve(vec![SessionScript::new("s2").page(vec![replay::requested(3), replay::halted("max_requests reached")])]);
         let outcome = build(&project, &replay.door("k"), &state(&project, vec![Phase::One]), 5.0);
-        assert_eq!(outcome, Outcome::Stopped(Stop { at: At::Phase(Phase::Two), decisions: strings(&["max_requests reached"]) }));
+        assert_eq!(outcome, Outcome::Stopped(Stop::Stop { at: At::Phase(Phase::Two), decisions: strings(&["max_requests reached"]) }));
         assert!(replay.stopped("s2"), "the halted session is stopped by the client too");
     }
 
@@ -1160,7 +1172,7 @@ mod tests {
         let mut run = Run { project: &project, door: &door, state: &committed, max_cost: 5.0, budget: Budget::default() };
         let findings = strings(&["the leaf branches", "a helper sits in phase.rs"]);
         let stop = phase_judged(&mut run, Phase::Three, Ok(Review::Rejected(findings)), vec![]).expect_err("the rework stopped");
-        assert_eq!(stop, Stop { at: At::Phase(Phase::Three), decisions: strings(&["cannot fix without an LLD change"]) });
+        assert_eq!(stop, Stop::Stop { at: At::Phase(Phase::Three), decisions: strings(&["cannot fix without an LLD change"]) });
         assert_eq!(run.budget, Budget { remaining: REWORK_BUDGET - 1 }, "the session the rejection opened was paid for out of the run's pool");
         only_dial_is(&replay, "w3-rework", &dir, "lid-rs-phase-3");
         mentions(&replay::user_messages(&replay.landed("w3-rework"))[0], &["1. the leaf branches", "2. a helper sits in phase.rs"]);
@@ -1207,7 +1219,7 @@ mod tests {
         // A run stopped by a worker's own `stop` block says nothing about the
         // budget: the sentence is how a reader tells a phase nobody could fix
         // from a phase nobody was left to try.
-        let blocked = stopped(&Stop { at: At::Phase(Phase::Three), decisions: findings.clone() });
+        let blocked = stopped(&Stop::Stop { at: At::Phase(Phase::Three), decisions: findings.clone() });
         assert!(!blocked.contains("rework") && budget_said_so.contains("rework"), "only an exhausted budget names the budget: {blocked}");
         let (dir, project) = fixture::copy("canopy-budget-said");
         let replay = Replay::serve(vec![reviewing_session("r3-last", "approved: no\n1. still branches\n")]);
@@ -1215,7 +1227,7 @@ mod tests {
         let mut run = Run { project: &project, door: &door, state: &committed, max_cost: 5.0, budget: Budget { remaining: 0 } };
         let end = Ok(WorkerEnd::Committed(fixture::head(&dir), vec![]));
         let stop = phase_ended(&mut run, Phase::Three, end).expect_err("a rejection with no rework left to spend on it");
-        let reported = terminal(&committed.branch, Outcome::Stopped(stop)).expect_err("stopped is Err");
+        let reported = String::from(terminal(&committed.branch, Outcome::Stopped(stop)).expect_err("stopped is Err"));
         mentions(&reported, &["1. still branches", &format!("2. the run's {REWORK_BUDGET} reworks are spent")]);
     }
 

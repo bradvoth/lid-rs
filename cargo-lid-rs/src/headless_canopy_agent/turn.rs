@@ -13,6 +13,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use super::HeadlessCanopyAgentError;
 use super::door::{Door, Offered, Record, Settings, Started, ToolDecl};
 use super::tools::{REQUESTEE, ToolResult};
 use crate::phase::Phase;
@@ -68,8 +69,7 @@ impl Session {
     /// host runs, or `None` when it runs none, and the `declarations` its
     /// host dialled; it starts at cursor 0 with nothing held.
     #[implements(spec::EveryPhasePrintsItsSessionsAndItsEnding, spec::ASessionCarriesTheDeclarationsItsHostDialled)]
-    #[lid(untyped_error)]
-    pub fn open(door: &Door, settings: &Settings, phase: Option<Phase>, declarations: Vec<ToolDecl>) -> Result<Self, String> {
+    pub fn open(door: &Door, settings: &Settings, phase: Option<Phase>, declarations: Vec<ToolDecl>) -> Result<Self, HeadlessCanopyAgentError> {
         let credential = door.start(settings)?;
         println!("{}", opened_line(&credential.session));
         Ok(Self { door: door.clone(), credential, cursor: 0, held: Vec::new(), phase, declarations })
@@ -174,15 +174,14 @@ impl Responded {
     /// string — and the `op` of each of `response.tool_uses`. A body with
     /// neither is the error.
     #[implements(spec::ATurnSettlesOnAResponseWithoutToolUses, spec::AProviderTerminalIsRetriedOnceThenStopsTheRun)]
-    #[lid(untyped_error)]
-    pub fn of(#[lid(untraced)] body: &Value) -> Result<Responded, String> {
+    pub fn of(#[lid(untraced)] body: &Value) -> Result<Responded, HeadlessCanopyAgentError> {
         let landed: RespondedBody = serde_json::from_value(body.clone()).map_err(|e| format!("an inference.responded body: {e}"))?;
         match (landed.terminal, landed.response) {
             (Some(sentence), Some(_) | None) => Ok(Responded { text: None, tool_uses: Vec::new(), terminal: Some(sentence) }),
             (None, Some(answer)) => {
                 Ok(Responded { text: answer.text, tool_uses: answer.tool_uses.into_iter().map(|use_of| use_of.op).collect(), terminal: None })
             }
-            (None, None) => Err("an inference.responded body carries neither a response nor a terminal".to_string()),
+            (None, None) => Err("an inference.responded body carries neither a response nor a terminal".to_string().into()),
         }
     }
 }
@@ -581,7 +580,7 @@ fn counted(project: &Project, session: &Session) -> Result<Progress, Halt> {
     spec::ASettlingResponsesTextIsNotNarrated,
 )]
 fn responded(session: &mut Session, narrator: &mut dyn FnMut(&str), turn: &mut Turn, record: &Record) -> Result<Progress, Halt> {
-    let body = Responded::of(&record.body).map_err(|why| undecodable(record, &why))?;
+    let body = Responded::of(&record.body).map_err(|why| undecodable(record, &String::from(why)))?;
     match (body.terminal, body.tool_uses.is_empty(), turn.retry) {
         (Some(_), _, Retry::Untried) => retried(session, turn),
         (Some(sentence), _, Retry::Retried) => Err(Halt::Terminal(sentence)),

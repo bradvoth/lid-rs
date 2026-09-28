@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use cargo_lid_rs::CargoLidRsError;
 use cargo_lid_rs::catalog::Finding;
 use cargo_lid_rs::coach;
-use cargo_lid_rs::headless_canopy_agent::{PHASES, fork_point, own_commits, slice_of};
+use cargo_lid_rs::headless_canopy_agent::{PHASES, Stop, fork_point, own_commits, slice_of};
 use cargo_lid_rs::layout;
 use cargo_lid_rs::layout::LayoutError;
 use cargo_lid_rs::phase::{Phase, Tag, tag_of};
@@ -255,6 +255,15 @@ impl From<LayoutError> for PipelineError {
     }
 }
 
+/// [`status`](fn@status) reaches
+/// [`fork_point`](cargo_lid_rs::headless_canopy_agent::fork_point) through
+/// `?`, so the headless canopy agent slice's error crosses into this crate's.
+impl From<cargo_lid_rs::headless_canopy_agent::HeadlessCanopyAgentError> for PipelineError {
+    fn from(error: cargo_lid_rs::headless_canopy_agent::HeadlessCanopyAgentError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
 /// The branch's state, read from the branch alone.
 ///
 /// The slice is the one `branch` names, or `slice` where a caller gives one,
@@ -343,7 +352,7 @@ pub fn status(project: &Project, branch: &str, slice: Option<&str>) -> Result<Re
 fn slice_named(branch: &str, slice: Option<&str>) -> Result<String, PipelineError> {
     match slice {
         Some(given) => Ok(given.to_string()),
-        None => slice_of(branch, None).map_err(|stop| PipelineError::from(stop.decisions.join("\n"))),
+        None => slice_of(branch, None).map_err(|Stop::Stop { decisions, .. }| PipelineError::from(decisions.join("\n"))),
     }
 }
 
