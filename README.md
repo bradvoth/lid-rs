@@ -2032,8 +2032,10 @@ the skill, the workflow, the book, the controlled language with its lexicon
 language or carrying a counted `#[lid(free)]` mark that the ramp burns down slice by slice — the
 colocated layout ([§11.1](https://bradvoth.github.io/lid-rs/spec/layout.html)), the three roles'
 extraction (actor, subject, object), `#[derive(Outcome)]` with E1 as a compile-time bound keyed to the
-verb that binds `{owner}` (check 21) and E2 emitted at link time (check 22), `Traceable` as a trait
-with primitive impls, `derive(Traceable)` for a struct or an enum with no type or const parameter, and
+verb that binds `{owner}` (check 21) and E2 emitted at link time (check 22), `Outcome::variant` naming
+the variant a value is, with `derive(Outcome)`'s emission of it and the canary's hand implementation,
+`Traceable` as a trait with primitive impls, `derive(Traceable)` for a struct or an enum with no
+type or const parameter, and
 the subject assertion `derive(Spec)` emits, the shape pass as a library (`lid-rs-shape`: F1–F6, rules
 A/B/V, `signatures()`), the `tracing` span opened by `#[implements]` and the capturing subscriber in
 `#[validates]`, and the `trace.md` generator, emitted and freshness-gated (check 26). Exists but does
