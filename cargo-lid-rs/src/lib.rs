@@ -84,6 +84,14 @@ impl From<CargoLidRsError> for String {
     }
 }
 
+/// [`dispatch`]'s `new` arm reaches [`init::run_new`] through `.map_err`, so
+/// the init slice's error crosses into this crate root's.
+impl From<init::InitError> for CargoLidRsError {
+    fn from(error: init::InitError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
 /// Dispatches to one subcommand.
 #[implements(spec::UnknownSubcommandsFailWithUsage)]
 fn dispatch(args: &[String]) -> Result<(), CargoLidRsError> {

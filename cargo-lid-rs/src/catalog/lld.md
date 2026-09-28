@@ -96,8 +96,8 @@ is documented.
 
 **`sync`'s comparison is not structured, and this document said it was.** The
 first draft of this table wrote "its own comparison, already structured". It is
-not: `sync::check` returns `Result<(), String>` whose error is the differences
-joined into one English blob, and `artifact_differences`,
+not: `sync::check` returns `Result<(), SyncError>`, whose one variant carries
+the differences joined into one English blob, and `artifact_differences`,
 `describe_differences` and `describe_one_difference` are all private to the
 `sync` module — which no phase of this slice may write. A finding per
 difference therefore needs either a public structured accessor there, which is

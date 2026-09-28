@@ -4,10 +4,49 @@ pub mod spec;
 
 use std::path::Path;
 
-use lid_rs::{Traceable, implements};
+use lid_rs::{Outcome, Traceable, implements};
 use serde::{Deserialize, Serialize};
 
 use crate::project::Project;
+
+/// The catalog slice's message error: the text a failing leaf composed, for
+/// [`spawned`], which runs one invocation, and [`write_report`], which writes
+/// one entry's report to `target/lid`.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`Outcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+#[derive(Debug, Outcome)]
+pub enum CatalogError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for CatalogError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<CatalogError> for String {
+    fn from(error: CatalogError) -> Self {
+        match error {
+            CatalogError::Failed { message } => message,
+        }
+    }
+}
 
 /// One finding, in pipeline §5.3's schema: what this project says about one
 /// diagnostic, rather than the diagnostic relabelled.
@@ -343,7 +382,7 @@ pub fn run(command: &str) -> Result<Report, String> {
     let gates = std::fs::read_to_string(&table).map_err(|why| format!("reading {}: {why}", table.display()))?;
     let publishing = project.publishing_members();
     Ok(run_with(command, &root, &publishing, &gates, &mut |invocation: &Invocation| {
-        spawned(&project, command, invocation)
+        spawned(&project, command, invocation).map_err(String::from)
     }))
 }
 
@@ -377,16 +416,15 @@ pub fn run(command: &str) -> Result<Report, String> {
 /// [`unbuilt_sentence`] composes rather than a second one written here, which
 /// is the "six places state a gate" rule and not a claim about a run.
 #[implements(spec::TheSyncFindingsAreOneMessageWithDifferencesAndNoneWithout, spec::ANothingToDoInvocationAnswersAPassNotARefusal)]
-#[lid(untyped_error)]
-fn spawned(project: &Project, command: &str, invocation: &Invocation) -> Result<ToolOutput, String> {
+fn spawned(project: &Project, command: &str, invocation: &Invocation) -> Result<ToolOutput, CatalogError> {
     match invocation {
-        Invocation::JsonDiagnostics { args } => cargo_output(project, args, &[]),
-        Invocation::StderrDiagnostics { args, env } => cargo_output(project, args, env),
+        Invocation::JsonDiagnostics { args } => cargo_output(project, args, &[]).map_err(CatalogError::from),
+        Invocation::StderrDiagnostics { args, env } => cargo_output(project, args, env).map_err(CatalogError::from),
         Invocation::SyncComparison => {
             Ok(ToolOutput { stdout: String::new(), stderr: crate::sync::check(project).err().map(String::from).unwrap_or_default() })
         }
         Invocation::NothingToDo => Ok(ToolOutput::default()),
-        Invocation::Unbuilt(reason) => Err(unbuilt_sentence(command, reason)),
+        Invocation::Unbuilt(reason) => Err(unbuilt_sentence(command, reason).into()),
     }
 }
 
@@ -589,7 +627,7 @@ fn tooling_finding(source: &str, why: String) -> Finding {
 fn written(root: &Path, name: &'static str, report: Report) -> Report {
     match write_report(root, name, &report) {
         Ok(()) => report,
-        Err(why) => refused(name, why),
+        Err(why) => refused(name, String::from(why)),
     }
 }
 
@@ -614,13 +652,12 @@ fn written(root: &Path, name: &'static str, report: Report) -> Report {
     spec::TheReportDirectoryIsCreatedOnDemand,
     spec::ADirectoryThatCannotBeCreatedIsNamedByAFinding,
 )]
-#[lid(untyped_error)]
-fn write_report(root: &Path, name: &'static str, report: &Report) -> Result<(), String> {
+fn write_report(root: &Path, name: &'static str, report: &Report) -> Result<(), CatalogError> {
     let directory = root.join("target").join("lid");
     std::fs::create_dir_all(&directory).map_err(|why| format!("creating {}: {why}", directory.display()))?;
     let path = directory.join(format!("{name}.json"));
     let json = serde_json::to_string_pretty(report).map_err(|why| format!("rendering {}: {why}", path.display()))?;
-    std::fs::write(&path, json).map_err(|why| format!("writing {}: {why}", path.display()))
+    std::fs::write(&path, json).map_err(|why| format!("writing {}: {why}", path.display()).into())
 }
 
 /// Why this workspace does not build a command, as one sentence naming the

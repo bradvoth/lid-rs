@@ -1489,7 +1489,7 @@ fn is_progress(line: &str) -> bool {
 /// first.
 fn lld_checks(project: &Project, slice: &str) -> Result<(), String> {
     let lld = crate::lld_review::Lld::read(project, slice)?;
-    crate::lld_review::report(&crate::lld_review::check_all(project, &lld)?)
+    Ok(crate::lld_review::report(&crate::lld_review::check_all(project, &lld)?)?)
 }
 
 /// Runs a phase's check: its plan, executed in order. The plan is built from

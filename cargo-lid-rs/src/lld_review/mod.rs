@@ -4,11 +4,71 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use lid_rs::{Traceable, implements};
+use lid_rs::{Outcome, Traceable, implements};
 
-use crate::layout;
+use crate::layout::{self, LayoutError};
 use crate::phase::resolve_slice;
 use crate::project::Project;
+use crate::CargoLidRsError;
+
+/// The lld_review slice's message error: the text a failing leaf composed,
+/// for [`Lld::read`] and [`read_lines`], which read the document;
+/// [`parse_args`] and [`slice_of`], which resolve the slice `lld-check` runs
+/// against; [`check_all`], which runs every check, and [`report`], which
+/// renders their failures; and [`guideline_names_every_check`],
+/// [`reader_observes_only`] and [`artifact_path`], the two artifact checks
+/// and the path they share.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`Outcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+#[derive(Debug, Outcome)]
+pub enum LldReviewError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for LldReviewError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<LldReviewError> for String {
+    fn from(error: LldReviewError) -> Self {
+        match error {
+            LldReviewError::Failed { message } => message,
+        }
+    }
+}
+
+/// [`Lld::read`] reaches [`layout::lld_path`] through `?`, so the layout
+/// slice's error crosses into this slice's.
+impl From<LayoutError> for LldReviewError {
+    fn from(error: LayoutError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// [`artifact_path`] reaches the crate root's [`Project::root`] through `?`,
+/// so the crate root's error crosses into this slice's.
+impl From<CargoLidRsError> for LldReviewError {
+    fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
 
 /// What `lld-check` prints beside a rejected argument.
 const LLD_CHECK_USAGE: &str = "usage: cargo lid-rs lld-check [--slice <name>]";
@@ -145,8 +205,7 @@ impl Lld {
         spec::AWorkspaceOnlySlicesDocumentIsAtTheWorkspaceRoot,
         spec::AnUnreadableLldFailsNamingItsPath,
     )]
-    #[lid(untyped_error)]
-    pub fn read(project: &Project, slice: &str) -> Result<Self, String> {
+    pub fn read(project: &Project, slice: &str) -> Result<Self, LldReviewError> {
         let path = layout::lld_path(project, slice)?;
         Ok(Self { slice: slice.to_string(), lines: read_lines(&path)?, path })
     }
@@ -155,11 +214,10 @@ impl Lld {
 /// A text file's lines, or an error naming the path that was looked for — a
 /// file that is absent, a directory, or not text is not read.
 #[implements(spec::AnUnreadableLldFailsNamingItsPath)]
-#[lid(untyped_error)]
-fn read_lines(path: &Path) -> Result<Vec<String>, String> {
+fn read_lines(path: &Path) -> Result<Vec<String>, LldReviewError> {
     std::fs::read_to_string(path)
         .map(|text| text.lines().map(str::to_string).collect())
-        .map_err(|unreadable| format!("{}: {unreadable}", path.display()))
+        .map_err(|unreadable| format!("{}: {unreadable}", path.display()).into())
 }
 
 /// The closed set of mechanical checks — the properties of the text that hold
@@ -305,39 +363,36 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let project = Project::load()?;
     let slice = slice_of(&project, parse_args(args)?)?;
     let lld = Lld::read(&project, &slice)?;
-    report(&check_all(&project, &lld)?)
+    Ok(report(&check_all(&project, &lld)?)?)
 }
 
 /// The `--slice <name>` flag, if given; any other argument is rejected by
 /// name, as every subcommand of this tool rejects one.
 #[implements(spec::TheSliceIsTheFlagsValueOrTheBranchName, spec::AnyOtherArgumentIsRejectedByName)]
-#[lid(untyped_error)]
-fn parse_args(args: &[String]) -> Result<Option<String>, String> {
+fn parse_args(args: &[String]) -> Result<Option<String>, LldReviewError> {
     match args {
         [] => Ok(None),
         [flag, name] if flag == "--slice" => Ok(Some(name.clone())),
-        [flag] if flag == "--slice" => Err(format!("--slice requires a name\n{LLD_CHECK_USAGE}")),
-        [flag, ..] => Err(format!("unknown argument `{flag}` for lld-check\n{LLD_CHECK_USAGE}")),
+        [flag] if flag == "--slice" => Err(format!("--slice requires a name\n{LLD_CHECK_USAGE}").into()),
+        [flag, ..] => Err(format!("unknown argument `{flag}` for lld-check\n{LLD_CHECK_USAGE}").into()),
     }
 }
 
 /// The slice the flag named, or the branch's, as `phase-check` reads it; a run
 /// on no `lld/<slice>` branch names no slice, and so has no document to read.
 #[implements(spec::TheSliceIsTheFlagsValueOrTheBranchName)]
-#[lid(untyped_error)]
-fn slice_of(project: &Project, given: Option<String>) -> Result<String, String> {
+fn slice_of(project: &Project, given: Option<String>) -> Result<String, LldReviewError> {
     match resolve_slice(project, given)? {
         Some(slice) => Ok(slice),
-        None => Err(format!("no slice: the branch is not named `lld/<slice>`\n{LLD_CHECK_USAGE}")),
+        None => Err(format!("no slice: the branch is not named `lld/<slice>`\n{LLD_CHECK_USAGE}").into()),
     }
 }
 
 /// Zero when every check held, and otherwise every failure in the error the
 /// binary prints before exiting non-zero.
 #[implements(spec::LldCheckExitsZeroOnlyWhenEveryCheckHolds)]
-#[lid(untyped_error)]
-pub fn report(failures: &[Failure]) -> Result<(), String> {
-    if failures.is_empty() { Ok(()) } else { Err(rendered(failures)) }
+pub fn report(failures: &[Failure]) -> Result<(), LldReviewError> {
+    if failures.is_empty() { Ok(()) } else { Err(rendered(failures).into()) }
 }
 
 /// Every failure, one to a line, each naming its file, its line, its check and
@@ -368,8 +423,7 @@ pub fn rendered(failures: &[Failure]) -> String {
     spec::TheArtifactChecksRunWhateverSliceIsNamed,
     spec::TheChecksRunInTheOrderTheTableStatesThem,
 )]
-#[lid(untyped_error)]
-pub fn check_all(project: &Project, lld: &Lld) -> Result<Vec<Failure>, String> {
+pub fn check_all(project: &Project, lld: &Lld) -> Result<Vec<Failure>, LldReviewError> {
     Ok([
         decisions_exist(lld),
         alternatives(lld),
@@ -491,12 +545,11 @@ fn is_unnumbered_item(line: &str) -> bool {
 /// the path that was looked for, on that path's first line; only a project
 /// whose root cannot be located is the error.
 #[implements(spec::AnUnreadableSyncedArtifactFailsNamingItsPath)]
-#[lid(untyped_error)]
-pub fn guideline_names_every_check(project: &Project) -> Result<Vec<Failure>, String> {
+pub fn guideline_names_every_check(project: &Project) -> Result<Vec<Failure>, LldReviewError> {
     let path = artifact_path(project, GUIDELINE)?;
     Ok(match read_lines(&path) {
         Ok(lines) => checklist_failures(&path, &lines),
-        Err(unreadable) => vec![artifact_failure(Check::GuidelineNamesEveryCheck, &path, FIRST_LINE, &unreadable)],
+        Err(unreadable) => vec![artifact_failure(Check::GuidelineNamesEveryCheck, &path, FIRST_LINE, &String::from(unreadable))],
     })
 }
 
@@ -557,12 +610,11 @@ fn spelling(check: Check) -> String {
 /// was looked for, on that path's first line; only a project whose root cannot
 /// be located is the error.
 #[implements(spec::AnUnreadableSyncedArtifactFailsNamingItsPath)]
-#[lid(untyped_error)]
-pub fn reader_observes_only(project: &Project) -> Result<Vec<Failure>, String> {
+pub fn reader_observes_only(project: &Project) -> Result<Vec<Failure>, LldReviewError> {
     let path = artifact_path(project, READER)?;
     Ok(match read_lines(&path) {
         Ok(lines) => tool_failures(&path, &lines),
-        Err(unreadable) => vec![artifact_failure(Check::ReaderObservesOnly, &path, FIRST_LINE, &unreadable)],
+        Err(unreadable) => vec![artifact_failure(Check::ReaderObservesOnly, &path, FIRST_LINE, &String::from(unreadable))],
     })
 }
 
@@ -599,8 +651,7 @@ fn observes_only(declared: &[String]) -> bool {
 /// root. A project whose root cannot be located is the error both artifact
 /// checks reserve theirs for.
 #[implements(spec::AnUnreadableSyncedArtifactFailsNamingItsPath)]
-#[lid(untyped_error)]
-fn artifact_path(project: &Project, relative: &str) -> Result<PathBuf, String> {
+fn artifact_path(project: &Project, relative: &str) -> Result<PathBuf, LldReviewError> {
     Ok(project.root()?.join(relative))
 }
 
@@ -2370,7 +2421,7 @@ pub trait Read {
         let read = Lld::read(&project, &from_branch).expect("the scratch workspace holds hello's document");
         // The flag wins over the branch: the document looked for is `other`'s.
         let given = slice_of(&project, parse_args(&strings(&["--slice", "other"])).expect("the flag parses")).expect("the flag names the slice");
-        let missing = Lld::read(&project, &given).expect_err("the scratch workspace holds no `other`");
+        let missing = String::from(Lld::read(&project, &given).expect_err("the scratch workspace holds no `other`"));
 
         assert_eq!(
             (from_branch.as_str(), given.as_str(), read.slice.as_str(), read.path.as_path()),
@@ -2489,10 +2540,10 @@ pub trait Read {
         write_at(&root.join("app/src/moved/mod.rs"), "//! The moved slice.\n");
         std::fs::write(root.join("app/src/moved/lld.md"), [0xff_u8, 0xfe, 0xff]).expect("bytes that are not text");
 
-        let absent = Lld::read(&project, "absent").expect_err("there is no such document");
-        let directory = Lld::read(&project, "a-directory").expect_err("a directory is not a document");
-        let not_text = Lld::read(&project, "not-text").expect_err("bytes that are not text are not a document");
-        let moved = Lld::read(&project, "moved").expect_err("bytes beside the code are not a document either");
+        let absent = String::from(Lld::read(&project, "absent").expect_err("there is no such document"));
+        let directory = String::from(Lld::read(&project, "a-directory").expect_err("a directory is not a document"));
+        let not_text = String::from(Lld::read(&project, "not-text").expect_err("bytes that are not text are not a document"));
+        let moved = String::from(Lld::read(&project, "moved").expect_err("bytes beside the code are not a document either"));
 
         assert_eq!(
             [
@@ -2532,8 +2583,8 @@ pub trait Read {
 
         assert!(holds.is_empty(), "this slice's own document holds every check: {holds:?}");
         assert_eq!(
-            (report(&holds), failing.len(), report(&failing).is_err()),
-            (Ok(()), 3, true),
+            (report(&holds).is_ok(), failing.len(), report(&failing).is_err()),
+            (true, 3, true),
             "every check holding exits zero; a document that fails three does not: {failing:?}"
         );
     }
@@ -2553,7 +2604,7 @@ pub trait Read {
             checks,
             [Check::DecisionsExist, Check::ShapeRows, Check::DeferredNumbered, Check::GuidelineNamesEveryCheck, Check::ReaderObservesOnly]
         );
-        let reported = report(&failures).expect_err("five failures");
+        let reported = String::from(report(&failures).expect_err("five failures"));
         let named = failures
             .iter()
             .filter(|failure| reported.contains(&format!("{:?}", failure.check)) && reported.contains(&failure.path.display().to_string()))

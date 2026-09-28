@@ -4,10 +4,62 @@ pub mod spec;
 
 use std::path::{Path, PathBuf};
 
-use lid_rs::{Traceable, implements};
+use lid_rs::{Outcome, Traceable, implements};
 
+use crate::CargoLidRsError;
 use crate::project::{Project, capture, cargo_command};
 use crate::sync;
+
+/// The init slice's message error: the text a failing leaf composed, for
+/// [`run_new`] and [`create_library_package`], which create a fresh library
+/// package before init augments it; [`Package::locate`], [`parse_options`] and
+/// [`apply_init_flag`], which resolve the package and its options; [`plan`],
+/// [`render`] and [`refuse_conflicts`], which compute what to write and
+/// refuse a conflict; and [`init_in`], [`append_manifest_tables`],
+/// [`wire_library`] and [`ensure_line`], which write it.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`Outcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+#[derive(Debug, Outcome)]
+pub enum InitError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for InitError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<InitError> for String {
+    fn from(error: InitError) -> Self {
+        match error {
+            InitError::Failed { message } => message,
+        }
+    }
+}
+
+/// [`Package::locate`] reaches the crate root's [`Project::root`] through `?`,
+/// so the crate root's error crosses into this slice's.
+impl From<CargoLidRsError> for InitError {
+    fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
 
 /// Usage shown for `new` without a name.
 const NEW_USAGE: &str = "usage: cargo lid-rs new <name>";
@@ -106,15 +158,14 @@ pub enum Change {
 pub fn run(args: &[String]) -> Result<(), String> {
     let options = parse_options(args)?;
     let dir = std::env::current_dir().map_err(|e| format!("current directory: {e}"))?;
-    init_in(&dir, &options)
+    Ok(init_in(&dir, &options)?)
 }
 
 /// Runs `new <name>`: a fresh library package, then `init`.
 #[implements(spec::NewCreatesALibraryPackageThenInitialisesIt)]
-#[lid(untyped_error)]
-pub fn run_new(args: &[String]) -> Result<(), String> {
+pub fn run_new(args: &[String]) -> Result<(), InitError> {
     let Some((name, rest)) = args.split_first() else {
-        return Err(NEW_USAGE.to_string());
+        return Err(NEW_USAGE.to_string().into());
     };
     let options = parse_options(rest)?;
     let cwd = std::env::current_dir().map_err(|e| format!("current directory: {e}"))?;
@@ -125,18 +176,16 @@ pub fn run_new(args: &[String]) -> Result<(), String> {
 /// Augments the package in `dir`: locate, plan, refuse on any conflict,
 /// apply.
 #[implements(spec::AnInitialisedPackageIsACrateRootSliceThatPassesItsOwnGate)]
-#[lid(untyped_error)]
-pub fn init_in(dir: &Path, options: &Options) -> Result<(), String> {
+pub fn init_in(dir: &Path, options: &Options) -> Result<(), InitError> {
     let package = Package::locate(dir)?;
     let plan = plan(&package, options)?;
     refuse_conflicts(&plan)?;
-    plan.iter().try_for_each(apply)
+    plan.iter().try_for_each(apply).map_err(InitError::from)
 }
 
 /// Parses `--lid-rs-path <dir>` over the default of the tool's own version.
 #[implements(spec::InitAddsLidRsAtTheToolsOwnVersion)]
-#[lid(untyped_error)]
-fn parse_options(args: &[String]) -> Result<Options, String> {
+fn parse_options(args: &[String]) -> Result<Options, InitError> {
     let mut lid_rs = LidRsSource::Version(env!("CARGO_PKG_VERSION").to_string());
     let mut rest = args;
     while let Some((flag, tail)) = rest.split_first() {
@@ -148,8 +197,7 @@ fn parse_options(args: &[String]) -> Result<Options, String> {
 /// Applies one `init` flag, returning the new source and the unconsumed
 /// arguments.
 #[implements(spec::InitAddsLidRsAtTheToolsOwnVersion)]
-#[lid(untyped_error)]
-fn apply_init_flag<'a>(flag: &str, tail: &'a [String]) -> Result<(LidRsSource, &'a [String]), String> {
+fn apply_init_flag<'a>(flag: &str, tail: &'a [String]) -> Result<(LidRsSource, &'a [String]), InitError> {
     match flag {
         "--lid-rs-path" => {
             let dir = tail
@@ -157,18 +205,17 @@ fn apply_init_flag<'a>(flag: &str, tail: &'a [String]) -> Result<(LidRsSource, &
                 .ok_or_else(|| "--lid-rs-path requires a directory".to_string())?;
             Ok((LidRsSource::Path(PathBuf::from(dir)), &tail[1..]))
         }
-        other => Err(format!("unknown flag `{other}` for init")),
+        other => Err(format!("unknown flag `{other}` for init").into()),
     }
 }
 
 impl Package {
     /// The package whose manifest is at `dir/Cargo.toml`.
     #[implements(spec::InitTargetsThePackageInTheCurrentDirectory)]
-    #[lid(untyped_error)]
-    pub fn locate(dir: &Path) -> Result<Self, String> {
+    pub fn locate(dir: &Path) -> Result<Self, InitError> {
         let manifest = dir.join("Cargo.toml");
         if !manifest.is_file() {
-            return Err(format!("no package manifest at {}", manifest.display()));
+            return Err(format!("no package manifest at {}", manifest.display()).into());
         }
         let canonical = manifest
             .canonicalize()
@@ -186,8 +233,7 @@ impl Package {
 /// library holding nothing but the documented skeleton. The file stays,
 /// because a package with no target has no metadata.
 #[implements(spec::NewCreatesALibraryPackageThenInitialisesIt)]
-#[lid(untyped_error)]
-fn create_library_package(parent: &Path, name: &str) -> Result<PathBuf, String> {
+fn create_library_package(parent: &Path, name: &str) -> Result<PathBuf, InitError> {
     let mut command = cargo_command();
     command.current_dir(parent).args(["new", "--lib", name]);
     capture(&mut command)?;
@@ -202,9 +248,8 @@ fn create_library_package(parent: &Path, name: &str) -> Result<PathBuf, String> 
 /// resolver reads the package's first slice from — is decided here, so a
 /// wrong path makes the scaffold something other than a crate-root slice.
 #[implements(spec::AnInitialisedPackageIsACrateRootSliceThatPassesItsOwnGate)]
-#[lid(untyped_error)]
-fn plan(package: &Package, options: &Options) -> Result<Vec<Change>, String> {
-    let file = |relative: &str, template: &str| -> Result<Change, String> {
+fn plan(package: &Package, options: &Options) -> Result<Vec<Change>, InitError> {
+    let file = |relative: &str, template: &str| -> Result<Change, InitError> {
         Ok(Change::CreateFile {
             path: package.dir.join(relative),
             content: render(template, &package.name)?,
@@ -232,27 +277,26 @@ fn plan(package: &Package, options: &Options) -> Result<Vec<Change>, String> {
 /// Substitutes every placeholder in `template`; a placeholder left over is an
 /// error, never silent output.
 #[implements(spec::EmittedFilesCarryThePackageFacts)]
-#[lid(untyped_error)]
-fn render(template: &str, package_name: &str) -> Result<String, String> {
+fn render(template: &str, package_name: &str) -> Result<String, InitError> {
     let rendered = template.replace(PACKAGE_NAME, package_name);
     match rendered.find("__LID_") {
         Some(at) => Err(format!(
             "template placeholder left unsubstituted: {}",
             rendered[at..].lines().next().unwrap_or_default()
-        )),
+        )
+        .into()),
         None => Ok(rendered),
     }
 }
 
 /// Fails naming every conflicting change, so nothing is written.
 #[implements(spec::InitWritesNothingWhenAnyTargetConflicts)]
-#[lid(untyped_error)]
-fn refuse_conflicts(plan: &[Change]) -> Result<(), String> {
+fn refuse_conflicts(plan: &[Change]) -> Result<(), InitError> {
     let conflicts: Vec<String> = plan.iter().flat_map(Change::conflict).collect();
     if conflicts.is_empty() {
         Ok(())
     } else {
-        Err(format!("init would overwrite existing work; nothing written:\n  {}", conflicts.join("\n  ")))
+        Err(format!("init would overwrite existing work; nothing written:\n  {}", conflicts.join("\n  ")).into())
     }
 }
 
@@ -327,9 +371,9 @@ fn existing_graph(path: &Path) -> Option<String> {
 fn apply(change: &Change) -> Result<(), String> {
     match change {
         Change::CreateFile { path, content } => create_file(path, content),
-        Change::AppendManifestTables { path } => append_manifest_tables(path),
-        Change::WireLibrary { path } => wire_library(path),
-        Change::EnsureLine { path, line } => ensure_line(path, line),
+        Change::AppendManifestTables { path } => append_manifest_tables(path).map_err(String::from),
+        Change::WireLibrary { path } => wire_library(path).map_err(String::from),
+        Change::EnsureLine { path, line } => ensure_line(path, line).map_err(String::from),
         Change::SyncSkill { manifest, .. } => Ok(sync::write(&Project::load_graph_at(manifest)?)?),
         Change::AddDependency { dir, source } => add_dependency(dir, source),
     }
@@ -344,10 +388,9 @@ fn create_file(path: &Path, content: &str) -> Result<(), String> {
 
 /// Appends the lint, metadata, and profile tables to the manifest.
 #[implements(spec::InitAppendsTheManifestTables)]
-#[lid(untyped_error)]
-fn append_manifest_tables(path: &Path) -> Result<(), String> {
+fn append_manifest_tables(path: &Path) -> Result<(), InitError> {
     let manifest = std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))?;
-    create_file(path, &with_manifest_tables(&manifest))
+    Ok(create_file(path, &with_manifest_tables(&manifest))?)
 }
 
 /// The manifest text with the tables appended — pure, so the append is
@@ -359,14 +402,13 @@ fn with_manifest_tables(manifest: &str) -> String {
 
 /// Wires `src/lib.rs` into the graph, creating it when the package has none.
 #[implements(spec::BinOnlyPackagesGainALibrary)]
-#[lid(untyped_error)]
-fn wire_library(path: &Path) -> Result<(), String> {
+fn wire_library(path: &Path) -> Result<(), InitError> {
     let existing = match std::fs::read_to_string(path) {
         Ok(library) => library,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(format!("reading {}: {e}", path.display())),
+        Err(e) => return Err(format!("reading {}: {e}", path.display()).into()),
     };
-    create_file(path, &wired_library(&existing))
+    Ok(create_file(path, &wired_library(&existing))?)
 }
 
 /// The library text with the HLD and crate-root `lld.md` includes prepended
@@ -383,14 +425,13 @@ fn wired_library(existing: &str) -> String {
 
 /// Appends `line` unless the file already has it.
 #[implements(spec::MutationOutputIsIgnoredWithoutConflict)]
-#[lid(untyped_error)]
-fn ensure_line(path: &Path, line: &str) -> Result<(), String> {
+fn ensure_line(path: &Path, line: &str) -> Result<(), InitError> {
     let current = std::fs::read_to_string(path).unwrap_or_default();
     if current.lines().any(|existing| existing == line) {
         return Ok(());
     }
     let appended: String = current.lines().chain(std::iter::once(line)).map(|l| format!("{l}\n")).collect();
-    create_file(path, &appended)
+    Ok(create_file(path, &appended)?)
 }
 
 /// Adds `lid-rs` with `cargo add`.
@@ -475,7 +516,7 @@ mod tests {
     #[validates(spec::InitTargetsThePackageInTheCurrentDirectory)]
     fn init_targets_the_package_in_the_current_directory() {
         let empty = scratch("locate-empty");
-        let missing = Package::locate(&empty).expect_err("no manifest must be an error");
+        let missing = String::from(Package::locate(&empty).expect_err("no manifest must be an error"));
         assert!(missing.contains("Cargo.toml"), "{missing}");
         let parent = scratch("locate-package");
         let dir = cargo_new(&parent, "--lib", "located");
@@ -491,7 +532,7 @@ mod tests {
         std::fs::write(dir.join("clippy.toml"), "# mine\n").expect("write");
         std::fs::write(dir.join("AGENTS.md"), "# mine\n").expect("write");
         let manifest_before = std::fs::read_to_string(dir.join("Cargo.toml")).expect("read");
-        let error = init_in(&dir, &local_options()).expect_err("conflicts must fail init");
+        let error = String::from(init_in(&dir, &local_options()).expect_err("conflicts must fail init"));
         assert!(error.contains("clippy.toml") && error.contains("AGENTS.md"), "{error}");
         let untouched = (
             std::fs::read_to_string(dir.join("Cargo.toml")).expect("read") == manifest_before,
@@ -510,7 +551,7 @@ mod tests {
         std::fs::create_dir_all(&directory).expect("mkdir");
         std::fs::write(directory.join("mod.rs"), "//! mine\n").expect("write");
         std::fs::write(&file, "//! mine\n").expect("write");
-        let error = init_in(&dir, &local_options()).expect_err("both conflicts must fail init");
+        let error = String::from(init_in(&dir, &local_options()).expect_err("both conflicts must fail init"));
         // Each conflict is its own line of the refusal, so both are named
         // when both exist: neither takes precedence over the other.
         let (file, directory) = (file.display().to_string(), directory.display().to_string());
@@ -563,9 +604,9 @@ mod tests {
     #[validates(spec::InitAddsLidRsAtTheToolsOwnVersion)]
     fn init_options_default_to_the_tools_version() {
         let expected = Options { lid_rs: LidRsSource::Version(env!("CARGO_PKG_VERSION").to_string()) };
-        assert_eq!(parse_options(&[]), Ok(expected));
+        assert_eq!(parse_options(&[]).expect("no flags parse"), expected);
         let path = Options { lid_rs: LidRsSource::Path(PathBuf::from("/c/lid-rs")) };
-        assert_eq!(parse_options(&strings(&["--lid-rs-path", "/c/lid-rs"])), Ok(path));
+        assert_eq!(parse_options(&strings(&["--lid-rs-path", "/c/lid-rs"])).expect("the flag parses"), path);
     }
 
     #[test]
@@ -576,7 +617,7 @@ mod tests {
         // `run` rejects the flag before touching the working directory.
         let via_run = run(&strings(&["--bogus"]));
         assert_eq!(
-            (incomplete.is_err(), unknown.is_err_and(|e| e.contains("--bogus")), via_run.is_err()),
+            (incomplete.is_err(), unknown.is_err_and(|e| String::from(e).contains("--bogus")), via_run.is_err()),
             (true, true, true)
         );
     }
@@ -674,15 +715,18 @@ mod tests {
         let dir = scratch("unreadable");
         let path = dir.join("lib.rs");
         std::fs::create_dir_all(&path).expect("a directory where the file should be");
-        let error = wire_library(&path).expect_err("reading a directory as the library must fail");
+        let error = String::from(wire_library(&path).expect_err("reading a directory as the library must fail"));
         assert!(error.starts_with("reading "), "{error}");
     }
 
     #[test]
     #[validates(spec::EmittedFilesCarryThePackageFacts)]
     fn emitted_files_carry_the_package_facts() {
-        assert_eq!(render("# __LID_PACKAGE_NAME__ is __LID_PACKAGE_NAME__", "pkg"), Ok("# pkg is pkg".to_string()));
-        let leftover = render("__LID_UNKNOWN__", "pkg").expect_err("an unknown placeholder must not be emitted");
+        assert_eq!(
+            render("# __LID_PACKAGE_NAME__ is __LID_PACKAGE_NAME__", "pkg").expect("no placeholder left over"),
+            "# pkg is pkg".to_string()
+        );
+        let leftover = String::from(render("__LID_UNKNOWN__", "pkg").expect_err("an unknown placeholder must not be emitted"));
         assert!(leftover.contains("__LID_UNKNOWN__"), "{leftover}");
     }
 
@@ -744,7 +788,7 @@ mod tests {
         let parent = scratch("new-placeholder");
         let dir = create_library_package(&parent, "fresh").expect("cargo new --lib");
         let placeholder = std::fs::read_to_string(dir.join("src/lib.rs")).expect("lib.rs stays");
-        assert_eq!((placeholder.as_str(), run_new(&[]).is_err_and(|e| e.contains("usage"))), ("", true));
+        assert_eq!((placeholder.as_str(), run_new(&[]).is_err_and(|e| String::from(e).contains("usage"))), ("", true));
     }
 
     #[test]
