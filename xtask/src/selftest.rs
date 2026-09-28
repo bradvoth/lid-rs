@@ -56,6 +56,7 @@ pub const FIXTURES: &[Fixture] = &[
 
 /// Runs every fixture, reporting all failures at once.
 #[implements(spec::EveryGateFixtureFailsItsGate)]
+#[lid(untyped_error)]
 pub fn run_all() -> Result<(), String> {
     let failures: Vec<String> = FIXTURES
         .iter()
@@ -71,6 +72,7 @@ pub fn run_all() -> Result<(), String> {
 /// Runs a single fixture by name (used by the check-12 validation, which
 /// pins the vacuous-test demonstration on its own).
 #[implements(spec::EveryGateFixtureFailsItsGate)]
+#[lid(untyped_error)]
 pub fn run_fixture(name: &str) -> Result<(), String> {
     let fixture = FIXTURES
         .iter()
@@ -174,6 +176,7 @@ fn gate_command(gate: Gate) -> Command {
 
 /// Runs the gate and demands it fail with the expected diagnostic.
 #[implements(spec::EveryGateFixtureFailsItsGate)]
+#[lid(untyped_error)]
 fn expect_gate_failure(command: &mut Command, expect: &str) -> Result<(), String> {
     let output = command
         .output()

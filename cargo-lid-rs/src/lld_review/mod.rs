@@ -145,6 +145,7 @@ impl Lld {
         spec::AWorkspaceOnlySlicesDocumentIsAtTheWorkspaceRoot,
         spec::AnUnreadableLldFailsNamingItsPath,
     )]
+    #[lid(untyped_error)]
     pub fn read(project: &Project, slice: &str) -> Result<Self, String> {
         let path = layout::lld_path(project, slice)?;
         Ok(Self { slice: slice.to_string(), lines: read_lines(&path)?, path })
@@ -154,6 +155,7 @@ impl Lld {
 /// A text file's lines, or an error naming the path that was looked for — a
 /// file that is absent, a directory, or not text is not read.
 #[implements(spec::AnUnreadableLldFailsNamingItsPath)]
+#[lid(untyped_error)]
 fn read_lines(path: &Path) -> Result<Vec<String>, String> {
     std::fs::read_to_string(path)
         .map(|text| text.lines().map(str::to_string).collect())
@@ -309,6 +311,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 /// The `--slice <name>` flag, if given; any other argument is rejected by
 /// name, as every subcommand of this tool rejects one.
 #[implements(spec::TheSliceIsTheFlagsValueOrTheBranchName, spec::AnyOtherArgumentIsRejectedByName)]
+#[lid(untyped_error)]
 fn parse_args(args: &[String]) -> Result<Option<String>, String> {
     match args {
         [] => Ok(None),
@@ -321,6 +324,7 @@ fn parse_args(args: &[String]) -> Result<Option<String>, String> {
 /// The slice the flag named, or the branch's, as `phase-check` reads it; a run
 /// on no `lld/<slice>` branch names no slice, and so has no document to read.
 #[implements(spec::TheSliceIsTheFlagsValueOrTheBranchName)]
+#[lid(untyped_error)]
 fn slice_of(project: &Project, given: Option<String>) -> Result<String, String> {
     match resolve_slice(project, given)? {
         Some(slice) => Ok(slice),
@@ -331,6 +335,7 @@ fn slice_of(project: &Project, given: Option<String>) -> Result<String, String> 
 /// Zero when every check held, and otherwise every failure in the error the
 /// binary prints before exiting non-zero.
 #[implements(spec::LldCheckExitsZeroOnlyWhenEveryCheckHolds)]
+#[lid(untyped_error)]
 pub fn report(failures: &[Failure]) -> Result<(), String> {
     if failures.is_empty() { Ok(()) } else { Err(rendered(failures)) }
 }
@@ -363,6 +368,7 @@ pub fn rendered(failures: &[Failure]) -> String {
     spec::TheArtifactChecksRunWhateverSliceIsNamed,
     spec::TheChecksRunInTheOrderTheTableStatesThem,
 )]
+#[lid(untyped_error)]
 pub fn check_all(project: &Project, lld: &Lld) -> Result<Vec<Failure>, String> {
     Ok([
         decisions_exist(lld),
@@ -485,6 +491,7 @@ fn is_unnumbered_item(line: &str) -> bool {
 /// the path that was looked for, on that path's first line; only a project
 /// whose root cannot be located is the error.
 #[implements(spec::AnUnreadableSyncedArtifactFailsNamingItsPath)]
+#[lid(untyped_error)]
 pub fn guideline_names_every_check(project: &Project) -> Result<Vec<Failure>, String> {
     let path = artifact_path(project, GUIDELINE)?;
     Ok(match read_lines(&path) {
@@ -550,6 +557,7 @@ fn spelling(check: Check) -> String {
 /// was looked for, on that path's first line; only a project whose root cannot
 /// be located is the error.
 #[implements(spec::AnUnreadableSyncedArtifactFailsNamingItsPath)]
+#[lid(untyped_error)]
 pub fn reader_observes_only(project: &Project) -> Result<Vec<Failure>, String> {
     let path = artifact_path(project, READER)?;
     Ok(match read_lines(&path) {
@@ -591,6 +599,7 @@ fn observes_only(declared: &[String]) -> bool {
 /// root. A project whose root cannot be located is the error both artifact
 /// checks reserve theirs for.
 #[implements(spec::AnUnreadableSyncedArtifactFailsNamingItsPath)]
+#[lid(untyped_error)]
 fn artifact_path(project: &Project, relative: &str) -> Result<PathBuf, String> {
     Ok(project.root()?.join(relative))
 }

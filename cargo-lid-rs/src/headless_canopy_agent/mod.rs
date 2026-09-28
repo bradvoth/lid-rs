@@ -80,6 +80,7 @@ fn parse_flags(args: &[String]) -> Result<Flags, String> {
 /// `--max-cost` the amount ([`amount`]); any other flag is rejected by
 /// name, and the key is never a flag.
 #[implements(spec::CanopyTakesSliceDoorAndMaxCostAsItsFlags)]
+#[lid(untyped_error)]
 fn flag_applied(flags: Flags, pair: &[String]) -> Result<Flags, String> {
     let (flag, value) = flag_pair(pair)?;
     match flag {
@@ -93,6 +94,7 @@ fn flag_applied(flags: Flags, pair: &[String]) -> Result<Flags, String> {
 /// One chunk of the arguments as its flag and its value; a flag without its
 /// value is rejected by name.
 #[implements(spec::CanopyTakesSliceDoorAndMaxCostAsItsFlags)]
+#[lid(untyped_error)]
 fn flag_pair(pair: &[String]) -> Result<(&str, &str), String> {
     match pair {
         [flag, value] => Ok((flag.as_str(), value.as_str())),
@@ -104,6 +106,7 @@ fn flag_pair(pair: &[String]) -> Result<(&str, &str), String> {
 /// `--max-cost`'s value as an amount in the provider's currency; one that
 /// is not a number is rejected, quoting it.
 #[implements(spec::MaxCostIsTheFlagsAmountOrFive)]
+#[lid(untyped_error)]
 fn amount(value: &str) -> Result<f64, String> {
     value.parse::<f64>().map_err(|_| format!("`{value}` is not an amount for --max-cost, in the provider's currency"))
 }
@@ -111,6 +114,7 @@ fn amount(value: &str) -> Result<f64, String> {
 /// The API key as `CANOPY_KEY` holds it; unset, the precondition stop
 /// naming the variable — before any session opens.
 #[implements(spec::TheKeyComesFromCanopyKeyOrTheRunStopsFirst)]
+#[lid(untyped_error)]
 pub fn api_key(found: Option<String>) -> Result<String, Stop> {
     found.ok_or_else(|| Stop {
         at: At::Precondition,
@@ -195,6 +199,7 @@ fn current_branch(project: &Project) -> Result<String, String> {
 /// `phase-check` reads it through [`crate::phase::slice_of_branch`]. Any
 /// other branch stops the run naming it.
 #[implements(spec::ThePreconditionNeedsTheSliceBranchCheckedOut)]
+#[lid(untyped_error)]
 pub fn slice_of(branch: &str, given: Option<&str>) -> Result<String, Stop> {
     let wanted = given.unwrap_or("<slice>");
     match crate::phase::slice_of_branch(branch) {
@@ -226,6 +231,7 @@ fn default_branch(project: &Project) -> Result<String, String> {
 /// branch, a fresh repository's first among them, has its whole history to
 /// itself.
 #[implements(spec::CommittedPhasesAreReadFromTheSubjectTags, spec::ThePreconditionNeedsAPhaseOneCommit)]
+#[lid(untyped_error)]
 pub fn fork_point(project: &Project) -> Result<String, String> {
     let default = default_branch(project)?;
     let output = project.git()?.args(["merge-base", &default, "HEAD"]).output().map_err(|e| format!("running git merge-base: {e}"))?;
@@ -247,6 +253,7 @@ pub fn own_commits(fork_point: &str) -> String {
 /// in every later branch's ancestry — newest first, from
 /// `git log --format=%s`.
 #[implements(spec::CommittedPhasesAreReadFromTheSubjectTags, spec::ThePreconditionNeedsAPhaseOneCommit)]
+#[lid(untyped_error)]
 pub fn log_subjects(project: &Project) -> Result<Vec<String>, String> {
     let range = own_commits(&fork_point(project)?);
     let log = crate::project::capture(project.git()?.args(["log", "--format=%s", &range]))?;
@@ -257,6 +264,7 @@ pub fn log_subjects(project: &Project) -> Result<Vec<String>, String> {
 /// what the reviewer is told to read, since its tools reach the worktree
 /// and not git's objects.
 #[implements(spec::TheReviewPromptNamesTheCommitTheLldAndTheSkillFiles)]
+#[lid(untyped_error)]
 pub fn commit_paths(project: &Project, commit: &str) -> Result<Vec<String>, String> {
     let shown = crate::project::capture(project.git()?.args(["show", "--name-only", "--format=", commit]))?;
     Ok(shown.lines().filter(|line| !line.is_empty()).map(str::to_string).collect())
@@ -268,6 +276,7 @@ pub fn commit_paths(project: &Project, commit: &str) -> Result<Vec<String>, Stri
 /// merged slice left behind is not this branch's work and says nothing
 /// about it.
 #[implements(spec::ThePreconditionNeedsAPhaseOneCommit)]
+#[lid(untyped_error)]
 pub fn phase_one_present(subjects: &[String]) -> Result<(), Stop> {
     subjects.iter().any(|subject| subject.starts_with("phase 1:")).then_some(()).ok_or_else(|| Stop {
         at: At::Precondition,
@@ -284,6 +293,7 @@ fn dirty_paths(project: &Project) -> Result<Vec<String>, String> {
 
 /// The tree must be clean; a dirty one stops the run naming the paths.
 #[implements(spec::ThePreconditionNeedsACleanTree)]
+#[lid(untyped_error)]
 pub fn clean_tree(dirty: &[String]) -> Result<(), Stop> {
     dirty.is_empty().then_some(()).ok_or_else(|| Stop {
         at: At::Precondition,
@@ -314,6 +324,7 @@ pub fn committed_phases(subjects: &[String]) -> Vec<Phase> {
 /// answer, not this crate joined onto a path, so [`accepted`] is given the
 /// workspace and asks.
 #[implements(spec::ACompileTimeSliceStopsAtThePreconditionWithoutAcceptance)]
+#[lid(untyped_error)]
 pub fn acceptance(project: &Project, crate_root: &Path, slice: &str) -> Result<(), Stop> {
     match execution_class(project, crate_root).map_err(at_precondition)? {
         ExecutionClass::Ordinary => Ok(()),
@@ -343,6 +354,7 @@ const ACCEPTANCE_FILE: &str = "compile-time-accepted";
 /// this precondition exists to prevent — a compile-time slice's code run
 /// after every edit without the human having said so.
 #[implements(spec::ACompileTimeSliceStopsAtThePreconditionWithoutAcceptance)]
+#[lid(untyped_error)]
 pub fn accepted(project: &Project, slice: &str) -> Result<(), Stop> {
     match layout::intent_file(project, slice, ACCEPTANCE_FILE) {
         Ok(path) if path.exists() => Ok(()),
@@ -455,6 +467,7 @@ pub fn build(project: &Project, door: &Door, state: &Precondition, max_cost: f64
 /// One phase: skipped, and said so, when the branch already has its commit;
 /// otherwise a worker session with no findings behind it.
 #[implements(spec::CommittedPhasesAreSkippedAndSaidSo)]
+#[lid(untyped_error)]
 fn phase_outcome(run: &mut Run, phase: Phase) -> Result<Vec<String>, Stop> {
     if run.state.committed.contains(&phase) { Ok(skipped(phase)) } else { attempt(run, phase, None) }
 }
@@ -478,6 +491,7 @@ pub fn skipped_line(phase: Phase) -> String {
 /// ending printed ([`ending_line`]), then what it means for the run
 /// ([`phase_ended`]).
 #[implements(spec::EveryPhasePrintsItsSessionsAndItsEnding)]
+#[lid(untyped_error)]
 fn attempt(run: &mut Run, phase: Phase, findings: Option<&[String]>) -> Result<Vec<String>, Stop> {
     let end = worker(run.project, run.door, phase, run.state, findings, run.max_cost);
     println!("{}", ending_line(phase, &end));
@@ -494,6 +508,7 @@ fn attempt(run: &mut Run, phase: Phase, findings: Option<&[String]>) -> Result<V
     spec::AWorkersStopBlockEndsTheRunWithItsDecisions,
     spec::TheNinthConsecutiveRefusalEndsTheRun,
 )]
+#[lid(untyped_error)]
 fn phase_ended(run: &mut Run, phase: Phase, end: Result<WorkerEnd, String>) -> Result<Vec<String>, Stop> {
     match end {
         Err(reason) | Ok(WorkerEnd::Refused(reason)) => Err(Stop { at: At::Phase(phase), decisions: vec![reason] }),
@@ -507,6 +522,7 @@ fn phase_ended(run: &mut Run, phase: Phase, end: Result<WorkerEnd, String>) -> R
 /// ([`phase_judged`]) — `decisions` being the commit's, yielded on
 /// approval.
 #[implements(spec::EveryPhasePrintsItsSessionsAndItsEnding)]
+#[lid(untyped_error)]
 fn reviewed(run: &mut Run, phase: Phase, commit: &str, decisions: Vec<String>) -> Result<Vec<String>, Stop> {
     let verdict = review(run.project, run.door, phase, run.state, commit, run.max_cost);
     println!("{}", verdict_line(phase, &verdict));
@@ -518,6 +534,7 @@ fn reviewed(run: &mut Run, phase: Phase, commit: &str, decisions: Vec<String>) -
 /// ([`rejected`]); a reason outside the model's doing stops the run at the
 /// review.
 #[implements(spec::EveryCommittedPhaseIsReviewedBeforeTheNextOpens)]
+#[lid(untyped_error)]
 fn phase_judged(run: &mut Run, phase: Phase, verdict: Result<Review, String>, decisions: Vec<String>) -> Result<Vec<String>, Stop> {
     match verdict {
         Err(reason) => Err(Stop { at: At::Review(phase), decisions: vec![reason] }),
@@ -537,6 +554,7 @@ fn phase_judged(run: &mut Run, phase: Phase, verdict: Result<Review, String>, de
     spec::TheReworkBudgetIsOnePoolOfSixAcrossEveryPhase,
     spec::AReworksCommitIsAnotherPhaseCommitOnTheBranch,
 )]
+#[lid(untyped_error)]
 fn rejected(run: &mut Run, phase: Phase, findings: Vec<String>) -> Result<Vec<String>, Stop> {
     if run.budget.spend() { attempt(run, phase, Some(findings.as_slice())) } else { Err(exhausted(phase, findings)) }
 }
@@ -585,6 +603,7 @@ pub fn verdict_line(phase: Phase, verdict: &Result<Review, String>) -> String {
 /// branch and every decision, *stopped* is `Err` with where and the
 /// decisions — so the exit status follows it.
 #[implements(spec::TheLastLineIsTheTerminalStateAndTheExitStatusFollowsIt)]
+#[lid(untyped_error)]
 pub fn terminal(branch: &str, outcome: Outcome) -> Result<String, String> {
     match outcome {
         Outcome::PrReady { decisions } => Ok(pr_ready(branch, &decisions)),

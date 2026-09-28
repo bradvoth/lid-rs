@@ -37,6 +37,7 @@ fn io_step(fail: bool) -> std::io::Result<u8> {
 }
 
 #[lid_rs::implements(spec::FixtureClaim)]
+#[lid(untyped_error)]
 async fn coerces_via_question_mark(fail: bool) -> Result<u8, MyError> {
     let value = io_step(fail)?;
     Ok(value)

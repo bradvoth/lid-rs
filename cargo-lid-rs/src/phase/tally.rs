@@ -92,6 +92,7 @@ pub fn load(project: &Project, agent_id: &str) -> Result<Tally, String> {
 
 /// Counts one event under the agent's id.
 #[implements(spec::EveryToolCallIsTallied)]
+#[lid(untyped_error)]
 pub fn record(project: &Project, agent_id: &str, event: Event) -> Result<(), String> {
     let updated = apply(load(project, agent_id)?, event);
     let file = path(project, agent_id)?;
@@ -144,6 +145,7 @@ pub fn trailers(tally: &Tally, phase: Phase, agents: &[String], reworks: u32) ->
 /// that is not a number among them, is a failure naming that line and never
 /// a zero: the replaced commit's work is not filed under counts nobody kept.
 #[implements(spec::ATrailerLineTheRendererCouldNotHaveWrittenFailsNamingTheLine)]
+#[lid(untyped_error)]
 pub fn from_trailers(body: &str) -> Result<Tally, String> {
     required_trailer(body, "Lid-Rs-Agent")?;
     let tools = required_trailer(body, "Lid-Rs-Tools")?;

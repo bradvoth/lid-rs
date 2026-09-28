@@ -42,6 +42,7 @@ fn without_cargo_subcommand_name(args: &[String]) -> &[String] {
 
 /// Dispatches to one subcommand.
 #[implements(spec::UnknownSubcommandsFailWithUsage)]
+#[lid(untyped_error)]
 fn dispatch(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("mutants") => mutants::run(&args[1..]),

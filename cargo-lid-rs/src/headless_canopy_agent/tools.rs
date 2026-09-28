@@ -203,6 +203,7 @@ pub fn schema_of(tool: Tool) -> Value {
 /// every verdict and every tool then sees is on the same root the phase
 /// library's policy strips it against.
 #[implements(spec::EveryToolConfinesItsPathToTheWorkspace)]
+#[lid(untyped_error)]
 pub fn confine(root: &Path, path: &Path) -> Result<PathBuf, String> {
     let relative = relative_only(path)?;
     within(root, &resolved(root, relative)?)?;
@@ -212,6 +213,7 @@ pub fn confine(root: &Path, path: &Path) -> Result<PathBuf, String> {
 /// A path as written must be relative and climb nowhere: an absolute path
 /// or one with a `..` component is the refusal.
 #[implements(spec::EveryToolConfinesItsPathToTheWorkspace)]
+#[lid(untyped_error)]
 pub fn relative_only(path: &Path) -> Result<&Path, String> {
     let climbs = path.components().any(|component| component == Component::ParentDir);
     (!path.is_absolute() && !climbs)
@@ -236,6 +238,7 @@ pub fn relative_only(path: &Path) -> Result<&Path, String> {
 /// nowhere cannot be canonicalised: it is the refusal, while a link with a
 /// target resolves to it and is judged there.
 #[implements(spec::EveryToolConfinesItsPathToTheWorkspace)]
+#[lid(untyped_error)]
 pub fn resolved(root: &Path, relative: &Path) -> Result<PathBuf, String> {
     let full = root.join(relative);
     let deepest = full.ancestors().find(|ancestor| ancestor.symlink_metadata().is_ok()).ok_or_else(|| format!("`{}` has no ancestor that exists", full.display()))?;
@@ -250,6 +253,7 @@ pub fn resolved(root: &Path, relative: &Path) -> Result<PathBuf, String> {
 /// canonical. One that does not is the refusal; one that does is `Ok(())`,
 /// and the caller keeps the path it already holds on its own root.
 #[implements(spec::EveryToolConfinesItsPathToTheWorkspace)]
+#[lid(untyped_error)]
 pub fn within(root: &Path, resolved: &Path) -> Result<(), String> {
     let canonical = root.canonicalize().map_err(|e| format!("resolving the workspace root `{}`: {e}", root.display()))?;
     resolved
@@ -286,6 +290,7 @@ pub fn execute(project: &Project, session: &Session, op: &str, args: &Value) -> 
 /// not name — an `edit` forwarded to the reviewer — is the refusal, and
 /// nothing runs.
 #[implements(spec::AnEditForwardedToTheReviewerIsRefusedHere, spec::ASessionCarriesTheDeclarationsItsHostDialled)]
+#[lid(untyped_error)]
 pub fn declared(session: &Session, op: &str) -> Result<Tool, String> {
     Tool::of(op)
         .filter(|_| session.declares(op))
@@ -318,6 +323,7 @@ pub fn tool_input(session: &Session, tool: Tool, path: Option<&Path>) -> HookInp
 /// being no phase whose policy could bound it and no tally for the call to
 /// belong to.
 #[implements(spec::ASessionWithoutAPhaseAsksNoPreToolVerdict, spec::ASessionWithoutAPhaseKeepsNoTally)]
+#[lid(untyped_error)]
 pub fn verdict(project: &Project, session: &Session, tool: Tool, path: Option<&Path>) -> Result<(), String> {
     match session.phase {
         Some(phase) => judged(project, session, phase, tool, path),
@@ -331,6 +337,7 @@ pub fn verdict(project: &Project, session: &Session, tool: Tool, path: Option<&P
 /// allowed, or refused with the verdict's wording as the error, before any
 /// file is touched.
 #[implements(spec::ObservationsAreTalliedThroughThePreToolVerdict, spec::ARefusedEditIsTheToolsErrorAndTheFileIsUntouched)]
+#[lid(untyped_error)]
 pub fn judged(project: &Project, session: &Session, phase: Phase, tool: Tool, path: Option<&Path>) -> Result<(), String> {
     match hook_pre_tool(project, phase, &tool_input(session, tool, path))? {
         HookVerdict::Allow => Ok(()),
@@ -352,6 +359,7 @@ pub fn judged(project: &Project, session: &Session, phase: Phase, tool: Tool, pa
 /// would be indistinguishable from a clean workspace, which is the one
 /// thing this answer cannot claim.
 #[implements(spec::AnAllowedEditReturnsThePostEditVerdictsText, spec::ASessionWithoutAPhaseKeepsNoTally)]
+#[lid(untyped_error)]
 pub fn checked(project: &Project, session: &Session, tool: Tool, path: &Path) -> ToolResult {
     match session.phase {
         Some(_) => post_edit(project, session, tool, path),
@@ -369,6 +377,7 @@ pub const UNCHECKED: &str = "the change was made and nothing was checked: this s
 /// — clippy's diagnostics, or "clean" — is the tool's result, and the check
 /// is tallied under the phase the session carries.
 #[implements(spec::AnAllowedEditReturnsThePostEditVerdictsText)]
+#[lid(untyped_error)]
 pub fn post_edit(project: &Project, session: &Session, tool: Tool, path: &Path) -> ToolResult {
     match hook_post_edit(project, &tool_input(session, tool, Some(path)))? {
         HookVerdict::Allow => Ok(String::new()),
@@ -379,6 +388,7 @@ pub fn post_edit(project: &Project, session: &Session, tool: Tool, path: &Path) 
 /// `read` as forwarded: its arguments, the path confined, the verdict as
 /// `Read`, then the work.
 #[implements(spec::ObservationsAreTalliedThroughThePreToolVerdict)]
+#[lid(untyped_error)]
 fn read_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: ReadArgs = arguments(args)?;
     let path = confine(root, Path::new(&args.path))?;
@@ -389,6 +399,7 @@ fn read_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)]
 /// `grep` as forwarded: its arguments, the directory it searches
 /// ([`search_dir`]) confined, the verdict as `Grep`, then the work.
 #[implements(spec::ObservationsAreTalliedThroughThePreToolVerdict)]
+#[lid(untyped_error)]
 fn grep_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: GrepArgs = arguments(args)?;
     let under = confine(root, search_dir(args.path.as_deref()))?;
@@ -414,6 +425,7 @@ pub fn search_dir(path: Option<&str>) -> &Path {
     spec::AGlobPatternIsConfinedAndItsMatchesStayUnderTheRoot,
     spec::ObservationsAreTalliedThroughThePreToolVerdict,
 )]
+#[lid(untyped_error)]
 fn glob_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: GlobArgs = arguments(args)?;
     pattern_components_ok(&args.pattern)?;
@@ -427,6 +439,7 @@ fn glob_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)]
 /// or has a `..` component anywhere in it — `*/../../Cargo.toml` climbs
 /// past what its prefix says — is the refusal.
 #[implements(spec::AGlobPatternIsConfinedAndItsMatchesStayUnderTheRoot)]
+#[lid(untyped_error)]
 pub fn pattern_components_ok(pattern: &str) -> Result<(), String> {
     let whole = Path::new(pattern);
     let climbs = whole.components().any(|component| component == Component::ParentDir);
@@ -448,6 +461,7 @@ pub fn literal_prefix(pattern: &str) -> &Path {
 /// `Edit` on that path — a refusal returns before the file is touched —
 /// then the work, and the post-edit verdict's text as the result.
 #[implements(spec::ARefusedEditIsTheToolsErrorAndTheFileIsUntouched, spec::AnAllowedEditReturnsThePostEditVerdictsText)]
+#[lid(untyped_error)]
 fn edit_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: EditArgs = arguments(args)?;
     let path = confine(root, Path::new(&args.path))?;
@@ -460,6 +474,7 @@ fn edit_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)]
 /// `Write` on that path — a refusal returns before the file is touched —
 /// then the work, and the post-edit verdict's text as the result.
 #[implements(spec::ARefusedEditIsTheToolsErrorAndTheFileIsUntouched, spec::AnAllowedEditReturnsThePostEditVerdictsText)]
+#[lid(untyped_error)]
 fn write_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: WriteArgs = arguments(args)?;
     let path = confine(root, Path::new(&args.path))?;
@@ -472,6 +487,7 @@ fn write_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)
 /// directory's entries ([`directory_listing`]) or a file's numbered lines
 /// ([`numbered_lines`]).
 #[implements(spec::ReadReturnsNumberedLinesOrADirectorysEntries)]
+#[lid(untyped_error)]
 pub fn read_tool(path: &Path, args: &ReadArgs) -> ToolResult {
     if path.is_dir() { directory_listing(path) } else { numbered_lines(path, args.offset, args.limit) }
 }
@@ -479,6 +495,7 @@ pub fn read_tool(path: &Path, args: &ReadArgs) -> ToolResult {
 /// A directory's entries, one name per line, sorted; a directory that
 /// cannot be read is the error.
 #[implements(spec::ReadReturnsNumberedLinesOrADirectorysEntries)]
+#[lid(untyped_error)]
 pub fn directory_listing(path: &Path) -> ToolResult {
     let listed = std::fs::read_dir(path).map_err(|e| format!("listing `{}`: {e}", path.display()))?;
     let mut names: Vec<String> = listed.filter_map(Result::ok).map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
@@ -490,6 +507,7 @@ pub fn directory_listing(path: &Path) -> ToolResult {
 /// `offset` (the first line when absent) for at most `limit` lines (all of
 /// them when absent); a file that cannot be read as text is the error.
 #[implements(spec::ReadReturnsNumberedLinesOrADirectorysEntries)]
+#[lid(untyped_error)]
 pub fn numbered_lines(path: &Path, offset: Option<usize>, limit: Option<usize>) -> ToolResult {
     let text = std::fs::read_to_string(path).map_err(|e| format!("reading `{}` as text: {e}", path.display()))?;
     let from = offset.unwrap_or(1).max(1);
@@ -507,6 +525,7 @@ pub const GREP_CAP: usize = 200;
 /// ([`matches_in`]), the matches in file order capped ([`capped`]), one per
 /// line.
 #[implements(spec::GrepIsALiteralSubstringSearchCappedAtTwoHundredLines)]
+#[lid(untyped_error)]
 pub fn grep_tool(root: &Path, under: &Path, args: &GrepArgs) -> ToolResult {
     let files = narrowed(root, files_under(under)?, args.glob.as_deref())?;
     let lines = capped(files.iter().flat_map(|file| matches_in(root, file, &args.pattern)));
@@ -540,6 +559,7 @@ pub fn skipped(component: &OsStr) -> bool {
 /// error. The files are `dir` joined with what the walk found, in `dir`'s
 /// own form.
 #[implements(spec::GrepIsALiteralSubstringSearchCappedAtTwoHundredLines, spec::GlobReturnsMatchingPathsSorted)]
+#[lid(untyped_error)]
 pub fn files_under(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut pending = vec![dir.to_path_buf()];
     let mut files = Vec::new();
@@ -559,6 +579,7 @@ pub fn files_under(dir: &Path) -> Result<Vec<PathBuf>, String> {
 /// narrows `grep`'s files, and what `glob`'s pattern selects from the
 /// walk.
 #[implements(spec::GrepIsALiteralSubstringSearchCappedAtTwoHundredLines, spec::GlobReturnsMatchingPathsSorted)]
+#[lid(untyped_error)]
 pub fn narrowed(root: &Path, files: Vec<PathBuf>, glob: Option<&str>) -> Result<Vec<PathBuf>, String> {
     let pattern = glob.map(Pattern::new).transpose().map_err(|e| format!("`{}` is not a glob: {e}", glob.unwrap_or_default()))?;
     let kept = files.into_iter().filter(|file| {
@@ -589,6 +610,7 @@ pub fn matches_in(root: &Path, file: &Path, pattern: &str) -> Vec<String> {
 /// ([`under_root`]), and rendered relative to it, sorted
 /// ([`relative_sorted`]). A pattern that does not parse is the error.
 #[implements(spec::GlobReturnsMatchingPathsSorted, spec::AGlobPatternIsConfinedAndItsMatchesStayUnderTheRoot)]
+#[lid(untyped_error)]
 pub fn glob_tool(root: &Path, args: &GlobArgs) -> ToolResult {
     let matches = under_root(root, narrowed(root, files_under(root)?, Some(&args.pattern))?);
     Ok(relative_sorted(root, &matches).join("\n"))
@@ -623,6 +645,7 @@ pub fn relative_sorted(root: &Path, paths: &[PathBuf]) -> Vec<String> {
 /// — then every occurrence replaced ([`replaced`]) and the file written
 /// back ([`written`]).
 #[implements(spec::EditReplacesTheOneOccurrenceOrAllOnRequest)]
+#[lid(untyped_error)]
 pub fn edit_tool(path: &Path, args: &EditArgs) -> Result<(), String> {
     let text = existing_text(path)?;
     replaceable(text.matches(&args.old_string).count(), args.replace())?;
@@ -632,6 +655,7 @@ pub fn edit_tool(path: &Path, args: &EditArgs) -> Result<(), String> {
 /// The text of the file an `edit` is over; one that does not exist, or is
 /// not text, is the error naming the path.
 #[implements(spec::EditReplacesTheOneOccurrenceOrAllOnRequest)]
+#[lid(untyped_error)]
 pub fn existing_text(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("`{}` cannot be edited: {e}", path.display()))
 }
@@ -646,6 +670,7 @@ pub fn replaced(text: &str, old: &str, new: &str) -> String {
 /// The edited text written back over the file; a write that fails is the
 /// error naming the path.
 #[implements(spec::EditReplacesTheOneOccurrenceOrAllOnRequest)]
+#[lid(untyped_error)]
 pub fn written(path: &Path, text: &str) -> Result<(), String> {
     std::fs::write(path, text).map_err(|e| format!("writing `{}`: {e}", path.display()))
 }
@@ -654,6 +679,7 @@ pub fn written(path: &Path, text: &str) -> Result<(), String> {
 /// [`Replace::One`], any number above zero for [`Replace::All`]; zero, or
 /// more than one for [`Replace::One`], is the error naming the count.
 #[implements(spec::AnAmbiguousOrAbsentOldStringIsAnErrorNamingTheCount)]
+#[lid(untyped_error)]
 pub fn replaceable(count: usize, replace: Replace) -> Result<(), String> {
     match (count, replace) {
         (1, Replace::One) => Ok(()),
@@ -666,6 +692,7 @@ pub fn replaceable(count: usize, replace: Replace) -> Result<(), String> {
 /// `write` over a confined path: the file created, or its content replaced
 /// whole.
 #[implements(spec::WriteCreatesOrReplacesTheFileWhole)]
+#[lid(untyped_error)]
 pub fn write_tool(path: &Path, args: &WriteArgs) -> Result<(), String> {
     std::fs::write(path, &args.content).map_err(|e| format!("writing `{}` whole: {e}", path.display()))
 }

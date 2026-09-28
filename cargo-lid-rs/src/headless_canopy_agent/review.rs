@@ -41,6 +41,7 @@ pub enum Review {
 /// two, or a malformed one — is the error, worded as the format to ask
 /// for.
 #[implements(spec::TheReviewBlockParsesToApprovedOrFindings)]
+#[lid(untyped_error)]
 pub fn review_of(text: &str) -> Result<Review, String> {
     verdict_of(review_block(text)?)
 }
@@ -48,6 +49,7 @@ pub fn review_of(text: &str) -> Result<Review, String> {
 /// The body of the one ```` ```review ```` block in a text; none or more
 /// than one is the error, worded as the format to ask for.
 #[implements(spec::TheReviewBlockParsesToApprovedOrFindings)]
+#[lid(untyped_error)]
 pub fn review_block(text: &str) -> Result<&str, String> {
     let blocks: Vec<&str> = text.split("```review\n").skip(1).filter_map(|rest| rest.split_once("```")).map(|(body, _)| body).collect();
     match blocks.as_slice() {
@@ -60,6 +62,7 @@ pub fn review_block(text: &str) -> Result<&str, String> {
 /// followed by numbered lines is rejected with those findings; anything
 /// else is the error, worded as the format to ask for.
 #[implements(spec::TheReviewBlockParsesToApprovedOrFindings)]
+#[lid(untyped_error)]
 pub fn verdict_of(block: &str) -> Result<Review, String> {
     let stated = block.lines().map(str::trim).find_map(|line| line.strip_prefix("approved:")).map(str::trim);
     match (stated, numbered(block)) {
@@ -104,6 +107,7 @@ pub fn review_prompt(phase: Phase, state: &Precondition, commit: &str, paths: &[
 /// and `glob` and nothing else, empty `params`, `max_cost`; and the user
 /// message ([`review_prompt`]), naming the paths the commit touched.
 #[implements(spec::TheReviewerPolicyAdmitsOnlyTheObservationTools, spec::TheReviewPromptNamesTheCommitTheLldAndTheSkillFiles)]
+#[lid(untyped_error)]
 pub fn review_session(project: &Project, phase: Phase, state: &Precondition, commit: &str, paths: &[String], max_cost: f64) -> Result<(Settings, String), String> {
     let system = agent_body(project, "lid-rs-review")?;
     let settings = Settings { system, policy: policy_for(&declarations(&REVIEW_TOOLS)), params: json!({}), max_cost };
@@ -118,6 +122,7 @@ pub fn review_session(project: &Project, phase: Phase, state: &Precondition, com
 /// the door refuses is the error even after a verdict. `Err` is a reason
 /// outside the model's doing that stops the run.
 #[implements(spec::EverySessionIsStoppedWhenItsPhaseEnds, spec::TheReviewPromptNamesTheCommitTheLldAndTheSkillFiles, spec::TheReviewerPolicyAdmitsOnlyTheObservationTools)]
+#[lid(untyped_error)]
 pub fn review(project: &Project, door: &Door, phase: Phase, state: &Precondition, commit: &str, max_cost: f64) -> Result<Review, String> {
     let paths = super::commit_paths(project, commit)?;
     let (settings, prompt) = review_session(project, phase, state, commit, &paths, max_cost)?;
@@ -130,6 +135,7 @@ pub fn review(project: &Project, door: &Door, phase: Phase, state: &Precondition
 /// The reviewer's turns: the prompt's turn parsed; a missing or malformed
 /// block is asked for once more with the format ([`second_ask`]).
 #[implements(spec::AMissingReviewBlockIsAskedForOnceMore)]
+#[lid(untyped_error)]
 fn verdicts(project: &Project, session: &mut Session, prompt: &str) -> Result<Review, String> {
     match review_of(&turn(project, session, prompt)?) {
         Ok(review) => Ok(review),
@@ -141,6 +147,7 @@ fn verdicts(project: &Project, session: &mut Session, prompt: &str) -> Result<Re
 /// a second miss is a rejection whose one finding is that the reviewer
 /// gave no verdict.
 #[implements(spec::AMissingReviewBlockIsAskedForOnceMore, spec::ASecondMissingReviewBlockIsARejection)]
+#[lid(untyped_error)]
 fn second_ask(project: &Project, session: &mut Session, format: &str) -> Result<Review, String> {
     match review_of(&turn(project, session, format)?) {
         Ok(review) => Ok(review),

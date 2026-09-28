@@ -40,6 +40,7 @@ pub enum Check {
 
 /// The message's ending, or the format when it has none or both.
 #[implements(spec::AFinalMessageCarriesExactlyOneEnding)]
+#[lid(untyped_error)]
 pub fn ending_of(message: &str) -> Result<Ending, String> {
     let commits = fenced_blocks(message, "commit");
     let stops = fenced_blocks(message, "stop");
@@ -77,6 +78,7 @@ fn fenced_blocks<'a>(message: &'a str, lang: &str) -> Vec<&'a str> {
 
 /// The commit message's subject must carry this phase's tag.
 #[implements(spec::ACommitSubjectMustCarryThisPhasesTag)]
+#[lid(untyped_error)]
 pub fn subject_matches(phase: Phase, message: &str) -> Result<(), String> {
     let expected = super::policy::number_of(phase);
     match super::tag_of(subject_of(message)) {
@@ -94,6 +96,7 @@ pub fn subject_matches(phase: Phase, message: &str) -> Result<(), String> {
 /// version, or none, is refused naming both versions — a separate rule from
 /// the tag's, asked ahead of the poll and so ahead of the bump itself.
 #[implements(spec::APhaseSevenSubjectIsHeldToTheVersionTheBumpWillWriteBeforeThePoll)]
+#[lid(untyped_error)]
 pub fn subject_carries_version(message: &str, version: &str) -> Result<(), String> {
     let subject = subject_of(message);
     match super::subject_version(subject) {
@@ -210,6 +213,7 @@ fn permitted_moves(project: &Project, phase: Phase, crates: &SliceCrates) -> Res
 /// hook computes them — and commits `message` with `trailers`; the new
 /// commit's hash.
 #[implements(spec::TheStopStagesExactlyTheStagedSet)]
+#[lid(untyped_error)]
 pub fn stage_and_commit(project: &Project, paths: &[&Path], message: &str, trailers: &str) -> Result<String, String> {
     let root = project.root()?;
     let stageable: Vec<&Path> = paths.iter().copied().filter(|p| root.join(p).exists() || tracked(project, p)).collect();

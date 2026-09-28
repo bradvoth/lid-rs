@@ -160,6 +160,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     spec::AHaltReachingTheLoopEndsTheConversationWithItsSentence,
     spec::TheEndingPrintsThePathAndWhetherTheChecksHold,
 )]
+#[lid(untyped_error)]
 pub fn coached(project: &Project, door: &Door, flags: &Flags) -> Result<(), String> {
     setup(project)?.iter().for_each(|warning| println!("{warning}"));
     let slice = slice_of(project, flags.slice.clone())?;
@@ -283,6 +284,7 @@ impl Flag {
     spec::PackageAndWorkspaceRefuseEachOther,
     spec::NeitherFlagSettlesOnNoTarget,
 )]
+#[lid(untyped_error)]
 pub fn parse_args(args: &[String]) -> Result<Flags, String> {
     one_target(args)?;
     pairs(args)?.into_iter().try_fold(Flags::default(), applied)
@@ -293,6 +295,7 @@ pub fn parse_args(args: &[String]) -> Result<Flags, String> {
 /// one place. Asked of the arguments rather than of the settled flags, because
 /// one target settled from two flags cannot say it came from two.
 #[implements(spec::PackageAndWorkspaceRefuseEachOther)]
+#[lid(untyped_error)]
 pub fn one_target(args: &[String]) -> Result<(), String> {
     let named = |flag: Flag| args.iter().any(|argument| argument == flag.spelling());
     let both = named(Flag::Package) && named(Flag::Workspace);
@@ -313,6 +316,7 @@ pub fn one_target(args: &[String]) -> Result<(), String> {
 /// no value, which is [`applied`]'s to refuse rather than this walk's: what a
 /// missing value costs depends on the flag.
 #[implements(spec::AnyOtherArgumentToCoachIsRejectedByName)]
+#[lid(untyped_error)]
 pub fn pairs(args: &[String]) -> Result<Vec<(Flag, Option<String>)>, String> {
     let mut named = Vec::new();
     let mut rest = args;
@@ -333,6 +337,7 @@ pub fn pairs(args: &[String]) -> Result<Vec<(Flag, Option<String>)>, String> {
 /// is absent: what an absent `--door` or `--max-cost` settles on is
 /// [`Flags::default`]'s, and that it is left standing is [`parse_args`]'s.
 #[implements(spec::TheCoachsSliceIsTheFlagsValueOrTheBranchName)]
+#[lid(untyped_error)]
 pub fn applied(flags: Flags, pair: (Flag, Option<String>)) -> Result<Flags, String> {
     let (flag, value) = pair;
     match flag {
@@ -362,6 +367,7 @@ pub fn amount(value: &str) -> Result<f64, String> {
 /// subcommand. A run on no `lld/<slice>` branch and no flag names no slice,
 /// and so has no document to write.
 #[implements(spec::TheCoachsSliceIsTheFlagsValueOrTheBranchName)]
+#[lid(untyped_error)]
 pub fn slice_of(project: &Project, given: Option<String>) -> Result<String, String> {
     resolve_slice(project, given)?.ok_or_else(|| format!("no slice: the branch is not named `lld/<slice>`\n{COACH_USAGE}"))
 }
@@ -407,6 +413,7 @@ pub fn members(project: &Project) -> Vec<Member> {
 /// the project the flags do not have, which is why the flags stop at
 /// [`Where`] and this goes on from there.
 #[implements(spec::TheWorkspaceFlagNamesTheWorkspaceRoot)]
+#[lid(untyped_error)]
 pub fn package_dir(project: &Project, target: Option<&Where>) -> Result<PathBuf, String> {
     match target {
         Some(Where::Workspace) => project.root(),
@@ -423,6 +430,7 @@ pub fn package_dir(project: &Project, target: Option<&Where>) -> Result<PathBuf,
     spec::APackageNamingAMemberIsThatMembersManifestDirectory,
     spec::APackageNamingNoMemberStopsTheRunListingTheMembers,
 )]
+#[lid(untyped_error)]
 pub fn named_member(members: &[Member], name: &str) -> Result<PathBuf, String> {
     let listed: Vec<&str> = members.iter().map(|member| member.name.as_str()).collect();
     members
@@ -441,6 +449,7 @@ pub fn named_member(members: &[Member], name: &str) -> Result<PathBuf, String> {
     spec::NoTargetInAOneMemberWorkspaceIsThatMembersDirectory,
     spec::NoTargetInAWorkspaceOfSeveralMembersStopsNamingTheFlag,
 )]
+#[lid(untyped_error)]
 pub fn sole_member(members: &[Member]) -> Result<PathBuf, String> {
     match members {
         [only] => Ok(only.dir.clone()),
@@ -530,6 +539,7 @@ pub fn synced_text(project: &Project, relative: &str) -> Result<String, String> 
     spec::TheSystemPromptIsTheSyncedInterviewMethodThenTheGuideline,
     spec::AnUnreadableGuidelineStopsTheRunNamingItsPath,
 )]
+#[lid(untyped_error)]
 pub fn coaching_system(project: &Project) -> Result<String, String> {
     let method = synced_text(project, METHOD)?;
     let guideline = synced_text(project, GUIDELINE)?;
@@ -545,6 +555,7 @@ pub fn coaching_system(project: &Project) -> Result<String, String> {
     spec::TheCoachDeclaresExactlyTheReadGrepDraftAndAskTools,
     spec::EverySessionTheCoachOpensIsDialledWithTheMaxCost,
 )]
+#[lid(untyped_error)]
 pub fn coaching_settings(project: &Project, max_cost: f64) -> Result<Settings, String> {
     Ok(Settings { system: coaching_system(project)?, policy: policy_for(&declarations()), params: json!({}), max_cost })
 }
@@ -868,6 +879,7 @@ pub fn amending(repository: &str, slice: &str, document: &str) -> String {
     spec::TheDraftedDocumentSurvivesAHalt,
     spec::ARunThatDraftedNothingEndsSayingSo,
 )]
+#[lid(untyped_error)]
 pub fn converse(project: &Project, coach: &mut Coach, opening: &str) -> Result<Option<bool>, Halt> {
     let path = coach.path.clone();
     let mut verdict = None;
@@ -1121,6 +1133,7 @@ pub fn declaration(tool: Tool) -> ToolDecl {
     spec::AnOpTheCoachDidNotDeclareIsRefusedWithItsName,
     spec::TheCoachDeclaresExactlyTheReadGrepDraftAndAskTools,
 )]
+#[lid(untyped_error)]
 pub fn declared(op: &str) -> Result<Tool, String> {
     COACH_TOOLS
         .into_iter()
@@ -1154,6 +1167,7 @@ pub struct AskArgs {
 /// announcing nor the dispatch is the other's condition — a call whose line
 /// says nothing is still routed, and a call that fails was still announced.
 #[implements(spec::EveryToolCallIsAnnouncedBeforeItIsRouted)]
+#[lid(untyped_error)]
 pub fn executed(project: &Project, path: &Path, noted: &mut Noted, op: &str, #[lid(untraced)] args: &Value) -> ToolResult {
     announce(path, op, args);
     execute(project, path, noted, op, args)
@@ -1273,6 +1287,7 @@ pub fn narrate(text: &str) {
     spec::AGrepIsRoutedToTheCanopyClientsGrepOverItsConfinement,
     spec::DraftWritesTheSlicesLldAndNoOtherPath,
 )]
+#[lid(untyped_error)]
 pub fn execute(project: &Project, path: &Path, noted: &mut Noted, op: &str, #[lid(untraced)] args: &Value) -> ToolResult {
     match declared(op)? {
         Tool::Read => read_call(project, args),
@@ -1291,6 +1306,7 @@ pub fn execute(project: &Project, path: &Path, noted: &mut Noted, op: &str, #[li
 /// it, so a search reaches the coach exactly as it reaches a phase worker. No
 /// verdict is asked: a coaching session carries no phase.
 #[implements(spec::AGrepIsRoutedToTheCanopyClientsGrepOverItsConfinement)]
+#[lid(untyped_error)]
 pub fn grep_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: GrepArgs = arguments(args)?;
     let root = project.root()?;
@@ -1307,6 +1323,7 @@ pub fn grep_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult
 /// no reason for two answers to one question. No verdict is asked: a coaching
 /// session carries no phase.
 #[implements(spec::AReadIsRoutedToTheCanopyClientsReadOverItsConfinement)]
+#[lid(untyped_error)]
 pub fn read_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: ReadArgs = arguments(args)?;
     let path = confine(&project.root()?, Path::new(&args.path))?;
@@ -1326,6 +1343,7 @@ pub fn read_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult
     spec::DraftWritesTheSlicesLldAndNoOtherPath,
     spec::DraftAnswersWithThePathAndTheBytesWrittenNotAVerdict,
 )]
+#[lid(untyped_error)]
 pub fn draft_call(path: &Path, noted: &mut Noted, #[lid(untraced)] args: &Value) -> ToolResult {
     let args: DraftArgs = arguments(args)?;
     noted.drafted = true;
@@ -1357,6 +1375,7 @@ pub fn ask_call(noted: &mut Noted, args: &Value) -> ToolResult {
 /// ([`Tool::schema`]) and [`execute`] passes the run's one path, so those are
 /// where the path is asserted.
 #[implements(spec::DraftReplacesTheDocumentWholeCreatingItsDirectory, spec::TheDraftedDocumentSurvivesAHalt)]
+#[lid(untyped_error)]
 pub fn draft(path: &Path, content: &str) -> Result<usize, String> {
     let directory = path.parent().ok_or_else(|| format!("`{}` names no directory to write the document in", path.display()))?;
     std::fs::create_dir_all(directory).map_err(|e| format!("creating {}: {e}", directory.display()))?;
@@ -1419,6 +1438,7 @@ pub fn answered(options: &[String], answer: &str) -> String {
     spec::AskPutsItsQuestionToTheHumanAndAnswersWithWhatTheyTyped,
     spec::TheStallWindowIsPrintedOnceBesideTheQuestion,
 )]
+#[lid(untyped_error)]
 pub fn ask(question: &str, options: &[String], noted: &mut Noted) -> ToolResult {
     println!("{}", asked(question, options));
     replied(options, &typed(read_line()), noted)
@@ -1435,6 +1455,7 @@ pub fn ask(question: &str, options: &[String], noted: &mut Noted) -> ToolResult 
     spec::EndingTheConversationInsideAskIsAToolError,
     spec::AConversationEndedInsideAskEndsTheLoopWhenTheTurnSettles,
 )]
+#[lid(untyped_error)]
 pub fn replied(options: &[String], line: &Typed, noted: &mut Noted) -> ToolResult {
     match line {
         Typed::Answer(answer) => Ok(answered(options, answer)),
@@ -1453,6 +1474,7 @@ pub fn replied(options: &[String], line: &Typed, noted: &mut Noted) -> ToolResul
     spec::EndingTheConversationInsideAskIsAToolError,
     spec::AConversationEndedInsideAskEndsTheLoopWhenTheTurnSettles,
 )]
+#[lid(untyped_error)]
 pub fn ended_in_ask(noted: &mut Noted) -> ToolResult {
     noted.ended = true;
     Err(CONVERSATION_OVER.to_string())
@@ -1547,6 +1569,7 @@ pub fn judged(project: &Project, coach: &Coach) -> Judging {
 /// synced guideline and reader rather than the document, which is all a model
 /// whose only writing tool is `draft` can act on.
 #[implements(spec::TheDocumentChecksRunOverThePathDraftWrote, spec::TheArtifactChecksAreNotInTheJudgesTurn)]
+#[lid(untyped_error)]
 pub fn document_failures(path: &Path) -> Result<Vec<Failure>, String> {
     let document = document(path)?;
     Ok([decisions_exist(&document), alternatives(&document), shape_rows(&document), deferred_numbered(&document)].concat())
@@ -1693,6 +1716,7 @@ pub fn reader_line(findings: &Result<Vec<String>, String>) -> String {
 /// for the path, not a second copy of it — without its frontmatter, as the
 /// canopy client reads an agent's body.
 #[implements(spec::TheReadersSystemIsTheSyncedReaderBody)]
+#[lid(untyped_error)]
 pub fn reader_body(project: &Project) -> Result<String, String> {
     Ok(without_frontmatter(&synced_text(project, READER)?))
 }
@@ -1707,6 +1731,7 @@ pub fn reader_body(project: &Project) -> Result<String, String> {
     spec::AReaderSessionDeclaresTheCanopyClientsObservationTools,
     spec::EverySessionTheCoachOpensIsDialledWithTheMaxCost,
 )]
+#[lid(untyped_error)]
 pub fn reader_settings(project: &Project, max_cost: f64) -> Result<Settings, String> {
     let observation = canopy_declarations(&[CanopyTool::Read, CanopyTool::Grep, CanopyTool::Glob]);
     Ok(Settings { system: reader_body(project)?, policy: policy_for(&observation), params: json!({}), max_cost })
@@ -1754,6 +1779,7 @@ pub fn reader_prompt(path: &Path) -> String {
     spec::TheReaderIsGivenTheDocumentAndAskedForFindings,
     spec::AReaderSessionIsStoppedWhenItAnswers,
 )]
+#[lid(untyped_error)]
 pub fn reader_findings(project: &Project, coach: &Coach) -> Result<Vec<String>, String> {
     let settings = reader_settings(project, coach.max_cost)?;
     let mut session = Session::open(&coach.door, &settings, None, settings.policy.tools.clone())?;
@@ -1779,6 +1805,7 @@ pub fn reader_findings(project: &Project, coach: &Coach) -> Result<Vec<String>, 
     spec::ADriftedChecklistIsReportedAndTheInterviewProceeds,
     spec::AReaderDeclaringTooManyToolsIsReportedAndTheInterviewProceeds,
 )]
+#[lid(untyped_error)]
 pub fn setup(project: &Project) -> Result<Vec<String>, String> {
     let artifacts = [guideline_names_every_check(project)?, reader_observes_only(project)?].concat();
     Ok(artifacts.iter().map(warning).collect())

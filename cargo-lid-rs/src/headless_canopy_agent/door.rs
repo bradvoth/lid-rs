@@ -45,6 +45,7 @@ impl Door {
     /// when there is none ([`refusal_of`]), as the error, which stops the
     /// run.
     #[implements(spec::ADoorRefusalStopsTheRunWithItsSentence)]
+    #[lid(untyped_error)]
     pub fn request(
         &self,
         method: &str,
@@ -68,6 +69,7 @@ impl Door {
     /// idempotency key, so a shed that in fact landed does not land twice;
     /// anything else stands as the answer [`Door::request`] then judges.
     #[implements(spec::AShedIsWaitedOutAndTheSameRequestSentAgain, spec::ARetriedSendCarriesTheFirstAttemptsIdempotencyKey)]
+    #[lid(untyped_error)]
     fn sent(
         &self,
         method: &str,
@@ -121,6 +123,7 @@ impl Door {
         spec::AConfigThatPinsADialledSettingStopsTheRunNamingIt,
         spec::TheClientCallsOnlyTheConverseExecuteAndStopFaces,
     )]
+    #[lid(untyped_error)]
     pub fn start(&self, settings: &Settings) -> Result<Started, String> {
         decoded("the dial", self.request("POST", "/sessions", &self.key, Some(&json!({ "settings": settings })), None)?)
     }
@@ -131,6 +134,7 @@ impl Door {
     /// `app.client.user_message` and `app.invoke.completed` — never
     /// `app.policy.configured`.
     #[implements(spec::NoPolicyRecordIsLandedAfterTheDial, spec::TheClientCallsOnlyTheConverseExecuteAndStopFaces)]
+    #[lid(untyped_error)]
     pub fn send(&self, credential: &Started, offered: &Offered, idem: Option<&str>) -> Result<u64, String> {
         let path = format!("/sessions/{}/events", credential.session);
         cursor_of(&self.request("POST", &path, &credential.token, Some(&json!(offered)), idem)?)
@@ -140,6 +144,7 @@ impl Door {
     /// after a cursor, with their envelopes, parked for up to `wait` seconds
     /// when there are none yet.
     #[implements(spec::TheClientCallsOnlyTheConverseExecuteAndStopFaces)]
+    #[lid(untyped_error)]
     pub fn tail(&self, credential: &Started, after: u64, wait: u64) -> Result<Page, String> {
         let path = format!("/sessions/{}/tail?after={after}&wait={wait}&envelope=true", credential.session);
         decoded("a tail read", self.request("GET", &path, &credential.token, None, None)?)
@@ -148,6 +153,7 @@ impl Door {
     /// `POST /sessions/{id}/refresh`: a fresh credential for the same
     /// session, presenting the API key.
     #[implements(spec::TheKeyIsPresentedOnlyToTheDoor, spec::TheClientCallsOnlyTheConverseExecuteAndStopFaces)]
+    #[lid(untyped_error)]
     pub fn refresh(&self, credential: &Started) -> Result<Started, String> {
         let path = format!("/sessions/{}/refresh", credential.session);
         decoded("a refresh", self.request("POST", &path, &self.key, None, None)?)
@@ -155,6 +161,7 @@ impl Door {
 
     /// `POST /sessions/{id}/stop`: ends the session; its log is sealed.
     #[implements(spec::TheClientCallsOnlyTheConverseExecuteAndStopFaces)]
+    #[lid(untyped_error)]
     pub fn stop(&self, credential: &Started) -> Result<(), String> {
         let path = format!("/sessions/{}/stop", credential.session);
         cursor_of(&self.request("POST", &path, &credential.token, None, None)?).map(|_| ())

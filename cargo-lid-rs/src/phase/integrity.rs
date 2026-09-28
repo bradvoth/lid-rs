@@ -14,6 +14,7 @@ use crate::sync;
 
 /// The synced artifacts match the dependency's, as a refusal reason.
 #[implements(spec::SyncedArtifactsMustMatchAtTheStop)]
+#[lid(untyped_error)]
 pub fn synced_artifacts_match(project: &Project) -> Result<(), String> {
     sync::check(project).map_err(|e| format!("the synced artifacts changed since the phase started — code the check ran may have written them: {e}"))
 }
@@ -39,6 +40,7 @@ pub fn synced_artifacts_match(project: &Project) -> Result<(), String> {
     spec::AChangedConformanceDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop,
     spec::AChangedRuntimeDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop,
 )]
+#[lid(untyped_error)]
 pub fn outside_policy_clean(project: &Project, phase: Phase, crates: &SliceCrates) -> Result<(), String> {
     let admitted: Vec<PathBuf> = super::policy::staged_paths(project, phase, crates)?
         .into_iter()
@@ -56,6 +58,7 @@ pub fn outside_policy_clean(project: &Project, phase: Phase, crates: &SliceCrate
 /// that content byte for byte; otherwise the refusal naming the file that
 /// differs. Nothing to hold at any other phase, which passes.
 #[implements(spec::TheBumpedRootFilesMustStillEqualWhatTheBumpWrote)]
+#[lid(untyped_error)]
 pub fn bumped_files_untouched(project: &Project, version_files: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
     let root = project.root()?;
     let moved: Vec<String> = version_files
@@ -73,6 +76,7 @@ pub fn bumped_files_untouched(project: &Project, version_files: &[(PathBuf, Vec<
 /// the bump wrote, read back right after it for `bumped_files_untouched` to
 /// hold the tree to after the check.
 #[implements(spec::TheBumpedRootFilesMustStillEqualWhatTheBumpWrote)]
+#[lid(untyped_error)]
 pub fn contents_of(project: &Project, paths: &[PathBuf]) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     let root = project.root()?;
     paths
@@ -90,11 +94,13 @@ pub fn contents_of(project: &Project, paths: &[PathBuf]) -> Result<Vec<(PathBuf,
 /// narrowing the refusal to the phases that still make it left this leaf
 /// unchanged.
 #[implements(spec::NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven, spec::TheStopStagesExactlyTheStagedSet)]
+#[lid(untyped_error)]
 pub fn changed_within(project: &Project, set: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     Ok(changed_paths(project)?.into_iter().filter(|path| under_any(path, set)).collect())
 }
 
 #[implements(spec::ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged)]
+#[lid(untyped_error)]
 /// Whether `changed_entries` answers no entry at all.
 pub fn checkout_is_clean(project: &Project) -> Result<bool, String> {
     Ok(changed_entries(project)?.is_empty())

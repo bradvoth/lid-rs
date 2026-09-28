@@ -181,6 +181,7 @@ fn config_of(project: &Project) -> Result<Config, String> {
     spec::APresentConformanceObjectIsCarriedUnchanged,
     spec::AConformanceNodeThatIsNotATableIsRefusedNamingIt
 )]
+#[lid(untyped_error)]
 fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, String> {
     match node {
         None => empty_table(),
@@ -191,12 +192,14 @@ fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, 
 
 /// The empty table an absent `conformance` node reads as.
 #[implements(spec::AnAbsentConformanceNodeIsAnEmptyTable)]
+#[lid(untyped_error)]
 fn empty_table() -> Result<Map<String, Value>, String> {
     Ok(Map::new())
 }
 
 /// The refusal of a `conformance` node that is not a table, naming it.
 #[implements(spec::AConformanceNodeThatIsNotATableIsRefusedNamingIt)]
+#[lid(untyped_error)]
 fn malformed_conformance_node(#[lid(untraced)] other: &Value) -> Result<Map<String, Value>, String> {
     Err(format!("`conformance` in [workspace.metadata.lid_rs] must be a table, found {other}"))
 }
@@ -204,6 +207,7 @@ fn malformed_conformance_node(#[lid(untraced)] other: &Value) -> Result<Map<Stri
 /// The `level` key: absent is warn, a present value is read by
 /// [`level_spelled`].
 #[implements(spec::AnAbsentLevelIsWarn)]
+#[lid(untyped_error)]
 fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, String> {
     match value {
         None => Ok(Level::Warn),
@@ -217,6 +221,7 @@ fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, String> {
     spec::TheStringDenyIsReadAsDeny,
     spec::AnyOtherLevelIsRefusedNamingIt
 )]
+#[lid(untyped_error)]
 fn level_spelled(#[lid(untraced)] spelled: &Value) -> Result<Level, String> {
     match spelled.as_str() {
         Some("warn") => Ok(Level::Warn),
@@ -228,6 +233,7 @@ fn level_spelled(#[lid(untraced)] spelled: &Value) -> Result<Level, String> {
 /// The refusal of a `level` value that is neither `"warn"` nor `"deny"`,
 /// naming it as written.
 #[implements(spec::AnyOtherLevelIsRefusedNamingIt)]
+#[lid(untyped_error)]
 fn malformed_level(#[lid(untraced)] spelled: &Value) -> Result<Level, String> {
     Err(format!("`conformance.level` must be \"warn\" or \"deny\", found {spelled}"))
 }
@@ -1186,6 +1192,7 @@ pub fn document_path(crate_root: &Path) -> PathBuf {
     spec::WritingTheConformanceDocumentCreatesItsDirectoryOnDemand,
     spec::AFailedConformanceWriteIsRefusedNamingThePath
 )]
+#[lid(untyped_error)]
 fn write_document(crate_root: &Path, text: &str) -> Result<(), String> {
     let path = document_path(crate_root);
     // `document_path` joins onto `crate_root`, so the parent always exists as a
@@ -1373,6 +1380,7 @@ fn combined_total(s1_total: usize, s2_total: usize) -> usize {
     spec::FindingsAtDenyWithZeroTotalAnswerOk,
     spec::FindingsAtDenyFailNamingTheCombinedTotal
 )]
+#[lid(untyped_error)]
 fn conform_status(level: Level, total: usize) -> Result<(), String> {
     if level == Level::Deny && total > 0 {
         Err(format!("{total} S1+S2 findings at conformance level deny"))
@@ -1384,6 +1392,7 @@ fn conform_status(level: Level, total: usize) -> Result<(), String> {
 /// Accepts only the empty argument list, refusing any other by its first
 /// argument's name.
 #[implements(spec::AnyArgumentIsRejectedByName)]
+#[lid(untyped_error)]
 fn no_arguments(args: &[String]) -> Result<(), String> {
     match args {
         [] => Ok(()),
@@ -1394,6 +1403,7 @@ fn no_arguments(args: &[String]) -> Result<(), String> {
 /// Runs `conform` for the project the current directory belongs to; any
 /// argument is rejected by name.
 #[implements(spec::AnyArgumentIsRejectedByName)]
+#[lid(untyped_error)]
 pub fn run(args: &[String]) -> Result<(), String> {
     no_arguments(args)?;
     let project = Project::load()?;

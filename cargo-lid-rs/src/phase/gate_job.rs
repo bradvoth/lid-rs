@@ -142,6 +142,7 @@ pub enum GateStatus {
     spec::TheKeyCarriesTheCheckoutTheTipTheBaseTheSliceAndTheFingerprint,
     spec::TheKeyFingerprintsThePhasesOwnEditingSetTakingThePhaseAndTheCrates,
 )]
+#[lid(untyped_error)]
 pub fn key(project: &Project, phase: Phase, slice: &str, crates: &SliceCrates) -> Result<JobKey, String> {
     let checkout = project.root()?;
     Ok(JobKey {
@@ -164,6 +165,7 @@ pub fn key(project: &Project, phase: Phase, slice: &str, crates: &SliceCrates) -
     spec::TheFingerprintHashesEveryFileUnderTheAdmittedEntriesSortedByPath,
     spec::AnUntrackedFileUnderAnAdmittedDirectoryChangesTheFingerprint,
 )]
+#[lid(untyped_error)]
 pub fn fingerprint(project: &Project, admitted: &[PathBuf]) -> Result<String, String> {
     let root = project.root()?;
     let mut found = BTreeMap::new();
@@ -176,6 +178,7 @@ pub fn fingerprint(project: &Project, admitted: &[PathBuf]) -> Result<String, St
 /// directory is walked recursively, a regular file is read once, and anything
 /// else, a path with nothing at it among them, holds no regular file to add.
 #[implements(spec::TheFingerprintHashesEveryFileUnderTheAdmittedEntriesSortedByPath)]
+#[lid(untyped_error)]
 fn walk(root: &Path, entry: &Path, found: &mut BTreeMap<PathBuf, String>) -> Result<(), String> {
     match std::fs::metadata(entry) {
         Ok(what) if what.is_dir() => walk_dir(root, entry, found),
@@ -187,6 +190,7 @@ fn walk(root: &Path, entry: &Path, found: &mut BTreeMap<PathBuf, String>) -> Res
 /// Every entry of one directory, walked in turn — the recursion the admitted
 /// directories are read by.
 #[implements(spec::TheFingerprintHashesEveryFileUnderTheAdmittedEntriesSortedByPath)]
+#[lid(untyped_error)]
 fn walk_dir(root: &Path, dir: &Path, found: &mut BTreeMap<PathBuf, String>) -> Result<(), String> {
     let read = std::fs::read_dir(dir).map_err(|e| format!("reading {}: {e}", dir.display()))?;
     let entries = read.collect::<Result<Vec<_>, _>>().map_err(|e| format!("reading {}: {e}", dir.display()))?;
@@ -197,6 +201,7 @@ fn walk_dir(root: &Path, dir: &Path, found: &mut BTreeMap<PathBuf, String>) -> R
 /// root — relative, so the same tree at another root fingerprints the same and
 /// the checkout stays the key's own field.
 #[implements(spec::TheFingerprintHashesEveryFileUnderTheAdmittedEntriesSortedByPath, spec::AnUntrackedFileUnderAnAdmittedDirectoryChangesTheFingerprint)]
+#[lid(untyped_error)]
 fn hash_file(root: &Path, file: &Path, found: &mut BTreeMap<PathBuf, String>) -> Result<(), String> {
     let relative = file.strip_prefix(root).map_err(|e| format!("{} is not under {}: {e}", file.display(), root.display()))?;
     let bytes = std::fs::read(file).map_err(|e| format!("reading {}: {e}", file.display()))?;
@@ -216,6 +221,7 @@ fn hash_file(root: &Path, file: &Path, found: &mut BTreeMap<PathBuf, String>) ->
 /// same door `record_path` and `tally::path` already resolve theirs through,
 /// and it fails the same way that lookup can.
 #[implements(spec::TheJobsScratchPathsAndItsResultPathAreDerivedFromTheKeyAlone)]
+#[lid(untyped_error)]
 pub fn paths_for(project: &Project, key: &JobKey) -> Result<(PathBuf, PathBuf), String> {
     let home = gate_home(project, key)?;
     Ok((home.join("diff"), home.join("mutants")))
@@ -231,6 +237,7 @@ fn gate_space(project: &Project) -> Result<PathBuf, String> {
 /// One key's own directory in that space, named by the key's hash alone — so
 /// a record and the job it names agree without either of them storing a path.
 #[implements(spec::TheJobsScratchPathsAndItsResultPathAreDerivedFromTheKeyAlone)]
+#[lid(untyped_error)]
 fn gate_home(project: &Project, key: &JobKey) -> Result<PathBuf, String> {
     Ok(gate_space(project)?.join(key.hash()))
 }
@@ -249,6 +256,7 @@ fn gate_home(project: &Project, key: &JobKey) -> Result<PathBuf, String> {
 /// against a project fixture with no directory ever made — and this is the one
 /// that has the effect.
 #[implements(spec::TheMutationStepsKeyedHomeExistsBeforeItWritesThere)]
+#[lid(untyped_error)]
 pub fn prepared_paths(project: &Project, key: &JobKey) -> Result<(PathBuf, PathBuf), String> {
     let home = gate_home(project, key)?;
     std::fs::create_dir_all(&home).map_err(|e| format!("creating {}: {e}", home.display()))?;
@@ -263,6 +271,7 @@ pub fn prepared_paths(project: &Project, key: &JobKey) -> Result<(PathBuf, PathB
 /// [`paths_for`] does: the keyed directory hangs under the build directory,
 /// which the key does not name.
 #[implements(spec::TheJobsScratchPathsAndItsResultPathAreDerivedFromTheKeyAlone)]
+#[lid(untyped_error)]
 pub fn result_path(project: &Project, key: &JobKey) -> Result<PathBuf, String> {
     Ok(gate_home(project, key)?.join("result.json"))
 }
@@ -274,6 +283,7 @@ pub fn result_path(project: &Project, key: &JobKey) -> Result<PathBuf, String> {
 /// open by hand, rather than on a hook's streams that nothing reads once the
 /// hook has returned.
 #[implements(spec::AJobsChildWritesItsOutputToTheJobsLogAndNeverToTheHooksStreams)]
+#[lid(untyped_error)]
 pub fn job_log_path(project: &Project, key: &JobKey) -> Result<PathBuf, String> {
     Ok(gate_home(project, key)?.join("gate.log"))
 }
@@ -289,6 +299,7 @@ pub fn job_log_path(project: &Project, key: &JobKey) -> Result<PathBuf, String> 
     spec::TheRunningRecordIsNestedUnderTheCheckoutAndNamedForTheSlice,
     spec::TwoCheckoutsOfOneSliceReadAndWriteOnlyTheirOwnRecord,
 )]
+#[lid(untyped_error)]
 pub fn record_path(project: &Project, slice: &str) -> Result<PathBuf, String> {
     let root = project.root()?;
     let checkout = root.canonicalize().map_err(|e| format!("canonicalising {}: {e}", root.display()))?;
@@ -376,6 +387,7 @@ fn stored_file(stored: &serde_json::Value) -> Result<(PathBuf, Vec<u8>), String>
 /// the build directory, which is what makes it a fact about a string, true or
 /// false with nothing running.
 #[implements(spec::TheChildsLineEndsWithPhaseCheckTheSliceAndTheJobKey)]
+#[lid(untyped_error)]
 pub fn child_command(phase: Phase, slice: &str, key: &JobKey) -> Result<std::process::Command, String> {
     let mut command = super::self_command()?;
     command.args(["phase-check", &policy::number_of(phase).to_string(), "--slice", slice, "--job-key", &key.hash()]);
@@ -392,6 +404,7 @@ pub fn child_command(phase: Phase, slice: &str, key: &JobKey) -> Result<std::pro
 /// here rather than recomputed at whichever later stop reads `Done`, because
 /// `Cargo.lock`'s cannot be derived from `HEAD` without rewriting it.
 #[implements(spec::TheRunningRecordCarriesTheKeyThePidAndTheBumpsBytesInReadOrder)]
+#[lid(untyped_error)]
 pub fn running_record(project: &Project, key: &JobKey, pid: u32) -> Result<JobRecord, String> {
     Ok(JobRecord::Running {
         key: key.clone(),
@@ -407,6 +420,7 @@ pub fn running_record(project: &Project, key: &JobKey, pid: u32) -> Result<JobRe
 /// fixture with a record it built by hand — hands it whichever record is to be
 /// written, exactly as `act` is handed one it never ran a job to produce.
 #[implements(spec::AJobBeginsWithOneBumpAnUnwaitedChildAndTheRunningRecord)]
+#[lid(untyped_error)]
 pub fn write_record(project: &Project, slice: &str, record: &JobRecord) -> Result<(), String> {
     write_file(&record_path(project, slice)?, record_to_json(record).as_bytes())
 }
@@ -426,6 +440,7 @@ pub fn write_record(project: &Project, slice: &str, record: &JobRecord) -> Resul
     spec::AJobBeginsWithOneBumpAnUnwaitedChildAndTheRunningRecord,
     spec::AJobsChildWritesItsOutputToTheJobsLogAndNeverToTheHooksStreams,
 )]
+#[lid(untyped_error)]
 pub fn start(project: &Project, phase: Phase, slice: &str, key: &JobKey) -> Result<(), String> {
     bump_workspace_version(project)?;
     let home = gate_home(project, key)?;
@@ -448,6 +463,7 @@ pub fn start(project: &Project, phase: Phase, slice: &str, key: &JobKey) -> Resu
 /// whose job has ended, and "dead" is the answer that starts a whole gate run
 /// again.
 #[implements(spec::AlivesOwnFailureFailsThePollAndNeverRestartsTheJob)]
+#[lid(untyped_error)]
 pub fn alive(pid: u32) -> Result<bool, String> {
     liveness_of(pid, kill_zero(pid)?)
 }
@@ -470,6 +486,7 @@ fn kill_zero(pid: u32) -> Result<std::process::ExitStatus, String> {
 /// could not be asked — which is never folded into "dead", since dead is the
 /// answer that starts a whole gate run again.
 #[implements(spec::AlivesOwnFailureFailsThePollAndNeverRestartsTheJob)]
+#[lid(untyped_error)]
 fn liveness_of(pid: u32, status: std::process::ExitStatus) -> Result<bool, String> {
     match status.code() {
         Some(0) => Ok(true),
@@ -485,6 +502,7 @@ fn liveness_of(pid: u32, status: std::process::ExitStatus) -> Result<bool, Strin
 /// It takes the project because the file it reads is [`result_path`]'s, which
 /// lives under the build directory a key does not carry.
 #[implements(spec::TheDetachedChildWritesItsOutcomeAsStructuredDataNotAMarkerInText)]
+#[lid(untyped_error)]
 pub fn finished(project: &Project, key: &JobKey) -> Result<Option<Result<(), String>>, String> {
     std::fs::read_to_string(result_path(project, key)?).ok().map(|json| outcome_from_json(&json)).transpose()
 }
@@ -499,6 +517,7 @@ fn outcome_to_json(outcome: &Result<(), String>) -> String {
 /// text: a capture recorded there is the failing step's, and its absence is
 /// the pass.
 #[implements(spec::TheDetachedChildWritesItsOutcomeAsStructuredDataNotAMarkerInText)]
+#[lid(untyped_error)]
 fn outcome_from_json(json: &str) -> Result<Result<(), String>, String> {
     let doc: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("parsing a gate job outcome: {e}"))?;
     match doc.pointer("/failure").and_then(serde_json::Value::as_str) {
@@ -510,6 +529,7 @@ fn outcome_from_json(json: &str) -> Result<Result<(), String>, String> {
 /// The one outcome a detached child writes, once, when the whole plan ends:
 /// to this key's own result path, where a later poll reads it back as data.
 #[implements(spec::TheDetachedChildWritesItsOutcomeAsStructuredDataNotAMarkerInText)]
+#[lid(untyped_error)]
 fn write_outcome(project: &Project, key: &JobKey, outcome: &Result<(), String>) -> Result<(), String> {
     write_file(&result_path(project, key)?, outcome_to_json(outcome).as_bytes())
 }
@@ -527,6 +547,7 @@ fn write_outcome(project: &Project, key: &JobKey, outcome: &Result<(), String>) 
 /// and always for Phase 7, and a bare key has nowhere honest to source another
 /// from.
 #[implements(spec::AKeyDifferingInAnyOnePartIsNeverThisPollsDone)]
+#[lid(untyped_error)]
 pub fn poll(project: &Project, key: &JobKey) -> Result<GatePoll, String> {
     act(project, Phase::Seven, &key.slice, key, read_record(project, &key.slice)?)
 }
@@ -545,6 +566,7 @@ pub fn poll(project: &Project, key: &JobKey) -> Result<GatePoll, String> {
 /// asks for the same subject is `already_committed`'s own repeat and never
 /// reaches this key again.
 #[implements(spec::ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded)]
+#[lid(untyped_error)]
 pub fn consume(project: &Project, key: &JobKey) -> Result<(), String> {
     let path = result_path(project, key)?;
     std::fs::remove_file(&path).map_err(|e| format!("removing {}: {e}", path.display()))
@@ -554,6 +576,7 @@ pub fn consume(project: &Project, key: &JobKey) -> Result<(), String> {
 /// fresh job; a record under this key is `settle`'s; a record under another key
 /// is `contest`'s.
 #[implements(spec::AKeyDifferingInAnyOnePartIsNeverThisPollsDone)]
+#[lid(untyped_error)]
 pub fn act(project: &Project, phase: Phase, slice: &str, key: &JobKey, record: Option<JobRecord>) -> Result<GatePoll, String> {
     match record {
         None => start(project, phase, slice, key).map(|()| GatePoll::Started),
@@ -566,6 +589,7 @@ pub fn act(project: &Project, phase: Phase, slice: &str, key: &JobKey, record: O
 /// `Done` before anything asks whether the pid is still alive, and only when
 /// none is written does liveness decide.
 #[implements(spec::SettleReadsTheWrittenResultBeforeItAsksWhetherThePidIsAlive)]
+#[lid(untyped_error)]
 pub fn settle(project: &Project, phase: Phase, slice: &str, key: &JobKey, pid: u32) -> Result<GatePoll, String> {
     match finished(project, key)? {
         Some(outcome) => Ok(GatePoll::Done(outcome)),
@@ -577,6 +601,7 @@ pub fn settle(project: &Project, phase: Phase, slice: &str, key: &JobKey, pid: u
 /// pid answers `Running`; a dead one died before finishing, and a fresh job
 /// starts under that same key.
 #[implements(spec::RestartOrRunningAnswersRunningForALivePidAndRestartsUnderTheSameKeyForADeadOne)]
+#[lid(untyped_error)]
 pub fn restart_or_running(project: &Project, phase: Phase, slice: &str, key: &JobKey, pid: u32) -> Result<GatePoll, String> {
     if alive(pid)? {
         Ok(GatePoll::Running)
@@ -593,6 +618,7 @@ pub fn restart_or_running(project: &Project, phase: Phase, slice: &str, key: &Jo
     spec::ALiveForeignRecordRefusesTheStartNamingTheOtherKey,
     spec::ADeadForeignRecordStartsAFreshJobUnderTheCurrentKey,
 )]
+#[lid(untyped_error)]
 pub fn contest(project: &Project, phase: Phase, slice: &str, key: &JobKey, pid: u32, other: &JobKey) -> Result<GatePoll, String> {
     if alive(pid)? {
         Err(format!("a gate job is already running in this checkout under another key, as process {pid}: {other:?}"))
@@ -606,6 +632,7 @@ pub fn contest(project: &Project, phase: Phase, slice: &str, key: &JobKey, pid: 
 /// `start` on no branch, so a caller that only wants to know starts nothing and
 /// is refused nothing.
 #[implements(spec::TheStatusDoorSharesActsThreeWaySplitAndReachesStartOnNoBranch)]
+#[lid(untyped_error)]
 pub fn status(project: &Project, phase: Phase, slice: &str, crates: &SliceCrates) -> Result<GateStatus, String> {
     let fresh = key(project, phase, slice, crates)?;
     match read_record(project, slice)? {
@@ -627,6 +654,7 @@ pub fn status(project: &Project, phase: Phase, slice: &str, crates: &SliceCrates
 /// order is the one decision made here — the same split `settle` and
 /// `restart_or_running` already are on the poll's side.
 #[implements(spec::MatchingStatusAnswersNoJobWhereAPollWouldRestart)]
+#[lid(untyped_error)]
 pub fn matching_status(project: &Project, key: &JobKey, pid: u32) -> Result<GateStatus, String> {
     match finished(project, key)? {
         Some(outcome) => Ok(GateStatus::Done(outcome)),
@@ -639,6 +667,7 @@ pub fn matching_status(project: &Project, key: &JobKey, pid: u32) -> Result<Gate
 /// `restart_or_running` would start a fresh job, a status read reports that
 /// nothing is running rather than making it so.
 #[implements(spec::MatchingStatusAnswersNoJobWhereAPollWouldRestart)]
+#[lid(untyped_error)]
 fn running_or_no_job(pid: u32) -> Result<GateStatus, String> {
     if alive(pid)? { Ok(GateStatus::Running) } else { Ok(GateStatus::NoJob) }
 }
@@ -651,6 +680,7 @@ fn running_or_no_job(pid: u32) -> Result<GateStatus, String> {
     spec::ForeignStatusAnswersForeignWhileThatPidLivesAndNoJobOnceItIsDead,
     spec::AStatusOverALiveForeignJobCarriesTheOtherKey,
 )]
+#[lid(untyped_error)]
 pub fn foreign_status(other: &JobKey, pid: u32) -> Result<GateStatus, String> {
     if alive(pid)? { Ok(GateStatus::Foreign(other.clone())) } else { Ok(GateStatus::NoJob) }
 }
@@ -668,6 +698,7 @@ pub fn foreign_status(other: &JobKey, pid: u32) -> Result<GateStatus, String> {
 /// still have to be trusted, and trusting a value handed across a process
 /// boundary is what this design refuses everywhere else.
 #[implements(spec::TheJobRunsUnderAKeyItRecomputedAndHeldToTheFlagsHash)]
+#[lid(untyped_error)]
 pub fn run_job(project: &Project, phase: Phase, slice: &str, job_key: &str) -> Result<(), String> {
     let crates = SliceCrates::resolve(project, slice)?.map_err(|refusal| refusal.reason)?;
     let recomputed = key(project, phase, slice, &crates)?;
@@ -692,6 +723,7 @@ pub fn run_job(project: &Project, phase: Phase, slice: &str, job_key: &str) -> R
     spec::TheJobRunsUnderAKeyItRecomputedAndHeldToTheFlagsHash,
     spec::AKeyMismatchInTheChildRunsNoStepAndWritesNoResult,
 )]
+#[lid(untyped_error)]
 fn run_or_abandon(project: &Project, phase: Phase, slice: &str, key: &JobKey, job_key: &str) -> Result<(), String> {
     let hash = key.hash();
     if hash == job_key {
@@ -711,6 +743,7 @@ fn run_or_abandon(project: &Project, phase: Phase, slice: &str, key: &JobKey, jo
     spec::TheJobsRunnerDivertsTheMutationStepAloneToTheKeyedPaths,
     spec::TheDetachedChildWritesItsOutcomeAsStructuredDataNotAMarkerInText,
 )]
+#[lid(untyped_error)]
 fn run_plan(project: &Project, phase: Phase, slice: &str, key: &JobKey) -> Result<(), String> {
     let steps = super::plan(phase, &project.publishing_members(), &policy::gate_extra(project)?);
     let outcome = super::execute_with(&steps, |step| job_step(project, slice, key, step));
@@ -722,6 +755,7 @@ fn run_plan(project: &Project, phase: Phase, slice: &str, key: &JobKey) -> Resul
 /// every other step is delegated straight to `run_step`, unchanged — which is
 /// what keeps `run_step` free of a branch nothing claims.
 #[implements(spec::TheJobsRunnerDivertsTheMutationStepAloneToTheKeyedPaths)]
+#[lid(untyped_error)]
 fn job_step(project: &Project, slice: &str, key: &JobKey, step: &Step) -> Result<(), String> {
     match step {
         Step::Mutants => keyed_mutants(project, key),
@@ -756,6 +790,7 @@ fn job_step(project: &Project, slice: &str, key: &JobKey, step: &Step) -> Result
 /// `run_plan`'s to write once; this leaf returns it rather than writing
 /// anything itself.
 #[implements(spec::TheJobsRunnerDivertsTheMutationStepAloneToTheKeyedPaths)]
+#[lid(untyped_error)]
 fn keyed_mutants(project: &Project, key: &JobKey) -> Result<(), String> {
     let (diff_path, output_root) = prepared_paths(project, key)?;
     mutants::run_at(project, &["--diff-base".to_string(), mutation_base(project)?], &diff_path, &output_root)
@@ -777,6 +812,7 @@ fn keyed_mutants(project: &Project, key: &JobKey) -> Result<(), String> {
     spec::TheBoundedStandInCarriesTheFailingHeaderTheLastTailAndThePath,
     spec::TheBoundedStandInStillNamesTheCheckThatFired,
 )]
+#[lid(untyped_error)]
 pub fn bounded_output(project: &Project, key: &JobKey, output: &str) -> Result<String, String> {
     let boundary = output.find(FAILURE_MARKER).map_or(0, |at| at + FAILURE_MARKER.len());
     let path = result_path(project, key)?;

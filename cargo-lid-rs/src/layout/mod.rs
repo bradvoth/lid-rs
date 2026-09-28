@@ -271,6 +271,7 @@ impl Form {
     spec::ACrateRootSlicesDirectoryIsItsCratesSrc,
     spec::ASliceNoMemberHoldsIsRefusedByName,
 )]
+#[lid(untyped_error)]
 pub fn slice_dir(project: &Project, slice: &str) -> Result<PathBuf, String> {
     Form::of_slice(project, slice).dir().ok_or_else(|| no_crate_refusal(slice))
 }
@@ -294,6 +295,7 @@ pub fn slice_dir(project: &Project, slice: &str) -> Result<PathBuf, String> {
     spec::ASlicesOwnCrateIsTheMemberHoldingItsDocument,
     spec::ASliceNoMemberHoldsIsRefusedByName,
 )]
+#[lid(untyped_error)]
 pub fn own_crate(project: &Project, slice: &str) -> Result<PathBuf, String> {
     Form::of_slice(project, slice).own_crate().map(Path::to_path_buf).ok_or_else(|| no_crate_refusal(slice))
 }
@@ -314,6 +316,7 @@ pub fn own_crate(project: &Project, slice: &str) -> Result<PathBuf, String> {
     spec::ASliceWithNoCrateKeepsItsDocumentAtTheWorkspaceRoot,
     spec::ASlicesDocumentIsNeverUnderItsCompanion,
 )]
+#[lid(untyped_error)]
 pub fn lld_path(project: &Project, slice: &str) -> Result<PathBuf, String> {
     match Form::of_slice(project, slice).own_document() {
         Some(document) => Ok(document),
@@ -360,6 +363,7 @@ pub fn lld_path(project: &Project, slice: &str) -> Result<PathBuf, String> {
     spec::ACrateRootSlicesClaimsFileIsTheSpecBesideItsCode,
     spec::ASliceNoMemberHoldsIsRefusedByName,
 )]
+#[lid(untyped_error)]
 pub fn spec_file(project: &Project, slice: &str) -> Result<PathBuf, String> {
     Form::of_slice(project, slice).spec_file().ok_or_else(|| no_crate_refusal(slice))
 }
@@ -391,6 +395,7 @@ pub fn spec_file(project: &Project, slice: &str) -> Result<PathBuf, String> {
     spec::ASliceWhoseDirectoryHoldsNoDocumentKeepsItsIntentFilesUnderDocsIntent,
     spec::ASliceNoMemberHoldsIsRefusedByName,
 )]
+#[lid(untyped_error)]
 pub fn intent_file(project: &Project, slice: &str, name: &str) -> Result<PathBuf, String> {
     Form::of_slice(project, slice).intent_file(name).ok_or_else(|| no_crate_refusal(slice))
 }

@@ -68,6 +68,7 @@ impl TryFrom<u8> for Phase {
 
     /// The phase for a number, or an error naming the phases that have a check.
     #[implements(spec::PhasesWithoutACommitHaveNoCheck)]
+    #[lid(untyped_error)]
     fn try_from(n: u8) -> Result<Self, String> {
         match n {
             1 => Ok(Self::One),
@@ -223,6 +224,7 @@ struct PackageRegistry {
 /// the detached job that key names, which writes its own outcome instead of
 /// answering here.
 #[implements(spec::TheSliceComesFromTheBranchName, spec::AnAbsentJobKeyRunsTheCheckInlineAndAPresentOneRunsTheJob)]
+#[lid(untyped_error)]
 pub fn run(args: &[String]) -> Result<(), String> {
     let (phase, given, job_key) = parse_args(args)?;
     let project = Project::load_graph()?;
@@ -288,6 +290,7 @@ fn report_status(status: &GateStatus) -> Result<(), String> {
 /// `no job` rather than `running` with no process to run and no stdout to
 /// capture.
 #[implements(spec::StatusLineAnswersEveryGateStatusItsOwnLineAndOnlyADoneFailureExitsNonZero)]
+#[lid(untyped_error)]
 fn status_line(status: &GateStatus) -> Result<String, String> {
     match status {
         GateStatus::NoJob => Ok("no job".to_string()),
@@ -452,6 +455,7 @@ fn block_json(reason: &str) -> String {
 /// `hook pre-tool <n>`: an editing tool's target must be in the phase's
 /// allowed set; every call is tallied.
 #[implements(spec::ReadsAreNeverRefused, spec::EveryToolCallIsTallied)]
+#[lid(untyped_error)]
 pub fn hook_pre_tool(project: &Project, phase: Phase, input: &HookInput) -> Result<HookVerdict, String> {
     let kind = kind_of(input.tool_name.as_deref().unwrap_or(""));
     tally::record(project, &input.agent_id, Event::Tool(kind))?;
@@ -479,6 +483,7 @@ fn edit_verdict(project: &Project, phase: Phase, input: &HookInput) -> Result<Ho
     spec::ACompanionThatIsAProcMacroCrateRefusesEveryEdit,
     spec::ACompanionThatIsNotAWorkspaceMemberRefusesEveryEdit,
 )]
+#[lid(untyped_error)]
 fn edit_verdict_for(project: &Project, phase: Phase, slice: &str, input: &HookInput) -> Result<HookVerdict, String> {
     let target = input.tool_path.as_deref().ok_or("an edit without a file path")?;
     match SliceCrates::resolve(project, slice)? {
@@ -490,6 +495,7 @@ fn edit_verdict_for(project: &Project, phase: Phase, slice: &str, input: &HookIn
 /// The verdict once the slice's crates are known: the human's acceptance
 /// of a compile-time slice, then the path policy.
 #[implements(spec::ACompileTimeSliceNeedsTheHumansAcceptance)]
+#[lid(untyped_error)]
 fn crate_verdict(project: &Project, phase: Phase, crates: &SliceCrates, target: &Path, agent: &str) -> Result<HookVerdict, String> {
     acceptance_gate(project, &crates.own, &crates.slice)?
         .map_or_else(|| path_verdict(project, phase, crates, target, agent), |reason| Ok(HookVerdict::Refuse(reason)))
@@ -500,6 +506,7 @@ fn crate_verdict(project: &Project, phase: Phase, crates: &SliceCrates, target: 
 /// is a fact about the crate whose target kinds are read, and so the one
 /// thing here a crate is needed for.
 #[implements(spec::ACompileTimeSliceNeedsTheHumansAcceptance)]
+#[lid(untyped_error)]
 fn acceptance_gate(project: &Project, crate_root: &Path, slice: &str) -> Result<Option<String>, String> {
     match execution_class(project, crate_root)? {
         ExecutionClass::Ordinary => Ok(None),
@@ -518,6 +525,7 @@ fn acceptance_gate(project: &Project, crate_root: &Path, slice: &str) -> Result<
 /// there, and where it belongs is a resolution over the project and the slice
 /// alone — the same question, asked where the sentence is written.
 #[implements(spec::ACompileTimeSliceNeedsTheHumansAcceptance)]
+#[lid(untyped_error)]
 fn acceptance_reason(project: &Project, slice: &str, what: &str) -> Result<Option<String>, String> {
     if compile_time_accepted(project, slice)? {
         Ok(None)
@@ -579,6 +587,7 @@ fn refuse_edit(project: &Project, phase: Phase, permitted: &[PathBuf], target: &
 
 /// `hook post-edit <n>`: clippy, its output as context.
 #[implements(spec::EveryEditIsFollowedByClippy)]
+#[lid(untyped_error)]
 pub fn hook_post_edit(project: &Project, input: &HookInput) -> Result<HookVerdict, String> {
     tally::record(project, &input.agent_id, Event::PostEditCheck)?;
     Ok(HookVerdict::Context(clippy_output(project)?))
@@ -590,6 +599,7 @@ pub fn hook_post_edit(project: &Project, input: &HookInput) -> Result<HookVerdic
 /// here at every phase but the seventh, and at Phase 7 reading the answer of a
 /// job another process runs, which may not have one yet.
 #[implements(spec::AStopBlockEndsThePhaseWithoutACommit, spec::ACommitBlockSettlesThePhasesCheckDirectlyOrThroughThePoll)]
+#[lid(untyped_error)]
 pub fn hook_stop(project: &Project, phase: Phase, input: &HookInput) -> Result<HookVerdict, String> {
     match ending_of(&input.last_message) {
         Err(format) => refuse_stop(project, input, format),
@@ -678,6 +688,7 @@ pub enum DetachedCheck {
     spec::ARefusalCarriesTheOutputTheRuleAndThePermittedMoves,
     spec::APendingEndingIsAllowedAndTalliedAsNeitherACheckNorARefusal,
 )]
+#[lid(untyped_error)]
 fn commit_phase(project: &Project, phase: Phase, input: &HookInput, message: &str) -> Result<HookVerdict, String> {
     let plan = CommitPlan::new(project, phase)?;
     match gate_commit(project, phase, input, message, &plan) {
@@ -736,6 +747,7 @@ fn commit_phase(project: &Project, phase: Phase, input: &HookInput, message: &st
     spec::ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded,
     spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore,
 )]
+#[lid(untyped_error)]
 fn gate_commit(project: &Project, phase: Phase, input: &HookInput, message: &str, plan: &CommitPlan) -> Result<GateCommit, String> {
     subject_matches(phase, message)?;
     let edited = changed_within(project, &plan.editing)?;
@@ -780,6 +792,7 @@ fn gate_commit(project: &Project, phase: Phase, input: &HookInput, message: &str
     spec::NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven,
     spec::APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt,
 )]
+#[lid(untyped_error)]
 fn nothing_to_commit(phase: Phase, edited: &[PathBuf]) -> Result<(), String> {
     match phase {
         Phase::Seven => Ok(()),
@@ -800,6 +813,7 @@ fn nothing_to_commit(phase: Phase, edited: &[PathBuf]) -> Result<(), String> {
 /// that finds it still running alike — rather than only at the one that
 /// bumps.
 #[implements(spec::APhaseSevenSubjectIsHeldToTheVersionTheBumpWillWriteBeforeThePoll)]
+#[lid(untyped_error)]
 fn subject_version_matches(project: &Project, phase: Phase, message: &str) -> Result<(), String> {
     match phase {
         Phase::Seven => subject_carries_version(message, &version_the_bump_will_write(project)?),
@@ -812,6 +826,7 @@ fn subject_version_matches(project: &Project, phase: Phase, message: &str) -> Re
 /// line of what that produced — the same two leaves `bump_workspace_version`
 /// runs, with the write between them left out.
 #[implements(spec::APhaseSevenSubjectIsHeldToTheVersionTheBumpWillWriteBeforeThePoll)]
+#[lid(untyped_error)]
 fn version_the_bump_will_write(project: &Project) -> Result<String, String> {
     version_line(&bump_patch_version(&manifest_at_head(project)?)?).map(|(_, version)| version)
 }
@@ -829,6 +844,7 @@ fn version_the_bump_will_write(project: &Project) -> Result<String, String> {
 /// answer to wait for: it is this call's own `Err`, the refusal the stop is
 /// kept running with.
 #[implements(spec::APhaseSevenStopActsOnThePollsAnswerWhileEveryOtherPhaseChecksInline)]
+#[lid(untyped_error)]
 fn detached_gate(project: &Project, phase: Phase, input: &HookInput, plan: &CommitPlan) -> Result<DetachedCheck, String> {
     match phase {
         Phase::Seven => {
@@ -860,6 +876,7 @@ fn detached_gate(project: &Project, phase: Phase, input: &HookInput, plan: &Comm
     spec::TheStopCheckEventIsTalliedAtThePollThatSettlesAndAtNoOther,
     spec::AStartedOrRunningPollEndsTheStopPendingWithTheTipPutBack,
 )]
+#[lid(untyped_error)]
 fn settled_or_pending(project: &Project, input: &HookInput, plan: &CommitPlan, key: &JobKey, poll: GatePoll) -> Result<DetachedCheck, String> {
     match poll {
         GatePoll::Done(Ok(())) => settled_pass(project, input).map(|_| DetachedCheck::Settled(key.clone())),
@@ -873,6 +890,7 @@ fn settled_or_pending(project: &Project, input: &HookInput, plan: &CommitPlan, k
 /// check `checked` would have tallied is the one the detached job already ran
 /// — and nothing is left for the stop to wait on.
 #[implements(spec::TheStopCheckEventIsTalliedAtThePollThatSettlesAndAtNoOther)]
+#[lid(untyped_error)]
 fn settled_pass(project: &Project, input: &HookInput) -> Result<Option<JobKey>, String> {
     tally::record(project, &input.agent_id, Event::StopCheck)?;
     Ok(None)
@@ -891,6 +909,7 @@ fn settled_pass(project: &Project, input: &HookInput) -> Result<Option<JobKey>, 
     spec::ADoneErrReachesRefusalForThroughTheBoundedStandIn,
     spec::TheStopCheckEventIsTalliedAtThePollThatSettlesAndAtNoOther,
 )]
+#[lid(untyped_error)]
 fn poll_refusal(project: &Project, input: &HookInput, plan: &CommitPlan, key: &JobKey, output: &str) -> Result<DetachedCheck, String> {
     tally::record(project, &input.agent_id, Event::StopCheck)?;
     let bounded = gate_job::bounded_output(project, key, output)?;
@@ -928,6 +947,7 @@ fn poll_refusal(project: &Project, input: &HookInput, plan: &CommitPlan, key: &J
     spec::ChangesOutsideTheStagedSetRefuseTheStop,
     spec::TheBumpedRootFilesMustStillEqualWhatTheBumpWrote,
 )]
+#[lid(untyped_error)]
 fn after_undo(project: &Project, phase: Phase, input: &HookInput, _message: &str, plan: &CommitPlan) -> Result<Vec<PathBuf>, String> {
     synced_artifacts_match(project)?;
     let written = settled_writes(project, phase, input, plan)?;
@@ -951,6 +971,7 @@ fn after_undo(project: &Project, phase: Phase, input: &HookInput, _message: &str
     spec::APhaseSevenStopActsOnThePollsAnswerWhileEveryOtherPhaseChecksInline,
     spec::TheBumpedRootFilesMustStillEqualWhatTheBumpWrote,
 )]
+#[lid(untyped_error)]
 fn settled_writes(project: &Project, phase: Phase, input: &HookInput, plan: &CommitPlan) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     match phase {
         Phase::Seven => recorded_writes(project, &plan.crates.slice),
@@ -962,6 +983,7 @@ fn settled_writes(project: &Project, phase: Phase, input: &HookInput, plan: &Com
 /// `gate_job::running_record` once `gate_job::start` had bumped, and read back
 /// here rather than recomputed at the stop that finally reads `Done`.
 #[implements(spec::TheBumpedRootFilesMustStillEqualWhatTheBumpWrote)]
+#[lid(untyped_error)]
 fn recorded_writes(project: &Project, slice: &str) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     let record = gate_job::read_record(project, slice)?.ok_or_else(|| format!("no gate job is recorded for {slice} in this checkout, so nothing names what the bump wrote"))?;
     let gate_job::JobRecord::Running { version_files, .. } = record;
@@ -973,6 +995,7 @@ fn recorded_writes(project: &Project, slice: &str) -> Result<Vec<(PathBuf, Vec<u
 /// 5 commit no release — so there is nothing to hold the integrity pass to
 /// afterward.
 #[implements(spec::ACommitBlockSettlesThePhasesCheckDirectlyOrThroughThePoll)]
+#[lid(untyped_error)]
 fn inline_check(project: &Project, phase: Phase, input: &HookInput, plan: &CommitPlan) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     checked(project, phase, &plan.crates, &input.agent_id)?;
     Ok(Vec::new())
@@ -1000,6 +1023,7 @@ pub struct Tip {
     spec::AReplacedTipCarriesTheHooksPhaseTrailerForThisPhase,
     spec::ATipReachableFromMainIsNeverReplaced,
 )]
+#[lid(untyped_error)]
 pub fn tip(project: &Project) -> Result<Option<Tip>, String> {
     let output = project
         .git()?
@@ -1034,6 +1058,7 @@ pub fn trailer_of(body: &str, key: &str) -> Option<String> {
 /// repository with no `main` answers false, a ref that does not exist
 /// reaching nothing, and the two trailer conditions carry the decision there.
 #[implements(spec::ATipReachableFromMainIsNeverReplaced)]
+#[lid(untyped_error)]
 pub fn on_the_trunk(project: &Project, commit: &str) -> Result<bool, String> {
     let output = project
         .git()?
@@ -1070,6 +1095,7 @@ impl Replaced {
         spec::ATrailerLineTheRendererCouldNotHaveWrittenFailsNamingTheLine,
         spec::LidRsReworksIsOneMoreThanTheReplacedCommitsValueAndZeroWhenNothingIsReplaced,
     )]
+    #[lid(untyped_error)]
     pub fn of(tip: Tip) -> Result<Self, String> {
         let tally = tally::from_trailers(&tip.body)?;
         let agents = trailer_of(&tip.body, "Lid-Rs-Agent")
@@ -1111,6 +1137,7 @@ impl Replaced {
     spec::AReplacedTipCarriesTheHooksPhaseTrailerForThisPhase,
     spec::ATipReachableFromMainIsNeverReplaced,
 )]
+#[lid(untyped_error)]
 pub fn replaced_tip(project: &Project, phase: Phase) -> Result<Option<Replaced>, String> {
     let Some(tip) = tip(project)? else { return Ok(None) };
     let tagged = matches!(tag_of(&tip.subject), Tag::Checked(tagged) if tagged == phase);
@@ -1134,6 +1161,7 @@ pub fn replaced_tip(project: &Project, phase: Phase) -> Result<Option<Replaced>,
     spec::AReworkedGateDiffsAgainstTheGateBelowTheReplacedCommit,
     spec::AReworkedPhaseSevenBumpsToTheVersionTheReplacedCommitCarried,
 )]
+#[lid(untyped_error)]
 pub fn undo_tip(project: &Project, replaced: Option<&Replaced>) -> Result<(), String> {
     match replaced {
         None => Ok(()),
@@ -1145,6 +1173,7 @@ pub fn undo_tip(project: &Project, replaced: Option<&Replaced>) -> Result<(), St
     spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore,
     spec::ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged,
 )]
+#[lid(untyped_error)]
 /// Whether `replaced` is a tip this checkout's own gate job already
 /// committed under an unchanged message and a clean checkout.
 fn already_committed(project: &Project, replaced: Option<&Replaced>, message: &str, slice: &str) -> Result<Option<String>, String> {
@@ -1155,6 +1184,7 @@ fn already_committed(project: &Project, replaced: Option<&Replaced>, message: &s
 }
 
 #[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+#[lid(untyped_error)]
 /// Whether the checkout is clean, the message's first line matches the
 /// tip's, and the running record names the tip's parent, all at once.
 fn is_a_repeat(project: &Project, replaced: &Replaced, message: &str, slice: &str) -> Result<bool, String> {
@@ -1164,6 +1194,7 @@ fn is_a_repeat(project: &Project, replaced: &Replaced, message: &str, slice: &st
 }
 
 #[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+#[lid(untyped_error)]
 /// The first line of `hash`'s own commit message, read from `%B` and not
 /// `%s`, the same extraction `ending::subject_of` gives the agent's own
 /// proposed message.
@@ -1173,12 +1204,14 @@ fn tip_first_line(project: &Project, hash: &str) -> Result<String, String> {
 }
 
 #[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+#[lid(untyped_error)]
 /// `hash`'s own parent, `git rev-parse {hash}^`.
 fn parent_hash(project: &Project, hash: &str) -> Result<String, String> {
     crate::project::capture(project.git()?.args(["rev-parse", &format!("{hash}^")])).map(|out| out.trim().to_string())
 }
 
 #[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
+#[lid(untyped_error)]
 /// Whether this checkout's running gate-job record names `replaced`'s
 /// own parent as its key's head.
 fn record_names_this_tips_parent(project: &Project, replaced: &Replaced, slice: &str) -> Result<bool, String> {
@@ -1197,6 +1230,7 @@ fn record_names_this_tips_parent(project: &Project, replaced: &Replaced, slice: 
 /// stay where the failure left them, and the next stop finds an attempt to
 /// replace rather than stacking after all.
 #[implements(spec::ARefusedStopRestoresTheUndoneAttemptFromTheReplacedCommitsTree)]
+#[lid(untyped_error)]
 pub fn restore_tip(project: &Project, replaced: Option<&Replaced>) -> Result<(), String> {
     match replaced {
         None => Ok(()),
@@ -1222,6 +1256,7 @@ pub fn restore_tip(project: &Project, replaced: Option<&Replaced>) -> Result<(),
 /// --workspace --offline`; the new version, read back from the text that was
 /// written, so the join repeats no leaf's arithmetic.
 #[implements(spec::PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead, spec::TheBumpUpdatesTheLockForTheMembersAloneOffline)]
+#[lid(untyped_error)]
 pub fn bump_workspace_version(project: &Project) -> Result<String, String> {
     let bumped = bump_patch_version(&manifest_at_head(project)?)?;
     write_root_manifest(project, &bumped)?;
@@ -1236,6 +1271,7 @@ pub fn bump_workspace_version(project: &Project) -> Result<String, String> {
 /// `HEAD:Cargo.toml` is relative to the repository's, which need not be the
 /// same directory.
 #[implements(spec::PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead)]
+#[lid(untyped_error)]
 fn manifest_at_head(project: &Project) -> Result<String, String> {
     crate::project::capture(project.git()?.args(["show", "HEAD:./Cargo.toml"]))
 }
@@ -1243,6 +1279,7 @@ fn manifest_at_head(project: &Project) -> Result<String, String> {
 /// Writes `manifest` over the workspace root's `Cargo.toml` in the working
 /// tree — the one file the bump edits.
 #[implements(spec::PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead)]
+#[lid(untyped_error)]
 fn write_root_manifest(project: &Project, manifest: &str) -> Result<(), String> {
     let path = project.root()?.join("Cargo.toml");
     std::fs::write(&path, manifest).map_err(|e| format!("writing {}: {e}", path.display()))
@@ -1252,6 +1289,7 @@ fn write_root_manifest(project: &Project, manifest: &str) -> Result<(), String> 
 /// new version and nothing wider — no third-party entry moves, and no index is
 /// consulted.
 #[implements(spec::TheBumpUpdatesTheLockForTheMembersAloneOffline)]
+#[lid(untyped_error)]
 fn update_lock_offline(project: &Project) -> Result<(), String> {
     crate::project::capture(project.cargo()?.args(["update", "--workspace", "--offline"])).map(|_| ())
 }
@@ -1265,6 +1303,7 @@ fn update_lock_offline(project: &Project) -> Result<(), String> {
     spec::TheVersionLineIsTheFirstUnderWorkspacePackageBeforeTheNextTable,
     spec::AManifestTheBumpCannotReadFailsNamingWhatItLookedFor,
 )]
+#[lid(untyped_error)]
 pub fn bump_patch_version(manifest: &str) -> Result<String, String> {
     let (index, version) = version_line(manifest)?;
     Ok(with_value_on_line(manifest, index, &version, &next_patch(&version)?))
@@ -1290,6 +1329,7 @@ fn with_value_on_line(manifest: &str, index: usize, from: &str, to: &str) -> Str
 /// never the one patched; a failure names what was looked for, the header or
 /// the line.
 #[implements(spec::TheVersionLineIsTheFirstUnderWorkspacePackageBeforeTheNextTable, spec::AManifestTheBumpCannotReadFailsNamingWhatItLookedFor)]
+#[lid(untyped_error)]
 pub fn version_line(manifest: &str) -> Result<(usize, String), String> {
     first_version_line(manifest, workspace_package_table(manifest)?)
 }
@@ -1297,6 +1337,7 @@ pub fn version_line(manifest: &str) -> Result<(usize, String), String> {
 /// The index of the line that is the `[workspace.package]` header; a manifest
 /// holding no such line fails naming the header it looked for.
 #[implements(spec::TheVersionLineIsTheFirstUnderWorkspacePackageBeforeTheNextTable, spec::AManifestTheBumpCannotReadFailsNamingWhatItLookedFor)]
+#[lid(untyped_error)]
 fn workspace_package_table(manifest: &str) -> Result<usize, String> {
     manifest
         .lines()
@@ -1309,6 +1350,7 @@ fn workspace_package_table(manifest: &str) -> Result<usize, String> {
 /// index and its quoted value; a table that ends without one fails naming the
 /// line it looked for, so a later table's `version` is never the answer.
 #[implements(spec::TheVersionLineIsTheFirstUnderWorkspacePackageBeforeTheNextTable, spec::AManifestTheBumpCannotReadFailsNamingWhatItLookedFor)]
+#[lid(untyped_error)]
 fn first_version_line(manifest: &str, after: usize) -> Result<(usize, String), String> {
     manifest
         .lines()
@@ -1322,6 +1364,7 @@ fn first_version_line(manifest: &str, after: usize) -> Result<(usize, String), S
 /// Three dot-separated numbers with the last raised by one; anything else is
 /// a failure naming the value.
 #[implements(spec::PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead, spec::AManifestTheBumpCannotReadFailsNamingWhatItLookedFor)]
+#[lid(untyped_error)]
 pub fn next_patch(version: &str) -> Result<String, String> {
     let numbers: Result<Vec<u64>, _> = version.split('.').map(str::parse).collect();
     match numbers.ok().as_deref() {
@@ -1347,6 +1390,7 @@ pub fn subject_version(subject: &str) -> Option<String> {
 /// [`synchronous_refusal`] composes from the bounded capture, naming the
 /// permitted paths of both the slice's crates.
 #[implements(spec::ACommitBlockSettlesThePhasesCheckDirectlyOrThroughThePoll)]
+#[lid(untyped_error)]
 fn checked(project: &Project, phase: Phase, crates: &SliceCrates, agent: &str) -> Result<(), String> {
     tally::record(project, agent, Event::StopCheck)?;
     let n = policy::number_of(phase).to_string();
@@ -1555,6 +1599,7 @@ pub fn execute(project: &Project, slice: Option<&str>, steps: &[Step]) -> Result
 /// `execute` over any runner: the first failure is the result and no later
 /// step runs.
 #[implements(spec::ACheckStopsAtTheFirstFailingStep)]
+#[lid(untyped_error)]
 fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>) -> Result<(), String> {
     steps.iter().try_for_each(|step| run(step).map_err(|e| format!("{step:?} failed: {e}")))
 }
@@ -1593,6 +1638,7 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
     spec::TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument,
     spec::TheRuntimeStepRunsTheRuntimeReportOverTheProject,
 )]
+#[lid(untyped_error)]
 fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), String> {
     match step {
         Step::Check | Step::Clippy | Step::DocTests | Step::Package(_) => cargo_step(project, &args_of(step), &[]),
@@ -1629,6 +1675,7 @@ fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), S
     spec::AnExtraStepRunsItsEntryAsAProgramAtTheWorkspaceRootThroughNoShell,
     spec::AnExtraStepThatExitsNonZeroOrCannotRunFailsTheGateNamingTheEntry,
 )]
+#[lid(untyped_error)]
 fn extra_step(project: &Project, entry: &[String]) -> Result<(), String> {
     let (program, arguments) = entry.split_first().expect("`policy::gate_extra` refuses an empty entry before any step runs");
     let output = std::process::Command::new(program)
@@ -1708,6 +1755,7 @@ const NO_SLICE: &str = "needs a slice: the branch is not `lld/<slice>`, and no -
 /// in the crate that holds the claims — its validations each run alone;
 /// fails naming every unvalidated red-set claim and every green test.
 #[implements(spec::AGreenValidationFailsTheRedCheck, spec::ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec)]
+#[lid(untyped_error)]
 pub fn check_red(project: &Project, slice: &str) -> Result<(), String> {
     let registries = package_registries(project)?;
     let crates = SliceCrates::resolve(project, slice)?.map_err(|refusal| refusal.reason)?;
@@ -1721,6 +1769,7 @@ pub fn check_red(project: &Project, slice: &str) -> Result<(), String> {
 /// `phase-check`'s arguments: the phase number, then the slice and the job key
 /// its flags name; any other flag is rejected by name.
 #[implements(spec::TheSliceComesFromTheBranchName)]
+#[lid(untyped_error)]
 fn parse_args(args: &[String]) -> Result<(Phase, Option<String>, Option<String>), String> {
     let (first, rest) = args.split_first().ok_or(PHASE_CHECK_USAGE)?;
     let phase = first
@@ -1738,6 +1787,7 @@ fn parse_args(args: &[String]) -> Result<(Phase, Option<String>, Option<String>)
 /// no key. Anything else is rejected by name, and a flag given without its
 /// value is rejected naming what it wanted.
 #[implements(spec::TheSliceComesFromTheBranchName, spec::AnAbsentJobKeyRunsTheCheckInlineAndAPresentOneRunsTheJob)]
+#[lid(untyped_error)]
 fn slice_flag(rest: &[String]) -> Result<(Option<String>, Option<String>), String> {
     match rest {
         [] => Ok((None, None)),
@@ -1753,6 +1803,7 @@ fn slice_flag(rest: &[String]) -> Result<(Option<String>, Option<String>), Strin
 /// The slice given, or the current branch's, or none — a detached `HEAD`
 /// is on no branch and so names no slice.
 #[implements(spec::TheSliceComesFromTheBranchName)]
+#[lid(untyped_error)]
 pub fn resolve_slice(project: &Project, given: Option<String>) -> Result<Option<String>, String> {
     Ok(given.or(current_branch(project)?.and_then(|branch| slice_of_branch(&branch))))
 }
@@ -1848,6 +1899,7 @@ pub struct FreeMarkRise {
 /// the result sorted by crate name, so more than one risen crate prints in the
 /// same order every run; and handed whole to [`free_marks_refusal`].
 #[implements(spec::TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember)]
+#[lid(untyped_error)]
 fn free_marks_step(project: &Project) -> Result<(), String> {
     let documents = policy::library_member_documents(project, policy::trace_document_path)?;
     let mut rises_by_crate = project
@@ -1867,6 +1919,7 @@ fn free_marks_step(project: &Project) -> Result<(), String> {
 /// absent at `HEAD`, a file absent from the working tree, and a slice absent
 /// from either are one fact from here on, not three rules.
 #[implements(spec::TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember)]
+#[lid(untyped_error)]
 fn crate_free_mark_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String> {
     let committed = policy::document_at_head(project, path)?.unwrap_or_default();
     let working = working_document(project, path)?.unwrap_or_default();
@@ -1879,6 +1932,7 @@ fn crate_free_mark_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkR
 /// so an absent copy is the empty document, the same answer
 /// `policy::document_at_head` gives a path absent at `HEAD`, never a refusal.
 #[implements(spec::AnAbsentWorkingCopyAnswersNoDocumentTheSameAsAnAbsentCommittedOne)]
+#[lid(untyped_error)]
 fn working_document(project: &Project, path: &Path) -> Result<Option<String>, String> {
     Ok(std::fs::read_to_string(project.root()?.join(path)).ok())
 }
@@ -1889,6 +1943,7 @@ fn working_document(project: &Project, path: &Path) -> Result<Option<String>, St
 /// answers the empty map from zero iterations, with nothing special-cased. A
 /// `BTreeMap`, so every later comparison and refusal reads slices in one order.
 #[implements(spec::ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble, spec::ADocumentWithNoSlicesAnswersTheEmptyFreeMarksMap)]
+#[lid(untyped_error)]
 fn free_marks_by_slice(path: &Path, text: &str) -> Result<BTreeMap<String, u32>, String> {
     slice_sections(text)
         .into_iter()
@@ -1920,6 +1975,7 @@ fn slice_sections(text: &str) -> Vec<(String, String)> {
 /// not ending `" free"`, a count that does not parse — is refused naming `path`
 /// and `slice`, never read as zero.
 #[implements(spec::AWellFormedClaimsLineAnswersItsSlicesFreeCount, spec::AMissingOrMalformedClaimsLineRefusesNamingTheFileAndSlice)]
+#[lid(untyped_error)]
 fn free_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, String> {
     body.lines()
         .find_map(|line| line.strip_prefix("Claims: "))
@@ -1969,6 +2025,7 @@ fn free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise, noun: &str) -> Str
 /// every rise's [`free_mark_rise_line`], crate by crate, each naming what rose
 /// as `noun`.
 #[implements(spec::NoRiseAnywherePassesTheFreeMarksStep, spec::AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts)]
+#[lid(untyped_error)]
 fn free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)], noun: &str) -> Result<(), String> {
     let lines: Vec<String> = rises_by_crate
         .iter()
@@ -1988,6 +2045,7 @@ fn free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)], noun: &str
 /// crate by crate — answering `Ok` only when both blocks are empty, so a rise
 /// in either count is never named as the other, nor as free marks.
 #[implements(spec::TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument)]
+#[lid(untyped_error)]
 fn mark_counts_step(project: &Project) -> Result<(), String> {
     let documents = policy::library_member_documents(project, policy::trace_document_path)?;
     let mut rises_by_crate = project
@@ -2017,6 +2075,7 @@ fn mark_counts_step(project: &Project) -> Result<(), String> {
 /// then each of the two counted maps compared by [`free_mark_rises`] — the
 /// untraced rises first, the untyped-error rises second.
 #[implements(spec::TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument)]
+#[lid(untyped_error)]
 fn crate_mark_count_rises(project: &Project, path: &Path) -> Result<(Vec<FreeMarkRise>, Vec<FreeMarkRise>), String> {
     let committed_sections = slice_sections(&policy::document_at_head(project, path)?.unwrap_or_default());
     let working_sections = slice_sections(&working_document(project, path)?.unwrap_or_default());
@@ -2046,6 +2105,7 @@ fn crate_mark_count_rises(project: &Project, path: &Path) -> Result<(Vec<FreeMar
 /// first field not ending `" untraced"`, a count that does not parse — is
 /// refused naming `path` and `slice`, never read as zero.
 #[implements(spec::AWellFormedMarksLineAnswersItsSlicesUntracedCount, spec::AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice)]
+#[lid(untyped_error)]
 fn untraced_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, String> {
     body.lines()
         .find_map(|line| line.strip_prefix("Marks: "))
@@ -2067,6 +2127,7 @@ fn untraced_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32
 /// `" untyped-error."`, a count that does not parse — is refused naming `path`
 /// and `slice`, never read as zero.
 #[implements(spec::AWellFormedMarksLineAnswersItsSlicesUntypedErrorCount, spec::AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice)]
+#[lid(untyped_error)]
 fn untyped_error_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, String> {
     body.lines()
         .find_map(|line| line.strip_prefix("Marks: "))
@@ -2088,6 +2149,7 @@ fn untyped_error_count_in_section(path: &Path, slice: &str, body: &str) -> Resul
 /// [`free_marks_refusal`] with the noun `"shape findings"`, so a rise is never
 /// named as free marks.
 #[implements(spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument)]
+#[lid(untyped_error)]
 fn shape_counts_step(project: &Project) -> Result<(), String> {
     let documents = policy::library_member_documents(project, crate::shape_report::document_path)?;
     let mut rises_by_crate = project
@@ -2106,6 +2168,7 @@ fn shape_counts_step(project: &Project) -> Result<(), String> {
 /// document, both parsed by [`shape_counts_by_slice`] and compared by
 /// [`free_mark_rises`].
 #[implements(spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument)]
+#[lid(untyped_error)]
 fn crate_shape_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String> {
     let committed = policy::document_at_head(project, path)?.unwrap_or_default();
     let working = working_document(project, path)?.unwrap_or_default();
@@ -2120,6 +2183,7 @@ fn crate_shape_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeMar
 /// handed whole to [`free_marks_refusal`] with the noun `"conformance
 /// findings"`, so a rise is never named as shape findings or free marks.
 #[implements(spec::TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument)]
+#[lid(untyped_error)]
 fn conform_counts_step(project: &Project) -> Result<(), String> {
     let documents = policy::library_member_documents(project, crate::conformance::document_path)?;
     let mut rises_by_crate = project
@@ -2138,6 +2202,7 @@ fn conform_counts_step(project: &Project) -> Result<(), String> {
 /// empty document, both parsed by [`shape_counts_by_slice`] and compared by
 /// [`free_mark_rises`].
 #[implements(spec::TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument)]
+#[lid(untyped_error)]
 fn crate_conform_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String> {
     let committed = policy::document_at_head(project, path)?.unwrap_or_default();
     let working = working_document(project, path)?.unwrap_or_default();
@@ -2155,6 +2220,7 @@ fn crate_conform_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeM
     spec::ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap,
     spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument,
 )]
+#[lid(untyped_error)]
 fn shape_counts_by_slice(path: &Path, text: &str) -> Result<BTreeMap<String, u32>, String> {
     shape_slice_rows(text).into_iter().map(|row| shape_finding_count(path, row)).collect()
 }
@@ -2188,6 +2254,7 @@ fn shape_slice_rows(text: &str) -> Vec<&str> {
 /// Anything else — other than three cells, or a third that does not parse — is
 /// refused naming `path` and the row's own first cell, never read as zero.
 #[implements(spec::AWellFormedShapeTableRowAnswersItsSlicesFindingsCount, spec::AMalformedShapeTableRowRefusesNamingTheFileAndSlice)]
+#[lid(untyped_error)]
 fn shape_finding_count(path: &Path, row: &str) -> Result<(String, u32), String> {
     let cells: Vec<&str> = row.trim().trim_matches('|').split('|').map(str::trim).collect();
     <[&str; 3]>::try_from(cells.as_slice())
@@ -2234,6 +2301,7 @@ pub fn slice_claims(specs: &[SpecRecord], spec_file: &Path) -> Vec<String> {
 /// The claims, or the failure for a slice that registers none, naming the
 /// file the layout says holds them.
 #[implements(spec::ASliceWithNoClaimsFailsTheRedCheck)]
+#[lid(untyped_error)]
 fn require_claims(claims: Vec<String>, slice: &str, spec_file: &Path) -> Result<Vec<String>, String> {
     if claims.is_empty() {
         Err(format!("no claims for slice `{slice}`: nothing registers from {}", spec_file.display()))
@@ -2246,6 +2314,7 @@ fn require_claims(claims: Vec<String>, slice: &str, spec_file: &Path) -> Result<
 /// a fresh slice; after a gate, the claims the branch added since it, which
 /// must not be empty.
 #[implements(spec::AFreshSliceHasEveryClaimInTheRedSet, spec::TheRedSetIsTheClaimsAddedSinceTheBase)]
+#[lid(untyped_error)]
 pub fn red_set(project: &Project, spec_file: &Path, claims: Vec<String>) -> Result<Vec<String>, String> {
     match gate_base(project)? {
         None => Ok(claims),
@@ -2258,6 +2327,7 @@ pub fn red_set(project: &Project, spec_file: &Path, claims: Vec<String>) -> Resu
 /// The log is read as `<hash> <subject>` lines and the subject alone is
 /// matched: `--grep` would also match a body line that starts with the tag.
 #[implements(spec::TheBaseIsTheNewestGateCommitReachableFromHead)]
+#[lid(untyped_error)]
 pub fn gate_base(project: &Project) -> Result<Option<String>, String> {
     let log = crate::project::capture(project.git()?.args(["log", "--format=%H %s"]))?;
     Ok(log
@@ -2273,6 +2343,7 @@ pub fn gate_base(project: &Project) -> Result<Option<String>, String> {
 /// `main`. Both name what this branch's phases changed since the slice was
 /// last whole; neither is the trunk.
 #[implements(spec::TheGatesMutationStepDiffsAgainstTheGateCommit, spec::WithoutAGateCommitTheMutationBaseIsTheMergeBaseWithMain)]
+#[lid(untyped_error)]
 pub fn mutation_base(project: &Project) -> Result<String, String> {
     match gate_base(project)? {
         Some(base) => Ok(base),
@@ -2284,6 +2355,7 @@ pub fn mutation_base(project: &Project) -> Result<String, String> {
 /// or no common ancestor, is a failure naming the ref rather than a base that
 /// would mean something else.
 #[implements(spec::WithoutAGateCommitTheMutationBaseIsTheMergeBaseWithMain, spec::NoMergeBaseWithMainFailsTheMutationStepNamingTheRef)]
+#[lid(untyped_error)]
 pub fn merge_base_with_main(project: &Project) -> Result<String, String> {
     crate::project::capture(project.git()?.args(["merge-base", "main", "HEAD"]))
         .map(|hash| hash.trim().to_string())
@@ -2294,6 +2366,7 @@ pub fn merge_base_with_main(project: &Project) -> Result<String, String> {
 /// `git diff <base>` over the slice's claims file in the slice's crate: the
 /// diff, then the selection over it.
 #[implements(spec::TheRedSetIsTheClaimsAddedSinceTheBase)]
+#[lid(untyped_error)]
 fn added_since(project: &Project, spec_file: &Path, base: &str, claims: &[String]) -> Result<Vec<String>, String> {
     Ok(added_structs(&spec_diff(project, spec_file, base)?, claims))
 }
@@ -2302,6 +2375,7 @@ fn added_since(project: &Project, spec_file: &Path, base: &str, claims: &[String
 /// slice's claims file wherever the layout puts it, which git takes absolute
 /// from the workspace root it runs at.
 #[implements(spec::TheRedSetIsTheClaimsAddedSinceTheBase)]
+#[lid(untyped_error)]
 fn spec_diff(project: &Project, spec_file: &Path, base: &str) -> Result<String, String> {
     crate::project::capture(project.git()?.args(["diff", base, "--"]).arg(spec_file))
 }
@@ -2335,6 +2409,7 @@ pub fn declares_struct(line: &str, name: &str) -> bool {
 /// it: a Phase 8 edit that changes no claim has nothing for phase 5 to be
 /// red about.
 #[implements(spec::AnEmptyRedSetAfterAGateFailsTheRedCheck)]
+#[lid(untyped_error)]
 fn require_red_set(base: &str, red: Vec<String>) -> Result<Vec<String>, String> {
     if red.is_empty() {
         Err(format!("no claim added since {base}: nothing for phase 5 to be red about"))
@@ -2365,6 +2440,7 @@ fn run_validations(project: &Project, registries: &[PackageRegistry], claims: &[
 
 /// Runs one test alone, quietly; true when it passes.
 #[implements(spec::EachValidationRunsAloneByExactName)]
+#[lid(untyped_error)]
 fn run_test(project: &Project, package: &str, test: &str) -> Result<bool, String> {
     let status = project
         .cargo()?
@@ -2385,6 +2461,7 @@ pub fn unvalidated(claims: &[String], outcomes: &[Outcome]) -> Vec<String> {
 /// The verdict: pass when nothing is unvalidated and nothing is green;
 /// otherwise the failure naming every unvalidated claim and green test.
 #[implements(spec::EveryClaimNeedsAValidationBeforePhaseFivePasses, spec::AGreenValidationFailsTheRedCheck)]
+#[lid(untyped_error)]
 pub fn red_verdict(unvalidated: &[String], outcomes: &[Outcome]) -> Result<(), String> {
     let problems: Vec<String> = unvalidated
         .iter()

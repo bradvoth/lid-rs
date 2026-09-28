@@ -87,12 +87,14 @@ impl Project {
 
     /// The workspace root cargo reports.
     #[implements(spec::TheProjectRootComesFromCargoMetadata)]
+    #[lid(untyped_error)]
     pub fn root(&self) -> Result<PathBuf, String> {
         self.path_at("/workspace_root")
     }
 
     /// The build directory cargo reports, where the diff file is written.
     #[implements(spec::TheProjectRootComesFromCargoMetadata)]
+    #[lid(untyped_error)]
     pub fn target_directory(&self) -> Result<PathBuf, String> {
         self.path_at("/target_directory")
     }
@@ -203,6 +205,7 @@ impl Project {
 
     /// A cargo invocation rooted at the project.
     #[implements(spec::TheProjectRootComesFromCargoMetadata)]
+    #[lid(untyped_error)]
     pub fn cargo(&self) -> Result<Command, String> {
         let mut command = cargo_command();
         command.current_dir(self.root()?);
@@ -211,6 +214,7 @@ impl Project {
 
     /// A git invocation rooted at the project.
     #[implements(spec::TheProjectRootComesFromCargoMetadata)]
+    #[lid(untyped_error)]
     pub fn git(&self) -> Result<Command, String> {
         let mut command = Command::new("git");
         command.current_dir(self.root()?);

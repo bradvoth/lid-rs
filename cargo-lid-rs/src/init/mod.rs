@@ -111,6 +111,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
 /// Runs `new <name>`: a fresh library package, then `init`.
 #[implements(spec::NewCreatesALibraryPackageThenInitialisesIt)]
+#[lid(untyped_error)]
 pub fn run_new(args: &[String]) -> Result<(), String> {
     let Some((name, rest)) = args.split_first() else {
         return Err(NEW_USAGE.to_string());
@@ -124,6 +125,7 @@ pub fn run_new(args: &[String]) -> Result<(), String> {
 /// Augments the package in `dir`: locate, plan, refuse on any conflict,
 /// apply.
 #[implements(spec::AnInitialisedPackageIsACrateRootSliceThatPassesItsOwnGate)]
+#[lid(untyped_error)]
 pub fn init_in(dir: &Path, options: &Options) -> Result<(), String> {
     let package = Package::locate(dir)?;
     let plan = plan(&package, options)?;
@@ -133,6 +135,7 @@ pub fn init_in(dir: &Path, options: &Options) -> Result<(), String> {
 
 /// Parses `--lid-rs-path <dir>` over the default of the tool's own version.
 #[implements(spec::InitAddsLidRsAtTheToolsOwnVersion)]
+#[lid(untyped_error)]
 fn parse_options(args: &[String]) -> Result<Options, String> {
     let mut lid_rs = LidRsSource::Version(env!("CARGO_PKG_VERSION").to_string());
     let mut rest = args;
@@ -145,6 +148,7 @@ fn parse_options(args: &[String]) -> Result<Options, String> {
 /// Applies one `init` flag, returning the new source and the unconsumed
 /// arguments.
 #[implements(spec::InitAddsLidRsAtTheToolsOwnVersion)]
+#[lid(untyped_error)]
 fn apply_init_flag<'a>(flag: &str, tail: &'a [String]) -> Result<(LidRsSource, &'a [String]), String> {
     match flag {
         "--lid-rs-path" => {
@@ -160,6 +164,7 @@ fn apply_init_flag<'a>(flag: &str, tail: &'a [String]) -> Result<(LidRsSource, &
 impl Package {
     /// The package whose manifest is at `dir/Cargo.toml`.
     #[implements(spec::InitTargetsThePackageInTheCurrentDirectory)]
+    #[lid(untyped_error)]
     pub fn locate(dir: &Path) -> Result<Self, String> {
         let manifest = dir.join("Cargo.toml");
         if !manifest.is_file() {
@@ -181,6 +186,7 @@ impl Package {
 /// library holding nothing but the documented skeleton. The file stays,
 /// because a package with no target has no metadata.
 #[implements(spec::NewCreatesALibraryPackageThenInitialisesIt)]
+#[lid(untyped_error)]
 fn create_library_package(parent: &Path, name: &str) -> Result<PathBuf, String> {
     let mut command = cargo_command();
     command.current_dir(parent).args(["new", "--lib", name]);
@@ -196,6 +202,7 @@ fn create_library_package(parent: &Path, name: &str) -> Result<PathBuf, String> 
 /// resolver reads the package's first slice from — is decided here, so a
 /// wrong path makes the scaffold something other than a crate-root slice.
 #[implements(spec::AnInitialisedPackageIsACrateRootSliceThatPassesItsOwnGate)]
+#[lid(untyped_error)]
 fn plan(package: &Package, options: &Options) -> Result<Vec<Change>, String> {
     let file = |relative: &str, template: &str| -> Result<Change, String> {
         Ok(Change::CreateFile {
@@ -225,6 +232,7 @@ fn plan(package: &Package, options: &Options) -> Result<Vec<Change>, String> {
 /// Substitutes every placeholder in `template`; a placeholder left over is an
 /// error, never silent output.
 #[implements(spec::EmittedFilesCarryThePackageFacts)]
+#[lid(untyped_error)]
 fn render(template: &str, package_name: &str) -> Result<String, String> {
     let rendered = template.replace(PACKAGE_NAME, package_name);
     match rendered.find("__LID_") {
@@ -238,6 +246,7 @@ fn render(template: &str, package_name: &str) -> Result<String, String> {
 
 /// Fails naming every conflicting change, so nothing is written.
 #[implements(spec::InitWritesNothingWhenAnyTargetConflicts)]
+#[lid(untyped_error)]
 fn refuse_conflicts(plan: &[Change]) -> Result<(), String> {
     let conflicts: Vec<String> = plan.iter().flat_map(Change::conflict).collect();
     if conflicts.is_empty() {
@@ -335,6 +344,7 @@ fn create_file(path: &Path, content: &str) -> Result<(), String> {
 
 /// Appends the lint, metadata, and profile tables to the manifest.
 #[implements(spec::InitAppendsTheManifestTables)]
+#[lid(untyped_error)]
 fn append_manifest_tables(path: &Path) -> Result<(), String> {
     let manifest = std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))?;
     create_file(path, &with_manifest_tables(&manifest))
@@ -349,6 +359,7 @@ fn with_manifest_tables(manifest: &str) -> String {
 
 /// Wires `src/lib.rs` into the graph, creating it when the package has none.
 #[implements(spec::BinOnlyPackagesGainALibrary)]
+#[lid(untyped_error)]
 fn wire_library(path: &Path) -> Result<(), String> {
     let existing = match std::fs::read_to_string(path) {
         Ok(library) => library,
@@ -372,6 +383,7 @@ fn wired_library(existing: &str) -> String {
 
 /// Appends `line` unless the file already has it.
 #[implements(spec::MutationOutputIsIgnoredWithoutConflict)]
+#[lid(untyped_error)]
 fn ensure_line(path: &Path, line: &str) -> Result<(), String> {
     let current = std::fs::read_to_string(path).unwrap_or_default();
     if current.lines().any(|existing| existing == line) {

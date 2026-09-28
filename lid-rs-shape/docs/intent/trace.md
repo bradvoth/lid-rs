@@ -9,12 +9,12 @@ to a free claim's wording changes no row here; for a claim held to the controlle
 language it changes the row that claim stands in.
 
 Claims: 35 controlled, 0 free, 35 total.
-Marks: 25 untraced, 0 untyped-error.
+Marks: 25 untraced, 2 untyped-error.
 
 ## lid_rs_shape
 
 Claims: 35 controlled, 0 free, 35 total.
-Marks: 25 untraced, 0 untyped-error.
+Marks: 25 untraced, 2 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ Marks: 25 untraced, 0 untyped-error.
 | `lid_rs_shape::spec::ABodyFailingNoneOfTheSixRulesIsFlow` | EventDriven | held | lid_rs_shape::verdict::shape_of (lid-rs-shape/src/verdict.rs:18) | lid_rs_shape::verdict::tests::a_body_failing_none_of_the_six_rules_is_flow (lid-rs-shape/src/verdict.rs:182) |
 | `lid_rs_shape::spec::ABodyWithAStatementThatIsNoCallFormIsALeafUnderF1` | EventDriven | held | lid_rs_shape::rule::fails_f1 (lid-rs-shape/src/rule.rs:71), lid_rs_shape::rule::is_admitted_statement (lid-rs-shape/src/rule.rs:59), lid_rs_shape::rule::is_decision_structure (lid-rs-shape/src/rule.rs:28) | lid_rs_shape::rule::tests::a_body_with_a_statement_that_is_no_call_form_is_a_leaf_under_f1 (lid-rs-shape/src/rule.rs:379) |
 | `lid_rs_shape::spec::ABodyWithMoreThanOneDecisionStructureIsALeafUnderF2` | EventDriven | held | lid_rs_shape::rule::fails_f2_a_second_decision_structure (lid-rs-shape/src/rule.rs:78), lid_rs_shape::rule::is_decision_structure (lid-rs-shape/src/rule.rs:28) | lid_rs_shape::rule::tests::a_body_with_more_than_one_decision_structure_is_a_leaf_under_f2 (lid-rs-shape/src/rule.rs:392) |
-| `lid_rs_shape::spec::ACfgGatedModuleIsClassifiedAsWritten` | EventDriven | held | lid_rs_shape::function::functions_in (lid-rs-shape/src/function.rs:51), lid_rs_shape::source::declared_modules (lid-rs-shape/src/source.rs:110) | lid_rs_shape::tests::a_cfg_gated_module_is_classified_as_written (lid-rs-shape/src/lib.rs:763) |
+| `lid_rs_shape::spec::ACfgGatedModuleIsClassifiedAsWritten` | EventDriven | held | lid_rs_shape::function::functions_in (lid-rs-shape/src/function.rs:51), lid_rs_shape::source::declared_modules (lid-rs-shape/src/source.rs:111) | lid_rs_shape::tests::a_cfg_gated_module_is_classified_as_written (lid-rs-shape/src/lib.rs:763) |
 | `lid_rs_shape::spec::AClosureOrANonArmBlockMakesTheBodyALeafUnderF4` | EventDriven | held | lid_rs_shape::rule::fails_f4 (lid-rs-shape/src/rule.rs:220), lid_rs_shape::rule::is_decision_structure (lid-rs-shape/src/rule.rs:28) | lid_rs_shape::rule::tests::a_closure_or_a_non_arm_block_makes_the_body_a_leaf_under_f4 (lid-rs-shape/src/rule.rs:446) |
 | `lid_rs_shape::spec::ACrateWithNoSrcDirectoryIsTheEmptyClassification` | EventDriven | held | lid_rs_shape::classify (lid-rs-shape/src/lib.rs:248), lid_rs_shape::source::crate_roots (lid-rs-shape/src/source.rs:34) | lid_rs_shape::tests::a_crate_with_no_src_directory_is_the_empty_classification (lid-rs-shape/src/lib.rs:747) |
 | `lid_rs_shape::spec::ADecisionArmThatIsNoSingleCallMakesTheBodyALeafUnderF2` | EventDriven | held | lid_rs_shape::rule::fails_f2_an_arm_that_is_no_single_call (lid-rs-shape/src/rule.rs:85) | lid_rs_shape::rule::tests::a_decision_arm_that_is_no_single_call_makes_the_body_a_leaf_under_f2 (lid-rs-shape/src/rule.rs:412) |
@@ -36,7 +36,7 @@ Marks: 25 untraced, 0 untyped-error.
 | `lid_rs_shape::spec::ALeafRoutingAmongTheGivenArmCountIsAFindingUnderRuleA` | EventDriven | held | lid_rs_shape::check (lid-rs-shape/src/lib.rs:347), lid_rs_shape::rule::branches (lid-rs-shape/src/rule.rs:326), lid_rs_shape::rule::dispatch_arity (lid-rs-shape/src/rule.rs:292), lid_rs_shape::rule::routed_arms (lid-rs-shape/src/rule.rs:304), lid_rs_shape::violations::rule_a (lid-rs-shape/src/violations.rs:43) | lid_rs_shape::tests::a_leaf_routing_among_the_given_arm_count_is_a_finding_under_rule_a (lid-rs-shape/src/lib.rs:496) |
 | `lid_rs_shape::spec::ALiteralOtherThanUnitMakesTheBodyALeafUnderF5` | EventDriven | held | lid_rs_shape::rule::fails_f5 (lid-rs-shape/src/rule.rs:246) | lid_rs_shape::rule::tests::a_literal_other_than_unit_makes_the_body_a_leaf_under_f5 (lid-rs-shape/src/rule.rs:460) |
 | `lid_rs_shape::spec::AMacroOutsideTheAllowedSetMakesTheBodyALeafUnderF6` | EventDriven | held | lid_rs_shape::rule::fails_f6 (lid-rs-shape/src/rule.rs:255) | lid_rs_shape::rule::tests::a_macro_outside_the_allowed_set_makes_the_body_a_leaf_under_f6 (lid-rs-shape/src/rule.rs:479) |
-| `lid_rs_shape::spec::APathAttributeThatIsNoLiteralIsReportedUnreachable` | EventDriven | held | lid_rs_shape::Finding (lid-rs-shape/src/lib.rs:121), lid_rs_shape::classify (lid-rs-shape/src/lib.rs:248), lid_rs_shape::source::declared_file (lid-rs-shape/src/source.rs:138) | lid_rs_shape::tests::a_path_attribute_that_is_no_literal_is_reported_unreachable (lid-rs-shape/src/lib.rs:784) |
+| `lid_rs_shape::spec::APathAttributeThatIsNoLiteralIsReportedUnreachable` | EventDriven | held | lid_rs_shape::Finding (lid-rs-shape/src/lib.rs:121), lid_rs_shape::classify (lid-rs-shape/src/lib.rs:248), lid_rs_shape::source::declared_file (lid-rs-shape/src/source.rs:139) | lid_rs_shape::tests::a_path_attribute_that_is_no_literal_is_reported_unreachable (lid-rs-shape/src/lib.rs:784) |
 | `lid_rs_shape::spec::APublicLeafMarkedLeafIsNoFindingUnderRuleB` | EventDriven | held | lid_rs_shape::violations::rule_b (lid-rs-shape/src/violations.rs:64) | lid_rs_shape::violations::tests::a_public_leaf_marked_leaf_is_no_finding_under_rule_b (lid-rs-shape/src/violations.rs:283) |
 | `lid_rs_shape::spec::AQualifiedLidRsFlowMarkReadsAsMarkedFlow` | EventDriven | held | lid_rs_shape::verdict::attribute_named (lid-rs-shape/src/verdict.rs:108), lid_rs_shape::verdict::marked_flow (lid-rs-shape/src/verdict.rs:93) | lid_rs_shape::verdict::tests::a_qualified_lid_rs_flow_mark_reads_as_marked_flow (lid-rs-shape/src/verdict.rs:239) |
 | `lid_rs_shape::spec::AQualifiedLidRsLeafMarkReadsAsMarkedLeaf` | EventDriven | held | lid_rs_shape::verdict::attribute_named (lid-rs-shape/src/verdict.rs:108), lid_rs_shape::verdict::marked_leaf (lid-rs-shape/src/verdict.rs:78) | lid_rs_shape::verdict::tests::a_qualified_lid_rs_leaf_mark_reads_as_marked_leaf (lid-rs-shape/src/verdict.rs:254) |

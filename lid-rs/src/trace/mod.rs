@@ -127,6 +127,7 @@ pub fn document_path(manifest_dir: &str) -> PathBuf {
     spec::RenderComposesFromTheMarksLinkedIntoTheBinary,
     spec::OneRegistryRendersOneDocumentWhateverItsOrder,
 )]
+#[lid(untyped_error)]
 #[leaf]
 pub fn render(
     crate_name: &str,
@@ -146,6 +147,7 @@ pub fn render(
 /// stripped by the linker or never populated. Settled over both canaries at
 /// once.
 #[implements(spec::RenderRefusesAStrippedRegistry, spec::MarksWithoutTheCanaryAreRefused)]
+#[lid(untyped_error)]
 fn trusted(
     specs: &[SpecMeta],
     impls: &[Edge],

@@ -39,6 +39,7 @@ pub struct OutcomeCanaryStripped;
 /// Parameterized over the slices so every failure branch is testable with
 /// synthetic inputs; `intent_graph!` applies it to the real registries.
 #[implements(spec::GraphChecksRequireThePresentCanary)]
+#[lid(untyped_error)]
 #[leaf]
 pub fn graph_orphans(
     crate_name: &str,
@@ -100,6 +101,7 @@ fn orphaned_specs(crate_name: &str, specs: &[SpecMeta], edges: &[Edge]) -> Vec<S
 /// reachable from synthetic inputs while the emitted test applies the same
 /// function to the real registries.
 #[implements(spec::TheOutcomeCheckRequiresThePresentCanary)]
+#[lid(untyped_error)]
 #[leaf]
 pub fn outcome_orphans(
     crate_name: &str,
@@ -151,6 +153,7 @@ pub fn outcome_orphans(
     spec::TheFreshnessVerdictRefusesAStrippedRegistry,
     spec::TheVerdictComparesTheCratesRegistryWithItsCommittedDocument,
 )]
+#[lid(untyped_error)]
 #[leaf]
 pub fn trace_is_stale(
     crate_name: &str,
@@ -194,6 +197,7 @@ pub fn trace_is_stale(
     spec::TheRegenerationWritesTheRenderedDocument,
     spec::TheRegenerationNamesThePathItCouldNotWrite,
 )]
+#[lid(untyped_error)]
 #[leaf]
 pub fn write_trace_document(
     crate_name: &str,

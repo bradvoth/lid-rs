@@ -90,6 +90,7 @@ fn parse_scope(args: &[String], configured: Scope) -> Result<Scope, String> {
 
 /// Applies one flag, returning the new scope and the unconsumed arguments.
 #[implements(spec::ScopeFlagsOverrideTheConfiguredScope)]
+#[lid(untyped_error)]
 fn apply_flag<'a>(flag: &str, tail: &'a [String]) -> Result<(Scope, &'a [String]), String> {
     match flag {
         "--full" => Ok((Scope::Full, tail)),
@@ -107,6 +108,7 @@ fn apply_flag<'a>(flag: &str, tail: &'a [String]) -> Result<(Scope, &'a [String]
 /// for full scope. `path` is the caller's own, not a location this function
 /// resolves.
 #[implements(spec::DiffScopePassesThroughToTheEngine, spec::ScratchPathsComeFromTheCaller)]
+#[lid(untyped_error)]
 fn write_diff_file(scope: &Scope, project: &Project, path: &Path) -> Result<Option<PathBuf>, String> {
     let Scope::Diff { base } = scope else {
         return Ok(None);
@@ -167,6 +169,7 @@ fn mutant_of(value: &serde_json::Value) -> Result<Mutant, String> {
 /// edges exist (README §5.2). Members without the graph checks dump nothing
 /// and contribute nothing.
 #[implements(spec::ValidationEdgesComeFromTheOwningCrateTestBinary)]
+#[lid(untyped_error)]
 pub fn collect_registries(project: &Project) -> Result<Registry, String> {
     let mut registry = Registry::default();
     for package in project.library_members() {
@@ -180,6 +183,7 @@ pub fn collect_registries(project: &Project) -> Result<Registry, String> {
 
 /// One crate's registry, dumped by its `intent_graph!()` dump test.
 #[implements(spec::ValidationEdgesComeFromTheOwningCrateTestBinary)]
+#[lid(untyped_error)]
 pub fn dump_registry(project: &Project, package: &str) -> Result<Registry, String> {
     let out = capture(
         project
@@ -294,6 +298,7 @@ impl GroupOutcome {
 /// run and before the pass/fail decision, so it covers every group whether or
 /// not any of them survived.
 #[implements(spec::SurvivingMutantsFailTheGate, spec::ScratchPathsComeFromTheCaller)]
+#[lid(untyped_error)]
 fn run_groups(
     project: &Project,
     groups: &BTreeMap<TestPlan, Vec<String>>,
@@ -317,6 +322,7 @@ fn run_groups(
     spec::AMutantsVerdictComesFromItsOwnGroupsRun,
     spec::EveryGroupsOutcomeIsCarriedInGroupOrder,
 )]
+#[lid(untyped_error)]
 pub fn run_groups_with(
     groups: &BTreeMap<TestPlan, Vec<String>>,
     mut run: impl FnMut(usize, &TestPlan, &[String]) -> Result<GroupOutcome, String>,
@@ -393,6 +399,7 @@ fn verdict_of(outcome: &serde_json::Value) -> Option<(String, String)> {
 /// verdicts; mutants the engine included but the group did not select are not
 /// judged here.
 #[implements(spec::AMutantsVerdictComesFromItsOwnGroupsRun, spec::AGroupsFatesCoverEverySelectedMutant)]
+#[lid(untyped_error)]
 pub fn group_verdicts(
     names: &[String],
     verdicts: &BTreeMap<String, String>,
@@ -413,6 +420,7 @@ pub fn group_verdicts(
     spec::ACaughtVerdictIsTheCaughtFate,
     spec::AnUnviableVerdictIsTheUnviableFate,
 )]
+#[lid(untyped_error)]
 pub fn fate_of(name: &str, verdict: Option<&str>, plan: &TestPlan) -> Result<Fate, String> {
     match verdict {
         Some("CaughtMutant") => Ok(Fate::Caught),
@@ -511,6 +519,7 @@ fn tally_line(index: usize, plan: &TestPlan, outcome: &GroupOutcome) -> String {
 /// match, and so that printing the report cannot by itself change what the
 /// gate decides.
 #[implements(spec::AVacuousGroupDoesNotFailTheGate, spec::SurvivingMutantsFailTheGate)]
+#[lid(untyped_error)]
 pub fn gate_result(outcomes: &[GroupOutcome]) -> Result<(), String> {
     let survivors = surviving_mutants(outcomes);
     if survivors.is_empty() {

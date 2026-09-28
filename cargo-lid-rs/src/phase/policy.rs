@@ -153,6 +153,7 @@ pub fn kind_of(tool_name: &str) -> ToolKind {
 /// resolver refused, and it names both forms the document was looked for in
 /// rather than only the old one.
 #[implements(spec::TheSlicesCrateIsTheOneHoldingItsLld)]
+#[lid(untyped_error)]
 pub fn slice_crate(project: &Project, slice: &str) -> Result<PathBuf, String> {
     layout::own_crate(project, slice)
 }
@@ -167,6 +168,7 @@ const COMPANION_KEY: &str = "companion";
 /// the member its key names, or the refusal for a key that names none, a
 /// package that is not a member, or one that is itself a proc-macro crate.
 #[implements(spec::AnOrdinaryCrateHasNoCompanion)]
+#[lid(untyped_error)]
 pub fn companion(project: &Project, crate_root: &Path) -> Result<Option<PathBuf>, Refusal> {
     if is_proc_macro(project, crate_root) { named_companion(project, crate_root).map(Some) } else { Ok(None) }
 }
@@ -176,6 +178,7 @@ pub fn companion(project: &Project, crate_root: &Path) -> Result<Option<PathBuf>
 /// (`Project::package_setting_at`), or the refusal for a crate that names
 /// none — no phase of such a slice can produce a claim.
 #[implements(spec::TheCompanionIsTheMemberTheProcMacroCratesMetadataNames, spec::AProcMacroCrateNamingNoCompanionRefusesEveryEdit)]
+#[lid(untyped_error)]
 fn named_companion(project: &Project, crate_root: &Path) -> Result<PathBuf, Refusal> {
     match project.package_setting_at(crate_root, COMPANION_KEY) {
         None => Err(companion_refusal("names no package")),
@@ -187,6 +190,7 @@ fn named_companion(project: &Project, crate_root: &Path) -> Result<PathBuf, Refu
 /// (`Project::member_dir_named`), or the refusal for a name that is not a
 /// member's.
 #[implements(spec::TheCompanionIsTheMemberTheProcMacroCratesMetadataNames, spec::ACompanionThatIsNotAWorkspaceMemberRefusesEveryEdit)]
+#[lid(untyped_error)]
 fn member_companion(project: &Project, name: &str) -> Result<PathBuf, Refusal> {
     match project.member_dir_named(name) {
         None => Err(companion_refusal(&format!("names `{name}`, which is not a workspace member"))),
@@ -197,6 +201,7 @@ fn member_companion(project: &Project, name: &str) -> Result<PathBuf, Refusal> {
 /// The member as a companion that can hold claims: its directory, or the
 /// refusal for a member that is itself a proc-macro crate.
 #[implements(spec::ACompanionThatIsAProcMacroCrateRefusesEveryEdit)]
+#[lid(untyped_error)]
 fn usable_companion(project: &Project, name: &str, dir: PathBuf) -> Result<PathBuf, Refusal> {
     if is_proc_macro(project, &dir) { Err(companion_refusal(&format!("names `{name}`, which is itself a proc-macro crate"))) } else { Ok(dir) }
 }
@@ -255,6 +260,7 @@ const GATE_EXTRA_KEY: &str = "gate_extra";
     spec::AGateExtraThatIsNotAListFailsTheCheckNamingWhatItFound,
     spec::AGateExtraEntryThatIsNotANonEmptyListOfStringsFailsTheCheckNamingTheEntry,
 )]
+#[lid(untyped_error)]
 pub fn gate_extra(project: &Project) -> Result<Vec<Vec<String>>, String> {
     match project.setting_node(GATE_EXTRA_KEY) {
         None => Ok(Vec::new()),
@@ -274,6 +280,7 @@ pub fn gate_extra(project: &Project) -> Result<Vec<Vec<String>>, String> {
     spec::GateExtraIsReadFromTheMetadataCargoReportsNeverFromAManifest,
     spec::AGateExtraEntryThatIsNotANonEmptyListOfStringsFailsTheCheckNamingTheEntry,
 )]
+#[lid(untyped_error)]
 fn extra_entry(#[lid(untraced)] value: &Value) -> Result<Vec<String>, String> {
     value
         .as_array()
@@ -289,6 +296,7 @@ fn extra_entry(#[lid(untraced)] value: &Value) -> Result<Vec<String>, String> {
 /// the value as written. The same three-way shape `shape_report::table_of`
 /// has for `shape`.
 #[implements(spec::AnAbsentRuntimeTableIsEmpty, spec::AWellFormedRuntimeTableIsCarriedAsWritten, spec::ARuntimeNodeThatIsNotATableIsRefused)]
+#[lid(untyped_error)]
 pub fn runtime_table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, String> {
     match node {
         None => Ok(Map::new()),
@@ -312,6 +320,7 @@ const RUNTIME_KEY: &str = "runtime";
     spec::APositiveMinInputsSettingIsCarriedAsItsDecimalString,
     spec::AMinInputsSettingThatIsNotAPositiveIntegerIsRefusedNamingItsValue,
 )]
+#[lid(untyped_error)]
 pub fn min_inputs_setting(#[lid(untraced)] node: Option<&Value>) -> Result<Option<String>, String> {
     match node {
         None => Ok(None),
@@ -337,6 +346,7 @@ const MIN_INPUTS_VARIABLE: &str = "LID_RS_MIN_INPUTS";
 /// `with_environment`'s decision. Called from `run_step`'s `Step::Regen` /
 /// `Step::LibTests` arm when those steps run, not eagerly from `check`.
 #[implements(spec::AnAbsentMinInputsKeyPairsTheVariableNameWithNoValue, spec::TheMinInputsSettingIsPassedToStepRegenAndStepLibTests)]
+#[lid(untyped_error)]
 pub fn min_inputs_env(project: &Project) -> Result<(&'static str, Option<String>), String> {
     let runtime = runtime_table_of(project.setting_node(RUNTIME_KEY))?;
     Ok((MIN_INPUTS_VARIABLE, min_inputs_setting(runtime.get(MIN_INPUTS_KEY))?))
@@ -390,6 +400,7 @@ impl SliceCode {
         spec::PhasesThreeAndFourMayWriteTheOwnCratesSliceCodeAndLibraryRootNotItsIntentNorAnotherSlices,
         spec::PhasesFiveAndSevenMayWriteOnlyTheOwnCratesSliceCodeNotItsIntentNorAnotherSlices,
     )]
+    #[lid(untyped_error)]
     pub fn of_own_crate(project: &Project, crates: &SliceCrates) -> Result<Self, String> {
         let dir = crate_relative(&crates.own, &layout::slice_dir(project, &crates.slice)?)?;
         Ok(Self { other_slices: other_slice_dirs(project, &crates.own, &dir), dir })
@@ -468,6 +479,7 @@ impl SliceCode {
     spec::PhasesThreeAndFourMayWriteTheOwnCratesSliceCodeAndLibraryRootNotItsIntentNorAnotherSlices,
     spec::PhasesFiveAndSevenMayWriteOnlyTheOwnCratesSliceCodeNotItsIntentNorAnotherSlices,
 )]
+#[lid(untyped_error)]
 fn crate_relative(crate_root: &Path, path: &Path) -> Result<PathBuf, String> {
     path.strip_prefix(crate_root).map(Path::to_path_buf).map_err(|_| {
         format!(
@@ -548,6 +560,7 @@ pub fn seat_claims(seat: Seat, claims: &Path, code: &SliceCode) -> PathBuf {
 /// (`crates.claims_crate()`, `crate_prefix`). Composes answers already
 /// resolved elsewhere; decides nothing of its own.
 #[implements(spec::ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec)]
+#[lid(untyped_error)]
 pub fn claims_file(project: &Project, crates: &SliceCrates) -> Result<PathBuf, String> {
     let own = SliceCode::of_own_crate(project, crates)?;
     let seat = crates.claims_seat();
@@ -707,6 +720,7 @@ fn seat_verdict(phase: Phase, seat: Seat, code: &SliceCode, claims: &Path, relat
 /// its crate, made relative to the workspace root git runs at — which the
 /// stop hook filters integrity against and stages.
 #[implements(spec::TheStopStagesBothCratesStagedPaths)]
+#[lid(untyped_error)]
 pub fn workspace_paths(project: &Project, phase: Phase, crates: &SliceCrates) -> Result<Vec<PathBuf>, String> {
     let root = project.root()?;
     let claims = crate::layout::spec_file(project, &crates.slice)?;
@@ -723,6 +737,7 @@ pub fn workspace_paths(project: &Project, phase: Phase, crates: &SliceCrates) ->
 /// prefix, the claims file being that seat's (`seat_claims`) — so the file the
 /// companion seat stages is the one its verdict judged by.
 #[implements(spec::TheStopStagesBothCratesStagedPaths, spec::TheCompanionSeatsClaimsFileIsItsModuleDirectorysSpec)]
+#[lid(untyped_error)]
 fn seat_workspace_paths(
     root: &Path,
     phase: Phase,
@@ -739,6 +754,7 @@ fn seat_workspace_paths(
 /// A crate's manifest directory relative to the workspace root, or the
 /// failure naming both when it is not under the root.
 #[implements(spec::TheStopStagesBothCratesStagedPaths)]
+#[lid(untyped_error)]
 fn crate_prefix(root: &Path, crate_root: &Path) -> Result<PathBuf, String> {
     crate_root
         .strip_prefix(root)
@@ -762,6 +778,7 @@ fn crate_prefix(root: &Path, crate_root: &Path) -> Result<PathBuf, String> {
     spec::TheRegeneratedConformanceDocumentsJoinTheStagedSetAtPhaseSevenOnly,
     spec::TheRegeneratedRuntimeDocumentsJoinTheStagedSetAtPhaseSevenOnly,
 )]
+#[lid(untyped_error)]
 pub fn staged_paths(project: &Project, phase: Phase, crates: &SliceCrates) -> Result<Vec<PathBuf>, String> {
     Ok(workspace_paths(project, phase, crates)?
         .into_iter()
@@ -802,6 +819,7 @@ pub fn hook_written_paths(phase: Phase) -> Vec<PathBuf> {
     spec::TheRegeneratedConformanceDocumentsJoinTheStagedSetAtPhaseSevenOnly,
     spec::TheRegeneratedRuntimeDocumentsJoinTheStagedSetAtPhaseSevenOnly,
 )]
+#[lid(untyped_error)]
 pub fn regenerated_document_paths(project: &Project, phase: Phase) -> Result<Vec<PathBuf>, String> {
     match phase {
         Phase::Seven => tolerated_document_paths(project),
@@ -836,6 +854,7 @@ pub fn regenerated_document_paths(project: &Project, phase: Phase) -> Result<Vec
     spec::TheRegeneratedConformanceDocumentsJoinTheStagedSetAtPhaseSevenOnly,
     spec::TheRegeneratedRuntimeDocumentsJoinTheStagedSetAtPhaseSevenOnly,
 )]
+#[lid(untyped_error)]
 pub fn library_member_documents(project: &Project, document: fn(&Path) -> PathBuf) -> Result<Vec<PathBuf>, String> {
     let root = project.root()?;
     project
@@ -876,6 +895,7 @@ pub fn trace_document_path(crate_root: &Path) -> PathBuf {
     spec::AChangedConformanceDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop,
     spec::AChangedRuntimeDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop,
 )]
+#[lid(untyped_error)]
 pub fn tolerated_document_paths(project: &Project) -> Result<Vec<PathBuf>, String> {
     Ok(library_member_documents(project, trace_document_path)?
         .into_iter()
@@ -1059,6 +1079,7 @@ pub(super) fn number_of(phase: Phase) -> u8 {
 
 /// The slice's execution class, from the crate's target kinds.
 #[implements(spec::ACompileTimeSliceIsDisclosed)]
+#[lid(untyped_error)]
 pub fn execution_class(project: &Project, crate_root: &Path) -> Result<ExecutionClass, String> {
     let kinds = project.target_kinds_at(crate_root);
     Ok(kinds
@@ -1095,6 +1116,7 @@ pub(crate) const ACCEPTANCE_FILE: &str = "compile-time-accepted";
 /// made; the answer here is what keeps it a refusal wherever else the door is
 /// asked.
 #[implements(spec::ACompileTimeSliceNeedsTheHumansAcceptance)]
+#[lid(untyped_error)]
 pub fn compile_time_accepted(project: &Project, slice: &str) -> Result<bool, String> {
     Ok(layout::intent_file(project, slice, ACCEPTANCE_FILE)?.exists())
 }
@@ -1134,6 +1156,7 @@ pub fn compile_time_accepted(project: &Project, slice: &str) -> Result<bool, Str
     spec::ASeatsCodeComesFromTheCallerAndItsClaimsFromTheSeatBody,
     spec::PhaseTwosCheckFailsOnAnInScopeEntryNeitherFormAdmits,
 )]
+#[lid(untyped_error)]
 pub fn forced_edits_account_for(project: &Project, slice: &str) -> Result<(), String> {
     git_root_matches_workspace(project)?;
     let root = project.root()?;
@@ -1155,6 +1178,7 @@ pub fn forced_edits_account_for(project: &Project, slice: &str) -> Result<(), St
 /// runs unconditionally on every Phase 2 this tool ever checks, not only where
 /// the two roots happen to coincide textually.
 #[implements(spec::ADivergedGitRootRefusesThePhaseBeforeAnySeat)]
+#[lid(untyped_error)]
 pub fn git_root_matches_workspace(project: &Project) -> Result<(), String> {
     let workspace = canonical(&project.root()?)?;
     let repository = canonical(&git_top_level(project)?)?;
@@ -1172,6 +1196,7 @@ pub fn git_root_matches_workspace(project: &Project) -> Result<(), String> {
 /// it for the project's own root — the fourth path domain, git's own, which
 /// `git status --porcelain` reports every entry against.
 #[implements(spec::ADivergedGitRootRefusesThePhaseBeforeAnySeat)]
+#[lid(untyped_error)]
 fn git_top_level(project: &Project) -> Result<PathBuf, String> {
     crate::project::capture(project.git()?.args(["rev-parse", "--show-toplevel"])).map(|out| PathBuf::from(out.trim()))
 }
@@ -1180,6 +1205,7 @@ fn git_top_level(project: &Project) -> Result<PathBuf, String> {
 /// it: what both roots are put through before they are compared, so a symlinked
 /// checkout or a `/private` prefix is not read as a divergence.
 #[implements(spec::ADivergedGitRootRefusesThePhaseBeforeAnySeat)]
+#[lid(untyped_error)]
 fn canonical(path: &Path) -> Result<PathBuf, String> {
     std::fs::canonicalize(path).map_err(|e| format!("canonicalising `{}`: {e}", path.display()))
 }
@@ -1208,6 +1234,7 @@ fn canonical(path: &Path) -> Result<PathBuf, String> {
     spec::ASeatsCodeComesFromTheCallerAndItsClaimsFromTheSeatBody,
     spec::PhaseTwosCheckFailsOnAnInScopeEntryNeitherFormAdmits,
 )]
+#[lid(untyped_error)]
 pub fn seat_forced_edits(project: &Project, root: &Path, seat: Seat, crate_root: &Path, claims: &Path, code: &SliceCode) -> Result<(), String> {
     let claims = seat_claims(seat, claims, code);
     let prefix = crate_prefix(root, crate_root)?;
@@ -1233,6 +1260,7 @@ pub fn seat_forced_edits(project: &Project, root: &Path, seat: Seat, crate_root:
 /// The path kept in the answer is the workspace-relative one, which is the form
 /// [`read_declaration`] needs.
 #[implements(spec::ASeatNothingInScopeNamesPassesWithNoFileRead)]
+#[lid(untyped_error)]
 pub fn changed_under(project: &Project, prefix: &Path, seat: Seat, claims: &Path, code: &SliceCode) -> Result<Vec<(PathBuf, ChangeKind)>, String> {
     Ok(super::integrity::changed_entries(project)?
         .into_iter()
@@ -1306,6 +1334,7 @@ impl ChangeKind {
 /// resolved here. Nothing on this path decides which file the declaration
 /// belongs in; it is compared, never resolved.
 #[implements(spec::ACreatedOrDeletedEntryIsRefusedBeforeAnyLineIsRead)]
+#[lid(untyped_error)]
 pub fn judge_changed_entry(project: &Project, entry: &Path, kind: ChangeKind, declaration_file: &Path) -> Result<(), String> {
     match kind {
         ChangeKind::Created | ChangeKind::Deleted => Err(no_forced_form_for(entry, kind)),
@@ -1332,6 +1361,7 @@ fn no_forced_form_for(entry: &Path, kind: ChangeKind) -> String {
 /// seat's `declaration_file` — both workspace-relative, the seat having already
 /// converted the one that was not.
 #[implements(spec::TheSeatConvertsTheDeclarationFileIntoTheEntriesOwnDomain, spec::PhaseTwosCheckFailsOnAnInScopeEntryNeitherFormAdmits)]
+#[lid(untyped_error)]
 fn modified_entry_admitted(project: &Project, entry: &Path, declaration_file: &Path) -> Result<(), String> {
     let Declaration { before, after } = read_declaration(project, entry)?;
     admits_forced_edit(&before, &after, entry == declaration_file)
@@ -1390,6 +1420,7 @@ pub fn read_declaration(project: &Project, file: &Path) -> Result<Declaration, S
     spec::AFileAbsentAtHeadCountsAsNoCommittedTraceDocument,
     spec::HeadItselfFailingToResolveRefusesRatherThanAnsweringZero,
 )]
+#[lid(untyped_error)]
 pub fn document_at_head(project: &Project, path: &Path) -> Result<Option<String>, String> {
     let probe = head_ls_tree(project, path)?;
     match (probe.status.success(), probe.stdout.is_empty()) {
@@ -1451,6 +1482,7 @@ fn head_ls_tree(project: &Project, path: &Path) -> Result<std::process::Output, 
 /// no input the leaf would not already refuse, and a clause no input can
 /// distinguish from its own absence is a surviving mutant by construction.
 #[implements(spec::UnequalRawCountsOutsideTheDeclarationFileRefuseNamingBothCounts)]
+#[lid(untyped_error)]
 pub fn admits_forced_edit(before: &str, after: &str, is_declaration_file: bool) -> Result<(), String> {
     let before: Vec<&str> = before.lines().collect();
     let after: Vec<&str> = after.lines().collect();
@@ -1558,6 +1590,7 @@ fn without<'a>(lines: &[&'a str], index: usize) -> Vec<&'a str> {
 /// the equal-length precondition that function states but does not check,
 /// whose `zip` would otherwise pass the longer slice's tail over unexamined.
 #[implements(spec::ARemaindersGapsMatchBeforesCountAndNeverFall, spec::ARemaindersNonBlankLinesMustStillEachBeAnAdmittedRename)]
+#[lid(untyped_error)]
 pub fn a_remainders_gaps_and_content_admit_it(before: &[&str], remainder: &[&str]) -> Result<(), String> {
     gaps_admit_it(&blank_run_lengths(before), &blank_run_lengths(remainder))?;
     every_differing_pair_is_a_rename(&non_blank_lines(before), &non_blank_lines(remainder))

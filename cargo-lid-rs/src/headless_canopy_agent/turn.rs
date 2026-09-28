@@ -68,6 +68,7 @@ impl Session {
     /// host runs, or `None` when it runs none, and the `declarations` its
     /// host dialled; it starts at cursor 0 with nothing held.
     #[implements(spec::EveryPhasePrintsItsSessionsAndItsEnding, spec::ASessionCarriesTheDeclarationsItsHostDialled)]
+    #[lid(untyped_error)]
     pub fn open(door: &Door, settings: &Settings, phase: Option<Phase>, declarations: Vec<ToolDecl>) -> Result<Self, String> {
         let credential = door.start(settings)?;
         println!("{}", opened_line(&credential.session));
@@ -106,6 +107,7 @@ impl Session {
     /// refresh is [`Halt::Refused`] with the door's own sentence, which
     /// ends the session as any refusal does.
     #[implements(spec::TheCredentialIsRefreshedBeforeItExpires)]
+    #[lid(untyped_error)]
     pub fn bearer(&mut self) -> Result<&Started, Halt> {
         self.credential = usable(&self.door, &self.credential, now())?;
         Ok(&self.credential)
@@ -114,6 +116,7 @@ impl Session {
     /// Stops the session through the door, on the credential the stop bears
     /// ([`Session::bearer`]); its log is sealed.
     #[implements(spec::EverySessionIsStoppedWhenItsPhaseEnds)]
+    #[lid(untyped_error)]
     pub fn stop(mut self) -> Result<(), Halt> {
         let credential = self.bearer()?.clone();
         self.door.stop(&credential).map_err(Halt::Refused)
@@ -173,6 +176,7 @@ impl Responded {
     /// string — and the `op` of each of `response.tool_uses`. A body with
     /// neither is the error.
     #[implements(spec::ATurnSettlesOnAResponseWithoutToolUses, spec::AProviderTerminalIsRetriedOnceThenStopsTheRun)]
+    #[lid(untyped_error)]
     pub fn of(#[lid(untraced)] body: &Value) -> Result<Responded, String> {
         let landed: RespondedBody = serde_json::from_value(body.clone()).map_err(|e| format!("an inference.responded body: {e}"))?;
         match (landed.terminal, landed.response) {
@@ -355,6 +359,7 @@ pub fn silent() -> impl FnMut(&str) {
 /// session without a settled turn — the platform's halt, the provider's
 /// second terminal, a quiet tail, the door's refusal — is the [`Halt`].
 #[implements(spec::ATurnSettlesOnAResponseWithoutToolUses, spec::APairedForwardRunsThroughTheExecutorTheTurnWasHanded)]
+#[lid(untyped_error)]
 pub fn drive(
     project: &Project,
     session: &mut Session,
@@ -382,6 +387,7 @@ pub fn user_message(text: &str) -> Offered {
 /// ([`Session::bearer`]); the door's refusal ends the session with its
 /// sentence.
 #[implements(spec::ADoorRefusalStopsTheRunWithItsSentence)]
+#[lid(untyped_error)]
 pub fn land_message(session: &mut Session, text: &str) -> Result<u64, Halt> {
     let offered = user_message(text);
     let credential = session.bearer()?.clone();
@@ -400,6 +406,7 @@ pub fn now() -> u64 {
 /// and holds what it answers, so that every request the session makes takes
 /// its credential from one place.
 #[implements(spec::TheCredentialIsRefreshedBeforeItExpires)]
+#[lid(untyped_error)]
 pub fn usable(door: &Door, credential: &Started, now: u64) -> Result<Started, Halt> {
     if credential.expires.saturating_sub(now) > REFRESH_MARGIN {
         Ok(credential.clone())
@@ -426,6 +433,7 @@ pub fn delivery(previous: Instant, records: &[Record]) -> Instant {
 /// The page's records to act on; an empty page fifteen minutes after the
 /// tail last delivered ends the session as quiet.
 #[implements(spec::AQuietTailForFifteenMinutesStopsTheRun)]
+#[lid(untyped_error)]
 pub fn quiet_checked(delivered: Instant, records: Vec<Record>) -> Result<Vec<Record>, Halt> {
     if records.is_empty() && delivered.elapsed() >= QUIET_TAIL { Err(Halt::Quiet) } else { Ok(records) }
 }
@@ -436,6 +444,7 @@ pub fn quiet_checked(delivered: Instant, records: Vec<Record>) -> Result<Vec<Rec
 /// quiet clock restarted by any delivery, and the records — or the halt:
 /// fifteen quiet minutes, or the door's refusal of the read or the refresh.
 #[implements(spec::TheTailIsFollowedByParkedReadsWithinTheCredentialsLife, spec::ADoorRefusalStopsTheRunWithItsSentence)]
+#[lid(untyped_error)]
 fn next_page(session: &mut Session, turn: &mut Turn) -> Result<Vec<Record>, Halt> {
     let credential = session.bearer()?.clone();
     let page = session.door.tail(&credential, session.cursor, wait_for(&credential, now())).map_err(Halt::Refused)?;
@@ -454,6 +463,7 @@ fn next_page(session: &mut Session, turn: &mut Turn) -> Result<Vec<Record>, Halt
     spec::ATurnSettlesOnAResponseWithoutToolUses,
     spec::AHaltEndsTheRunWithItsReason,
 )]
+#[lid(untyped_error)]
 fn acted(
     project: &Project,
     session: &mut Session,
@@ -487,6 +497,7 @@ pub fn undecodable(record: &Record, what: &str) -> Halt {
 /// An `app.invoke.payload` held — its cursor, its producer, its body — until
 /// its forward arrives.
 #[implements(spec::AForwardIsPairedWithTheHeldPayloadOfItsDigest)]
+#[lid(untyped_error)]
 fn held(session: &mut Session, record: &Record) -> Result<Progress, Halt> {
     let payload: Payload = body_of(record)?;
     session.held.push(Held { cursor: record.cursor, producer: record.producer.clone(), payload });
@@ -497,6 +508,7 @@ fn held(session: &mut Session, record: &Record) -> Result<Progress, Halt> {
 /// answered; one this program is not the addressee of, or whose payload it
 /// does not hold, is read past unanswered.
 #[implements(spec::AForwardIsPairedWithTheHeldPayloadOfItsDigest, spec::AForwardToAnotherPrincipalIsNotAnswered)]
+#[lid(untyped_error)]
 fn answered(
     project: &Project,
     session: &mut Session,
@@ -516,6 +528,7 @@ fn answered(
 /// and under the forward's idempotency key — the door's refusal ends the
 /// session with its sentence — and the payload released.
 #[implements(spec::ADoorRefusalStopsTheRunWithItsSentence, spec::APairedForwardRunsThroughTheExecutorTheTurnWasHanded)]
+#[lid(untyped_error)]
 fn completed(
     project: &Project,
     session: &mut Session,
@@ -537,6 +550,7 @@ fn completed(
 /// phase counts it as a policy refusal ([`counted`]); a session carrying
 /// none has no phase for a tally to belong to, so nothing is written.
 #[implements(spec::ADenialIsCountedAsARefusal, spec::ASessionWithoutAPhaseKeepsNoTally)]
+#[lid(untyped_error)]
 fn denied(project: &Project, session: &Session) -> Result<Progress, Halt> {
     match session.phase {
         Some(_) => counted(project, session),
@@ -547,6 +561,7 @@ fn denied(project: &Project, session: &Session) -> Result<Progress, Halt> {
 /// A denial counted as a policy refusal in the session's tally
 /// ([`crate::phase::tally::record`]), under `canopy:<session>`.
 #[implements(spec::ADenialIsCountedAsARefusal)]
+#[lid(untyped_error)]
 fn counted(project: &Project, session: &Session) -> Result<Progress, Halt> {
     tally::record(project, &session.agent_id(), Event::PolicyRefusal).map_err(Halt::Refused)?;
     Ok(Progress::Continue)
@@ -564,6 +579,7 @@ fn counted(project: &Project, session: &Session) -> Result<Progress, Halt> {
     spec::AProviderTerminalIsRetriedOnceThenStopsTheRun,
     spec::ASettlingResponsesTextIsNotNarrated,
 )]
+#[lid(untyped_error)]
 fn responded(session: &mut Session, narrator: &mut dyn FnMut(&str), turn: &mut Turn, record: &Record) -> Result<Progress, Halt> {
     let body = Responded::of(&record.body).map_err(|why| undecodable(record, &why))?;
     match (body.terminal, body.tool_uses.is_empty(), turn.retry) {
@@ -578,6 +594,7 @@ fn responded(session: &mut Session, narrator: &mut dyn FnMut(&str), turn: &mut T
 /// narrator when there is anything to say ([`narratable`]), and the tail is
 /// followed on to the forwards.
 #[implements(spec::ThePreCallTextOfAToolAskingResponseGoesToTheNarrator)]
+#[lid(untyped_error)]
 fn asked_for_tools(narrator: &mut dyn FnMut(&str), text: Option<&str>) -> Result<Progress, Halt> {
     narratable(text).into_iter().for_each(narrator);
     Ok(Progress::Continue)
@@ -594,6 +611,7 @@ pub fn narratable(text: Option<&str>) -> Option<&str> {
 /// The turn's one retry of a provider terminal: spent, and the message
 /// landed once more.
 #[implements(spec::AProviderTerminalIsRetriedOnceThenStopsTheRun)]
+#[lid(untyped_error)]
 fn retried(session: &mut Session, turn: &mut Turn) -> Result<Progress, Halt> {
     turn.retry = Retry::Retried;
     land_message(session, turn.message)?;
@@ -602,6 +620,7 @@ fn retried(session: &mut Session, turn: &mut Turn) -> Result<Progress, Halt> {
 
 /// An `app.session.halted`: the session is over, with the halt's reason.
 #[implements(spec::AHaltEndsTheRunWithItsReason)]
+#[lid(untyped_error)]
 fn halted(record: &Record) -> Result<Progress, Halt> {
     let body: Halted = body_of(record)?;
     Err(Halt::Halted(body.reason))

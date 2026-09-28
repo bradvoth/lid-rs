@@ -36,6 +36,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
 /// Parses `--check`; anything else is rejected by name.
 #[implements(spec::SyncCheckFailsOnAnyDifferenceAndWritesNothing)]
+#[lid(untyped_error)]
 fn mode_of(args: &[String]) -> Result<Mode, String> {
     match args {
         [] => Ok(Mode::Write),
@@ -47,6 +48,7 @@ fn mode_of(args: &[String]) -> Result<Mode, String> {
 /// Writes every file of every artifact the dependency ships to its place in
 /// the project, then registers the hooks; a second run changes nothing.
 #[implements(spec::TheSkillCopyLivesAtTheWorkspaceRoot, crate::phase::spec::SyncMirrorsEveryArtifactTheDependencyShips)]
+#[lid(untyped_error)]
 pub fn write(project: &Project) -> Result<(), String> {
     artifacts().iter().try_for_each(|artifact| write_artifact(project, artifact))
 }
@@ -59,6 +61,7 @@ fn write_artifact(project: &Project, artifact: &Artifact) -> Result<(), String> 
 /// Fails naming every file the project's copies are missing, have extra, or
 /// differ in, against what the dependency ships; writes nothing.
 #[implements(spec::SyncCheckFailsOnAnyDifferenceAndWritesNothing, crate::phase::spec::SyncMirrorsEveryArtifactTheDependencyShips)]
+#[lid(untyped_error)]
 pub fn check(project: &Project) -> Result<(), String> {
     let differences: Vec<String> = artifacts()
         .iter()
@@ -187,6 +190,7 @@ pub fn artifacts() -> [Artifact; 3] {
     spec::AMissingSkillSourceFailsByName,
     crate::phase::spec::SyncMirrorsEveryArtifactTheDependencyShips,
 )]
+#[lid(untyped_error)]
 fn artifact_files(project: &Project, artifact: &Artifact) -> Result<BTreeMap<PathBuf, String>, String> {
     let dir = project
         .lid_rs_package_dir()
@@ -205,6 +209,7 @@ fn artifact_files(project: &Project, artifact: &Artifact) -> Result<BTreeMap<Pat
 
 /// The project-side root of one artifact.
 #[implements(crate::phase::spec::SyncMirrorsEveryArtifactTheDependencyShips)]
+#[lid(untyped_error)]
 fn artifact_root(project: &Project, artifact: &Artifact) -> Result<PathBuf, String> {
     Ok(project.root()?.join(artifact.in_project))
 }

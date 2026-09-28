@@ -240,6 +240,7 @@ pub struct Report {
     spec::ABranchWithNoPhaseCommitOfItsOwnIsAnsweredWithItsBranchPoint,
     spec::TheReportCarriesTheStateAndTheFindingsTheReadingRaised,
 )]
+#[lid(untyped_error)]
 pub fn status(project: &Project, branch: &str, slice: Option<&str>) -> Result<Report, String> {
     let slice = slice_named(branch, slice)?;
     let branch_point = fork_point(project)?;
@@ -281,6 +282,7 @@ pub fn status(project: &Project, branch: &str, slice: Option<&str>) -> Result<Re
 /// second wording of it: one convention, stated in one place. What differs is
 /// its shape — a `Stop` is the canopy run's ending, and a reading has none.
 #[implements(spec::ABranchThatNamesNoSliceIsRefusedNamingTheConvention)]
+#[lid(untyped_error)]
 fn slice_named(branch: &str, slice: Option<&str>) -> Result<String, String> {
     match slice {
         Some(given) => Ok(given.to_string()),
@@ -302,6 +304,7 @@ fn slice_named(branch: &str, slice: Option<&str>) -> Result<String, String> {
     spec::ABranchWithNoPhaseCommitOfItsOwnIsAnsweredWithItsBranchPoint,
     spec::EveryPhaseCommitOnTheBranchIsReportedWithItsTrailers,
 )]
+#[lid(untyped_error)]
 fn branch_log(project: &Project, range: &str) -> Result<String, String> {
     let logged = project.git()?.args(["log", LOG_FORMAT, range]).output().map_err(|why| format!("running git log: {why}"))?;
     logged
@@ -399,6 +402,7 @@ fn next_phase(commits: &[PhaseCommit]) -> Option<Phase> {
 /// reading is private to it and answers the opposite question — it refuses a
 /// dirty tree, and this one reports it.
 #[implements(spec::ADirtyWorkingTreeIsReportedAndNotRefused)]
+#[lid(untyped_error)]
 fn uncommitted(project: &Project) -> Result<Vec<String>, String> {
     let shown = project.git()?.args(["status", "--porcelain"]).output().map_err(|why| format!("running git status: {why}"))?;
     shown
@@ -425,6 +429,7 @@ fn since_newest_phase(commits: &[PhaseCommit], branch_point: &str) -> String {
 /// holds a document for leaves it unanswered rather than answered "resume" —
 /// which would tell a run to carry on from a check nothing made.
 #[implements(spec::AnUnresolvableSliceLeavesTheRestartVerdictUnanswered)]
+#[lid(untyped_error)]
 fn restart_verdict(project: &Project, slice: &str, range: &str, unresolvable: Option<&str>) -> Result<Option<Restart>, String> {
     match unresolvable {
         Some(_) => Ok(None),
@@ -436,6 +441,7 @@ fn restart_verdict(project: &Project, slice: &str, range: &str, unresolvable: Op
 /// changed one of the documents the committed phases were derived from
 /// ([`watched_documents`], [`document_changed`]), as a [`Restart`].
 #[implements(spec::ADocumentChangedAfterTheNewestPhaseCommitRestartsAtPhaseTwo)]
+#[lid(untyped_error)]
 fn reached_verdict(project: &Project, slice: &str, range: &str) -> Result<Restart, String> {
     let documents = watched_documents(project, slice)?;
     Ok(restart_of(document_changed(project, range, &documents)?))
@@ -451,6 +457,7 @@ fn reached_verdict(project: &Project, slice: &str, range: &str) -> Result<Restar
 /// here, so that this crate holds no second account of where a document
 /// lives.
 #[implements(spec::ADocumentChangedAfterTheNewestPhaseCommitRestartsAtPhaseTwo)]
+#[lid(untyped_error)]
 fn watched_documents(project: &Project, slice: &str) -> Result<Vec<PathBuf>, String> {
     let index = coach::intent_paths(project);
     let hlds = coach::hlds(&index).into_iter().map(Path::to_path_buf);
@@ -460,6 +467,7 @@ fn watched_documents(project: &Project, slice: &str) -> Result<Vec<PathBuf>, Str
 /// Which of `documents` a commit in `range` changed, and none where no commit
 /// in it changed any of them.
 #[implements(spec::ADocumentChangedAfterTheNewestPhaseCommitRestartsAtPhaseTwo)]
+#[lid(untyped_error)]
 fn document_changed(project: &Project, range: &str, documents: &[PathBuf]) -> Result<Option<PathBuf>, String> {
     let root = project.root()?;
     let touched = project.git()?.args(["log", "--name-only", "--format=", range]).output().map_err(|why| format!("running git log: {why}"))?;
@@ -563,6 +571,7 @@ fn unresolvable_findings(slice: &str, unresolvable: Option<&str>) -> Vec<Finding
 /// reading, and widening the catalog's writer is a change on a slice already
 /// gated (`lld.md`, Decisions).
 #[implements(spec::TheReportIsWrittenToStatusJsonWhateverItFound)]
+#[lid(untyped_error)]
 pub fn write_report(root: &Path, report: &Report) -> Result<PathBuf, String> {
     let directory = root.join("target").join("lid");
     std::fs::create_dir_all(&directory).map_err(|why| format!("creating {}: {why}", directory.display()))?;

@@ -45,6 +45,7 @@ enum Round {
 /// root — with its frontmatter removed ([`without_frontmatter`]); a missing
 /// file is an error naming its path.
 #[implements(spec::TheSystemPromptIsTheSyncedAgentBodyWithoutItsFrontmatter)]
+#[lid(untyped_error)]
 pub fn agent_body(project: &Project, name: &str) -> Result<String, String> {
     let path = project.root()?.join(".claude/agents").join(format!("{name}.md"));
     let text = std::fs::read_to_string(&path).map_err(|e| format!("reading the synced agent {}: {e}", path.display()))?;
@@ -128,6 +129,7 @@ pub fn findings_section(findings: Option<&[String]>) -> String {
 /// declarations of the five tools, empty `params`, `max_cost`; and the user
 /// message ([`prompt_text`]).
 #[implements(spec::TheSystemPromptIsTheSyncedAgentBodyWithoutItsFrontmatter, spec::TheWorkerPolicyAdmitsExactlyTheFiveTools)]
+#[lid(untyped_error)]
 pub fn worker_session(project: &Project, phase: Phase, state: &Precondition, findings: Option<&[String]>, max_cost: f64) -> Result<(Settings, String), String> {
     let system = agent_body(project, &format!("lid-rs-phase-{}", number(phase)))?;
     let settings = Settings { system, policy: policy_for(&declarations(&WORKER_TOOLS)), params: json!({}), max_cost };
@@ -141,6 +143,7 @@ pub fn worker_session(project: &Project, phase: Phase, state: &Precondition, fin
 /// commit. `Err` is a reason outside the model's doing — a halt, a quiet
 /// tail, the provider's sentence, the door's — that stops the run.
 #[implements(spec::EverySessionIsStoppedWhenItsPhaseEnds, spec::TheWorkerPolicyAdmitsExactlyTheFiveTools)]
+#[lid(untyped_error)]
 pub fn worker(project: &Project, door: &Door, phase: Phase, state: &Precondition, findings: Option<&[String]>, max_cost: f64) -> Result<WorkerEnd, String> {
     let (settings, prompt) = worker_session(project, phase, state, findings, max_cost)?;
     let mut session = Session::open(door, &settings, Some(phase), declarations(&WORKER_TOOLS))?;
@@ -156,6 +159,7 @@ pub fn worker(project: &Project, door: &Door, phase: Phase, state: &Precondition
 /// down to its verdict rather than read back off the session, which holds it
 /// only for the hosts that run one.
 #[implements(spec::ARefusedStopIsLandedAsTheNextUserMessage, spec::TheNinthConsecutiveRefusalEndsTheRun)]
+#[lid(untyped_error)]
 fn rounds(project: &Project, session: &mut Session, phase: Phase, prompt: String) -> Result<WorkerEnd, String> {
     let mut message = prompt;
     for _ in 0..STOP_ROUNDS {
@@ -171,6 +175,7 @@ fn rounds(project: &Project, session: &mut Session, phase: Phase, prompt: String
 /// stop verdict for `phase` under `canopy:<session>` ([`stop_input`]) —
 /// allowed, the ending it carried ([`ended`]); refused, the reason.
 #[implements(spec::TheSettledTextGoesToTheStopVerdictAsTheSession)]
+#[lid(untyped_error)]
 fn round(project: &Project, session: &mut Session, phase: Phase, message: &str) -> Result<Round, String> {
     let settled = turn(project, session, message)?;
     match hook_stop(project, phase, &stop_input(session, &settled))? {
@@ -184,6 +189,7 @@ fn round(project: &Project, session: &mut Session, phase: Phase, message: &str) 
 /// being this host's; a halt is the reason that stops the run
 /// ([`halt_reason`]).
 #[implements(spec::APairedForwardRunsThroughTheExecutorTheTurnWasHanded)]
+#[lid(untyped_error)]
 pub(super) fn turn(project: &Project, session: &mut Session, message: &str) -> Result<String, String> {
     drive(project, session, &mut execute, &mut silent(), message).map(|settled| settled.text).map_err(halt_reason)
 }
@@ -216,6 +222,7 @@ pub fn stop_input(session: &Session, text: &str) -> HookInput {
 /// has committed — the new `HEAD` and the decisions the commit's body
 /// numbered; a stop block — its numbered decisions, nothing committed.
 #[implements(spec::AWorkersStopBlockEndsTheRunWithItsDecisions)]
+#[lid(untyped_error)]
 fn ended(project: &Project, text: &str) -> Result<WorkerEnd, String> {
     match ending_of(text)? {
         Ending::Commit(message) => Ok(WorkerEnd::Committed(head(project)?, numbered(&message))),

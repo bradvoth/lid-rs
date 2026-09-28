@@ -116,6 +116,7 @@ pub struct Counts {
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
+#[lid(untyped_error)]
 pub fn config_of(project: &Project) -> Result<Config, String> {
     let table = table_of(project.setting_node("shape"))?;
     Ok(Config {
@@ -142,6 +143,7 @@ pub fn config_of(project: &Project) -> Result<Config, String> {
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
+#[lid(untyped_error)]
 fn slice_levels_of(project: &Project, #[lid(untraced)] node: Option<&Value>) -> Result<BTreeMap<String, Level>, String> {
     match node {
         None => Ok(BTreeMap::new()),
@@ -159,6 +161,7 @@ fn slice_levels_of(project: &Project, #[lid(untraced)] node: Option<&Value>) -> 
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
+#[lid(untyped_error)]
 fn levels_in(names: &BTreeSet<String>, #[lid(untraced)] table: &Map<String, Value>) -> Result<BTreeMap<String, Level>, String> {
     table.iter().map(|(slice, value)| slice_level_of(names, slice, value)).collect()
 }
@@ -171,6 +174,7 @@ fn levels_in(names: &BTreeSet<String>, #[lid(untraced)] table: &Map<String, Valu
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
+#[lid(untyped_error)]
 fn slice_level_of(names: &BTreeSet<String>, slice: &str, #[lid(untraced)] value: &Value) -> Result<(String, Level), String> {
     names
         .get(slice)
@@ -184,6 +188,7 @@ fn slice_level_of(names: &BTreeSet<String>, slice: &str, #[lid(untraced)] value:
     spec::ASlicesEntryIsReadAsTheLevelItSpells,
     spec::AMalformedSliceLevelIsRefusedNamingTheSliceAndItsValue
 )]
+#[lid(untyped_error)]
 fn level_spelled(slice: &str, #[lid(untraced)] value: &Value) -> Result<Level, String> {
     match value.as_str() {
         Some("warn") => Ok(Level::Warn),
@@ -204,6 +209,7 @@ const DEFAULT_WRAPPERS: [&str; 7] = ["&", "&mut", "Option", "Result", "Vec", "Bo
 /// The `shape` node as a table: an absent node is the empty table, and any
 /// node that is not a table is refused naming `shape`.
 #[implements(spec::AShapeNodeThatIsNotATableIsRefused, spec::AnAbsentLevelIsWarn)]
+#[lid(untyped_error)]
 fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, String> {
     match node {
         None => Ok(Map::new()),
@@ -220,6 +226,7 @@ fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, 
     spec::AnAbsentLevelIsWarn,
     spec::AMalformedLevelIsRefusedNamingItsValue
 )]
+#[lid(untyped_error)]
 fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, String> {
     match (value, value.and_then(Value::as_str)) {
         (None, _) | (_, Some("warn")) => Ok(Level::Warn),
@@ -235,6 +242,7 @@ fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, String> {
     spec::APresentWellFormedSettingIsCarriedAsWritten,
     spec::AMalformedDispatchArmsIsRefusedNamingItsValue
 )]
+#[lid(untyped_error)]
 fn arms_of(#[lid(untraced)] value: Option<&Value>) -> Result<usize, String> {
     match value {
         None => Ok(DEFAULT_DISPATCH_ARMS),
@@ -254,6 +262,7 @@ fn arms_of(#[lid(untraced)] value: Option<&Value>) -> Result<usize, String> {
     spec::APresentWellFormedSettingIsCarriedAsWritten,
     spec::AListSettingThatIsNotAnArrayOfStringsIsRefusedNamingItsValue
 )]
+#[lid(untyped_error)]
 fn names_of(key: &str, #[lid(untraced)] value: Option<&Value>, default: &[&str]) -> Result<Vec<String>, String> {
     match value {
         None => Ok(default.iter().map(|name| (*name).to_string()).collect()),
@@ -497,6 +506,7 @@ fn findings_section(lines: String) -> String {
 /// Writes a crate's document text at its path, creating `docs/intent` on
 /// demand; a failure is a refusal naming the path.
 #[implements(spec::WritingTheDocumentCreatesItsDirectoryOnDemand, spec::AFailedWriteIsRefusedNamingThePath)]
+#[lid(untyped_error)]
 pub fn write_document(crate_root: &Path, text: &str) -> Result<(), String> {
     let path = document_path(crate_root);
     // `document_path` joins onto `crate_root`, so the parent always exists as a
@@ -684,6 +694,7 @@ pub fn document_text(
     spec::ADenyRefusalNamesTheTotalOfDenyingFindings,
     spec::ADenyRefusalNamesEachDenyingSliceOnceInSortedOrder
 )]
+#[lid(untyped_error)]
 pub fn shape_status(workspace_level: Level, rows: &[SliceRow], unattributed_total: usize) -> Result<(), String> {
     status_of(&denying_of(workspace_level, rows, unattributed_total))
 }
@@ -720,6 +731,7 @@ fn denying_of(workspace_level: Level, rows: &[SliceRow], unattributed_total: usi
     spec::ADenyRefusalNamesTheTotalOfDenyingFindings,
     spec::ADenyRefusalNamesEachDenyingSliceOnceInSortedOrder
 )]
+#[lid(untyped_error)]
 fn status_of(denying: &BTreeMap<String, usize>) -> Result<(), String> {
     match denying.values().sum::<usize>() {
         0 => Ok(()),
@@ -742,6 +754,7 @@ fn status_of(denying: &BTreeMap<String, usize>) -> Result<(), String> {
     spec::TheRunAnswersTheShapeStatusOfEveryCratesSliceRows,
     spec::AMarkedLeafInASliceModMakesThatSlicesPinnedRowOne
 )]
+#[lid(untyped_error)]
 pub fn report(project: &Project) -> Result<(), String> {
     let root = project.root()?;
     let config = config_of(project)?;
@@ -767,6 +780,7 @@ pub fn report(project: &Project) -> Result<(), String> {
     spec::EachCratesDocumentIsItsDocumentText,
     spec::TheRunAnswersTheShapeStatusOfEveryCratesSliceRows
 )]
+#[lid(untyped_error)]
 fn document_written(
     project: &Project,
     config: &Config,
@@ -783,6 +797,7 @@ fn document_written(
 /// Runs `shape` for the project the current directory belongs to; any argument
 /// is rejected by name.
 #[implements(spec::AnyArgumentIsRejectedByName)]
+#[lid(untyped_error)]
 pub fn run(args: &[String]) -> Result<(), String> {
     no_arguments(args)?;
     report(&Project::load()?)
@@ -791,6 +806,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 /// Accepts only the empty argument list, refusing any other by its first
 /// argument's name.
 #[implements(spec::AnyArgumentIsRejectedByName)]
+#[lid(untyped_error)]
 fn no_arguments(args: &[String]) -> Result<(), String> {
     match args {
         [] => Ok(()),

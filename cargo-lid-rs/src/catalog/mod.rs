@@ -377,6 +377,7 @@ pub fn run(command: &str) -> Result<Report, String> {
 /// [`unbuilt_sentence`] composes rather than a second one written here, which
 /// is the "six places state a gate" rule and not a claim about a run.
 #[implements(spec::TheSyncFindingsAreOneMessageWithDifferencesAndNoneWithout, spec::ANothingToDoInvocationAnswersAPassNotARefusal)]
+#[lid(untyped_error)]
 fn spawned(project: &Project, command: &str, invocation: &Invocation) -> Result<ToolOutput, String> {
     match invocation {
         Invocation::JsonDiagnostics { args } => cargo_output(project, args, &[]),
@@ -613,6 +614,7 @@ fn written(root: &Path, name: &'static str, report: Report) -> Report {
     spec::TheReportDirectoryIsCreatedOnDemand,
     spec::ADirectoryThatCannotBeCreatedIsNamedByAFinding,
 )]
+#[lid(untyped_error)]
 fn write_report(root: &Path, name: &'static str, report: &Report) -> Result<(), String> {
     let directory = root.join("target").join("lid");
     std::fs::create_dir_all(&directory).map_err(|why| format!("creating {}: {why}", directory.display()))?;

@@ -55,6 +55,7 @@ fn config_of(project: &Project) -> Result<Config, String> {
 /// `dispatch_arms` threshold — the same two-step shape
 /// `conformance::level_of`/`level_spelled` already use for their own setting.
 #[implements(spec::AnAbsentCaptureKeyDefaultsToTargetLidTraces)]
+#[lid(untyped_error)]
 fn capture_setting(#[lid(untraced)] value: Option<&Value>) -> Result<PathBuf, String> {
     match value {
         None => Ok(default_capture()),
@@ -65,6 +66,7 @@ fn capture_setting(#[lid(untraced)] value: Option<&Value>) -> Result<PathBuf, St
 /// A present `capture` value: a JSON string is read on by [`capture_path`],
 /// anything else refused by [`malformed_capture_value`].
 #[implements(spec::ACaptureValueThatIsNotAStringIsRefusedNamingIt)]
+#[lid(untyped_error)]
 fn capture_spelled(#[lid(untraced)] spelled: &Value) -> Result<PathBuf, String> {
     match spelled.as_str() {
         Some(written) => capture_path(PathBuf::from(written)),
@@ -77,6 +79,7 @@ fn capture_spelled(#[lid(untraced)] spelled: &Value) -> Result<PathBuf, String> 
 /// the directory `clear_capture_dir` will later clear strictly inside the
 /// workspace root, never at it.
 #[implements(spec::ASafeCapturePathIsCarriedAsWritten, spec::AnUnsafeCaptureValueIsRefusedNamingIt)]
+#[lid(untyped_error)]
 fn capture_path(path: PathBuf) -> Result<PathBuf, String> {
     match safe_capture_path(&path) {
         true => Ok(path),
@@ -103,6 +106,7 @@ fn default_capture() -> PathBuf {
 
 /// The refusal of a `capture` value that is not a string, naming it.
 #[implements(spec::ACaptureValueThatIsNotAStringIsRefusedNamingIt)]
+#[lid(untyped_error)]
 fn malformed_capture_value(#[lid(untraced)] other: &Value) -> Result<PathBuf, String> {
     Err(format!("`runtime.capture` must be a string, found {other}"))
 }
@@ -110,6 +114,7 @@ fn malformed_capture_value(#[lid(untraced)] other: &Value) -> Result<PathBuf, St
 /// The refusal of a `capture` path that is empty, absolute, or holds a
 /// component that is not a plain name, naming it as written.
 #[implements(spec::AnUnsafeCaptureValueIsRefusedNamingIt)]
+#[lid(untyped_error)]
 fn unsafe_capture_value(path: PathBuf) -> Result<PathBuf, String> {
     Err(format!(
         "`runtime.capture` must be a non-empty relative path with no `.` or `..` component, found {}",
@@ -119,6 +124,7 @@ fn unsafe_capture_value(path: PathBuf) -> Result<PathBuf, String> {
 
 /// The capture directory: `config.capture` joined onto the workspace root.
 #[implements(spec::TheCaptureDirectoryIsResolvedAgainstTheWorkspaceRoot)]
+#[lid(untyped_error)]
 fn capture_dir(project: &Project, config: &Config) -> Result<PathBuf, String> {
     Ok(project.root()?.join(&config.capture))
 }
@@ -261,6 +267,7 @@ struct Span {
 
 /// One trace file's own span: its `file` and `name` fields, both required.
 #[implements(spec::ATraceFilesSpansParseTheirFileAndName)]
+#[lid(untyped_error)]
 fn span_of(#[lid(untraced)] value: &Value) -> Result<Span, String> {
     let file = value.pointer("/file").and_then(Value::as_str).ok_or("span has no /file")?;
     let name = value.pointer("/name").and_then(Value::as_str).ok_or("span has no /name")?;
@@ -271,6 +278,7 @@ fn span_of(#[lid(untraced)] value: &Value) -> Result<Span, String> {
 /// one missing `/validator`, `/findings` or `/spans` is a hard `Err` naming
 /// `path`.
 #[implements(spec::ATraceFileParsesItsValidatorAndFindings, spec::AnUnreadableOrMalformedTraceFileIsRefusedNamingThePath)]
+#[lid(untyped_error)]
 fn trace_file_of(path: &Path) -> Result<TraceFile, String> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("reading {}: {error}", path.display()))?;
     let value: Value = serde_json::from_str(&text).map_err(|error| format!("parsing {}: {error}", path.display()))?;
@@ -353,6 +361,7 @@ fn missing_validators(known: &[TraceFile], registered: &BTreeSet<String>) -> BTr
 /// The run refused, naming every missing validator, where any is missing;
 /// `Ok(())` where none is.
 #[implements(spec::AMissingTraceFileForARegisteredValidatorRefusesTheRunNamingIt)]
+#[lid(untyped_error)]
 fn refuse_if_incomplete(missing: &BTreeSet<String>) -> Result<(), String> {
     if missing.is_empty() {
         Ok(())
@@ -617,6 +626,7 @@ pub fn document_path(crate_root: &Path) -> PathBuf {
 /// Writes a crate's runtime document text at [`document_path`], creating
 /// `docs/intent` on demand; a failure is a refusal naming the path.
 #[implements(spec::WritingTheRuntimeDocumentCreatesItsDirectoryOnDemand, spec::AFailedRuntimeWriteIsRefusedNamingThePath)]
+#[lid(untyped_error)]
 fn write_document(crate_root: &Path, text: &str) -> Result<(), String> {
     let path = document_path(crate_root);
     let parent = path.parent().unwrap_or(crate_root);
@@ -818,6 +828,7 @@ fn owning_crate_name(file: &str, root: &Path, members: &[shape_report::Crate]) -
 /// once the run is complete: no deny/level knob, no never-rise rule (`spec`'s
 /// module doc).
 #[implements(spec::AMembersDocumentReflectsItsRealCollectingRunsFindings)]
+#[lid(untyped_error)]
 pub(crate) fn report(project: &Project) -> Result<(), String> {
     let config = config_of(project)?;
     let dir = capture_dir(project, &config)?;
@@ -850,6 +861,7 @@ pub(crate) fn report(project: &Project) -> Result<(), String> {
 /// Accepts only the empty argument list, refusing any other by its first
 /// argument's name.
 #[implements(spec::AnyArgumentIsRejectedByName)]
+#[lid(untyped_error)]
 fn no_arguments(args: &[String]) -> Result<(), String> {
     match args {
         [] => Ok(()),
@@ -863,6 +875,7 @@ fn no_arguments(args: &[String]) -> Result<(), String> {
 /// invoked) is refused by construction rather than clearing and re-running
 /// the whole suite recursively.
 #[implements(spec::ProcessAlreadyCapturingIsRefusedNamingTheVariable)]
+#[lid(untyped_error)]
 fn refuse_if_capturing(already_set: Option<String>) -> Result<(), String> {
     match already_set {
         None => Ok(()),
