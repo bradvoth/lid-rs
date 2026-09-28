@@ -2055,8 +2055,9 @@ fail on a finding, only on the command's own refusals; the vocab LLD's recording
 `RECORDED`, and its standard-library, collection and `tracing` impls), the `#[trace(...)]` policies
 `derive(Traceable)` reads, and the parameter bound on `#[implements]` all exist: every covered parameter's
 `record` is called from its span (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
-bound)"); `#[implements]` consumes and registers both marks, stale-checks only `#[lid(untraced)]`; `MARKS`
-holds only its canary mark; `trace.md` counts each slice's marks, the canary excluded;
+bound)"); `#[implements]` consumes and registers both marks, stale-checks only `#[lid(untraced)]`;
+`MARKS` holds the canary mark and every mark the workspace writes; `trace.md` counts each slice's
+marks, the canary excluded;
 `lid.outcome` recording a real `Ok`/`Err` value through a three-tier autoref probe —
 `Ok`'s type name, reduced to its last segment when it is a path, its whole qualified
 text otherwise; `Err`'s variant once its type is known at the fn to implement

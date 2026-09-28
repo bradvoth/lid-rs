@@ -3748,6 +3748,13 @@ No existing `.stderr` anywhere in the tree pins text this change alters
    the never-rising ratchet, and for the same reason: a rule introduced after
    marks already exist could find one already stale with nothing to burn it
    down.
+   Reordered by PO ruling 2026-09-28 (the untyped-error seed), in the cascade
+   `cb17d10`. The 377 marks were generated before this rule, from the
+   compiler's E0277 under a resolved-type census of the bound. The marked set
+   equals the census's set, measured: every census site is marked, the 377
+   production marks sit on 377 distinct fns, and the two counts are equal. So
+   no mark is stale when the rule lands. The bound's change still owns the
+   rule and gates on it.
 4. Per-slice mark counts in `trace.md` (rendering only; a later change,
    reading `crate::MARKS`, deferred before this one — `lid-rs/src/registry/lld.md`,
    "Amendment 2026-09-26 (untraced marks)", Deferred item 3), and deleting a
