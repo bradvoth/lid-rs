@@ -1143,8 +1143,13 @@ trace of which requirements were satisfied, in what order, with what outcome.
 `#[implements]` wraps the body in a `tracing` span (`target = "lid"`, level
 configurable) named for the function — a claim's actor — carrying `lid.claims`, each
 parameter through its `Traceable` policy — a subject among them — and `lid.outcome`
-on exit through the return type's `Outcome` impl. On an `async fn` it instruments
-that fn's own future with `tracing::Instrument`, entering the span once per poll.
+on exit: for a `Result<T, E>` return, `Ok` names `T`'s last segment when `T`'s type
+name is a path, or `T`'s whole, qualified type name otherwise, and `Err` names the
+variant the value is once its type is known at the fn to implement `Outcome`;
+`Err(?)` for an error type not known at the fn to implement `Outcome`; `()` for
+every other return type, and for one whose written return type names `impl` or
+`!`. On an `async fn` it instruments that fn's own future with
+`tracing::Instrument`, entering the span once per poll.
 
 `#[validates]` installs a capturing subscriber for the test's duration,
 captures the span tree, and prints it on failure — the test's output *is* the
@@ -1971,10 +1976,15 @@ having independently of this system.
   instruments its own future directly; `lid_rs::spawn` and the root-keyed
   global capturing layer are not built, and `#[validates]` still refuses an
   `async fn`.
-- **A future dropped while suspended still records `lid.outcome` as
-  present.** `Returned::drop` reads only `std::thread::panicking()`, so
-  cancellation without a panic is indistinguishable from a normal return
-  (`lid-rs-macros/src/lld.md`, 'Amendment 2026-09-25 (async)').
+- **A future dropped while suspended records `lid.outcome` absent, or `()`
+  if its written return type names `impl` or `!`.** The recorded mechanism
+  writes `lid.outcome` only after the future completes, so a cancelled one
+  records nothing, which `no_panics` reads as an unwind. The unrecorded
+  mechanism's `Returned::drop` reads only `std::thread::panicking()`, so
+  there cancellation without a panic is indistinguishable from a normal
+  return (`lid-rs-macros/src/lld.md`, 'Amendment 2026-09-25 (async)';
+  `lid-rs/src/validate/lld.md`, 'Amendment 2026-09-27 (the outcome
+  value)').
 - **A coerced return inside a return type that merely names `impl` or
   contains `!` loses its coercion.** The fake return edge is omitted
   whenever the written type names `impl` or contains `!` anywhere, not only
@@ -2046,7 +2056,12 @@ fail on a finding, only on the command's own refusals; the vocab LLD's recording
 `derive(Traceable)` reads, and the parameter bound on `#[implements]` all exist: every covered parameter's
 `record` is called from its span (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
 bound)"); `#[implements]` consumes and registers both marks, stale-checks only `#[lid(untraced)]`; `MARKS`
-holds only its canary mark; `trace.md` counts each slice's marks, the canary excluded. Not built: `fail`
+holds only its canary mark; `trace.md` counts each slice's marks, the canary excluded;
+`lid.outcome` recording a real `Ok`/`Err` value through a three-tier autoref probe —
+`Ok`'s type name, reduced to its last segment when it is a path, its whole qualified
+text otherwise; `Err`'s variant once its type is known at the fn to implement
+`Outcome`, the sentinel `?` otherwise; `()` unchanged for every other return type
+(`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome value)"). Not built: `fail`
 and `refuse` as failure verbs (79 claims wait on them), `conformance.aliases` and `runtime.level` in
 [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline beyond
 `status`.

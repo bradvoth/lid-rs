@@ -3440,6 +3440,18 @@ type not known at the fn to implement `Outcome` records the sentinel `?` in
 - `cargo run -q -p cargo-lid-rs -- mutants --diff-base main`, the final
   run over the whole diff: 37 mutants across five groups, 29 caught, 8
   unviable, 0 survived (Check 12, below).
+- A cited `async fn` whose future is dropped while suspended (polled to
+  `Pending`, never resumed) records no `lid.outcome` under the recorded
+  mechanism, which writes the field only after its `.await` completes, and
+  `()` under the unrecorded one, whose `Returned` guard records on any drop
+  that is not a panic. Measured on main `ef12775` with a throwaway fixture
+  that polls each fn once over a future returning `Pending` on its first
+  poll, then drops it, and runs a fresh one to completion:
+  `-> Result<u32, Typed>` recorded nothing when cancelled and `Ok(u32)`
+  when completed; `-> impl core::fmt::Display` recorded `()` both times.
+  `no_panics` reads the absent field as an unwind. This is the direction
+  `lid-rs-macros/src/lld.md`'s Deferred item 3 asks for, reached for the
+  recorded mechanism only, and no claim states it (Deferred, below).
 
 ### Design
 
@@ -3886,8 +3898,8 @@ capture condition itself, and claim 5's exclusion.
     definition module carries an interior `_` (`Ok(VecDeque)`), and a
     type whose name is not ASCII (`Ok(Größe)`);
   - a sync `&mut self` fn returning an elided-lifetime path that
-    borrows (`Result<Guard, Refused>`, asserting `Ok(Guard)`), and a
-    sync `&mut self` fn returning `Result<&mut u8, Refused>` (asserting
+    borrows (`Result<Guard<'_>, Typed>`, asserting `Ok(Guard)`), and a
+    sync `&mut self` fn returning `Result<&mut u8, Typed>` (asserting
     `Ok(&mut u8)`, measured, not assumed) — the shapes `call_once`
     exists for (Facts, above);
   - `unascribable_return`, a fn returning `impl core::fmt::Display`,
@@ -4090,6 +4102,12 @@ agent is spawned, not merely before its commit.
    lands with the bound's cascade, not this change.
 3. **The per-slice error enums** the bound will eventually cover are the
    owner's later design, reserved for that later batch.
+4. **Cancellation, claimed.** A recorded-mechanism future dropped while
+   suspended records `lid.outcome` absent (Facts, above), but no claim
+   states it and no validator drops a future mid-`Pending`. The unrecorded
+   mechanism still records `()` on cancellation. One later change owns both:
+   a claim with a cancelling fixture, and the unrecorded mechanism brought
+   in line.
 
 ### Per-phase sequence
 

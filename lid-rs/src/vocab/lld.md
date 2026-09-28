@@ -1191,7 +1191,9 @@ either.
 - **`#[trace(redact)]`, `#[trace(skip)]`, field selection.** `noun_assertion`'s
   derive, not this slice's.
 - **The counted `#[lid(untraced)]` mark and its ratchet.** R3/R4.
-- **`lid.outcome`'s value, and the typed-error bound.** R5.
+- **The typed-error bound.** R5. (`lid.outcome`'s value has landed:
+  `lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
+  value)".)
 - **Check 25 and trace persistence.** K1/K2, unrelated to recording; they
   need span presence and a file, not a value.
 - **The `wrappers` list in `Cargo.toml`'s `[workspace.metadata.lid_rs.shape]`**

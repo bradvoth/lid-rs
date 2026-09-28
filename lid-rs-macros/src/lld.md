@@ -1949,6 +1949,12 @@ per-edit clippy would already refuse an undocumented leaf before its stop.
    scheme by "Amendment 2026-09-25 (async)" above; no validator in that
    amendment depends on the distinction, since every fixture there drives
    its futures to completion (return or panic) through `block_on`.
+   Narrowed by `lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the
+   outcome value)": an `async fn` whose written return type names neither
+   `impl` nor `!` takes a recorded mechanism with no `Returned` guard, and a
+   future of it dropped while suspended records `lid.outcome` absent,
+   measured. The limit remains for an `async fn` whose written return type
+   names `impl` or `!`.
 4. Coercion in a return type that names `impl` or contains `!` anywhere but
    is not itself a bare `impl Trait` or the never type (e.g.
    `-> Result<impl Display, Box<dyn Error>>` with a coerced `Err`). Cause:

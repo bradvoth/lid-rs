@@ -125,12 +125,12 @@ pub struct Span {
     /// The claims the `lid.claims` field named, split at the unit separator
     /// `'\x1f'` — each one a cited claim's `Spec::NAME`.
     pub claims: Vec<String>,
-    /// What the `lid.outcome` field recorded before the guard dropped.
+    /// What the `lid.outcome` field recorded once the body finished.
     ///
-    /// `None` means the body unwound: the emission records the outcome after
-    /// the body, so a panic skips the record while the span still closes, and a
-    /// unit return records `()` rather than nothing. That is the one inference
-    /// in the wire contract, and what [`no_panics`] reads.
+    /// `None` means the body never finished: it unwound, since a panic skips
+    /// the record while the span still closes, or, for an `async fn` whose
+    /// value is recorded, its future was dropped while suspended. A unit return
+    /// records `()`, never nothing: the one inference [`no_panics`] reads.
     pub outcome: Option<String>,
     /// Every other field the span carried — `lid.param.<name>`, `lid.feature`,
     /// `lid.state` — as name and value, in the order they were recorded.
