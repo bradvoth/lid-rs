@@ -25,6 +25,9 @@ pub trait Outcome {
     /// implementation — so they cannot disagree about naming however a path is
     /// spelled or re-exported.
     const NAME: &'static str;
+
+    /// The identifier of the variant `self` is, as the enum declares it.
+    fn variant(&self) -> &'static str;
 }
 
 /// One registered variant of an enum implementing [`Outcome`].
@@ -433,13 +436,20 @@ mod tests {
     /// The site is asserted by suffix and by `line > 0`: trybuild compiles a
     /// copy of the fixture from a package it generates, so the `file!()` in the
     /// expansion reports that copy's path.
+    ///
+    /// The fixture's enum carries one variant of each field shape a Rust enum
+    /// has — a unit, a tuple and named fields — and its `main` asserts that
+    /// `variant()` names each value's own variant. So the same run also
+    /// exercises the emitted method's arm for every shape the derive branches
+    /// on, not only the unit case a smaller fixture would have settled for.
     #[test]
     #[validates(
         spec::TheOutcomeNameIsTheEnumsDefinitionSitePath,
         spec::EachVariantOfAnOutcomeEnumRegistersIntoOutcomes,
         spec::AnOutcomeRegistrationIsKeyedByTheEnumsOutcomeName,
         spec::AnOutcomeRegistrationNamesTheVariantItStandsFor,
-        spec::AnOutcomeRegistrationCarriesTheSiteItStandsAt
+        spec::AnOutcomeRegistrationCarriesTheSiteItStandsAt,
+        spec::TheVariantMethodNamesTheIdentifierOfTheVariantSelfIs
     )]
     fn each_variant_of_an_outcome_enum_registers_into_outcomes() {
         let t = trybuild::TestCases::new();

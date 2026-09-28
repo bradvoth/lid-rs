@@ -140,12 +140,10 @@ pub fn derive_outcome(input: TokenStream) -> syn::Result<TokenStream> {
     let item: DeriveInput = syn::parse2(input)?;
     let data = plain_enum(&item)?;
     let ident = &item.ident;
+    let trait_impl = outcome_trait_impl(ident, data);
     let registrations = data.variants.iter().map(|v| outcome_registration(ident, &v.ident));
     Ok(quote! {
-        #[automatically_derived]
-        impl ::lid_rs::outcome::Outcome for #ident {
-            const NAME: &'static str = concat!(module_path!(), "::", stringify!(#ident));
-        }
+        #trait_impl
         #(#registrations)*
     })
 }
@@ -163,6 +161,53 @@ fn plain_enum(item: &DeriveInput) -> syn::Result<&DataEnum> {
             "lid-rs: derive(Outcome) applies to non-generic enums only — an outcome is a fixed set of variants",
         )),
     }
+}
+
+/// The whole `impl Outcome for #ident` block: the `NAME` const, and the
+/// `variant` method with one match arm per declared variant.
+///
+/// Matches on `*self`, not `self`: `derive(Outcome)` accepts an enum with no
+/// variants, and `match *self {}` compiles where `match self {}` on a
+/// reference does not. No arm binds anything, so nothing is moved.
+fn outcome_trait_impl(ident: &Ident, data: &DataEnum) -> TokenStream {
+    let arms = data.variants.iter().map(|v| variant_arm(&v.ident, &v.fields));
+    quote! {
+        #[automatically_derived]
+        impl ::lid_rs::outcome::Outcome for #ident {
+            const NAME: &'static str = concat!(module_path!(), "::", stringify!(#ident));
+
+            fn variant(&self) -> &'static str {
+                match *self { #(#arms,)* }
+            }
+        }
+    }
+}
+
+/// Dispatches one variant's `variant()` match arm by its field shape.
+fn variant_arm(variant: &Ident, fields: &Fields) -> TokenStream {
+    match fields {
+        Fields::Unit => unit_variant_arm(variant),
+        Fields::Unnamed(_) => tuple_variant_arm(variant),
+        Fields::Named(_) => named_variant_arm(variant),
+    }
+}
+
+/// The match arm for a unit variant: nothing to ignore.
+fn unit_variant_arm(variant: &Ident) -> TokenStream {
+    let name = variant.to_string();
+    quote!(Self::#variant => #name)
+}
+
+/// The match arm for a tuple variant: its fields are ignored positionally.
+fn tuple_variant_arm(variant: &Ident) -> TokenStream {
+    let name = variant.to_string();
+    quote!(Self::#variant(..) => #name)
+}
+
+/// The match arm for a named-field variant: its fields are ignored by name.
+fn named_variant_arm(variant: &Ident) -> TokenStream {
+    let name = variant.to_string();
+    quote!(Self::#variant { .. } => #name)
 }
 
 /// One `OUTCOMES` registration, in the form the hand-written canary pins.

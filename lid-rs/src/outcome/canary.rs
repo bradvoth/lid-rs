@@ -34,6 +34,14 @@ pub enum CanaryOutcome {
 
 impl Outcome for CanaryOutcome {
     const NAME: &'static str = concat!(module_path!(), "::", stringify!(CanaryOutcome));
+
+    #[implements(crate::outcome::spec::TheCanarysHandImplementationOfVariantNamesTheIdentifierOfTheVariant)]
+    fn variant(&self) -> &'static str {
+        match self {
+            Self::First => "First",
+            Self::Second => "Second",
+        }
+    }
 }
 
 /// The identifiers of the variants [`CanaryOutcome`] declares, as the
@@ -149,5 +157,19 @@ mod tests {
             (vec![entry(mine, "Third"), entry(mine, "Fourth")], "not the variants it declares"),
             (vec![entry("other::E", "First"), entry("other::E", "Second")], "not this enum's key"),
         ]
+    }
+
+    /// The hand-written `variant` names the identifier of whichever variant
+    /// `self` is.
+    ///
+    /// Both variants are asserted, not one: a body that answered one fixed
+    /// name regardless of `self` would pass a check written against a single
+    /// variant. Only the pair shows that the answer tracks which variant
+    /// `self` is, rather than a constant the enum happens to have only one of.
+    #[test]
+    #[validates(crate::outcome::spec::TheCanarysHandImplementationOfVariantNamesTheIdentifierOfTheVariant)]
+    fn the_canarys_hand_implementation_of_variant_names_the_identifier_of_the_variant() {
+        assert_eq!(CanaryOutcome::First.variant(), "First");
+        assert_eq!(CanaryOutcome::Second.variant(), "Second");
     }
 }

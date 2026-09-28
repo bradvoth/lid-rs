@@ -138,6 +138,13 @@ pub struct AnOutcomeRegistrationNamesTheVariantItStandsFor;
 #[derive(Spec)]
 pub struct AnOutcomeRegistrationCarriesTheSiteItStandsAt;
 
+/// When an enum derives [`Outcome`](derive@crate::Outcome), its
+/// [`variant`](crate::outcome::Outcome::variant) method shall name the
+/// identifier of the variant a value is, for a unit, a tuple, and a
+/// named-field variant alike.
+#[derive(Spec)]
+pub struct TheVariantMethodNamesTheIdentifierOfTheVariantSelfIs;
+
 // ---- E1 (check 21): the bound `derive(Spec)` emits beside an unwanted claim --
 
 /// When the claim of a struct deriving [`Spec`](derive@crate::Spec) carries
@@ -245,3 +252,9 @@ pub struct UnclaimedVariantsScopeToTheInvokingCrate;
 /// enum declares, its registration standing outside `cfg(test)`.
 #[derive(Spec)]
 pub struct TheCanaryOutcomeIsEnumerableWhereverTheCrateIsLinked;
+
+/// When [`CanaryOutcome`](crate::outcome::canary::CanaryOutcome)'s hand
+/// implementation of [`variant`](crate::outcome::Outcome::variant) is
+/// called, it shall name the identifier of the variant `self` is.
+#[derive(Spec)]
+pub struct TheCanarysHandImplementationOfVariantNamesTheIdentifierOfTheVariant;

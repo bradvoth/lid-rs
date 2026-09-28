@@ -688,3 +688,406 @@ Three things a red test of this slice gets wrong by default.
 - `lid-rs-macros/src/claim/lld.md` — `ClaimMeta`, `Pattern::Unwanted`, and the
   `owner` rule; the slice the derive changes land on.
 - `lid-rs-shape/src/lld.md` — slice 18, which owes `signatures()` to S1/S2.
+
+## Amendment 2026-09-27 (the variant method)
+
+`Outcome` gains a required instance method, `fn variant(&self) -> &'static
+str`, answering the identifier of the variant a value is. `derive(Outcome)`
+emits it with one match arm per declared variant; the canary's hand
+implementation writes the same match by hand. Nothing yet calls it from a
+span — that is a separate, later change.
+
+### Facts
+
+- **Every `#[derive(Outcome)]` site in the workspace, and every hand `impl
+  Outcome`.** Counted with `grep -rn "#\[derive([^)]*Outcome[^)]*)\]"
+  --include="*.rs" .` and `grep -rn "impl .*Outcome for" --include="*.rs" .`,
+  both over the whole workspace, excluding `lid-rs-macros/src/expand.rs`'s own
+  `quote!` templates (emission source, not a source-visible impl). Four
+  derive sites, all under `lid-rs/tests/ui/**`, none in production code:
+  `outcome/fail/variant.rs`, `outcome/pass/registration.rs`,
+  `claim/pass/parts.rs`, `claim/pass/forms.rs`. One hand impl:
+  `lid-rs/src/outcome/canary.rs`. A required method with no default breaks
+  all five sites until the trait, the derive, and the canary's impl agree —
+  confirmed by spike (below).
+- **The precedent for landing `derive(Outcome)` across the crate boundary.**
+  Read from this document's own "What lands by hand" section and the git
+  history of `expand.rs`'s `derive_outcome`. The trait lives in `lid-rs`
+  (this slice, no companion — a plain library, not a proc-macro crate); the
+  derive's emission lives in `lid-rs-macros/src/expand.rs`, which sits
+  directly under that crate's `src/`, in the `lid-rs-macros` crate-root
+  slice's own table (`policy.rs`'s `other_slice_dirs`: a crate-root slice's
+  code is its crate's `src/` minus other module-form slices' directories;
+  `expand.rs` is in neither `src/claim/` nor `src/noun_assertion/`). But a
+  phase agent's editing set is scoped to the slice its *branch* names
+  (`slice_of_branch`), not to whichever slice a file's own directory happens
+  to belong to — so no phase of `lld/outcome--variant` may write
+  `expand.rs`, regardless of which slice's table it sits in on some other
+  branch. `derive(Outcome)`'s original landing met this exact fact and
+  answered it the same way this amendment does: the derive change is a hand
+  commit, not a phase commit, and it never was reachable from this slice's
+  own phases.
+- **The phase-path table for every file this amendment touches.** Read from
+  `policy.rs`'s `own_table`/`companion_table`/`SliceCode`:
+
+  | File | Whose table | Phases that may write it |
+  |---|---|---|
+  | `lid-rs/src/outcome/mod.rs` (the trait) | `outcome`'s own table (crate `lid-rs`, no companion) | Phase 3/4 |
+  | `lid-rs/src/outcome/canary.rs` (the hand impl) | Same | Phase 3/4 (skeleton), Phase 5 (its own test), Phase 6/7 (the leaf) |
+  | `lid-rs/src/outcome/spec.rs` (the claims) | Same | Phase 2 |
+  | `lid-rs-macros/src/expand.rs` (the derive's emission) | The `lid-rs-macros` crate-root slice's own table — unreachable from any phase of this branch | None; hand commit |
+  | `lid-rs/src/lib.rs` (the macro-actor claim's hand-authored edge) | `outcome`'s own table, Phase 3/4's row (`own_table`'s `Phase::Three \| Phase::Four => module_and(code, &["src/lib.rs"])`) | Phase 3/4 |
+  | `lid-rs/tests/ui/outcome/pass/registration.rs` (the fixture) | Outside every phase row of this slice (no companion; this crate holds no `tests/ui` row at all in `own_table`) | Hand commit |
+- **Spike, end-to-end, confirms every step above.** Method: a throwaway
+  worktree, `.claude/worktrees/r5a-spike`, created `git worktree add ...
+  main --detach` from main `964578b`, on a throwaway branch, removed with
+  `git worktree remove --force` after. Every cargo command ran with a
+  private `TMPDIR`, deleted and recreated first. `df -h /Users/brad` read 66
+  GiB free before starting and 59 GiB after — never close to the 25 GiB
+  floor.
+  - `cargo test --lib --workspace`: green baseline.
+  - With the trait's required method, the canary's hand implementation, and
+    the hand-authored edge in `lib.rs` all landed, but `expand.rs` still
+    unwired: `cargo check --all-targets` stays green (it never invokes
+    trybuild), but `cargo test --lib -p lid-rs -- outcome::` fails two
+    tests — `each_variant_of_an_outcome_enum_registers_into_outcomes` (the
+    registration fixture, now `E0046: missing variant`, which also
+    silently reds the four other, already-shipped claims that share its
+    harness) and, separately,
+    `an_unwanted_claim_naming_a_variant_bounds_its_owner_on_outcome` (the
+    unrelated E1 harness), because one of *its* fixtures, `fail/variant.rs`,
+    also derives `Outcome` and picks up the same missing method, adding an
+    unexpected `E0046` beside the diagnostic its `.stderr` pins. Two
+    fixtures of the `claim` slice, `tests/ui/claim/pass/{parts,forms}.rs`,
+    also derive `Outcome` and are collaterally red the same way for as long
+    as anything exercises them. Restoring the derive's emission makes
+    everything green again immediately, with no other change.
+  - With the trait's required method and the hand-authored edge landed
+    (naming `lid_rs_macros::expand::variant_arm`, a function that does not
+    exist yet — a string literal, so nothing requires it to), but before
+    the canary's leaf is implemented: `cargo test -p lid-rs --lib --
+    intent_graph::` shows `every_spec_has_an_implementer` passing — the
+    edge is what keeps the macro-actor claim from being an orphan check
+    10/11 would refuse Phase 7 over, exactly as this document's own
+    original "What lands by hand" section already found for the first
+    `derive(Outcome)` landing. `every_spec_has_a_validation` and
+    `trace_document_is_fresh` both fail at this same point, but for reasons
+    this change does not introduce: every new claim lacks a `#[validates]`
+    test until Phase 5, and every new claim changes the registry
+    `trace.md` compares against until it is regenerated at landing.
+  - The two claims' intra-doc links (Phase 2, below) compile and document
+    cleanly: `cargo check --all-targets` and `RUSTDOCFLAGS="-D
+    rustdoc::broken_intra_doc_links" cargo doc --no-deps
+    --document-private-items -p lid-rs` both clean. One link form measured
+    and rejected along the way: `[`variant`](fn@crate::outcome::canary::
+    CanaryOutcome::variant)`, naming the canary's own implementation
+    directly, does not resolve — "the enum `CanaryOutcome` has no function
+    named `variant`," because rustdoc's link resolver does not find a
+    trait's method through a type it is implemented on this way. Linking
+    the type and the trait method separately, as the claim's text does,
+    resolves and already carried the canary's claim to a joining subject in
+    the conform measurement below.
+  - `cargo run -q -p cargo-lid-rs -- shape`: 441 lines both before (measured
+    on the unmodified `runtime--spike` worktree, main `964578b`) and after
+    (the finished spike), and `diff` between the two files is empty — zero
+    net change. One real finding surfaced mid-spike and was designed out
+    before the final measurement (below).
+  - `cargo run -q -p cargo-lid-rs -- conform`: 243 lines before, 244 after,
+    workspace-wide; grepped to the outcome slice's own claims
+    (`^lid_rs::outcome::spec::`), 9 before and 10 after. The one new line,
+    `lid_rs::outcome::spec::TheVariantMethodNamesTheIdentifierOfTheVariant
+    SelfIs: S2-op: the actor crate::Outcome cannot be joined against any
+    in-crate implementer`, is the macro-actor claim — expected: README §12
+    already states "a `derive@`/`macro@` actor's S2-op is unjoinable until
+    the companion-edge gap closes," and the parameter bound's own ten
+    macro-actor claims raised the identical kind of finding.
+    `TheCanarysHandImplementationOfVariantNamesTheIdentifierOfTheVariant`
+    carries no line at all — it has no actor, and its subject joins S2-noun
+    through `variant`'s receiver.
+  - `cargo run -q -p cargo-lid-rs -- mutants --diff-base main`: group 0
+    (`ModuleFallback`, the canary's own two tests): 2 caught, 0 unviable, 0
+    survived. Group 1 (`FullSuite`): 6 caught, 0 unviable, 0 survived. Eight
+    mutants, eight caught, none survived.
+  - `cargo clippy --all-targets -- -D warnings`: clean, after moving the
+    `impl Outcome` block (including `variant()`'s match) out of
+    `derive_outcome` into its own function — inlined, `derive_outcome`
+    measured a cognitive complexity of 5 against a threshold of 4.
+  - `RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --no-deps
+    --document-private-items -p lid-rs -p lid-rs-macros`: clean.
+
+### Design
+
+The trait's required method and the derive's emission of it are two
+implementers of different claims in different crates, but they are **one
+change, landing as one main commit** — a required method with no default
+breaks the canary's hand impl and every `derive(Outcome)` call site until
+the trait, the derive, and the canary all agree, and every main commit must
+build. The seat plan:
+
+- The trait (`fn variant(&self) -> &'static str;`) and the canary's hand
+  implementation are ordinary work on this slice's own phases (2 through
+  5), exactly like any other leaf here — and so is the macro-actor claim's
+  citation: `lid-rs/src/lib.rs`'s existing hand-authored `outcome_edge!`
+  block sits inside `own_table`'s Phase 3/4 row
+  (`module_and(code, &["src/lib.rs"])`), so the new edge, naming
+  `lid_rs_macros::expand::variant_arm` — a string literal, not a call, so
+  nothing requires the function to exist yet — lands at Phase 3/4, the same
+  phase that writes the trait's signature and the canary's skeleton.
+- The derive's emission alone (`derive_outcome`'s new match, in
+  `lid-rs-macros/src/expand.rs`) lands as a hand commit — "the swap" — for
+  the same reason `derive(Outcome)`'s original emission did: `expand.rs` is
+  in no phase row this branch can reach, whichever slice's table it sits in
+  elsewhere. It lands after Phase 5, not immediately after Phase 3/4 (see
+  Decisions, below): landing it earlier would make the extended fixture
+  green the moment Phase 5 writes its citation, and `red_verdict` refuses a
+  validation that passes before its claim's implementation exists.
+- The fixture that demonstrates the derive's emission
+  (`lid-rs/tests/ui/outcome/pass/registration.rs`) is also outside every
+  phase row of this slice (no companion; `own_table` carries no `tests/ui`
+  row at any phase), so its extension is a second hand edit — "the pin" —
+  carrying the fixture file alone (the `#[validates]` citation on
+  `each_variant_of_an_outcome_enum_registers_into_outcomes` is Phase 5's:
+  `mod.rs` is in its own table's row), landing *before* Phase 5, mirroring
+  how this document's own fixtures for E1 and the original five
+  `derive(Outcome)` claims were hand-placed before Phase 5 rather than
+  written by it.
+
+`derive(Outcome)`'s emission gains one new leaf per field shape rather than
+one function with a match whose arms call `quote!` directly: `quote!` is
+not in `lid-rs-shape`'s admitted macro set, so a decision structure calling
+it in an arm is a leaf that still routes — measured mid-spike (Shape,
+below) and designed out before the final measurement.
+
+### Shape
+
+| Item | Role |
+|---|---|
+| `lid_rs::outcome::Outcome::variant` | The trait's second member: a required instance method, no default, answering the identifier of the variant `self` is. |
+| `lid_rs::outcome::canary::CanaryOutcome::variant` | The canary's hand implementation: a two-arm match, one arm per declared variant. |
+| `derive(Outcome)`'s emission of `variant` (in `lid-rs-macros/src/expand.rs`) | `outcome_trait_impl`, a new leaf beside `outcome_registration`, building the whole `impl Outcome` block — the const and the method — so the complexity of adding the method is counted in a function of its own rather than inflating `derive_outcome`'s. |
+| `variant_arm` (in `expand.rs`) | Dispatches on `syn::Fields` to one of three leaves below — a single call per arm, no `quote!` in the dispatcher itself. |
+| `unit_variant_arm`, `tuple_variant_arm`, `named_variant_arm` (in `expand.rs`) | One leaf per field shape, each its own `quote!` call: `Self::#ident => #name` for a unit variant, `Self::#ident(..) => #name` for a tuple, `Self::#ident { .. } => #name` for named fields. |
+
+`variant_arm`'s first draft took the whole `syn::Variant` and read
+`variant.ident` in place, needing a `let ident = &variant.ident;` binding
+that is no call — a leaf under F1 the moment the match beside it made the
+function a routing candidate. Taking the identifier and the fields apart as
+two parameters removed that binding, and moved the finding to F6 instead
+(the match's arms called `quote!` directly, still routing as a leaf,
+`quote!` not being in the admitted macro set). The fix that satisfied both
+was the one this table's last row records: give each arm its own leaf, so
+the dispatcher's own body holds only calls and its decision structure's
+arms are each one of them. Confirmed by the spike's before/after `shape`
+diff: empty.
+
+### Phase 2 (exact text)
+
+Two claims, `#[derive(Spec)]` unit structs in
+`lid-rs/src/outcome/spec.rs`, beside the five existing `derive(Outcome)`
+claims. Compiled and documented in a throwaway worktree's copy of that
+file: `cargo check --all-targets` clean, and `RUSTDOCFLAGS="-D
+rustdoc::broken_intra_doc_links" cargo doc --no-deps
+--document-private-items -p lid-rs` clean — every intra-doc link below
+resolves.
+
+```rust,ignore
+/// When an enum derives [`Outcome`](derive@crate::Outcome), its
+/// [`variant`](crate::outcome::Outcome::variant) method shall name the
+/// identifier of the variant a value is, for a unit, a tuple, and a
+/// named-field variant alike.
+#[derive(Spec)]
+pub struct TheVariantMethodNamesTheIdentifierOfTheVariantSelfIs;
+
+/// When [`CanaryOutcome`](crate::outcome::canary::CanaryOutcome)'s hand
+/// implementation of [`variant`](crate::outcome::Outcome::variant) is
+/// called, it shall name the identifier of the variant `self` is.
+#[derive(Spec)]
+pub struct TheCanarysHandImplementationOfVariantNamesTheIdentifierOfTheVariant;
+```
+
+Both use the base lexicon's verb `name` ("state the identifier in the
+message or output"), the same verb `AnOutcomeRegistrationNamesTheVariant
+ItStandsFor` already uses two rows up — not `answer`, which no lexicon
+here defines. The canary claim's trigger link names the type and the
+trait method separately rather than the two together as
+`fn@crate::outcome::canary::CanaryOutcome::variant`: that single-link form
+was measured and rejected — rustdoc's link resolver does not find a
+trait's method through a type it is implemented on this way, and reports
+"the enum `CanaryOutcome` has no function named `variant`" (Facts, above).
+
+- **`TheVariantMethodNamesTheIdentifierOfTheVariantSelfIs`.** Actor:
+  `derive@crate::Outcome` (lid-rs's re-export of the derive; conform
+  prints `crate::Outcome`); no subject, as for its five sibling claims —
+  the derive's emission, in `lid-rs-macros/src/expand.rs`. Cited by a
+  hand-authored edge in `lid-rs/src/lib.rs`'s existing `outcome_edge!`
+  block, naming `lid_rs_macros::expand::variant_arm`, beside the five
+  edges the original `derive(Outcome)` claims already carry there —
+  landing at Phase 3/4, not with the swap (Design and Per-phase sequence,
+  above and below). Its S2-op is unjoinable (measured in Facts, above) —
+  expected, not a finding, the same note the parameter bound's own
+  macro-actor claims already carry.
+- **`TheCanarysHandImplementationOfVariantNamesTheIdentifierOfTheVariant`.**
+  Actor: none — `fn actor` (`lid-rs-macros/src/claim/mod.rs:600`) takes
+  the first link in the head that an operation mark (`fn@`, `derive@`,
+  `macro@`, …) marks, and neither of this claim's two links,
+  `CanaryOutcome` and `variant`, carries one: the `fn@` form
+  (`` [`variant`](fn@crate::outcome::canary::CanaryOutcome::variant) ``)
+  does not resolve (Facts, above), so the claim's text links the type and
+  the trait method separately instead, and neither of those links is
+  marked. Subject: `CanaryOutcome` — the first unmarked link in the
+  clause (`fn subject`, `lid-rs-macros/src/claim/mod.rs:611`; the "When"
+  clause closes at the first comma). Cited directly with
+  `#[implements(...)]` on the canary's `variant` method (an impl method
+  parses as an ordinary `ItemFn` to the citation macro, so this is not a
+  new form). S2-noun joins through `variant`'s receiver type; S2-op does
+  not apply to a claim with no actor.
+
+### Validation
+
+- **The derive's emission:** the existing `pass/registration.rs` fixture,
+  extended. Its enum (`PaymentOutcome`) gains a third variant, a
+  named-field one (`Refunded { reason: &'static str }`), turning `Settled`
+  from a unit into a tuple (`Settled(u32)`) so all three field shapes are
+  present; its `fn main` asserts `.variant()` for each of the three values,
+  past the wildcard sub-pattern that shape takes. Cited on the existing
+  test, `each_variant_of_an_outcome_enum_registers_into_outcomes`, beside
+  the five claims it already validates — one harness, not two, since check
+  14 admits a validator named for any one of the claims it cites and this
+  fixture is the same emission's continuation.
+- **The canary:** a new unit test in `lid-rs/src/outcome/canary.rs`'s
+  existing `#[cfg(test)] mod tests`, asserting `CanaryOutcome::First.
+  variant() == "First"` and `CanaryOutcome::Second.variant() == "Second"` —
+  two assertions and not one, because a body returning a constant for every
+  input would satisfy a single-variant check; only the pair shows the
+  answer tracks which variant `self` is. This is validation, not a
+  negative fixture: no separate `fail/` fixture demonstrates the "no
+  default" design decision (below) — a hand implementation missing a
+  required method with no default is `E0046`, standard Rust enforcement
+  this system does not itself build or gate, the same reason no fixture
+  here tests what happens when a hand `impl Outcome` omits `NAME`.
+- **Which validator makes each claim red at Phase 5, and why.**
+  `TheCanarysHandImplementationOfVariantNamesTheIdentifierOfTheVariant` is
+  red because its leaf (`CanaryOutcome::variant`) is `todo!()` at Phase 3 —
+  an ordinary panic, unreached by anything else, confirmed unaffected by
+  whether the derive is wired (measured in Facts). `TheVariantMethodNames
+  TheIdentifierOfTheVariantSelfIs` is red because its fixture — hand-placed
+  before Phase 5, with the derive still unwired — fails to compile
+  (`E0046`), the same mechanism the five original `derive(Outcome)` claims
+  and E1's four claims already use: a claim implemented outside every
+  phase row is red by the absence of what implements it, not by a `todo!()`
+  Phase 5 itself put there.
+
+### Check 12
+
+Measured by the spike (Facts, above): `cargo run -q -p cargo-lid-rs --
+mutants --diff-base main` found two groups over this change's diff.
+`ModuleFallback` (the canary's own two tests): 2 mutants, 2 caught, 0
+survived. `FullSuite` (the derive's new leaves, which no per-claim grouping
+reaches directly): 6 mutants, 6 caught, 0 survived. No survivor to design a
+validator input against.
+
+### What lands by hand
+
+Two hand edits, in order, neither a phase commit:
+
+1. **The pin, before Phase 5.** `lid-rs/tests/ui/outcome/pass/
+   registration.rs`'s third variant and its `.variant()` assertions — the
+   fixture file alone; the `#[validates]` citation on
+   `each_variant_of_an_outcome_enum_registers_into_outcomes` is Phase 5's
+   own edit, since `mod.rs` is in that phase's row. Lands with the derive
+   still unwired, so the fixture is genuinely red the moment it lands —
+   the same reasoning this document's "What lands by hand" section above
+   already gives for the original nine claims outside this slice's phase
+   rows.
+2. **The swap, after Phase 5, before the Phase 6/7 agent is spawned.**
+   `derive_outcome`'s new emission alone (`outcome_trait_impl`,
+   `variant_arm`, and the three field-shape leaves) in
+   `lid-rs-macros/src/expand.rs` — the macro-actor claim's edge in
+   `lid-rs/src/lib.rs` already landed at Phase 3/4 (What lands by hand's
+   first item is the only other hand edit; the edge is not a third one).
+   Landing the emission here, rather than immediately after Phase 3/4, is
+   what lets Phase 5 observe genuine red for the macro-actor claim (moving
+   the swap earlier makes that fixture green on arrival, which
+   `red_verdict` refuses as a claim passing before its implementation
+   exists) — see Decisions, below, for the cost this ordering accepts.
+
+Phase 6 has no commit of its own in this toolchain — the same agent that
+implements the canary's leaf also gates, so the swap must land before that
+agent is spawned, not merely before its commit.
+
+### Decisions
+
+| Decision | Chosen | Rejected alternative | Rationale |
+|---|---|---|---|
+| One change, one main commit, across two crates | One change on one branch, landing on main as one squash commit that builds and passes | Two separately landed changes — the trait first, the derive later, as two independent slices' work | A required method with no default breaks the canary's hand impl the moment the trait declares it, and breaks every existing `derive(Outcome)` call site the moment anything exercises it, until the derive emits the method too. Landing them as genuinely separate changes — each gated on its own, with an arbitrary gap between — would commit a state where `cargo test --lib` fails for reasons neither change's own gate would catch, since neither slice's phase-check runs the other's tests. Measured directly: reverting only the derive's emission while keeping the trait and the canary broke two existing, unrelated tests immediately. |
+| No provided default for `variant` | Required, no default | A default returning some fixed string, or delegating to `NAME` | There is no meaningful default: every implementer's variants are its own, and a default would let an un-updated hand implementation silently answer for a variant it does not carry, spending a wrong answer to save one match arm. `E0046` at the impl block, naming the missing item, is preferable to a wrong string at runtime. |
+| The swap lands after Phase 5, not immediately after Phase 3/4 — PO ruling 2026-09-27: accepted | Phase 5 confirms genuine red for the macro-actor claim against a fixture that is hand-placed while the derive is still unwired | Land the swap immediately after Phase 3/4, minimizing how long the pre-existing claims collaterally fail; a new phase-machinery exemption for this window | Read from `red_verdict`'s definition, `cargo-lid-rs/src/phase/mod.rs:2388`: it refuses when a claim's test "passes before implementation exists" (the check at line 2392). Landing the swap early makes the extended fixture green the moment Phase 5 would write its citation, and this claim's implementation (the derive's emission) is not reachable by any phase of this branch to defer further, so the refusal cannot be avoided by rearranging phases alone. This widens the red-mid-slice window to the five gated `derive(Outcome)` claims, the E1 harness, and the claim slice's two derive fixtures, all red from Phase 3 until the swap — but the window never leaves the branch: main receives one squash commit, and that commit builds and passes. This is the same mechanism as the standing exception, where `cargo test --lib` is red between a slice's own Phase 3 and its own Phase 5. A new phase-machinery exemption was rejected too: it would build machinery for a window that closes by itself. |
+| The five pre-existing `derive(Outcome)` claims, the E1 harness, and the claim slice's two derive fixtures collaterally fail between Phase 3/4 and the swap — PO ruling 2026-09-27: accepted | Accepted, as a wider instance of the already-standing exception that `cargo test --lib` is red mid-slice between a slice's own Phase 3 and its own Phase 5 | Treat it as a blocking defect requiring a new phase-machinery exemption | The exception already accepted for a slice's own in-flight claims is the identical mechanism here — a required method breaking an existing implementer until the implementer catches up — widened only in whose claims it touches. The window never leaves the branch: main receives one squash commit, and that commit builds and passes. Confirmed to close well within the sequence below: by the time the Phase 6/7 agent is spawned, the swap has already landed and every pre-existing claim is green again. |
+| No negative fixture pinning `E0046` for "required, no default" — PO ruling 2026-09-27: accepted | No fixture; "required, no default" (the row above) is a design choice with no claim of its own | A `fail/` fixture pinning `E0046` | "Required" is a design choice this table already records, and `E0046` is the compiler's enforcement, not this system's. A fixture pinning it would pin rustc's wording for behaviour no claim states. |
+| Two claims, not one shared claim, for the variant contract — PO ruling 2026-09-27: accepted | Two claims, one per implementer (Phase 2, above) | One claim covering both implementers | Each implementer cites a claim whose role it fills. The derive claim's actor is `derive@crate::Outcome`, the expected unjoinable S2-op note (Facts, above). The canary's method cannot be linked as an actor, because the `fn@` form does not resolve (Facts, above); its claim is therefore anchored on its subject, `CanaryOutcome`, which S2-noun joins through `variant`'s receiver. One shared claim could carry only one of those two anchors. |
+
+### Deferred
+
+1. **Span recording.** Nothing calls `variant()` from a span yet; that is a
+   separate, later change, exactly as this document's original text already
+   defers span recording past E1/E2.
+2. **A dedicated negative fixture for "no default."** `E0046` on an
+   incomplete hand implementation is Rust's own enforcement of a required
+   method, not a mechanism this system builds or gates — no fixture here
+   demonstrates it, the same choice already made for a hand `impl Outcome`
+   missing `NAME`.
+3. **`closed_ok`/`closed_err`'s comparison, and the value-capture emission
+   that would let a span record a real variant.** Both belong to the next
+   change; this one only makes the variant readable.
+
+### Per-phase sequence
+
+1. Phase 2 (own table: `spec.rs`): the two claims above.
+2. Phase 3/4 (own table: `mod.rs`, `canary.rs`, `src/lib.rs`):
+   `Outcome::variant`'s signature; `CanaryOutcome`'s `variant()` as
+   `todo!()`, citing the canary claim; the macro-actor claim's edge in
+   `lib.rs`'s `outcome_edge!` block, naming
+   `lid_rs_macros::expand::variant_arm`.
+3. Hand: the pin — extend `registration.rs` alone.
+4. Phase 5 (own table: `mod.rs`, `canary.rs`): the canary's own test; the
+   macro-actor claim's `#[validates]` citation on
+   `each_variant_of_an_outcome_enum_registers_into_outcomes` in `mod.rs`;
+   confirm both new claims red. This is the one place the citation lands.
+5. Hand: the swap — `expand.rs`'s new leaves alone.
+6. Phase 6/7 (one agent): implement `CanaryOutcome::variant`'s match; gate.
+
+### Landing obligations
+
+Grepped `variant`, `Outcome`, `NAME` across README and the HLD on main
+`964578b`.
+
+- **README §12, "What is built."** Currently reads (in part): "...the
+  three roles' extraction (actor, subject, object), `#[derive(Outcome)]`
+  with E1 as a compile-time bound keyed to the verb that binds `{owner}`
+  (check 21) and E2 emitted at link time (check 22), `Traceable` as a
+  trait with primitive impls, ...". Replace with: "...the three roles'
+  extraction (actor, subject, object), `#[derive(Outcome)]` with E1 as a
+  compile-time bound keyed to the verb that binds `{owner}` (check 21) and
+  E2 emitted at link time (check 22), `Outcome::variant` naming the
+  variant a value is, with `derive(Outcome)`'s emission of it and the
+  canary's hand implementation, `Traceable` as a trait with primitive
+  impls, ...".
+- **HLD row 19.** Currently reads (in part): "**Delivered** (Phase 7
+  gated): `derive(Outcome)`, `OUTCOMES`, `CLAIMED_OWNERS`, E1 (check 21) as
+  a compile-time bound keyed to the verb whose template binds `{owner}`
+  ...". Replace with: "**Delivered** (Phase 7 gated): `derive(Outcome)`,
+  `OUTCOMES`, `CLAIMED_OWNERS`, `Outcome::variant` (naming the variant a
+  value is, with `derive(Outcome)`'s emission of it and the canary's hand
+  implementation), E1 (check 21) as a compile-time bound keyed to the verb
+  whose template binds `{owner}` ...".
+- **No other LLD's sentence is made false.** README §6.4's "`lid.outcome`
+  on exit through the return type's `Outcome` impl" and §12's own note that
+  this is not yet built are both unaffected — that sentence is the next
+  change's to make true, not this one's. The `.stderr` fixtures that print
+  an `Outcome` impl or a `CanaryOutcome` mention (grepped: `lid-rs/tests/
+  ui/{outcome/fail/underived,claim/fail/forms}.stderr`,
+  `lid-rs/tests/ui/{noun_assertion/subject/fail/non_noun_variant,
+  noun_assertion/subject/fail/non_noun_type,fail/not_a_spec,vocab/fail/
+  primitive,vocab/fail/no_seal}.stderr`) print only an impl block's opening
+  line or a claim name, neither of which this change alters; confirmed
+  unchanged by the spike's full `cargo test --lib --workspace` run.

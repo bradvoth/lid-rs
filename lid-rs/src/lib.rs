@@ -332,13 +332,15 @@ const _: () = {
         };
     }
 
-    // `derive(Outcome)`: the key its implementation carries, and one
-    // registration per declared variant.
+    // `derive(Outcome)`: the key its implementation carries, one
+    // registration per declared variant, and the `variant` method naming
+    // each.
     outcome_edge!(crate::outcome::spec::TheOutcomeNameIsTheEnumsDefinitionSitePath, "lid_rs_macros::expand::derive_outcome");
     outcome_edge!(crate::outcome::spec::EachVariantOfAnOutcomeEnumRegistersIntoOutcomes, "lid_rs_macros::expand::derive_outcome");
     outcome_edge!(crate::outcome::spec::AnOutcomeRegistrationIsKeyedByTheEnumsOutcomeName, "lid_rs_macros::expand::outcome_registration");
     outcome_edge!(crate::outcome::spec::AnOutcomeRegistrationNamesTheVariantItStandsFor, "lid_rs_macros::expand::outcome_registration");
     outcome_edge!(crate::outcome::spec::AnOutcomeRegistrationCarriesTheSiteItStandsAt, "lid_rs_macros::expand::outcome_registration");
+    outcome_edge!(crate::outcome::spec::TheVariantMethodNamesTheIdentifierOfTheVariantSelfIs, "lid_rs_macros::expand::variant_arm");
 
     // E1: the bound is emitted by one function, and which claims reach it at
     // all is decided by another — so the two negative claims are kept by the
