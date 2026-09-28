@@ -4,11 +4,22 @@ error[E0277]: the trait bound `String: Outcome` is not satisfied
 11 | fn traced() -> Result<u8, String> {
    |    ^^^^^^ the trait `Outcome` is not implemented for `String`
    |
-help: the trait `Outcome` is implemented for `CanaryOutcome`
-  --> src/outcome/canary.rs
+help: the following other types implement trait `Outcome`
+  --> src/graph/mod.rs
+   |
+   | #[derive(Debug, Outcome)]
+   |                 ^^^^^^^ `lid_rs::graph::CanaryStripped`
+...
+   | #[derive(Debug, Outcome)]
+   |                 ^^^^^^^ `lid_rs::graph::OutcomeCanaryStripped`
+...
+   | #[derive(Debug, Outcome)]
+   |                 ^^^^^^^ `GraphError`
+   |
+  ::: src/outcome/canary.rs
    |
    | impl Outcome for CanaryOutcome {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `CanaryOutcome`
 note: required by a bound in `lid_rs::__private::IsResultError::<E>::require`
   --> src/lib.rs
    |
@@ -17,3 +28,4 @@ note: required by a bound in `lid_rs::__private::IsResultError::<E>::require`
    |         where
    |             E: crate::outcome::Outcome,
    |                ^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `IsResultError::<E>::require`
+   = note: this error originates in the derive macro `Outcome` (in Nightly builds, run with -Z macro-backtrace for more info)

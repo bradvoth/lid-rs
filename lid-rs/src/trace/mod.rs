@@ -127,7 +127,6 @@ pub fn document_path(manifest_dir: &str) -> PathBuf {
     spec::RenderComposesFromTheMarksLinkedIntoTheBinary,
     spec::OneRegistryRendersOneDocumentWhateverItsOrder,
 )]
-#[lid(untyped_error)]
 #[leaf]
 pub fn render(
     crate_name: &str,
@@ -147,7 +146,6 @@ pub fn render(
 /// stripped by the linker or never populated. Settled over both canaries at
 /// once.
 #[implements(spec::RenderRefusesAStrippedRegistry, spec::MarksWithoutTheCanaryAreRefused)]
-#[lid(untyped_error)]
 fn trusted(
     specs: &[SpecMeta],
     impls: &[Edge],
@@ -156,7 +154,7 @@ fn trusted(
 ) -> Result<(), CanaryStripped> {
     (canary::triple_is_present(specs, impls, validations) && canary::mark_is_present(marks))
         .then_some(())
-        .ok_or(CanaryStripped)
+        .ok_or(CanaryStripped::CanaryStripped)
 }
 
 /// The document's opening: what a reader of it is looking at, and the one
@@ -800,7 +798,7 @@ mod tests {
         let specs = [held(GREETING)];
         let refused = render(CRATE, &specs, &[], &[]);
         assert!(
-            matches!(refused, Err(CanaryStripped)),
+            matches!(refused, Err(CanaryStripped::CanaryStripped)),
             "a stripped registry must be refused rather than rendered"
         );
     }
@@ -1216,7 +1214,7 @@ mod tests {
         let edges = canary_edges();
         let refused = trusted(&specs, &edges, &edges, &[]);
         assert!(
-            matches!(refused, Err(CanaryStripped)),
+            matches!(refused, Err(CanaryStripped::CanaryStripped)),
             "marks without the mark canary must be refused"
         );
     }

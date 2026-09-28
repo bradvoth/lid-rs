@@ -2,7 +2,7 @@
 use crate::canary;
 use crate::outcome::{ClaimedOwner, OutcomeMeta};
 use crate::registry::{Edge, SpecMeta};
-use lid_rs::{Traceable, implements, leaf};
+use lid_rs::{Outcome, Traceable, implements, leaf};
 use std::collections::HashSet;
 
 /// Which edge set a graph check runs against.
@@ -17,8 +17,11 @@ pub enum EdgeKind {
 /// The canary triple is absent: the linker sections were stripped or never
 /// populated, so the registries cannot be trusted and no orphan claim is
 /// made at all (README §5.3).
-#[derive(Debug)]
-pub struct CanaryStripped;
+#[derive(Debug, Outcome)]
+pub enum CanaryStripped {
+    /// The one way this refusal occurs: the canary triple is absent.
+    CanaryStripped,
+}
 
 /// The outcome canary is absent: the [`OUTCOMES`](crate::OUTCOMES) section was
 /// stripped or never populated, so the outcome registries cannot be trusted
@@ -30,8 +33,11 @@ pub struct CanaryStripped;
 /// a different, fourth slice with a different canary shape — one enum's two
 /// variants, not a three-slice join — and one type standing for both would make
 /// two distinguishable failures indistinguishable.
-#[derive(Debug)]
-pub struct OutcomeCanaryStripped;
+#[derive(Debug, Outcome)]
+pub enum OutcomeCanaryStripped {
+    /// The one way this refusal occurs: the outcome canary is absent.
+    OutcomeCanaryStripped,
+}
 
 /// Finds current-crate specs lacking an edge in the chosen set, refusing to
 /// run at all over an untrustworthy registry.
@@ -39,7 +45,6 @@ pub struct OutcomeCanaryStripped;
 /// Parameterized over the slices so every failure branch is testable with
 /// synthetic inputs; `intent_graph!` applies it to the real registries.
 #[implements(spec::GraphChecksRequireThePresentCanary)]
-#[lid(untyped_error)]
 #[leaf]
 pub fn graph_orphans(
     crate_name: &str,
@@ -49,7 +54,7 @@ pub fn graph_orphans(
     kind: EdgeKind,
 ) -> Result<Vec<String>, CanaryStripped> {
     if !canary::triple_is_present(specs, impls, validations) {
-        return Err(CanaryStripped);
+        return Err(CanaryStripped::CanaryStripped);
     }
     let edges = match kind {
         EdgeKind::Implementations => impls,
@@ -101,7 +106,6 @@ fn orphaned_specs(crate_name: &str, specs: &[SpecMeta], edges: &[Edge]) -> Vec<S
 /// reachable from synthetic inputs while the emitted test applies the same
 /// function to the real registries.
 #[implements(spec::TheOutcomeCheckRequiresThePresentCanary)]
-#[lid(untyped_error)]
 #[leaf]
 pub fn outcome_orphans(
     crate_name: &str,
@@ -110,7 +114,7 @@ pub fn outcome_orphans(
     outcomes: &[OutcomeMeta],
 ) -> Result<Vec<String>, OutcomeCanaryStripped> {
     if !crate::outcome::canary::present(outcomes) {
-        return Err(OutcomeCanaryStripped);
+        return Err(OutcomeCanaryStripped::OutcomeCanaryStripped);
     }
     Ok(crate::outcome::unclaimed_variants(crate_name, specs, owners, outcomes))
 }
@@ -153,7 +157,6 @@ pub fn outcome_orphans(
     spec::TheFreshnessVerdictRefusesAStrippedRegistry,
     spec::TheVerdictComparesTheCratesRegistryWithItsCommittedDocument,
 )]
-#[lid(untyped_error)]
 #[leaf]
 pub fn trace_is_stale(
     crate_name: &str,
@@ -166,6 +169,45 @@ pub fn trace_is_stale(
     let path = crate::trace::document_path(manifest_dir);
     let committed = crate::trace::committed(&path);
     Ok(crate::trace::stale(&generated, &committed))
+}
+
+/// The graph slice's message error: the text a failing leaf composed, for
+/// [`write_trace_document`], the one leaf in this slice that can fail on more
+/// than the canary.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`Outcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+#[derive(Debug, Outcome)]
+pub enum GraphError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for GraphError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<GraphError> for String {
+    fn from(error: GraphError) -> Self {
+        match error {
+            GraphError::Failed { message } => message,
+        }
+    }
 }
 
 /// Check 26's repair for one crate: the document that crate's registry renders,
@@ -197,7 +239,6 @@ pub fn trace_is_stale(
     spec::TheRegenerationWritesTheRenderedDocument,
     spec::TheRegenerationNamesThePathItCouldNotWrite,
 )]
-#[lid(untyped_error)]
 #[leaf]
 pub fn write_trace_document(
     crate_name: &str,
@@ -205,7 +246,7 @@ pub fn write_trace_document(
     impls: &[Edge],
     validations: &[Edge],
     manifest_dir: &str,
-) -> Result<(), String> {
+) -> Result<(), GraphError> {
     let document = crate::trace::render(crate_name, specs, impls, validations).map_err(|_| {
         "canary triple missing - registry cannot be trusted (README §5.3)".to_string()
     })?;
@@ -219,7 +260,8 @@ pub fn write_trace_document(
     let parent = path.parent().unwrap_or(std::path::Path::new(manifest_dir));
     std::fs::create_dir_all(parent)
         .map_err(|e| format!("creating the directory for {}: {e}", path.display()))?;
-    std::fs::write(&path, document).map_err(|e| format!("writing {}: {e}", path.display()))
+    std::fs::write(&path, document).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    Ok(())
 }
 
 /// Formats one registration's `LID-DUMP\tCLAIM\t…` line: its name, then its
@@ -471,7 +513,7 @@ mod tests {
         let specs = [meta("lid_rs::synthetic::Fake")];
         let result = graph_orphans("lid_rs", &specs, &[], &[], EdgeKind::Implementations);
         assert!(
-            matches!(result, Err(CanaryStripped)),
+            matches!(result, Err(CanaryStripped::CanaryStripped)),
             "a stripped registry must refuse to make orphan claims"
         );
     }
@@ -517,7 +559,7 @@ mod tests {
         let outcomes = [outcome_meta(AUTH_ERROR, "Backend")];
         let result = outcome_orphans("lid_rs", &specs, &owners, &outcomes);
         assert!(
-            matches!(result, Err(OutcomeCanaryStripped)),
+            matches!(result, Err(OutcomeCanaryStripped::OutcomeCanaryStripped)),
             "a stripped outcome registry must refuse to make an unclaimed-variant report"
         );
     }
@@ -617,7 +659,7 @@ mod tests {
         let dir = scratch("freshness-stripped");
         let result = trace_is_stale("lid_rs", &specs, &[], &[], path_of(&dir));
         assert!(
-            matches!(result, Err(CanaryStripped)),
+            matches!(result, Err(CanaryStripped::CanaryStripped)),
             "a stripped registry must refuse to answer a freshness verdict"
         );
     }
@@ -732,8 +774,9 @@ mod tests {
         std::fs::write(&blocker, "").expect("a regular file standing in for a directory");
 
         let manifest_dir = path_of(&blocker);
-        let message = write_trace_document("lid_rs", &specs, &impls, &validations, manifest_dir)
+        let error = write_trace_document("lid_rs", &specs, &impls, &validations, manifest_dir)
             .expect_err("no document can stand below a regular file");
+        let message: String = error.into();
         let path = trace::document_path(manifest_dir);
         assert!(
             message.contains(&path.display().to_string()),
