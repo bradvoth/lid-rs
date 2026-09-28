@@ -92,6 +92,24 @@ impl From<init::InitError> for CargoLidRsError {
     }
 }
 
+/// [`dispatch`]'s `shape` arm reaches [`shape_report::run`] through
+/// `.map_err`, so the shape-report slice's error crosses into this crate
+/// root's.
+impl From<shape_report::ShapeReportError> for CargoLidRsError {
+    fn from(error: shape_report::ShapeReportError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// [`dispatch`]'s `conform` arm reaches [`conformance::run`] through
+/// `.map_err`, so the conformance slice's error crosses into this crate
+/// root's.
+impl From<conformance::ConformanceError> for CargoLidRsError {
+    fn from(error: conformance::ConformanceError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
 /// Dispatches to one subcommand.
 #[implements(spec::UnknownSubcommandsFailWithUsage)]
 fn dispatch(args: &[String]) -> Result<(), CargoLidRsError> {

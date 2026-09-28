@@ -4,13 +4,60 @@ pub mod spec;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use lid_rs::{Traceable, implements, leaf};
+// Aliased: this slice's own `Outcome` struct (the per-crate findings report,
+// below) already holds the type-namespace name `Outcome`, so the derive
+// macro and trait `lid_rs::Outcome` re-exports under this alias instead of
+// colliding with it (E0255).
+use lid_rs::{Outcome as LidOutcome, Traceable, implements, leaf};
 use lid_rs_shape::Signature;
 use serde_json::{Map, Value};
 
 use crate::layout;
 use crate::project::{Project, capture};
 use crate::shape_report;
+
+/// The conformance slice's message error: the text a failing leaf composed,
+/// for [`table_of`], [`empty_table`], [`malformed_conformance_node`],
+/// [`level_of`], [`level_spelled`], [`malformed_level`], [`write_document`],
+/// [`conform_status`], [`no_arguments`] and [`run`] — reading the
+/// `conformance` configuration, writing a crate's own `conformance.md`,
+/// answering the run's own deny verdict, and the subcommand's own argument
+/// refusal.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`LidOutcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+#[derive(Debug, LidOutcome)]
+pub enum ConformanceError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for ConformanceError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<ConformanceError> for String {
+    fn from(error: ConformanceError) -> Self {
+        match error {
+            ConformanceError::Failed { message } => message,
+        }
+    }
+}
 
 /// The two recognised spellings of `conformance.level`, and no third.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Traceable)]
@@ -181,8 +228,7 @@ fn config_of(project: &Project) -> Result<Config, String> {
     spec::APresentConformanceObjectIsCarriedUnchanged,
     spec::AConformanceNodeThatIsNotATableIsRefusedNamingIt
 )]
-#[lid(untyped_error)]
-fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, String> {
+fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, ConformanceError> {
     match node {
         None => empty_table(),
         Some(Value::Object(table)) => Ok(table),
@@ -192,23 +238,20 @@ fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, 
 
 /// The empty table an absent `conformance` node reads as.
 #[implements(spec::AnAbsentConformanceNodeIsAnEmptyTable)]
-#[lid(untyped_error)]
-fn empty_table() -> Result<Map<String, Value>, String> {
+fn empty_table() -> Result<Map<String, Value>, ConformanceError> {
     Ok(Map::new())
 }
 
 /// The refusal of a `conformance` node that is not a table, naming it.
 #[implements(spec::AConformanceNodeThatIsNotATableIsRefusedNamingIt)]
-#[lid(untyped_error)]
-fn malformed_conformance_node(#[lid(untraced)] other: &Value) -> Result<Map<String, Value>, String> {
-    Err(format!("`conformance` in [workspace.metadata.lid_rs] must be a table, found {other}"))
+fn malformed_conformance_node(#[lid(untraced)] other: &Value) -> Result<Map<String, Value>, ConformanceError> {
+    Err(format!("`conformance` in [workspace.metadata.lid_rs] must be a table, found {other}").into())
 }
 
 /// The `level` key: absent is warn, a present value is read by
 /// [`level_spelled`].
 #[implements(spec::AnAbsentLevelIsWarn)]
-#[lid(untyped_error)]
-fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, String> {
+fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, ConformanceError> {
     match value {
         None => Ok(Level::Warn),
         Some(spelled) => level_spelled(spelled),
@@ -221,8 +264,7 @@ fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, String> {
     spec::TheStringDenyIsReadAsDeny,
     spec::AnyOtherLevelIsRefusedNamingIt
 )]
-#[lid(untyped_error)]
-fn level_spelled(#[lid(untraced)] spelled: &Value) -> Result<Level, String> {
+fn level_spelled(#[lid(untraced)] spelled: &Value) -> Result<Level, ConformanceError> {
     match spelled.as_str() {
         Some("warn") => Ok(Level::Warn),
         Some("deny") => Ok(Level::Deny),
@@ -233,9 +275,8 @@ fn level_spelled(#[lid(untraced)] spelled: &Value) -> Result<Level, String> {
 /// The refusal of a `level` value that is neither `"warn"` nor `"deny"`,
 /// naming it as written.
 #[implements(spec::AnyOtherLevelIsRefusedNamingIt)]
-#[lid(untyped_error)]
-fn malformed_level(#[lid(untraced)] spelled: &Value) -> Result<Level, String> {
-    Err(format!("`conformance.level` must be \"warn\" or \"deny\", found {spelled}"))
+fn malformed_level(#[lid(untraced)] spelled: &Value) -> Result<Level, ConformanceError> {
+    Err(format!("`conformance.level` must be \"warn\" or \"deny\", found {spelled}").into())
 }
 
 /// The one registry-dump run for `package`, captured whole.
@@ -1192,15 +1233,14 @@ pub fn document_path(crate_root: &Path) -> PathBuf {
     spec::WritingTheConformanceDocumentCreatesItsDirectoryOnDemand,
     spec::AFailedConformanceWriteIsRefusedNamingThePath
 )]
-#[lid(untyped_error)]
-fn write_document(crate_root: &Path, text: &str) -> Result<(), String> {
+fn write_document(crate_root: &Path, text: &str) -> Result<(), ConformanceError> {
     let path = document_path(crate_root);
     // `document_path` joins onto `crate_root`, so the parent always exists as a
     // value; the fallback is `crate_root` rather than an error arm no input can
     // reach.
     let parent = path.parent().unwrap_or(crate_root);
     std::fs::create_dir_all(parent).map_err(|e| format!("creating the directory for {}: {e}", path.display()))?;
-    std::fs::write(&path, text).map_err(|e| format!("writing {}: {e}", path.display()))
+    std::fs::write(&path, text).map_err(|e| format!("writing {}: {e}", path.display()).into())
 }
 
 /// The slice a claim is attributed to:
@@ -1363,7 +1403,7 @@ pub(crate) fn report(project: &Project) -> Result<(), String> {
         .try_for_each(|(member, outcome)| write_document(&member.root, &document_text(&member.name, config.level, outcome)))?;
     let s1_total: usize = outcomes.iter().map(|outcome| outcome.s1.len()).sum();
     let s2_total: usize = outcomes.iter().map(|outcome| outcome.s2.len()).sum();
-    conform_status(config.level, combined_total(s1_total, s2_total))
+    Ok(conform_status(config.level, combined_total(s1_total, s2_total))?)
 }
 
 /// The count the deny threshold is compared with: S1's findings and S2's,
@@ -1380,10 +1420,9 @@ fn combined_total(s1_total: usize, s2_total: usize) -> usize {
     spec::FindingsAtDenyWithZeroTotalAnswerOk,
     spec::FindingsAtDenyFailNamingTheCombinedTotal
 )]
-#[lid(untyped_error)]
-fn conform_status(level: Level, total: usize) -> Result<(), String> {
+fn conform_status(level: Level, total: usize) -> Result<(), ConformanceError> {
     if level == Level::Deny && total > 0 {
-        Err(format!("{total} S1+S2 findings at conformance level deny"))
+        Err(format!("{total} S1+S2 findings at conformance level deny").into())
     } else {
         Ok(())
     }
@@ -1392,22 +1431,20 @@ fn conform_status(level: Level, total: usize) -> Result<(), String> {
 /// Accepts only the empty argument list, refusing any other by its first
 /// argument's name.
 #[implements(spec::AnyArgumentIsRejectedByName)]
-#[lid(untyped_error)]
-fn no_arguments(args: &[String]) -> Result<(), String> {
+fn no_arguments(args: &[String]) -> Result<(), ConformanceError> {
     match args {
         [] => Ok(()),
-        [flag, ..] => Err(format!("unknown argument `{flag}` for conform; it takes none")),
+        [flag, ..] => Err(format!("unknown argument `{flag}` for conform; it takes none").into()),
     }
 }
 
 /// Runs `conform` for the project the current directory belongs to; any
 /// argument is rejected by name.
 #[implements(spec::AnyArgumentIsRejectedByName)]
-#[lid(untyped_error)]
-pub fn run(args: &[String]) -> Result<(), String> {
+pub fn run(args: &[String]) -> Result<(), ConformanceError> {
     no_arguments(args)?;
     let project = Project::load()?;
-    report(&project)
+    report(&project).map_err(ConformanceError::from)
 }
 
 #[cfg(test)]
@@ -1734,11 +1771,11 @@ mod tests {
     #[test]
     #[validates(spec::AnyArgumentIsRejectedByName)]
     fn any_argument_is_rejected_by_name() {
-        let one = run(&strings(&["--verbose"])).expect_err("an argument is refused");
-        let two = run(&strings(&["--first", "--second"])).expect_err("arguments are refused");
+        let one = String::from(run(&strings(&["--verbose"])).expect_err("an argument is refused"));
+        let two = String::from(run(&strings(&["--first", "--second"])).expect_err("arguments are refused"));
         assert!(one.contains("--verbose"), "the refusal names the argument: {one}");
         assert!(two.contains("--first"), "the refusal names the first argument: {two}");
-        assert_eq!(no_arguments(&[]), Ok(()), "the empty list is accepted");
+        assert!(no_arguments(&[]).is_ok(), "the empty list is accepted");
     }
 
     // ---- Configuration: the `conformance` node ------------------------------------
@@ -1746,7 +1783,7 @@ mod tests {
     #[test]
     #[validates(spec::AnAbsentConformanceNodeIsAnEmptyTable)]
     fn an_absent_conformance_node_is_an_empty_table() {
-        assert_eq!(table_of(None), Ok(Map::new()));
+        assert_eq!(table_of(None).unwrap(), Map::new());
     }
 
     #[test]
@@ -1754,15 +1791,15 @@ mod tests {
     fn a_present_conformance_object_is_carried_unchanged() {
         let written = json!({"level": "deny", "aliases": {"Account": "Customer"}});
         let unknown = json!({"unknown": 7});
-        assert_eq!(table_of(Some(written.clone())), Ok(object(&written)));
-        assert_eq!(table_of(Some(unknown.clone())), Ok(object(&unknown)));
+        assert_eq!(table_of(Some(written.clone())).unwrap(), object(&written));
+        assert_eq!(table_of(Some(unknown.clone())).unwrap(), object(&unknown));
     }
 
     #[test]
     #[validates(spec::AConformanceNodeThatIsNotATableIsRefusedNamingIt)]
     fn a_conformance_node_that_is_not_a_table_is_refused_naming_it() {
         for node in [json!("strict"), json!([1, 2]), json!(7), json!(true)] {
-            let refused = table_of(Some(node.clone())).expect_err("a node that is not a table is refused");
+            let refused = String::from(table_of(Some(node.clone())).expect_err("a node that is not a table is refused"));
             assert!(refused.contains("conformance"), "{node}: {refused}");
         }
     }
@@ -1772,27 +1809,27 @@ mod tests {
     #[test]
     #[validates(spec::AnAbsentLevelIsWarn)]
     fn an_absent_level_is_warn() {
-        assert_eq!(level_of(None), Ok(Level::Warn));
-        assert_eq!(level_of(Some(&json!("deny"))), Ok(Level::Deny), "a present value is read, not defaulted");
+        assert_eq!(level_of(None).unwrap(), Level::Warn);
+        assert_eq!(level_of(Some(&json!("deny"))).unwrap(), Level::Deny, "a present value is read, not defaulted");
     }
 
     #[test]
     #[validates(spec::TheStringWarnIsReadAsWarn)]
     fn the_string_warn_is_read_as_warn() {
-        assert_eq!(level_spelled(&json!("warn")), Ok(Level::Warn));
+        assert_eq!(level_spelled(&json!("warn")).unwrap(), Level::Warn);
     }
 
     #[test]
     #[validates(spec::TheStringDenyIsReadAsDeny)]
     fn the_string_deny_is_read_as_deny() {
-        assert_eq!(level_spelled(&json!("deny")), Ok(Level::Deny));
+        assert_eq!(level_spelled(&json!("deny")).unwrap(), Level::Deny);
     }
 
     #[test]
     #[validates(spec::AnyOtherLevelIsRefusedNamingIt)]
     fn any_other_level_is_refused_naming_it() {
         for (value, written) in [(json!("denny"), "denny"), (json!("Deny"), "Deny"), (json!(42), "42"), (json!(false), "false")] {
-            let refused = level_spelled(&value).expect_err("any other level is refused");
+            let refused = String::from(level_spelled(&value).expect_err("any other level is refused"));
             assert!(refused.contains(written), "{value}: {refused}");
         }
     }
@@ -3489,7 +3526,8 @@ mod tests {
     #[validates(spec::FindingsAtWarnNeverFailTheRun)]
     fn findings_at_warn_never_fail_the_run() {
         assert_eq!(
-            [conform_status(Level::Warn, 0), conform_status(Level::Warn, 1), conform_status(Level::Warn, 9)],
+            [conform_status(Level::Warn, 0), conform_status(Level::Warn, 1), conform_status(Level::Warn, 9)]
+                .map(|r| r.map_err(String::from)),
             [Ok(()), Ok(()), Ok(())],
         );
     }
@@ -3497,14 +3535,15 @@ mod tests {
     #[test]
     #[validates(spec::FindingsAtDenyWithZeroTotalAnswerOk)]
     fn findings_at_deny_with_zero_total_answer_ok() {
-        assert_eq!(conform_status(Level::Deny, 0), Ok(()));
+        assert!(conform_status(Level::Deny, 0).is_ok());
     }
 
     #[test]
     #[validates(spec::FindingsAtDenyFailNamingTheCombinedTotal)]
     fn findings_at_deny_fail_naming_the_combined_total() {
         assert_eq!(
-            [conform_status(Level::Deny, 1), conform_status(Level::Deny, 3), conform_status(Level::Deny, 12)],
+            [conform_status(Level::Deny, 1), conform_status(Level::Deny, 3), conform_status(Level::Deny, 12)]
+                .map(|r| r.map_err(String::from)),
             [
                 Err("1 S1+S2 findings at conformance level deny".to_string()),
                 Err("3 S1+S2 findings at conformance level deny".to_string()),
@@ -3530,9 +3569,9 @@ mod tests {
         // The scratch crate root is fresh: it holds no `docs` at all.
         let crate_root = scratch("conformance-write-document");
         let written = crate_root.join("docs").join("intent").join("conformance.md");
-        assert_eq!(write_document(&crate_root, "first\n"), Ok(()), "`docs/intent` is created");
+        assert!(write_document(&crate_root, "first\n").is_ok(), "`docs/intent` is created");
         assert_eq!(std::fs::read_to_string(&written).expect("the document is written"), "first\n");
-        assert_eq!(write_document(&crate_root, "second\n"), Ok(()), "an existing document is rewritten");
+        assert!(write_document(&crate_root, "second\n").is_ok(), "an existing document is rewritten");
         assert_eq!(std::fs::read_to_string(&written).expect("the document is rewritten"), "second\n");
     }
 
@@ -3543,7 +3582,7 @@ mod tests {
         let root = scratch("conformance-failed-write");
         write_at(&root, "blocked", "a file where the crate root would be\n");
         let crate_root = root.join("blocked");
-        let refused = write_document(&crate_root, "text\n").expect_err("nothing can be written under a file");
+        let refused = String::from(write_document(&crate_root, "text\n").expect_err("nothing can be written under a file"));
         let path = crate_root.join("docs").join("intent").join("conformance.md").display().to_string();
         assert!(refused.contains(&path), "the refusal names {path}: {refused}");
     }

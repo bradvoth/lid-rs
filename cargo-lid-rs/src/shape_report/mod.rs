@@ -4,11 +4,67 @@ pub mod spec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use lid_rs::{Traceable, implements, leaf};
+// Aliased: this slice's own `Outcome` struct (the per-crate findings report,
+// below) already holds the type-namespace name `Outcome`, so the derive
+// macro and trait `lid_rs::Outcome` re-exports under this alias instead of
+// colliding with it (E0255).
+use lid_rs::{Outcome as LidOutcome, Traceable, implements, leaf};
 use lid_rs_shape::{Finding, Shape};
 use serde_json::{Map, Value};
 
+use crate::CargoLidRsError;
 use crate::project::Project;
+
+/// The shape-report slice's message error: the text a failing leaf composed,
+/// for [`config_of`], [`slice_levels_of`], [`levels_in`], [`slice_level_of`],
+/// [`level_spelled`], [`table_of`], [`level_of`], [`arms_of`], [`names_of`],
+/// [`write_document`], [`shape_status`], [`status_of`], [`report`],
+/// [`document_written`], [`run`] and [`no_arguments`] — reading the `shape`
+/// configuration, writing a crate's own `shape.md`, and the subcommand's own
+/// argument refusal.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`LidOutcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+#[derive(Debug, LidOutcome)]
+pub enum ShapeReportError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for ShapeReportError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<ShapeReportError> for String {
+    fn from(error: ShapeReportError) -> Self {
+        match error {
+            ShapeReportError::Failed { message } => message,
+        }
+    }
+}
+
+/// [`report`] reaches the crate root's [`Project::root`] through `?`, so the
+/// crate root's error crosses into this slice's.
+impl From<CargoLidRsError> for ShapeReportError {
+    fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
 
 /// The two recognised spellings of `shape.level` and of a `shape.slices`
 /// entry, and no third.
@@ -116,8 +172,7 @@ pub struct Counts {
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
-#[lid(untyped_error)]
-pub fn config_of(project: &Project) -> Result<Config, String> {
+pub fn config_of(project: &Project) -> Result<Config, ShapeReportError> {
     let table = table_of(project.setting_node("shape"))?;
     Ok(Config {
         level: level_of(table.get("level"))?,
@@ -143,12 +198,11 @@ pub fn config_of(project: &Project) -> Result<Config, String> {
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
-#[lid(untyped_error)]
-fn slice_levels_of(project: &Project, #[lid(untraced)] node: Option<&Value>) -> Result<BTreeMap<String, Level>, String> {
+fn slice_levels_of(project: &Project, #[lid(untraced)] node: Option<&Value>) -> Result<BTreeMap<String, Level>, ShapeReportError> {
     match node {
         None => Ok(BTreeMap::new()),
         Some(Value::Object(table)) => levels_in(&workspace_slice_names(project), table),
-        Some(written) => Err(format!("`shape.slices` must be a table, found {written}")),
+        Some(written) => Err(format!("`shape.slices` must be a table, found {written}").into()),
     }
 }
 
@@ -161,8 +215,7 @@ fn slice_levels_of(project: &Project, #[lid(untraced)] node: Option<&Value>) -> 
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
-#[lid(untyped_error)]
-fn levels_in(names: &BTreeSet<String>, #[lid(untraced)] table: &Map<String, Value>) -> Result<BTreeMap<String, Level>, String> {
+fn levels_in(names: &BTreeSet<String>, #[lid(untraced)] table: &Map<String, Value>) -> Result<BTreeMap<String, Level>, ShapeReportError> {
     table.iter().map(|(slice, value)| slice_level_of(names, slice, value)).collect()
 }
 
@@ -174,11 +227,10 @@ fn levels_in(names: &BTreeSet<String>, #[lid(untraced)] table: &Map<String, Valu
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
-#[lid(untyped_error)]
-fn slice_level_of(names: &BTreeSet<String>, slice: &str, #[lid(untraced)] value: &Value) -> Result<(String, Level), String> {
+fn slice_level_of(names: &BTreeSet<String>, slice: &str, #[lid(untraced)] value: &Value) -> Result<(String, Level), ShapeReportError> {
     names
         .get(slice)
-        .ok_or_else(|| format!("`shape.slices` names `{slice}`, which is no slice of the workspace"))
+        .ok_or_else(|| format!("`shape.slices` names `{slice}`, which is no slice of the workspace").into())
         .and_then(|known| level_spelled(known, value).map(|level| (known.clone(), level)))
 }
 
@@ -188,12 +240,11 @@ fn slice_level_of(names: &BTreeSet<String>, slice: &str, #[lid(untraced)] value:
     spec::ASlicesEntryIsReadAsTheLevelItSpells,
     spec::AMalformedSliceLevelIsRefusedNamingTheSliceAndItsValue
 )]
-#[lid(untyped_error)]
-fn level_spelled(slice: &str, #[lid(untraced)] value: &Value) -> Result<Level, String> {
+fn level_spelled(slice: &str, #[lid(untraced)] value: &Value) -> Result<Level, ShapeReportError> {
     match value.as_str() {
         Some("warn") => Ok(Level::Warn),
         Some("deny") => Ok(Level::Deny),
-        Some(_) | None => Err(format!("`shape.slices.{slice}` must be \"warn\" or \"deny\", found {value}")),
+        Some(_) | None => Err(format!("`shape.slices.{slice}` must be \"warn\" or \"deny\", found {value}").into()),
     }
 }
 
@@ -209,12 +260,11 @@ const DEFAULT_WRAPPERS: [&str; 7] = ["&", "&mut", "Option", "Result", "Vec", "Bo
 /// The `shape` node as a table: an absent node is the empty table, and any
 /// node that is not a table is refused naming `shape`.
 #[implements(spec::AShapeNodeThatIsNotATableIsRefused, spec::AnAbsentLevelIsWarn)]
-#[lid(untyped_error)]
-fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, String> {
+fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, ShapeReportError> {
     match node {
         None => Ok(Map::new()),
         Some(Value::Object(table)) => Ok(table),
-        Some(written) => Err(format!("`shape` in [workspace.metadata.lid_rs] must be a table, found {written}")),
+        Some(written) => Err(format!("`shape` in [workspace.metadata.lid_rs] must be a table, found {written}").into()),
     }
 }
 
@@ -226,12 +276,11 @@ fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, 
     spec::AnAbsentLevelIsWarn,
     spec::AMalformedLevelIsRefusedNamingItsValue
 )]
-#[lid(untyped_error)]
-fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, String> {
+fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, ShapeReportError> {
     match (value, value.and_then(Value::as_str)) {
         (None, _) | (_, Some("warn")) => Ok(Level::Warn),
         (_, Some("deny")) => Ok(Level::Deny),
-        (Some(written), _) => Err(format!("`shape.level` must be \"warn\" or \"deny\", found {written}")),
+        (Some(written), _) => Err(format!("`shape.level` must be \"warn\" or \"deny\", found {written}").into()),
     }
 }
 
@@ -242,14 +291,13 @@ fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, String> {
     spec::APresentWellFormedSettingIsCarriedAsWritten,
     spec::AMalformedDispatchArmsIsRefusedNamingItsValue
 )]
-#[lid(untyped_error)]
-fn arms_of(#[lid(untraced)] value: Option<&Value>) -> Result<usize, String> {
+fn arms_of(#[lid(untraced)] value: Option<&Value>) -> Result<usize, ShapeReportError> {
     match value {
         None => Ok(DEFAULT_DISPATCH_ARMS),
         Some(written) => written
             .as_u64()
             .and_then(|arms| usize::try_from(arms).ok())
-            .ok_or_else(|| format!("`shape.dispatch_arms` must be a non-negative integer, found {written}")),
+            .ok_or_else(|| format!("`shape.dispatch_arms` must be a non-negative integer, found {written}").into()),
     }
 }
 
@@ -262,13 +310,11 @@ fn arms_of(#[lid(untraced)] value: Option<&Value>) -> Result<usize, String> {
     spec::APresentWellFormedSettingIsCarriedAsWritten,
     spec::AListSettingThatIsNotAnArrayOfStringsIsRefusedNamingItsValue
 )]
-#[lid(untyped_error)]
-fn names_of(key: &str, #[lid(untraced)] value: Option<&Value>, default: &[&str]) -> Result<Vec<String>, String> {
+fn names_of(key: &str, #[lid(untraced)] value: Option<&Value>, default: &[&str]) -> Result<Vec<String>, ShapeReportError> {
     match value {
         None => Ok(default.iter().map(|name| (*name).to_string()).collect()),
-        Some(written) => {
-            strings_in(written).ok_or_else(|| format!("`shape.{key}` must be an array of strings, found {written}"))
-        }
+        Some(written) => strings_in(written)
+            .ok_or_else(|| format!("`shape.{key}` must be an array of strings, found {written}").into()),
     }
 }
 
@@ -506,15 +552,14 @@ fn findings_section(lines: String) -> String {
 /// Writes a crate's document text at its path, creating `docs/intent` on
 /// demand; a failure is a refusal naming the path.
 #[implements(spec::WritingTheDocumentCreatesItsDirectoryOnDemand, spec::AFailedWriteIsRefusedNamingThePath)]
-#[lid(untyped_error)]
-pub fn write_document(crate_root: &Path, text: &str) -> Result<(), String> {
+pub fn write_document(crate_root: &Path, text: &str) -> Result<(), ShapeReportError> {
     let path = document_path(crate_root);
     // `document_path` joins onto `crate_root`, so the parent always exists as a
     // value; the fallback is `crate_root` rather than an error arm no input can
     // reach.
     let parent = path.parent().unwrap_or(crate_root);
     std::fs::create_dir_all(parent).map_err(|e| format!("creating the directory for {}: {e}", path.display()))?;
-    std::fs::write(&path, text).map_err(|e| format!("writing {}: {e}", path.display()))
+    std::fs::write(&path, text).map_err(|e| format!("writing {}: {e}", path.display()).into())
 }
 
 /// The slice a finding of the crate at `crate_root` is attributed to:
@@ -694,8 +739,7 @@ pub fn document_text(
     spec::ADenyRefusalNamesTheTotalOfDenyingFindings,
     spec::ADenyRefusalNamesEachDenyingSliceOnceInSortedOrder
 )]
-#[lid(untyped_error)]
-pub fn shape_status(workspace_level: Level, rows: &[SliceRow], unattributed_total: usize) -> Result<(), String> {
+pub fn shape_status(workspace_level: Level, rows: &[SliceRow], unattributed_total: usize) -> Result<(), ShapeReportError> {
     status_of(&denying_of(workspace_level, rows, unattributed_total))
 }
 
@@ -731,14 +775,14 @@ fn denying_of(workspace_level: Level, rows: &[SliceRow], unattributed_total: usi
     spec::ADenyRefusalNamesTheTotalOfDenyingFindings,
     spec::ADenyRefusalNamesEachDenyingSliceOnceInSortedOrder
 )]
-#[lid(untyped_error)]
-fn status_of(denying: &BTreeMap<String, usize>) -> Result<(), String> {
+fn status_of(denying: &BTreeMap<String, usize>) -> Result<(), ShapeReportError> {
     match denying.values().sum::<usize>() {
         0 => Ok(()),
         total => Err(format!(
             "shape: {total} finding(s) at level deny, in {}",
             denying.keys().map(String::as_str).collect::<Vec<_>>().join(", ")
-        )),
+        )
+        .into()),
     }
 }
 
@@ -754,8 +798,7 @@ fn status_of(denying: &BTreeMap<String, usize>) -> Result<(), String> {
     spec::TheRunAnswersTheShapeStatusOfEveryCratesSliceRows,
     spec::AMarkedLeafInASliceModMakesThatSlicesPinnedRowOne
 )]
-#[lid(untyped_error)]
-pub fn report(project: &Project) -> Result<(), String> {
+pub fn report(project: &Project) -> Result<(), ShapeReportError> {
     let root = project.root()?;
     let config = config_of(project)?;
     let crates = crates_of(project);
@@ -766,7 +809,7 @@ pub fn report(project: &Project) -> Result<(), String> {
         .iter()
         .zip(&outcomes)
         .map(|(member, outcome)| document_written(project, &config, &root, member, outcome))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<Result<Vec<_>, ShapeReportError>>()?;
     let unattributed_total = written.iter().map(|(_, unattributed)| unattributed).sum();
     let rows: Vec<SliceRow> = written.into_iter().flat_map(|(rows, _)| rows).collect();
     shape_status(config.level, &rows, unattributed_total)
@@ -780,14 +823,13 @@ pub fn report(project: &Project) -> Result<(), String> {
     spec::EachCratesDocumentIsItsDocumentText,
     spec::TheRunAnswersTheShapeStatusOfEveryCratesSliceRows
 )]
-#[lid(untyped_error)]
 fn document_written(
     project: &Project,
     config: &Config,
     root: &Path,
     member: &Crate,
     outcome: &Outcome,
-) -> Result<(Vec<SliceRow>, usize), String> {
+) -> Result<(Vec<SliceRow>, usize), ShapeReportError> {
     let rows = slice_table_of(project, config, &member.root, root, outcome);
     let unattributed = unattributed_count(project, &member.root, root, outcome);
     let text = document_text(&member.name, &counts_of(outcome), outcome, &rows, config.level, unattributed);
@@ -797,8 +839,7 @@ fn document_written(
 /// Runs `shape` for the project the current directory belongs to; any argument
 /// is rejected by name.
 #[implements(spec::AnyArgumentIsRejectedByName)]
-#[lid(untyped_error)]
-pub fn run(args: &[String]) -> Result<(), String> {
+pub fn run(args: &[String]) -> Result<(), ShapeReportError> {
     no_arguments(args)?;
     report(&Project::load()?)
 }
@@ -806,11 +847,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
 /// Accepts only the empty argument list, refusing any other by its first
 /// argument's name.
 #[implements(spec::AnyArgumentIsRejectedByName)]
-#[lid(untyped_error)]
-fn no_arguments(args: &[String]) -> Result<(), String> {
+fn no_arguments(args: &[String]) -> Result<(), ShapeReportError> {
     match args {
         [] => Ok(()),
-        [flag, ..] => Err(format!("unknown argument `{flag}` for shape; it takes none")),
+        [flag, ..] => Err(format!("unknown argument `{flag}` for shape; it takes none").into()),
     }
 }
 
@@ -893,7 +933,7 @@ mod tests {
     /// What [`config_of`] answers for a one-member workspace whose `shape`
     /// node is the JSON given, or which names none.
     fn configured(shape: Option<&str>) -> Result<Config, String> {
-        config_of(&project(Path::new("/w"), &[("app", "lib")], shape))
+        Ok(config_of(&project(Path::new("/w"), &[("app", "lib")], shape))?)
     }
 
     /// The refusal [`config_of`] answers for a `shape` node.
@@ -1150,7 +1190,7 @@ mod tests {
     /// What [`config_of`] answers for the workspace at `root`, whose one
     /// member is `app`, under that `shape` node.
     fn configured_at(root: &Path, shape: &str) -> Result<Config, String> {
-        config_of(&project(root, &[("app", "lib")], Some(shape)))
+        Ok(config_of(&project(root, &[("app", "lib")], Some(shape)))?)
     }
 
     /// A scratch workspace whose one library member, `app`, is itself no slice
@@ -1235,8 +1275,8 @@ mod tests {
     #[test]
     #[validates(spec::AnyArgumentIsRejectedByName)]
     fn any_argument_is_rejected_by_name() {
-        let one = run(&strings(&["--verbose"])).expect_err("an argument is refused");
-        let two = run(&strings(&["--first", "--second"])).expect_err("arguments are refused");
+        let one = String::from(run(&strings(&["--verbose"])).expect_err("an argument is refused"));
+        let two = String::from(run(&strings(&["--first", "--second"])).expect_err("arguments are refused"));
         assert!(one.contains("--verbose"), "the refusal names the argument: {one}");
         assert!(two.contains("--first"), "the refusal names the first argument: {two}");
     }
@@ -1693,9 +1733,9 @@ mod tests {
     #[validates(spec::WritingTheDocumentCreatesItsDirectoryOnDemand)]
     fn writing_the_document_creates_its_directory_on_demand() {
         let crate_root = scratch("shape-report-write");
-        assert_eq!(write_document(&crate_root, "first\n"), Ok(()), "the directory is created");
+        assert!(write_document(&crate_root, "first\n").is_ok(), "the directory is created");
         assert_eq!(document_at(&crate_root), "first\n");
-        assert_eq!(write_document(&crate_root, "second\n"), Ok(()), "an existing document is rewritten");
+        assert!(write_document(&crate_root, "second\n").is_ok(), "an existing document is rewritten");
         assert_eq!(document_at(&crate_root), "second\n");
     }
 
@@ -1704,7 +1744,7 @@ mod tests {
     fn a_failed_write_is_refused_naming_the_path() {
         let crate_root = scratch("shape-report-failed-write");
         write_at(&crate_root, "docs/intent", "a file where the directory would be\n");
-        let refused = write_document(&crate_root, "text\n").expect_err("the directory cannot be created");
+        let refused = String::from(write_document(&crate_root, "text\n").expect_err("the directory cannot be created"));
         let blocked = crate_root.join("docs").join("intent").display().to_string();
         assert!(refused.contains(&blocked), "the refusal names {blocked}: {refused}");
     }
@@ -1815,7 +1855,7 @@ mod tests {
             root.join("dirty/Cargo.toml").display()
         );
         let project = Project::from_json(&json).expect("the metadata document parses");
-        assert_eq!(report(&project), Err("cargo metadata has no /workspace_root".to_string()));
+        assert_eq!(report(&project).map_err(String::from), Err("cargo metadata has no /workspace_root".to_string()));
         assert!(!root.join("dirty/docs/intent/shape.md").exists(), "no document is written");
     }
 
@@ -1831,8 +1871,9 @@ mod tests {
             (r#"{"slices":"everything"}"#, ["slices", "slices"]),
             (r#"{"slices":{"nowhere":"deny"}}"#, ["nowhere", "nowhere"]),
         ] {
-            let refused = report(&project(&root, &[("clean", "lib")], Some(shape)))
-                .expect_err("a malformed setting refuses the run");
+            let refused = String::from(
+                report(&project(&root, &[("clean", "lib")], Some(shape))).expect_err("a malformed setting refuses the run"),
+            );
             assert!(named.iter().all(|word| refused.contains(word)), "{shape}: {refused}");
         }
     }
@@ -1844,7 +1885,7 @@ mod tests {
         clean(&root.join("clean"));
         with_public_leaves(&root.join("dirty"), &["counted"]);
         let project = project(&root, &[("clean", "lib"), ("dirty", "lib")], None);
-        assert_eq!(report(&project), Ok(()), "warn, by default");
+        assert!(report(&project).is_ok(), "warn, by default");
         assert_eq!(
             (document_at(&root.join("clean")), document_at(&root.join("dirty"))),
             (REPORTED_DOCUMENT_OF_CLEAN.to_string(), DOCUMENT_OF_DIRTY_UNDER_WARN.to_string()),
@@ -1920,7 +1961,7 @@ mod tests {
         let root = scratch("shape-report-pinned-row-one");
         with_marked_leaf(&root.join("app"), "allowed");
         let project = project(&root, &[("app", "lib")], None);
-        assert_eq!(report(&project), Ok(()), "a pinned leaf is allowed, no finding");
+        assert!(report(&project).is_ok(), "a pinned leaf is allowed, no finding");
         let written = document_at(&root.join("app"));
         assert!(written.contains("| hello | 1 |"), "{written}");
     }
@@ -1938,7 +1979,7 @@ mod tests {
         write_at(&right, "src/lib.rs", "pub mod beta;\nmod bad;\n");
         with_leaves_in(&right, "beta", &["third"]);
         write_at(&right, "src/bad.rs", "pub fn broken( {\n");
-        let run = |shape: Option<&str>| report(&project(&root, &[("left", "lib"), ("right", "lib")], shape));
+        let run = |shape: Option<&str>| report(&project(&root, &[("left", "lib"), ("right", "lib")], shape)).map_err(String::from);
 
         assert_eq!(run(None), Ok(()), "warn everywhere");
 
@@ -2403,7 +2444,8 @@ mod tests {
                 shape_status(Level::Warn, &[row("alpha", Level::Warn, 5), row("beta", Level::Warn, 0)], 3),
                 shape_status(Level::Warn, &[row("alpha", Level::Warn, 1)], 0),
                 shape_status(Level::Warn, &[], 0),
-            ],
+            ]
+            .map(|r| r.map_err(String::from)),
             [Ok(()), Ok(()), Ok(())],
         );
     }
@@ -2414,7 +2456,10 @@ mod tests {
         // A denying slice at zero and a warning slice with findings, under
         // either workspace level; unattributed findings only under `warn`.
         let rows = [row("alpha", Level::Deny, 0), row("beta", Level::Warn, 4)];
-        assert_eq!([shape_status(Level::Deny, &rows, 0), shape_status(Level::Warn, &rows, 7)], [Ok(()), Ok(())]);
+        assert_eq!(
+            [shape_status(Level::Deny, &rows, 0), shape_status(Level::Warn, &rows, 7)].map(|r| r.map_err(String::from)),
+            [Ok(()), Ok(())]
+        );
         assert!(
             shape_status(Level::Deny, &[row("alpha", Level::Deny, 0), row("beta", Level::Deny, 4)], 0).is_err(),
             "the same findings under a denying slice fail, so an answer that is always Ok cannot pass",
@@ -2431,10 +2476,12 @@ mod tests {
     #[test]
     #[validates(spec::UnattributedFindingsUnderAWorkspaceDenyFailTheRun)]
     fn unattributed_findings_under_a_workspace_deny_fail_the_run() {
-        let refused = shape_status(Level::Deny, &[row("alpha", Level::Warn, 2)], 1)
-            .expect_err("an unattributed finding under a denying workspace fails");
+        let refused = String::from(
+            shape_status(Level::Deny, &[row("alpha", Level::Warn, 2)], 1)
+                .expect_err("an unattributed finding under a denying workspace fails"),
+        );
         assert!(refused.contains("(no slice)"), "{refused}");
-        assert_eq!(shape_status(Level::Warn, &[row("alpha", Level::Warn, 2)], 1), Ok(()), "and under warn it does not");
+        assert!(shape_status(Level::Warn, &[row("alpha", Level::Warn, 2)], 1).is_ok(), "and under warn it does not");
     }
 
     #[test]
@@ -2449,10 +2496,10 @@ mod tests {
             row("gamma", Level::Deny, 4),
             row("alpha", Level::Deny, 2),
         ];
-        let refused = shape_status(Level::Deny, &rows, 6).expect_err("denying findings fail");
+        let refused = String::from(shape_status(Level::Deny, &rows, 6).expect_err("denying findings fail"));
         assert!(refused.contains("15") && !refused.contains("85"), "{refused}");
         // Under a warning workspace the unattributed are not denying: 9, not 15.
-        let refused = shape_status(Level::Warn, &rows, 6).expect_err("denying findings fail");
+        let refused = String::from(shape_status(Level::Warn, &rows, 6).expect_err("denying findings fail"));
         assert!(refused.contains('9') && !refused.contains("15"), "{refused}");
     }
 
@@ -2469,7 +2516,7 @@ mod tests {
             row("zulu", Level::Deny, 0),
             row("bravo", Level::Deny, 0),
         ];
-        let refused = shape_status(Level::Warn, &rows, 3).expect_err("denying findings fail");
+        let refused = String::from(shape_status(Level::Warn, &rows, 3).expect_err("denying findings fail"));
         assert_eq!((refused.matches("zulu").count(), refused.matches("alpha").count()), (1, 1), "{refused}");
         assert!(refused.find("alpha") < refused.find("zulu"), "{refused}");
         assert!(!refused.contains("mike") && !refused.contains("bravo") && !refused.contains("(no slice)"), "{refused}");

@@ -1648,9 +1648,9 @@ fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), S
         }
         Step::Doc => cargo_step(project, &args_of(step), &[("RUSTDOCFLAGS", Some("-D rustdoc::broken_intra_doc_links"))]),
         Step::SyncCheck => sync::check(project).map_err(String::from),
-        Step::Shape => crate::shape_report::report(project),
+        Step::Shape => crate::shape_report::report(project).map_err(String::from),
         Step::Conform => crate::conformance::report(project),
-        Step::Runtime => crate::runtime::report(project),
+        Step::Runtime => crate::runtime::report(project).map_err(String::from),
         Step::FreeMarks => free_marks_step(project),
         Step::MarkCounts => mark_counts_step(project),
         Step::ShapeCounts => shape_counts_step(project),
@@ -3269,7 +3269,11 @@ mod tests {
         let refusing = Project::load_at(&dir.join("Cargo.toml")).expect("cargo metadata");
         let step = run_step(&refusing, None, &Step::Runtime);
         assert!(step.is_err(), "an unsafe `runtime.capture` setting refuses the step: {step:?}");
-        assert_eq!(step, crate::runtime::report(&refusing), "the step's answer is the runtime report's own, refusal included");
+        assert_eq!(
+            step,
+            crate::runtime::report(&refusing).map_err(String::from),
+            "the step's answer is the runtime report's own, refusal included"
+        );
     }
 
     /// The document `shape_report` writes for a library member named `name`

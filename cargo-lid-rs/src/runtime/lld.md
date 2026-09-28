@@ -292,14 +292,14 @@ fn config_of(project: &Project) -> Result<Config, String>;
 const RUNTIME_KEY: &str = "runtime";
 const CAPTURE_KEY: &str = "capture";
 const DEFAULT_CAPTURE: &str = "target/lid/traces";
-fn capture_setting(value: Option<&Value>) -> Result<PathBuf, String>;
-fn capture_spelled(spelled: &Value) -> Result<PathBuf, String>; // string, or not
+fn capture_setting(value: Option<&Value>) -> Result<PathBuf, RuntimeError>;
+fn capture_spelled(spelled: &Value) -> Result<PathBuf, RuntimeError>; // string, or not
 fn default_capture() -> PathBuf;
-fn malformed_capture_value(other: &Value) -> Result<PathBuf, String>;
-fn capture_path(path: PathBuf) -> Result<PathBuf, String>; // safe, or not
+fn malformed_capture_value(other: &Value) -> Result<PathBuf, RuntimeError>;
+fn capture_path(path: PathBuf) -> Result<PathBuf, RuntimeError>; // safe, or not
 fn safe_capture_path(path: &Path) -> bool; // non-empty, relative, every component plain
-fn unsafe_capture_value(path: PathBuf) -> Result<PathBuf, String>;
-fn capture_dir(project: &Project, config: &Config) -> Result<PathBuf, String>;
+fn unsafe_capture_value(path: PathBuf) -> Result<PathBuf, RuntimeError>;
+fn capture_dir(project: &Project, config: &Config) -> Result<PathBuf, RuntimeError>;
 
 // Trace candidates: only `*.json`, directly inside the directory, never a
 // subdirectory. A missing directory answers the empty list.
@@ -326,8 +326,8 @@ fn run_collecting_suite(project: &Project, dir: &Path) -> Result<CollectingRun, 
 // recomputed from `spans`.
 struct TraceFile { validator: String, findings: String, spans: Vec<Span> }
 struct Span { file: String, name: String } // the bare identifier; see Facts
-fn span_of(value: &Value) -> Result<Span, String>;
-fn trace_file_of(path: &Path) -> Result<TraceFile, String>;
+fn span_of(value: &Value) -> Result<Span, RuntimeError>;
+fn trace_file_of(path: &Path) -> Result<TraceFile, RuntimeError>;
 
 // Completeness: only a registered validator's own file counts. A stale file,
 // or one a fixture wrote for its own purposes, is dropped in silence; a
@@ -348,7 +348,7 @@ fn known_trace_files(files: Vec<TraceFile>, registered: &BTreeSet<String>) -> Ve
 const CANARY_SENTINEL: &str = "lid_rs::registry::canary::sentinel";
 fn is_canary_sentinel(validator: &str) -> bool;
 fn missing_validators(known: &[TraceFile], registered: &BTreeSet<String>) -> BTreeSet<String>; // never the canary sentinel
-fn refuse_if_incomplete(missing: &BTreeSet<String>) -> Result<(), String>;
+fn refuse_if_incomplete(missing: &BTreeSet<String>) -> Result<(), RuntimeError>;
 fn missing_validators_message(missing: &BTreeSet<String>) -> String;
 
 // The reached set, and checks 23/24 read from `findings` text alone.
@@ -387,7 +387,7 @@ fn flow_node_slice(project: &Project, crate_root: &Path, root: &Path, item: &Cit
 // list, and (where non-empty) a "Not counted" section for ambiguous joins.
 struct SliceCounts { c23: usize, c24: usize, c25: usize }
 fn document_path(crate_root: &Path) -> PathBuf; // pub, #[leaf]: docs/intent/runtime.md
-fn write_document(crate_root: &Path, text: &str) -> Result<(), String>;
+fn write_document(crate_root: &Path, text: &str) -> Result<(), RuntimeError>;
 fn zeroed_slice_counts(project: &Project, crate_root: &Path) -> BTreeMap<String, SliceCounts>;
 fn counts_row_line(slice: &str, counts: SliceCounts) -> String;
 fn no_slice_counts_row(counts: &BTreeMap<String, SliceCounts>) -> String;
@@ -418,9 +418,9 @@ fn owning_crate_name(file: &str, root: &Path, members: &[shape_report::Crate]) -
 // `shape_report::crates_of`, `shape_report::config_of`, `cited_items`,
 // `flow_set`; then, once per library member: `crate_findings`,
 // `write_document` (over `document_text`).
-fn report(project: &Project) -> Result<(), String>; // pub(crate); the whole pipeline
-fn no_arguments(args: &[String]) -> Result<(), String>;
-fn refuse_if_capturing(already_set: Option<String>) -> Result<(), String>; // recursion guard; see Context
+fn report(project: &Project) -> Result<(), RuntimeError>; // pub(crate); the whole pipeline
+fn no_arguments(args: &[String]) -> Result<(), RuntimeError>;
+fn refuse_if_capturing(already_set: Option<String>) -> Result<(), RuntimeError>; // recursion guard; see Context
 pub fn run(args: &[String]) -> Result<(), String>;
 ```
 
@@ -461,10 +461,10 @@ each body form is the whole reason for its row:
 | `Config`, `CollectingRun`, `TraceFile`, `Span`, `CitedItem`, `FlowJoin`, `SliceCounts`, `CrateFindings`, `RuntimeCtx`, `LineFinding`, `MinInputsEnv` | — | Plain data and one small enum each; no shape row of their own. |
 | `config_of` | leaf | Composes `runtime_table_of`/`capture_setting`; carries no claim of its own (one claim, one deciding leaf). |
 | `capture_setting` | leaf, 2-arm | Kept at two arms so neither this decision nor `capture_spelled`'s reaches `dispatch_arms = 3` (Decision, below, matching `conformance::level_of`/`level_spelled`). |
-| `capture_spelled` | **flow**, 2-arm | Measured: `&Value` param, `Result<PathBuf, String>` return — `Ok` type `PathBuf`, not the denied `String`. |
+| `capture_spelled` | **flow**, 2-arm | Measured: `&Value` param, `Result<PathBuf, RuntimeError>` return — `Ok` type `PathBuf`, not the denied `String`. |
 | `default_capture` | **flow** | Single call `PathBuf::from(DEFAULT_CAPTURE)`. Measured: no param, non-`Result` return, exempt from rule V regardless. |
 | `malformed_capture_value` | leaf | Needs `format!`. |
-| `capture_path` | **flow**, 2-arm | Measured: `PathBuf` param, `Result<PathBuf, String>` return — neither denied. |
+| `capture_path` | **flow**, 2-arm | Measured: `PathBuf` param, `Result<PathBuf, RuntimeError>` return — neither denied. |
 | `safe_capture_path` | leaf | A boolean expression chained with `&&`, not a bare call. |
 | `unsafe_capture_value` | leaf | Needs `format!`. |
 | `capture_dir` | leaf | `Ok(project.root()?.join(...))` — nested call, forced leaf. |
