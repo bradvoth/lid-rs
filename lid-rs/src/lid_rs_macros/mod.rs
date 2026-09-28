@@ -905,4 +905,29 @@ mod tests {
         );
     }
 
+    // ---- Amendment 2026-09-28 (the error bound) ---------------------------
+
+    /// One `TestCases` over `tests/ui/error_bound/{pass,fail}/` is the whole
+    /// proof for the error bound and its stale rule: an unmarked fn whose
+    /// resolved return type is `Result<_, E>` with `E` not provably
+    /// `Outcome` fails to compile, whether `E` is a plain non-`Outcome`
+    /// type, an unbounded generic, reached through a type alias, or on an
+    /// `async fn` (`fail/unmarked_*.rs`); a fn marked `#[lid(untyped_error)]`
+    /// is exempt, whether its error type is concrete or an unbounded
+    /// generic (`pass/marked_*.rs`); and a stale `#[lid(untyped_error)]`
+    /// mark fails to compile in each of its three forms — an `E` already
+    /// provably `Outcome`, a return type that is not a `Result` at all, and
+    /// a written return type naming `impl` (`fail/stale_*.rs`).
+    #[test]
+    #[validates(
+        crate::lid_rs_macros::spec::AnErrorTypeThatIsNotOutcomeFailsToCompile,
+        crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile,
+        crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile,
+        crate::lid_rs_macros::spec::AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile,
+    )]
+    fn an_error_type_that_is_not_outcome_fails_to_compile() {
+        let t = trybuild::TestCases::new();
+        t.pass("tests/ui/error_bound/pass/*.rs");
+        t.compile_fail("tests/ui/error_bound/fail/*.rs");
+    }
 }

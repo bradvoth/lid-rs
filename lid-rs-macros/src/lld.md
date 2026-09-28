@@ -5158,3 +5158,777 @@ makes optional for a covered parameter (a marked or closure-typed one still
 needs it, or its own `todo!()` skeleton keeps the unused-variable warning
 `AMarkedParameterCompilesUnderNoWarnings`'s own fixture already accounts
 for).
+
+## Amendment 2026-09-28 (the error bound)
+
+### Context
+
+Owner decision Q13 A binds every parameter and error type at a traced
+boundary to `Traceable`/`Outcome`. The parameter half is built ("Amendment
+2026-09-27 (the parameter bound)", above). This document builds the error
+half: for every `#[implements]`-cited fn, sync or async, whose resolved
+return type is `Result<_, E>`, `E` must implement `Outcome` unless the fn
+carries `#[lid(untyped_error)]`. Owner decision Q17 A's condition on
+that mark — "a stale mark is a compile error" — is built alongside it, in
+three forms.
+
+The 377 marks this bound needs already exist. `cb17d10` cascaded
+`#[lid(untyped_error)]` onto every `#[implements]`-cited fn whose resolved
+return type is `Result<_, E>` with `E` not `Outcome`, generated from a
+throwaway census instrument that reproduced this bound's dispatch ahead
+of the bound itself, and onto the one test fixture whose error type cannot
+derive `Outcome`
+(`lid-rs/tests/ui/async/pass/question_mark.rs`'s `coerces_via_question_mark`).
+That commit's message records the census's method and measurements,
+quoted in "Facts", below where this document depends on them directly. The
+mark vocabulary amendment's Deferred item 3 asked for the stale rule to
+land before any mark it would check; `cb17d10`'s commit message records why
+generating the marks first is safe instead — every census site is marked,
+the marked set equals the census set in size, and no `Outcome`
+implementation changed in between. This document's change is what
+Deferred item 3 asked for: the rule itself, gated on that safety.
+
+This seat is `lid-rs-macros`'s crate root (`expand.rs`) plus its companion's
+crate root (`lid-rs/src/lib.rs`'s `__private` module and hand edges) plus
+its module directory (`lid-rs/src/lid_rs_macros/spec.rs`, `mod.rs`) plus
+`lid-rs/tests/ui`. `lid-rs/tests/ui/async/pass/outcome_value.rs` is also
+edited: four of its rows (`untyped_err`, `crate_root_ok`, `fn_pointer_ok`,
+`generic_unbounded`) return `Result<_, E>` with `E` not `Outcome` and carry
+no mark; without one each would newly fail to compile once the bound lands.
+Marking them keeps them exercising `Err(?)`, the sentinel
+`validate`'s `AnUnprovenErrCarriesTheSentinel` already promises.
+
+### Facts
+
+| Fact | Measured | Method |
+|---|---|---|
+| The bound's mechanism | The two-tier autoref pair `cb17d10`'s census used — `IsResultError<E>` for a `Result<T, E>`-shaped probe, `NotResultError` otherwise, each reached through `ErrorBoundProbe`'s autoref depths — reproduces the bound directly: `IsResultError::require`'s `E: Outcome` where-clause is unsatisfied for an unbound `E`, reported at the call site as E0277 naming `Outcome`; the same bound written on the surrounding `impl` block instead reports E0599 (a method-resolution failure, not an unsatisfied-obligation one) | `cb17d10`'s commit message, quoted rather than re-measured: "The same bound on the impl gave E0599 ..., not E0277. That is a fact for the bound's design." |
+| Where a resolved census differs from a syntactic one | 357 sites in `cargo-lid-rs` under a resolved-type census versus 337 matching `Result` in the written signature; the 20 missed all return `ToolResult`, an alias of `Result<String, String>` | `cb17d10`'s commit message, quoted |
+| The unsatisfied-bound diagnostic's span | Spanning the check's call chain on the fn's identifier reports the trait-bound failure at the fn's declaration line, for a concrete non-`Outcome` type, an unbound generic (with a "consider restricting type parameter" suggestion), a type reached only through an alias, and an `async fn`, uniformly. Spanning it on the written return type instead is inconsistent across the same four cases: it underlines the alias's name without showing what it resolves to, underlines only the leading segment of a multi-segment written type (`Result`, not the whole `Result<u8, String>`), and has no return-type token to point to at all for a fn declaring none (`syn::ReturnType::Default`), needing the identifier as a fallback there regardless | a `lid-rs-macros/src/expand.rs::error_bound_span_test` helper built to answer either span, tried against `tests/ui/error_bound/fail/unmarked_untyped_error.rs`, `unmarked_alias.rs`, `unmarked_async.rs`, `unmarked_unbounded_generic.rs`; each rendering read from `cargo test -p lid-rs --lib -- lid_rs_macros::tests::an_error_type_that_is_not_outcome_fails_to_compile --nocapture`; the helper removed before the final commit |
+| Spanning a `use ... as _;` import at a real source location, not the macro's call site | Breaks the unused-import lint's recognition of the `as _` idiom: `quote_spanned!` at the fn's identifier span, wrapped around a block that also carried `use ::lid_rs::__private::ErrorBoundOtherKind as _;` and `use ::lid_rs::__private::ErrorBoundResultKind as _;`, produced 602 spurious `unused_imports` warnings workspace-wide, each pointing at an unrelated `#[implements]`-cited fn's name (`unused import: \`document_path\`` at `lid-rs/src/trace/mod.rs:86`, for one), because every token in the spliced block — including the `use` items — inherited that one narrow span; keeping the two `use` items at the macro's call-site span (a plain `quote!`, unspanned) and spanning only the inner diagnostic-producing call with `quote_spanned!` produces zero such warnings | `cargo check --workspace --all-targets` and `cargo check -p cargo-lid-rs --lib`, each piped to a count of `warning: unused import`, before and after moving the `use` items out of the spanned block; a raw JSON diagnostic (`--message-format=json`) confirmed the lint code (`unused_imports`) and that the reported span was the narrow identifier span the block had been given |
+| A match arm's guard, versus two sequential `if`-return statements, for the same two-outcome dispatch | The guarded form (`"untyped_error" if unrecorded_return(output) => Err(...), "untyped_error" => Ok(true), _ => Err(...)`) rises `lid-rs-macros`'s shape findings from 0 to 1: `finish_fn_mark` read as "routing among 3 kinds as a leaf under F3". Two sequential `if cond { return Err(...); }` statements, the same idiom `recordable_param`'s two decisions in sequence already use, read as 0 findings again | `cargo run -q -p cargo-lid-rs -- shape`, `lid-rs-macros/docs/intent/shape.md`'s diff against HEAD, read before and after the rewrite, in a private `TMPDIR` |
+| A `bool` function parameter, in this workspace | Denied outright: `Cargo.toml`'s `fn_params_excessive_bools = "warn"` promoted to an error under `-D warnings`, and `clippy.toml`'s `max-fn-params-bools = 0` sets the threshold at zero, not the lint's default of three — `fn error_bound_check_tokens(span: Span, carries_untyped_error: bool)` fails `cargo clippy --all-targets -- -D warnings` with "more than 0 bools in function parameters." Taking `attrs: &[Attribute]` instead, and calling `fn_carries_untyped_error(attrs)` internally, compiles clean | `cargo clippy --all-targets -- -D warnings`, read directly, before and after the signature change |
+| A diverging body does not bypass the bound | `fn traced() -> Result<u8, String> { panic!("...") }`, unmarked, still fails to compile with the same `error[E0277]: the trait bound \`String: Outcome\` is not satisfied`, spanned identically to a fn that returns normally — the check is type-checked once, unconditionally, over the whole generated body; it has no runtime effect to bypass | a scratch `fail/` fixture built from the trybuild harness above, compiled and read, then removed; nothing committed |
+| The bare-generic-return exemption, over the resolved return type | `fn traced<T>(#[lid(untraced)] value: T) -> T { value }`, unmarked, compiles: the return value's type is generic and unbound, so the autoref pair picks `NotResultError` — the bound is never imposed, with no exemption coded for it specifically | a scratch `pass/` fixture built from the same harness, compiled and run, then removed; nothing committed |
+| The unrecorded-return exemption, over the written return type | Already exercised: `outcome_value.rs`'s `unascribable_return() -> impl core::fmt::Display` and `async_unascribable() -> impl core::fmt::Display`, both unmarked, still compile and still record `lid.outcome` as `()` — `unrecorded_return` routes both to the arm that never binds `__lid_value` at all, so the bound's check, spliced only into the recorded arms, is never generated for them | `cargo test -p lid-rs --lib -- validate::tests::an_ok_return_carries_the_returned_types_last_segment_end_to_end`, unchanged, passing |
+| The three stale forms, each fixtured | `fail/stale_outcome_error.rs` (form (a), a marked fn returning `Result<u8, Typed>` with `Typed: Outcome`): `error[E0308]: mismatched types ... expected \`__LidUntypedErrorOk\`, found \`RemoveTheUntypedErrorMarkThisErrorIsAnOutcome\``, spanned on the `#[implements]` attribute line, the same span shape the untraced stale check already has. `fail/stale_non_result.rs` (form (b), a marked fn returning `u8`): the same diagnostic naming `RemoveTheUntypedErrorMarkThisFnReturnsNoResult`. `fail/stale_unreachable.rs` (form (c), a marked fn returning `impl core::fmt::Display`): a plain `syn::Error`, "`#[lid(untyped_error)]` excuses nothing here — this fn's return type is never bound or stale-checked; remove the mark," spanned on the mark itself, at its line | `TRYBUILD=overwrite cargo test -p lid-rs --lib -- lid_rs_macros::tests::an_error_type_that_is_not_outcome_fails_to_compile`, each `.stderr` read directly after generation |
+| The unbounded-generic-is-not-stale rule, fixtured | `pass/marked_unbounded_generic.rs`, `fn traced<E>(#[lid(untraced)] e: E) -> Result<u8, E>` marked `#[lid(untyped_error)]`: compiles. The bound tier of the three-tier check cannot prove `E: Outcome` for an unbound `E`, so the middle tier (`__LidUntypedErrorOk`, any `Result`) answers instead — the same specialisation the untraced stale check's Decisions row already establishes for a bounded-versus-unbound generic parameter | same trybuild run |
+| `fn_carries_untyped_error` reading an unvalidated word is unobservable | `lid-rs/tests/ui/mark/fail/unknown_fn_mark.rs` (`#[lid(bogus)]` on a fn returning `Result<(), String>`, an error type the bound would otherwise refuse) still fails to compile at the final commit, with its pin unchanged: "`#[lid(...)]` here takes only `untyped_error`, found `bogus`." `finish_fn_mark` refuses the word before `cite_fn` returns any tokens, so the bound's silent skip for an unrecognized mark is reached in no compiled output | `cargo test -p lid-rs --lib -- lid_rs_macros::tests::a_stale_mark_on_a_traceable_parameter_fails_to_compile --nocapture`, `TRYBUILD` unset (checks the pin, does not regenerate it): `tests/ui/mark/fail/unknown_fn_mark.rs [should fail to compile] ... ok` |
+| Check 12's scope, on the final tree | 23 mutants across two groups: a fallback group of 5, `0 caught, 5 unviable, 0 survived — no mutant was viable against its citation`; a full-suite group of 18, `4 caught, 14 unviable, 0 survived`. Zero survivors in both | `cargo run -q -p cargo-lid-rs -- mutants --diff-base main`, in a private `TMPDIR`, the two group lines read directly from its output |
+| Why so many mutants are unviable rather than caught | Every "unviable" outcome is a build failure, not a missed mutant: a whole-function replacement of `marks_for_implements`, `take_marks`, `take_fn_mark`, `finish_fn_mark`, `stale_check_block_for_fn_mark` or `error_bound_check_tokens` with a default value skips the attribute-stripping step those functions perform, so every `#[lid(...)]`-marked fn anywhere in the workspace re-emits its mark attribute unconsumed and rustc refuses it with "cannot find attribute \`lid\` in this scope" — a compile break across the whole workspace, the same standing this document's Check 12 table gives every dispatch function the parameter bound already measured this way | one mutant's build log read directly (`lid-rs-macros/src/expand.rs:385:5`, `marks_for_implements` replaced with `Ok(vec![])`): six "cannot find attribute \`lid\`" errors in `lid-rs/src/trace/mod.rs` and `lid-rs/src/graph/mod.rs` alone, `error: could not compile \`lid-rs\` (lib) due to 6 previous errors` |
+| Ratchets, on the final tree | `cargo lid-rs shape`: 441 lines, identical to main's 441 — no diff to any committed `shape.md`. `cargo lid-rs conform`: 253 lines against main's 249, the difference exactly the four new claims' `S2-op: the actor crate::implements cannot be joined against any in-crate implementer` lines — the standing every existing macro-actor compile-fail claim in this slice already has; `conformance.md`'s per-slice `lid-rs-macros` row stays `0` throughout | `cargo run -q -p cargo-lid-rs -- shape`/`-- conform`, run at main and at the final commit, each in a temporary detached worktree removed after, each piped to a line count; `git status --short` immediately after each, empty both times, in a private `TMPDIR` |
+| The whole gate subset | `cargo check --workspace --all-targets`: exit 0, zero warnings. `cargo clippy --all-targets -- -D warnings`: exit 0, zero warnings. `RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --no-deps --document-private-items`: exit 0; the only warnings are pre-existing "redundant explicit link target" ones in `lid-rs-pipeline`, present on main, not this document's concern. `cargo test --doc`: exit 0. `cargo test --workspace --lib`: 918/0/2 (`cargo-lid-rs`, one "1 failed" a nested `app` fixture's captured output, benign), 177/0/1 (`lid-rs`), 0/0/0 (`lid-rs-macros`), 23/0/1 (`lid-rs-pipeline`), 41/0/1 (`lid-rs-shape`), 10/0/1 (`xtask`). `cargo package -p lid-rs -p lid-rs-macros -p cargo-lid-rs -p lid-rs-shape --allow-dirty`: exit 0, all four verify standalone. `cargo run -q -p cargo-lid-rs -- sync --check`: exit 0 | every command run directly against the final commit, in a private `TMPDIR`, exit codes and output read directly |
+
+### Design
+
+The bound is a compile-time obligation with no runtime component: the
+check's body is inert (zero-sized marker types, an empty
+`where`-bounded method), so its presence has no cost and its absence would
+have no cost either — only whether it compiles differs. Four ideas, each a
+decision, together making the four claims below:
+
+1. Right after `__lid_value` is bound, in both recorded span arms, an
+   autoref pair picks `IsResultError<E>` for a `Result<T, E>`-shaped value
+   by type alone, and `NotResultError` otherwise, then calls a method whose
+   `E: Outcome` sits on the method's where-clause — an unsatisfied
+   bound is E0277 naming `Outcome`, not E0599, because the bound is on the
+   method, not the impl ("Facts", above).
+2. The check answers no tokens at all when the fn carries
+   `#[lid(untyped_error)]`, read before `mark_statements` strips it, the
+   same idiom the parameter bound already established for the
+   covered-parameter set. `fn_carries_untyped_error` reads any
+   `#[lid(...)]` on the fn, not only a correctly-spelled
+   `untyped_error` — it does not itself validate the word. This is safe
+   because `finish_fn_mark`, in the same expansion, refuses any other
+   word before `cite_fn` ever returns a token stream, so a fn carrying a
+   misspelled or unrelated fn-level mark never compiles at all, and the
+   bound's silent skip for it is never observed (measured, "Facts",
+   above).
+3. A fn's `#[lid(untyped_error)]` mark is refused at the point it is
+   consumed when the fn's written return type names `impl` or `!`
+   anywhere (`unrecorded_return`, reused unchanged): neither the bound nor
+   the stale rule can reach such a fn, so the mark excuses nothing there.
+4. Otherwise, a marked fn's resolved return type is checked by a
+   three-tier autoref specialisation over `PhantomData<output>` — the same
+   idiom `stale_check_block` already uses for `#[lid(untraced)]`, widened
+   by one tier: a `Result<T, E>` with `E` provably `Outcome` is stale
+   (form (a)); any other `Result<T, E>` is not; every other type,
+   including `()` for a fn declaring no return type, is stale (form (b)).
+
+```rust,ignore
+// ---- The error bound (owner decision Q13 A, over the error type) --------
+
+/// Whether `attrs` carries a `#[lid(untyped_error)]` mark — read here,
+/// before `mark_statements` strips it, the same idiom the parameter bound
+/// already established for the covered-parameter set. Reuses `lid_mark`'s
+/// lookup: the recorded arms need only whether the fn opted out, not
+/// the mark's validity, which `marks_for_implements` still checks
+/// independently when it strips the mark.
+fn fn_carries_untyped_error(attrs: &[Attribute]) -> bool {
+    lid_mark(attrs).is_some()
+}
+
+/// The error bound's emission, spliced in right after `__lid_value` is
+/// bound in both recorded span arms. Takes `attrs` rather than the bare
+/// `bool` `fn_carries_untyped_error` already answers: this workspace's
+/// `max-fn-params-bools = 0` (`clippy.toml`) denies a bool parameter
+/// outright ("Facts", above), and reading the mark here needs no separate
+/// caller-side binding. The two `use ... as _;` imports stay at the plain
+/// `quote!` call-site span; only the diagnostic-producing call is spanned
+/// on `span` — spanning the whole block instead breaks the unused-import
+/// lint's recognition of the `as _` idiom ("Facts", above).
+fn error_bound_check_tokens(span: proc_macro2::Span, attrs: &[Attribute]) -> TokenStream {
+    if fn_carries_untyped_error(attrs) {
+        return TokenStream::new();
+    }
+    let call = quote_spanned! {span=>
+        (&&::lid_rs::__private::ErrorBoundProbe(&__lid_value)).error_bound_kind().require()
+    };
+    quote! {
+        {
+            use ::lid_rs::__private::ErrorBoundOtherKind as _;
+            use ::lid_rs::__private::ErrorBoundResultKind as _;
+            #call;
+        }
+    }
+}
+
+/// The error a `#[lid(untyped_error)]` mark reports when the bound and its
+/// stale rule can neither reach the fn it marks: a written return type
+/// naming `impl` or `!` anywhere (`unrecorded_return`, reused unchanged) —
+/// the genuine new content behind
+/// `AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile`.
+fn refuse_unreachable_untyped_error(attr: &Attribute) -> syn::Error {
+    syn::Error::new_spanned(
+        attr,
+        "lid-rs: `#[lid(untyped_error)]` excuses nothing here — this fn's return type is never bound or stale-checked; remove the mark",
+    )
+}
+
+/// The compile-time check a stale `#[lid(untyped_error)]` mark fails: a
+/// three-tier autoref specialisation over `PhantomData<output>`, the same
+/// idiom `stale_check_block` uses for `#[lid(untraced)]`, widened by one
+/// tier — the same tiering `OutcomeDescribe` already uses in `lib.rs` to
+/// pick a `Result<T, E>` whose `E` is provably `Outcome` over one where it
+/// is not.
+fn stale_check_block_for_fn_mark(output: &syn::ReturnType) -> TokenStream {
+    let ty = return_type_tokens(output);
+    quote! {
+        {
+            struct __LidUntypedErrorOk;
+            struct RemoveTheUntypedErrorMarkThisErrorIsAnOutcome;
+            struct RemoveTheUntypedErrorMarkThisFnReturnsNoResult;
+
+            trait __LidViaOutcomeError {
+                fn __lid_stale_check(&self) -> RemoveTheUntypedErrorMarkThisErrorIsAnOutcome;
+            }
+            impl<__LidT, __LidE: ::lid_rs::outcome::Outcome> __LidViaOutcomeError
+                for &&::core::marker::PhantomData<::core::result::Result<__LidT, __LidE>>
+            {
+                fn __lid_stale_check(&self) -> RemoveTheUntypedErrorMarkThisErrorIsAnOutcome {
+                    RemoveTheUntypedErrorMarkThisErrorIsAnOutcome
+                }
+            }
+
+            trait __LidViaAnyResult {
+                fn __lid_stale_check(&self) -> __LidUntypedErrorOk;
+            }
+            impl<__LidT, __LidE> __LidViaAnyResult
+                for &::core::marker::PhantomData<::core::result::Result<__LidT, __LidE>>
+            {
+                fn __lid_stale_check(&self) -> __LidUntypedErrorOk {
+                    __LidUntypedErrorOk
+                }
+            }
+
+            trait __LidViaFallback {
+                fn __lid_stale_check(&self) -> RemoveTheUntypedErrorMarkThisFnReturnsNoResult;
+            }
+            impl<__LidR> __LidViaFallback for ::core::marker::PhantomData<__LidR> {
+                fn __lid_stale_check(&self) -> RemoveTheUntypedErrorMarkThisFnReturnsNoResult {
+                    RemoveTheUntypedErrorMarkThisFnReturnsNoResult
+                }
+            }
+
+            let _: __LidUntypedErrorOk =
+                (&&&::core::marker::PhantomData::<#ty>).__lid_stale_check();
+        }
+    }
+}
+```
+
+`marks_for_implements` gains one more statement, pushed after the
+parameter stale checks and before registration, exactly like them
+computed first:
+
+```rust,ignore
+fn marks_for_implements(f: &mut ItemFn, item_expr: &TokenStream) -> syn::Result<Vec<TokenStream>> {
+    let marks = take_marks(f)?;
+    let mut statements = stale_check_blocks(&marks.params);
+    if marks.fn_mark {
+        statements.push(stale_check_block_for_fn_mark(&f.sig.output));
+    }
+    statements.extend(mark_registrations(item_expr, &marks));
+    Ok(statements)
+}
+```
+
+`take_marks`, `take_fn_mark` and `finish_fn_mark` each gain the written
+return type as a second parameter, so form (c)'s refusal can be raised at
+the point the mark itself is consumed, before the fn's resolved type is
+ever probed:
+
+```rust,ignore
+fn take_marks(f: &mut ItemFn) -> syn::Result<Marks> {
+    let fn_mark = take_fn_mark(&mut f.attrs, &f.sig.output)?;
+    let params = take_param_marks(&mut f.sig)?;
+    Ok(Marks { fn_mark, params })
+}
+
+fn take_fn_mark(attrs: &mut Vec<Attribute>, output: &syn::ReturnType) -> syn::Result<bool> {
+    match lid_mark(attrs) {
+        None => Ok(false),
+        Some(index) => finish_fn_mark(attrs.remove(index), output),
+    }
+}
+
+/// Validates a fn-level `#[lid(...)]`'s one word and answers `true` for it —
+/// unless `output` is a written return type the error bound can never reach
+/// (`unrecorded_return`, reused unchanged), which `refuse_unreachable_untyped_error`
+/// refuses instead. Two sequential `if`-return statements, not a match arm
+/// guard: a guard on the "untyped_error" arm reads as a second decision,
+/// which the shape pass correctly denies a leaf ("Facts", above).
+fn finish_fn_mark(attr: Attribute, output: &syn::ReturnType) -> syn::Result<bool> {
+    if mark_word(&attr) != "untyped_error" {
+        return Err(unknown_mark(&attr, "untyped_error"));
+    }
+    if unrecorded_return(output) {
+        return Err(refuse_unreachable_untyped_error(&attr));
+    }
+    Ok(true)
+}
+```
+
+The bound's splice reaches both recorded arms. `observed` passes
+`&f.attrs` down to `span_around`/`async_span_around` alongside `&f.sig` and
+`&f.block`, one more argument on the same one call each of its arms
+already makes — not a second statement, so `observed`'s shape is
+unchanged. `span_around`/`async_span_around` pass `attrs` on to their
+recorded arm alone; the unrecorded arm never binds `__lid_value`, so it has
+nothing for the bound to check:
+
+```rust,ignore
+fn observed(f: &ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<Block> {
+    match (verb, f.sig.asyncness.is_some()) {
+        (Verb::Implements, true) => async_span_around(&f.sig, &f.attrs, paths, &f.block),
+        (Verb::Implements, false) => span_around(&f.sig, &f.attrs, paths, &f.block),
+        (Verb::Validates, _) => capture_around(paths, &f.block),
+    }
+}
+
+fn span_around(sig: &syn::Signature, attrs: &[Attribute], paths: &[Path], body: &Block) -> syn::Result<Block> {
+    if unrecorded_return(&sig.output) {
+        span_around_unrecorded(sig, paths, body)
+    } else {
+        span_around_recorded(sig, attrs, paths, body)
+    }
+}
+```
+
+`span_around_recorded` and `async_span_around_recorded` each compute the
+check's tokens from `attrs` and the fn's identifier span, and
+splice them in right after `__lid_value` is bound — before `lid.outcome`
+is described, so a stale value never reaches the description step, though
+the check itself asserts nothing about the runtime value, only the type:
+
+```rust,ignore
+fn span_around_recorded(sig: &syn::Signature, attrs: &[Attribute], paths: &[Path], body: &Block) -> syn::Result<Block> {
+    let recorded_params = recordable_params(sig)?;
+    let name = sig.ident.to_string();
+    let (param_fields, param_records) = param_record_tokens(&recorded_params);
+    let ty = return_type_tokens(&sig.output);
+    let error_bound_check = error_bound_check_tokens(sig.ident.span(), attrs);
+    Ok(parse_quote!({
+        let __lid_span = /* unchanged */;
+        #param_records
+        let __lid_entered = __lid_span.enter();
+        let __lid_value: #ty = ::lid_rs::__private::call_once(move || -> #ty #body);
+        #error_bound_check
+        let __lid_description = /* unchanged */;
+        drop(__lid_entered);
+        ::lid_rs::__private::record_outcome(&__lid_span, __lid_description, __lid_value)
+    }))
+}
+```
+
+`async_span_around_recorded` splices the same check after its
+`.await`, once `__lid_value` is bound there — one line before
+`__lid_description` is computed, unchanged otherwise.
+
+**The companion's three types and two traits** (`lid-rs/src/lib.rs`'s
+`__private` module):
+
+```rust,ignore
+pub struct ErrorBoundProbe<'a, R>(pub &'a R);
+pub struct IsResultError<E>(core::marker::PhantomData<E>);
+pub struct NotResultError;
+
+pub trait ErrorBoundResultKind<E> {
+    fn error_bound_kind(&self) -> IsResultError<E>;
+}
+impl<T, E> ErrorBoundResultKind<E> for &ErrorBoundProbe<'_, Result<T, E>> {
+    fn error_bound_kind(&self) -> IsResultError<E> {
+        IsResultError(core::marker::PhantomData)
+    }
+}
+
+pub trait ErrorBoundOtherKind {
+    fn error_bound_kind(&self) -> NotResultError;
+}
+impl<R> ErrorBoundOtherKind for ErrorBoundProbe<'_, R> {
+    fn error_bound_kind(&self) -> NotResultError {
+        NotResultError
+    }
+}
+
+impl<E> IsResultError<E> {
+    pub fn require(self)
+    where
+        E: crate::outcome::Outcome,
+    {
+    }
+}
+impl NotResultError {
+    pub fn require(self) {}
+}
+```
+
+None of the five carries a live `#[implements]` citation: all five are
+types and trait impls, not fns, and neither `Spec` nor `Outcome` derives
+from a `derive(Traceable)`-style macro that could cite them structurally.
+Each is hand-edged onto `lid_rs_macros::expand`, the module whose functions
+splice the tokens that name them — the same granularity every hand edge in
+this file already uses.
+
+**Old-arm guards.** The bound and the stale rule are both compile-time
+obligations, not runtime assertions: rustc type-checks the whole generated
+fn body once, unconditionally, before any of it runs, so every exit a
+recorded arm's body can take reaches the identical, already-checked
+code:
+
+- **`return`, and `?`.** Either becomes the inner closure's (or, on the
+  async arm, the inner `async move` block's) early exit; whatever value
+  it produces still coerces to the closure's declared return type, still
+  binds to `__lid_value: #ty`, and the check runs over that binding exactly
+  as it would for a body that returns normally.
+- **A panic.** Unwinds through `call_once`/`Instrument::instrument` before
+  `__lid_value` is ever bound, so the check's statement never executes
+  at runtime for that call — but this changes nothing about whether the fn
+  compiles: a fn whose error type violates the bound still fails to
+  compile even when its body does nothing but panic, measured directly
+  ("Facts", above).
+- **A future dropped while suspended (async only).** The same reasoning:
+  `__lid_value` is never bound, the check's statement never executes,
+  and compilation still depends on the same static obligation.
+
+No exit needs its guard, because the check is not a guard: it is inert
+code the compiler proves once, over the fn's declared and resolved
+types, independent of which of these four paths a given call happens to
+take.
+
+**Recording is unchanged.** The three-tier outcome probe
+(`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome value)")
+still selects `Err`'s rendering by trying, in order, whether `E` is
+provably `Outcome` at the call site. Once this bound is live, every
+unmarked, `#[implements]`-cited fn whose error type does not implement
+`Outcome` fails to compile — so the probe's middle tier (the sentinel
+`?`) is reachable only through a marked fn, never through an unmarked one.
+No sentence in the validate slice's claims or LLD text is made false
+by this: `AnUnprovenErrCarriesTheSentinel` and its LLD prose both read
+"when an error type is not known at the fn to implement `Outcome`," a
+conditional, not an existence claim — the condition still holds, for a
+narrower set of fns than before this bound landed. README §6.4's prose,
+quoted below under "Landing obligations", is edited to say so.
+
+### Shape
+
+| Item | Role |
+|---|---|
+| `fn_carries_untyped_error` | Leaf: a single lookup, delegated to `lid_mark`. |
+| `error_bound_check_tokens` | Flow: one decision, over whether `attrs` carries the mark. |
+| `refuse_unreachable_untyped_error` | Leaf: pure construction, the genuine new content behind `AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile`. |
+| `stale_check_block_for_fn_mark` | Leaf: pure construction, the genuine new content behind `AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile` and `AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile`. |
+| `marks_for_implements` | Flow: unchanged shape, one more conditional push in sequence with the existing one. |
+| `take_marks` | Flow: unchanged shape; threads `&f.sig.output` through to `take_fn_mark`. |
+| `take_fn_mark` | Flow: unchanged shape, over whether a mark is present; threads `output` through to `finish_fn_mark`. |
+| `finish_fn_mark` | Flow: two decisions in sequence — word validity, then reachability — the same shape `recordable_param`'s two decisions in sequence already have; a match arm guard was tried and measured wrong ("Facts", above). |
+| `observed`, `span_around`, `async_span_around` | Flow: unchanged shape; one more argument threaded through each arm's one call. |
+| `span_around_recorded`, `async_span_around_recorded` | Leaf: pure construction, also the genuine new content behind `AnErrorTypeThatIsNotOutcomeFailsToCompile`, both halves. |
+
+Measured shape-clean on the shape above: `cargo lid-rs shape` reads 441
+lines against the final commit, identical to main's 441 ("Facts",
+above).
+
+### Phase 2: exact text
+
+Four claims, appended to `lid-rs/src/lid_rs_macros/spec.rs` after
+`AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll`; nothing
+already registered is touched. The first claim states both halves of the
+one decision `error_bound_check_tokens` makes — the bound, and the fn's
+mark exempting it — as one "unless" clause: a fn marked
+`#[lid(untyped_error)]` compiles at main, unbound, so a separate
+claim for the exempted half would already be true at main, which a claim
+may never be (every claim below is false at main, "Decisions",
+below).
+
+```rust,ignore
+// ---- Amendment 2026-09-28 (the error bound) -------------------------------
+
+/// When [`implements`](macro@crate::implements) is written on a fn, sync or
+/// async, whose resolved return type is `Result<_, E>` with `E` not
+/// implementing `Outcome`, compilation shall fail naming `Outcome` unless
+/// the fn carries `#[lid(untyped_error)]`.
+#[derive(Spec)]
+pub struct AnErrorTypeThatIsNotOutcomeFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is given
+/// `#[lid(untyped_error)]` on a fn whose resolved return type is
+/// `Result<_, E>` with `E` provably `Outcome`, compilation shall fail
+/// naming `RemoveTheUntypedErrorMarkThisErrorIsAnOutcome`.
+#[derive(Spec)]
+pub struct AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is given
+/// `#[lid(untyped_error)]` on a fn whose resolved return type is not a
+/// `Result`, compilation shall fail naming
+/// `RemoveTheUntypedErrorMarkThisFnReturnsNoResult`.
+#[derive(Spec)]
+pub struct AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is given
+/// `#[lid(untyped_error)]` on a fn whose written return type names `impl`
+/// or `!`, compilation shall fail with one diagnostic spanned on the mark.
+#[derive(Spec)]
+pub struct AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile;
+```
+
+The companion's doc-attribute list (`lid-rs/src/lib.rs`) runs its
+`lid_rs_macros::spec` links up to
+`AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll` and then
+turns to `validate::spec` links; the four new links are appended there, in
+the same order as the claims above, before the first `validate::spec`
+line. The `const _` block gains one new comment and four `macro_edge!`
+lines, after the parameter bound's block and before the outcome-value
+block:
+
+```rust,ignore
+// The error bound: kept by `error_bound_check_tokens`, `finish_fn_mark`,
+// `stale_check_block_for_fn_mark` and `refuse_unreachable_untyped_error`
+// in `lid_rs_macros::expand`, the module these edges name
+// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)").
+macro_edge!(crate::lid_rs_macros::spec::AnErrorTypeThatIsNotOutcomeFailsToCompile, "lid_rs_macros::expand");
+macro_edge!(crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile, "lid_rs_macros::expand");
+macro_edge!(crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile, "lid_rs_macros::expand");
+macro_edge!(crate::lid_rs_macros::spec::AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile, "lid_rs_macros::expand");
+```
+
+### Validation
+
+One new directory, `lid-rs/tests/ui/error_bound/{pass,fail}/`, following
+the parameter bound's precedent of a directory per amendment rather
+than reusing `tests/ui/mark/`: that harness already cites other, gated
+claims (`AStaleMarkOnATraceableParameterFailsToCompile`, and the rest of
+the mark-vocabulary set), and a claim this document adds, red before
+Phase 7, would redden its validator too (PO ruling 2026-09-26 (marks
+survey) Q5, the same reasoning the parameter bound's Validation
+section already gives).
+
+**Compile-fail (`fail/`), each with a pinned `.stderr`:**
+
+- `unmarked_untyped_error.rs` — an unmarked `fn traced() -> Result<u8, String>`.
+  Validates `AnErrorTypeThatIsNotOutcomeFailsToCompile`'s concrete-type
+  half.
+- `unmarked_unbounded_generic.rs` — an unmarked
+  `fn traced<E>(#[lid(untraced)] e: E) -> Result<u8, E>`. Validates the
+  same claim's unbound-generic half.
+- `unmarked_alias.rs` — `type R = Result<u8, String>;`, an unmarked
+  `fn traced() -> R`. Proves the bound reaches through a resolved alias,
+  not a syntactic match on `Result` (Rejected, "Design", above, and
+  `cb17d10`'s measurement, "Facts", above).
+- `unmarked_async.rs` — an unmarked `async fn traced() -> Result<u8, String>`.
+  Validates the same claim on the async arm.
+- `stale_outcome_error.rs` — a fn marked `#[lid(untyped_error)]` returning
+  `Result<u8, Typed>` with `Typed: Outcome`. Validates
+  `AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile`.
+- `stale_non_result.rs` — a fn marked `#[lid(untyped_error)]` returning
+  `u8`. Validates `AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile`.
+- `stale_unreachable.rs` — a fn marked `#[lid(untyped_error)]` returning
+  `impl core::fmt::Display`. Validates
+  `AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile`.
+
+**Compile-pass (`pass/`):**
+
+- `marked_untyped_error.rs` — a fn marked `#[lid(untyped_error)]` returning
+  `Result<u8, String>`, called and asserted `Err`. Validates
+  `AnErrorTypeThatIsNotOutcomeFailsToCompile`'s "unless" clause.
+- `marked_unbounded_generic.rs` — a fn marked `#[lid(untyped_error)]`,
+  `fn traced<E>(#[lid(untraced)] e: E) -> Result<u8, E>`, called and
+  asserted `Err`. Validates the same clause together with the
+  unbounded-generic-is-not-stale rule (owner decision Q17 A; "Facts",
+  above).
+
+A single `#[test]` in `lid-rs/src/lid_rs_macros/mod.rs`, following the
+mark harness's shape (one `TestCases` over both globs, from one test
+fn, rather than the parameter bound's widened clippy scratch crate —
+this document adds no new warnings-under-no-warnings claim, so the
+simpler harness is sufficient) cites all four claims:
+
+```rust,ignore
+#[test]
+#[validates(
+    crate::lid_rs_macros::spec::AnErrorTypeThatIsNotOutcomeFailsToCompile,
+    crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile,
+    crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile,
+    crate::lid_rs_macros::spec::AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile,
+)]
+fn an_error_type_that_is_not_outcome_fails_to_compile() {
+    let t = trybuild::TestCases::new();
+    t.pass("tests/ui/error_bound/pass/*.rs");
+    t.compile_fail("tests/ui/error_bound/fail/*.rs");
+}
+```
+
+`lid-rs/tests/ui/async/pass/outcome_value.rs` gains `#[lid(untyped_error)]`
+on `untyped_err`, `crate_root_ok`, `fn_pointer_ok` and `generic_unbounded`
+("Context", above); `lid-rs/tests/ui/async/pass/question_mark.rs`'s mark,
+on `coerces_via_question_mark`, already landed in `cb17d10`.
+
+### Check 12 (measured on the final commit)
+
+Every function this document touches is reached, directly or through the
+mark-consumption path every `#[implements]` citation already runs:
+
+| Function(s) | Mutants | Verdict |
+|---|---|---|
+| `marks_for_implements`, `take_marks`, `take_fn_mark`, `finish_fn_mark`, `stale_check_block_for_fn_mark`, `error_bound_check_tokens` | 18, in the full-suite group | 4 caught, 14 unviable, 0 survived: a whole-function replacement of any of these skips a mark-stripping or bound-check step for every citation in the workspace, breaking compilation broadly (measured, "Facts", above) rather than surviving to be individually caught by a test. |
+| Every other function this document adds or touches (`fn_carries_untyped_error`, `refuse_unreachable_untyped_error`, `observed`, `span_around`, `async_span_around`, `span_around_recorded`, `async_span_around_recorded`) | 5, in the fallback group | 0 caught, 5 unviable, 0 survived — no mutant was viable against its citation (measured, "Facts", above): each reaches the same "cannot find attribute \`lid\`" build break through the functions it calls or is called from. |
+
+Totals: 23 mutants, 0 survivors, 19 unviable (build breaks), 4 caught by
+the full test suite. None missed.
+
+### What lands by hand
+
+- **Before Phase 5** — the nine fixture sources above (seven `fail/`, two
+  `pass/`), without `.stderr` pins, the same "an empty glob passes
+  vacuously" reasoning the mark vocabulary's hand commit already
+  gives; and the four `#[lid(untyped_error)]` marks added to
+  `outcome_value.rs`, a pre-existing fixture this document edits rather
+  than creates.
+- **After Phase 7's first gate** — the seven `.stderr` pins, in a hand
+  commit, generated with `TRYBUILD=overwrite` over the Phase 7 edits. The
+  first gate is expected to refuse at LibTests on their absence.
+- The gate-written documents are **not** in either hand commit, the same
+  standing every prior amendment in this file gives them: each library
+  member's `trace.md` and `conformance.md`, and
+  `lid-rs-macros/docs/intent/shape.md`. The gate writes them, and they
+  land with the Phase 7 commit.
+
+### Decisions
+
+| Decision | Chosen | Rejected alternatives | Rationale |
+|---|---|---|---|
+| The bound's mechanism | The two-tier autoref pair `cb17d10`'s census already used, reproduced permanently in `lid-rs`'s `__private` module | Bounding the whole return type on `Outcome`; bounding the citing fn's `impl` block instead of the recording method | `Outcome` names error variants, not every return value — bounding the whole return type would refuse every non-`Result` return. An impl-level bound gives E0599, not E0277, the wrong diagnostic and the wrong error code for a cascade already built on E0277 (measured, `cb17d10`, "Facts", above). |
+| What the bound reads | The resolved return type, through the compiler's type inference at the citation site, not the written signature | Matching `Result` syntactically in the written return type | Misses every alias: `cb17d10`'s census found 357 sites in `cargo-lid-rs` a resolved read reaches that a syntactic one misses by 20, all `ToolResult`; `fail/unmarked_alias.rs` proves the same reach directly here. |
+| The unsatisfied-bound diagnostic's span | The fn's identifier, uniformly | The written return type | Measured, "Facts", above: the return-type span is inconsistent across a concrete type, an alias, a generic, an async fn, and a fn declaring no return type at all, needing the identifier as a fallback in the last case regardless; the identifier span is uniform across all five. |
+| The two `use ... as _;` imports' span | The macro's call site (unspanned `quote!`), separate from the diagnostic-producing call | Spanning the whole check block, `use` items included, on the fn's identifier — the shape the census's throwaway instrument used | Measured wrong, "Facts", above: a real source span shared by an anonymous trait import breaks the unused-import lint's recognition of the `as _` idiom, producing 602 spurious warnings workspace-wide. The census was never checked under `cargo clippy -D warnings` (it was reverse-applied before any such gate ran), so this defect was never exposed there. |
+| `error_bound_check_tokens`'s second parameter | `attrs: &[Attribute]`, with `fn_carries_untyped_error` called inside it | A `carries_untyped_error: bool` parameter, computed by the caller | Measured, "Facts", above: this workspace denies any `bool` function parameter outright (`clippy.toml`'s `max-fn-params-bools = 0`), not only an excessive count of them. |
+| `finish_fn_mark`'s dispatch shape | Two sequential `if`-return statements | A `match` on the mark's word, with a guard on the `"untyped_error"` arm for reachability | Measured, "Facts", above: the guarded form reads as a second decision, which the shape pass denies a leaf under F3, rising `lid-rs-macros`'s findings from 0 to 1. Two sequential ifs, the same shape `recordable_param`'s two decisions in sequence already have, read as 0 findings. |
+| Form (c)'s refusal, and where it is checked | At the point the mark is consumed (`finish_fn_mark`), reusing `unrecorded_return` unchanged | Extending the three-tier autoref check to a fourth tier for `impl`/`!` | `PhantomData<impl Trait>` and `PhantomData<!>` are themselves illegal (`E0562`/`E0658`) — the same reason `stale_check_blocks` already filters an unascribable parameter type out of the untraced probe with `unascribable` before ever generating one. `unrecorded_return` is the same reader, already built, over the return type instead of a parameter type. |
+| Where the fn-mark stale check is computed | Inside `marks_for_implements`, pushed after the parameter stale checks, mirroring `stale_check_blocks` | A separate top-level dispatch fn, called directly from `mark_statements` | `marks_for_implements` already composes the marked-parameter stale checks and the registrations in one place; the fn mark's check is one more conditional push in the same sequence, not a second call site needing its wiring into `cite_fn`. |
+| Wiring, sequenced | Only the four new functions (`fn_carries_untyped_error`, `error_bound_check_tokens`, `refuse_unreachable_untyped_error`, `stale_check_block_for_fn_mark`) and the five `__private` items land at Phase 3, complete but uncalled — nothing on the expansion path (`take_marks`, `take_fn_mark`, `finish_fn_mark`, `marks_for_implements`, `observed`, `span_around`, `async_span_around`, `span_around_recorded`, `async_span_around_recorded`) is touched there; it stays byte-for-byte main's text (diffed directly). One Phase 7 commit then reworks all nine, together, wiring the bound's splice, the stale check's push, and `finish_fn_mark`'s reachability guard at once | Reworking `take_marks`/`take_fn_mark`/`finish_fn_mark` at Phase 3 alongside the four new functions, since the stale check is provably safe against the 378 existing marks (none reach a stale form, `cb17d10`'s completeness measurement) | `take_marks` runs on every `#[implements]` expansion; reworking `finish_fn_mark` at Phase 3 to refuse form (c) would make `AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile` true before Phase 5 ever writes its validator — never observed red, the same vacuous-proof trap the parameter bound's Decisions table already names. Leaving the whole expansion path untouched until one Phase 7 commit gives all four claims a genuine Phase 5 red instead (measured, "Validation"/"Facts", above: seven of nine shared-harness fixtures compile when they should not; `cargo check --all-targets` at that commit reads four `dead_code` warnings, one per new function, and `cargo clippy --all-targets -- -D warnings` fails on the same four, expected — the mid-slice state is not gated until Phase 7). |
+| Fixture directory | `lid-rs/tests/ui/error_bound/{pass,fail}`, its directory and harness | The existing `tests/ui/mark/{pass,fail}` | That harness already cites other, gated claims; a claim this document adds, red before Phase 7, would redden its validator too (PO ruling 2026-09-26 (marks survey) Q5). |
+| The harness's shape | One plain `TestCases` test, following the mark harness's precedent | The parameter bound's widened clippy scratch-crate validator | This document adds no claim about warnings under `-D warnings`; the simpler harness already proves every claim it makes. |
+
+### Deferred
+
+1. Owner decision Q13 A's bound is built in full, over both
+   parameters and error types. Owner decision Q17 A's stale-mark
+   condition is built in full, over both marks.
+2. The mark vocabulary amendment's Deferred item 3 — the stale check
+   for `#[lid(untyped_error)]` — is closed by this document's "Design",
+   above, gated on `cb17d10`'s reordering and completeness measurement.
+3. `lid-rs/src/validate/lld.md`'s "Amendment 2026-09-27 (the outcome
+   value)", Deferred item 1 (the bound itself) is closed by this document.
+   Deferred item 2 (`question_mark.rs`'s mark) was closed by `cb17d10`.
+4. That same document's Deferred items 3 (the per-slice error enums
+   the bound will eventually cover) and 4 (cancellation, claimed) are not
+   addressed here: item 3 is the owner's later design over which enums
+   exist, not this bound's mechanism; item 4 is unaffected by this
+   document, since the bound and the stale rule are both compile-time
+   obligations with no reading of a runtime value ("Design", above,
+   "Recording is unchanged").
+
+### Per-phase sequence
+
+1. Phase 1 — this amendment.
+2. Phase 2 — the four claims above, appended to
+   `lid-rs/src/lid_rs_macros/spec.rs`, "Phase 2: exact text", above.
+3. Phase 3 (this slice's crate, `lid-rs-macros/src/expand.rs`; companion,
+   `lid-rs/src/lib.rs`): the four new functions land complete but
+   uncalled — `fn_carries_untyped_error`, `error_bound_check_tokens` (in
+   its final signature, `span` and `attrs`), `stale_check_block_for_fn_mark`,
+   `refuse_unreachable_untyped_error` — alongside the five `__private`
+   items with their two trait impls. `lib.rs` gains all four
+   doc-attribute links and all four `macro_edge!` lines. Nothing on the
+   expansion path is touched: `take_marks`, `take_fn_mark`,
+   `finish_fn_mark`, `marks_for_implements`, `cite_fn`, `observed`,
+   `span_around`, `async_span_around`, `span_around_recorded` and
+   `async_span_around_recorded` stay exactly as they are at main —
+   confirmed by diffing each against main directly, byte-for-byte —
+   since nothing calls the four new functions yet, and no stale-check or
+   bound-check is wired. `cargo check --all-targets` at this commit reads
+   four `dead_code` warnings, one per new function, naming exactly this
+   set; `cargo clippy --all-targets -- -D warnings` turns the same four
+   into errors and fails — expected, since only the Phase 7 commit is
+   gated under `-D warnings`.
+
+   **Hand commit** (before Phase 5, "What lands by hand", above): the
+   nine fixture sources, without `.stderr`, and the four
+   `outcome_value.rs` marks.
+4. Phase 4 — skipped; every decision-making function already landed
+   complete, and every remaining leaf is already a leaf, the same outcome
+   the parameter bound's Phase 4 reached.
+5. Phase 5 (companion, `lid-rs/src/lid_rs_macros/mod.rs`): add the one
+   trybuild test over `tests/ui/error_bound/{pass,fail}/*.rs`, citing the
+   four claims named in "Validation", above. Confirm red, run directly
+   against this commit: seven of nine fixtures compile when they should
+   not — every `fail/` fixture, each reporting "Expected test case to
+   fail to compile, but it succeeded"; the two `pass/` fixtures already
+   compile, since neither the bound nor a stale check is wired yet to
+   refuse anything. Each of the four claims is red for its fixture's
+   reason: `AnErrorTypeThatIsNotOutcomeFailsToCompile` through
+   `unmarked_untyped_error.rs`, `unmarked_unbounded_generic.rs`,
+   `unmarked_alias.rs` and `unmarked_async.rs`;
+   `AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile` through
+   `stale_outcome_error.rs`; `AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile`
+   through `stale_non_result.rs`;
+   `AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile` through
+   `stale_unreachable.rs`. The shared test panics ("7 of 9 tests
+   failed"), the same shape the parameter bound's Phase 5 red table
+   already has.
+6. Phase 6/7 (this slice's crate only, `lid-rs-macros/src/expand.rs`) —
+   rework all nine expansion-path functions together: `take_marks` and
+   `take_fn_mark` thread the fn's written return type through to
+   `finish_fn_mark`, which gains its reachability guard;
+   `marks_for_implements` pushes the fn-mark stale check;
+   `observed`/`span_around`/`async_span_around` thread `attrs` through to
+   `span_around_recorded`/`async_span_around_recorded`, which splice the
+   bound's check in — together, the slice's last edit, and what turns
+   Phase 5's red table green. The first gate is expected to refuse at
+   LibTests: the seven `fail/` fixtures have no `.stderr` pins yet. The
+   pins are then hand-committed ("What lands by hand", above), and the
+   seat is resumed with no edits, which starts the second gate: the full
+   list, including `shape`, `conform` and `mutants`. When it passes, the
+   Phase 7 commit carries the seat's edits and the gate-written
+   documents.
+
+No Phase 8: nothing is renamed, deprecated, or aliased.
+
+### Landing obligations
+
+A main-session `docs:` commit, after this amendment's Phase 7 gate,
+makes the edits below, each re-based against the tree it actually lands
+on.
+
+**`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
+value)", Deferred item 1** (current text: "**The bound itself** (`E:
+Outcome` at every cited fn's boundary, unless marked
+`#[lid(untyped_error)]`) is a later, separate change. Its read mechanism
+needs nothing this change has not already built: tier one already applies
+the moment `E` is concretely bound."). Append one sentence:
+
+```text
+Closed, 2026-09-28 (the error bound): `lid-rs-macros/src/lld.md`,
+"Amendment 2026-09-28 (the error bound)" — every `#[implements]`-cited
+fn's resolved `Result<_, E>` binds `E: Outcome` unless the fn carries
+`#[lid(untyped_error)]`.
+```
+
+**That same document's Deferred item 2** (current text: "**`lid-rs/tests/ui/async/pass/question_mark.rs`'s mark.** Its error type
+cannot derive `Outcome`; once the bound lands it will need
+`#[lid(untyped_error)]` on the fn that coerces through it. That mark lands
+with the bound's cascade, not this change."). Append one sentence:
+
+```text
+Closed, 2026-09-28 (the untyped-error seed): the mark landed in `cb17d10`,
+ahead of the bound itself, part of the 377-mark cascade
+(`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)").
+```
+
+**`lid-rs/src/vocab/lld.md`'s "The typed-error bound." bullet**, in its
+Deferred list (current text names `lid-rs/src/validate/lld.md`, "Amendment
+2026-09-27 (the outcome value)" as the change that landed `lid.outcome`'s
+value). Append one sentence:
+
+```text
+Built, 2026-09-28: `lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the
+error bound)".
+```
+
+**The mark vocabulary amendment's Deferred item 3** (in this same
+file, above; current text ends "The bound's change still owns the rule and
+gates on it."). Append one sentence:
+
+```text
+Built, 2026-09-28: "Amendment 2026-09-28 (the error bound)", this same
+document.
+```
+
+**HLD row 2** (current text: "`lid-rs-macros`; canary converts to macro
+form; expansion-equivalence test; the mark vocabulary —
+`#[lid(untraced)]`/`#[lid(untyped_error)]` consumed by `#[implements]` and
+registered into `MARKS`, `#[lid(untraced)]` alone stale-checked by autoref
+specialisation (owner decision Q17 A; `lid-rs-macros/src/lld.md`,
+"Amendment 2026-09-26 (mark vocabulary)")"). Replace the closing clause:
+
+```text
+| 2 | "A citation is written as an attribute and resolved by the compiler" | `lid-rs-macros`; canary converts to macro form; expansion-equivalence test; the mark vocabulary — `#[lid(untraced)]`/`#[lid(untyped_error)]` consumed by `#[implements]` and registered into `MARKS`, both stale-checked by autoref specialisation (owner decision Q17 A; `lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)" and "Amendment 2026-09-28 (the error bound)") |
+```
+
+**README §6.4.** Current text: "carrying `lid.claims`, each parameter
+through its `Traceable` policy — a subject among them — and `lid.outcome`
+on exit: for a `Result<T, E>` return, `Ok` names `T`'s last segment when
+`T`'s type name is a path, or `T`'s whole, qualified type name otherwise,
+and `Err` names the variant the value is once its type is known at the fn
+to implement `Outcome`; `Err(?)` for an error type not known at the fn to
+implement `Outcome`; `()` for every other return type, and for one whose
+written return type names `impl` or `!`." Replace the clause on `Err(?)`:
+
+```text
+`Err(?)` for an error type not known at the fn to implement `Outcome` — reachable only through a fn marked `#[lid(untyped_error)]`, since every other error type is bound on `Outcome` at compile time (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)");
+```
+
+**README §6.5.** Current text ends: "Any other argument-position `impl
+Trait` parameter meets the bound only when its written bound names
+`Traceable` directly; otherwise, like any other non-`Traceable` type, it
+takes a mark (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark
+vocabulary)" and "Amendment 2026-09-27 (the parameter bound)")." Append
+one sentence:
+
+```text
+The same compile-time bound reaches a traced boundary's error type: an `#[implements]`-cited fn whose resolved return type is `Result<_, E>` binds `E: Outcome`, exempt only through a counted, never-rising `#[lid(untyped_error)]` mark, stale-checked the same way. The bound does not reach a fn whose written return type names `impl` or `!`, nor one whose resolved return type is a bare generic parameter, which is not provably a `Result` (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)").
+```
+
+**README §12.** Current text: "the vocab LLD's recording surface
+(`record`, `RECORDED`, and its standard-library, collection and `tracing`
+impls), the `#[trace(...)]` policies `derive(Traceable)` reads, and the
+parameter bound on `#[implements]` all exist: every covered parameter's
+`record` is called from its span (`lid-rs-macros/src/lld.md`, "Amendment
+2026-09-27 (the parameter bound)"); `#[implements]` consumes and registers
+both marks, stale-checks only `#[lid(untraced)]`; `MARKS` holds the canary
+mark and every mark the workspace writes; `trace.md` counts each slice's
+marks, the canary excluded;". Replace the stale-checks clause:
+
+```text
+`#[implements]` consumes and registers both marks and stale-checks both, and bounds a cited fn's resolved `Result` error type on `Outcome` unless the fn carries `#[lid(untyped_error)]` (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)");
+```

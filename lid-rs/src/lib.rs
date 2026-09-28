@@ -100,6 +100,10 @@ pub use ::lid_rs_macros::{flow, leaf};
 [`crate::lid_rs_macros::spec::ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded`], \
 [`crate::lid_rs_macros::spec::ACoveredParameterThatIsNotTraceableFailsToCompile`], \
 [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll`], \
+[`crate::lid_rs_macros::spec::AnErrorTypeThatIsNotOutcomeFailsToCompile`], \
+[`crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile`], \
+[`crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile`], \
+[`crate::lid_rs_macros::spec::AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile`], \
 [`crate::validate::spec::AnOkReturnCarriesTheReturnedTypesLastSegment`], \
 [`crate::validate::spec::AnErrWithAnOutcomeImplementationCarriesItsVariant`], \
 [`crate::validate::spec::AnUnprovenErrCarriesTheSentinel`], \
@@ -194,6 +198,16 @@ const _: () = {
     // bound)").
     macro_edge!(crate::lid_rs_macros::spec::ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded, "lid_rs::__private::record_param");
     macro_edge!(crate::lid_rs_macros::spec::ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded, "lid_rs::__private::record_param");
+
+    // The error bound: kept by `error_bound_check_tokens`, `finish_fn_mark`,
+    // `stale_check_block_for_fn_mark` and `refuse_unreachable_untyped_error`
+    // in `lid_rs_macros::expand`, the module these edges name — the same
+    // hand-edge granularity as the rows above (`lid-rs-macros/src/lld.md`,
+    // "Amendment 2026-09-28 (the error bound)").
+    macro_edge!(crate::lid_rs_macros::spec::AnErrorTypeThatIsNotOutcomeFailsToCompile, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile, "lid_rs_macros::expand");
 
     // The outcome value: the tiered probe's four recordable forms and the
     // one form the capture excludes, kept by `span_around`,
@@ -658,5 +672,66 @@ pub mod __private {
     /// outcome value)").
     pub fn call_once<R>(f: impl FnOnce() -> R) -> R {
         f()
+    }
+
+    /// Wraps a reference to a recordable citation's returned value so the
+    /// error bound's dispatch can be implemented for it at two reference
+    /// depths — the same mechanism [`OutcomeProbe`] uses for three, here
+    /// needing only two: the bound itself is deferred to [`IsResultError::require`]'s
+    /// own where-clause rather than decided by which impl applies
+    /// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error
+    /// bound)").
+    pub struct ErrorBoundProbe<'a, R>(pub &'a R);
+
+    /// The error bound's marker for a `Result<T, E>`-shaped probe, still
+    /// generic in `E`.
+    pub struct IsResultError<E>(core::marker::PhantomData<E>);
+
+    /// The error bound's marker for every non-`Result` probe.
+    pub struct NotResultError;
+
+    /// Picks [`IsResultError`] for a `Result<T, E>`-shaped probe, implemented
+    /// for `&ErrorBoundProbe` — one reference deeper than
+    /// [`ErrorBoundOtherKind`]'s `ErrorBoundProbe` — so the call site's
+    /// `&&ErrorBoundProbe` matches this impl first.
+    pub trait ErrorBoundResultKind<E> {
+        /// The dispatch call: answers `IsResultError<E>`.
+        fn error_bound_kind(&self) -> IsResultError<E>;
+    }
+
+    impl<T, E> ErrorBoundResultKind<E> for &ErrorBoundProbe<'_, Result<T, E>> {
+        fn error_bound_kind(&self) -> IsResultError<E> {
+            IsResultError(core::marker::PhantomData)
+        }
+    }
+
+    /// Picks [`NotResultError`] for every probe [`ErrorBoundResultKind`] did
+    /// not already claim.
+    pub trait ErrorBoundOtherKind {
+        /// The dispatch call: answers `NotResultError`.
+        fn error_bound_kind(&self) -> NotResultError;
+    }
+
+    impl<R> ErrorBoundOtherKind for ErrorBoundProbe<'_, R> {
+        fn error_bound_kind(&self) -> NotResultError {
+            NotResultError
+        }
+    }
+
+    impl<E> IsResultError<E> {
+        /// The call that imposes the bound: a method-level where-clause, not
+        /// an impl-level bound, so an unsatisfied `E: Outcome` is a plain
+        /// obligation check at the call site (E0277 naming `Outcome`), not a
+        /// method-resolution failure over a bounded inherent impl (E0599).
+        pub fn require(self)
+        where
+            E: crate::outcome::Outcome,
+        {
+        }
+    }
+
+    impl NotResultError {
+        /// The non-`Result` counterpart, trivially satisfied.
+        pub fn require(self) {}
     }
 }

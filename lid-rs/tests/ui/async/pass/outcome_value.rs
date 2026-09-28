@@ -143,6 +143,7 @@ fn typed_err() -> Result<u32, Typed> {
 }
 
 #[lid_rs::implements(spec::UntypedErrClaim)]
+#[lid(untyped_error)]
 fn untyped_err() -> Result<u32, Untyped> {
     Err(Untyped)
 }
@@ -168,6 +169,7 @@ fn tuple_ok() -> Result<(u8, String), Typed> {
 }
 
 #[lid_rs::implements(spec::CrateRootOkClaim)]
+#[lid(untyped_error)]
 fn crate_root_ok() -> Result<Typed, Untyped> {
     Ok(Typed::Refused)
 }
@@ -178,6 +180,7 @@ fn returns_typed() -> Typed {
 }
 
 #[lid_rs::implements(spec::FnPointerOkClaim)]
+#[lid(untyped_error)]
 fn fn_pointer_ok() -> Result<fn() -> Typed, Untyped> {
     Ok(returns_typed)
 }
@@ -198,6 +201,7 @@ fn generic_bounded<E: Outcome>(#[lid(untraced)] e: E) -> Result<u32, E> {
 }
 
 #[lid_rs::implements(spec::GenericUnboundedClaim)]
+#[lid(untyped_error)]
 fn generic_unbounded<E>(#[lid(untraced)] e: E) -> Result<u32, E> {
     Err(e)
 }

@@ -1,0 +1,18 @@
+error[E0277]: the trait bound `E: Outcome` is not satisfied
+  --> tests/ui/error_bound/fail/unmarked_unbounded_generic.rs:11:4
+   |
+11 | fn traced<E>(#[lid(untraced)] e: E) -> Result<u8, E> {
+   |    ^^^^^^ the trait `Outcome` is not implemented for `E`
+   |
+note: required by a bound in `lid_rs::__private::IsResultError::<E>::require`
+  --> src/lib.rs
+   |
+   |         pub fn require(self)
+   |                ------- required by a bound in this associated function
+   |         where
+   |             E: crate::outcome::Outcome,
+   |                ^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `IsResultError::<E>::require`
+help: consider restricting type parameter `E` with trait `Outcome`
+   |
+11 | fn traced<E: lid_rs::Outcome>(#[lid(untraced)] e: E) -> Result<u8, E> {
+   |            +++++++++++++++++

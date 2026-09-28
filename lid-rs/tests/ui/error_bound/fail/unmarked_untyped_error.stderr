@@ -1,0 +1,19 @@
+error[E0277]: the trait bound `String: Outcome` is not satisfied
+  --> tests/ui/error_bound/fail/unmarked_untyped_error.rs:11:4
+   |
+11 | fn traced() -> Result<u8, String> {
+   |    ^^^^^^ the trait `Outcome` is not implemented for `String`
+   |
+help: the trait `Outcome` is implemented for `CanaryOutcome`
+  --> src/outcome/canary.rs
+   |
+   | impl Outcome for CanaryOutcome {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `lid_rs::__private::IsResultError::<E>::require`
+  --> src/lib.rs
+   |
+   |         pub fn require(self)
+   |                ------- required by a bound in this associated function
+   |         where
+   |             E: crate::outcome::Outcome,
+   |                ^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `IsResultError::<E>::require`

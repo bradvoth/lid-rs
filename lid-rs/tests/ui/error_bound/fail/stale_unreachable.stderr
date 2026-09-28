@@ -1,0 +1,5 @@
+error: lid-rs: `#[lid(untyped_error)]` excuses nothing here — this fn's return type is never bound or stale-checked; remove the mark
+  --> tests/ui/error_bound/fail/stale_unreachable.rs:11:1
+   |
+11 | #[lid(untyped_error)]
+   | ^^^^^^^^^^^^^^^^^^^^^

@@ -316,3 +316,32 @@ pub struct ACoveredParameterThatIsNotTraceableFailsToCompile;
 /// once, during that fn's future's first poll, not once per poll.
 #[derive(Spec)]
 pub struct AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll;
+
+// ---- Amendment 2026-09-28 (the error bound) -------------------------------
+
+/// When [`implements`](macro@crate::implements) is written on a fn, sync or
+/// async, whose resolved return type is `Result<_, E>` with `E` not
+/// implementing `Outcome`, compilation shall fail naming `Outcome` unless
+/// the fn carries `#[lid(untyped_error)]`.
+#[derive(Spec)]
+pub struct AnErrorTypeThatIsNotOutcomeFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is given
+/// `#[lid(untyped_error)]` on a fn whose resolved return type is
+/// `Result<_, E>` with `E` provably `Outcome`, compilation shall fail
+/// naming `RemoveTheUntypedErrorMarkThisErrorIsAnOutcome`.
+#[derive(Spec)]
+pub struct AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is given
+/// `#[lid(untyped_error)]` on a fn whose resolved return type is not a
+/// `Result`, compilation shall fail naming
+/// `RemoveTheUntypedErrorMarkThisFnReturnsNoResult`.
+#[derive(Spec)]
+pub struct AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile;
+
+/// When [`implements`](macro@crate::implements) is given
+/// `#[lid(untyped_error)]` on a fn whose written return type names `impl`
+/// or `!`, compilation shall fail with one diagnostic spanned on the mark.
+#[derive(Spec)]
+pub struct AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile;

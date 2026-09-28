@@ -376,12 +376,17 @@ fn refuse_mark_under_validates(attr: &Attribute) -> syn::Error {
 
 /// [`mark_statements`]'s `#[implements]` case: consumes both mark kinds, then
 /// answers one stale-mark check per marked parameter whose type the probe
-/// can reach, followed by one registration per consumed mark — the stale
-/// check computed first, so a marked parameter with an ascribable type
-/// reaches its own stale-check leaf before registration ever runs for it.
+/// can reach, one stale-mark check for the fn mark when present
+/// ([`stale_check_block_for_fn_mark`]), followed by one registration per
+/// consumed mark — every stale check computed first, so a marked item with
+/// an ascribable type reaches its stale-check leaf before registration ever
+/// runs for it.
 fn marks_for_implements(f: &mut ItemFn, item_expr: &TokenStream) -> syn::Result<Vec<TokenStream>> {
     let marks = take_marks(f)?;
     let mut statements = stale_check_blocks(&marks.params);
+    if marks.fn_mark {
+        statements.push(stale_check_block_for_fn_mark(&f.sig.output));
+    }
     statements.extend(mark_registrations(item_expr, &marks));
     Ok(statements)
 }
@@ -389,7 +394,7 @@ fn marks_for_implements(f: &mut ItemFn, item_expr: &TokenStream) -> syn::Result<
 /// Strips `f`'s own mark attributes: `#[lid(untyped_error)]` from the fn
 /// itself, then `#[lid(untraced)]` from each of its parameters.
 fn take_marks(f: &mut ItemFn) -> syn::Result<Marks> {
-    let fn_mark = take_fn_mark(&mut f.attrs)?;
+    let fn_mark = take_fn_mark(&mut f.attrs, &f.sig.output)?;
     let params = take_param_marks(&mut f.sig)?;
     Ok(Marks { fn_mark, params })
 }
@@ -422,19 +427,27 @@ fn unknown_mark(attr: &Attribute, allowed: &str) -> syn::Error {
 
 /// Strips `#[lid(untyped_error)]` from a fn's own attributes, answering
 /// whether it was present.
-fn take_fn_mark(attrs: &mut Vec<Attribute>) -> syn::Result<bool> {
+fn take_fn_mark(attrs: &mut Vec<Attribute>, output: &syn::ReturnType) -> syn::Result<bool> {
     match lid_mark(attrs) {
         None => Ok(false),
-        Some(index) => finish_fn_mark(attrs.remove(index)),
+        Some(index) => finish_fn_mark(attrs.remove(index), output),
     }
 }
 
-/// Validates a fn-level `#[lid(...)]`'s one word and answers `true` for it.
-fn finish_fn_mark(attr: Attribute) -> syn::Result<bool> {
-    match mark_word(&attr).as_str() {
-        "untyped_error" => Ok(true),
-        _ => Err(unknown_mark(&attr, "untyped_error")),
+/// Validates a fn-level `#[lid(...)]`'s one word and answers `true` for it —
+/// unless `output` is a written return type the error bound can never reach
+/// ([`unrecorded_return`], reused unchanged: one naming `impl` or `!`
+/// anywhere), which [`refuse_unreachable_untyped_error`] refuses instead
+/// (the genuine new content behind
+/// `AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile`).
+fn finish_fn_mark(attr: Attribute, output: &syn::ReturnType) -> syn::Result<bool> {
+    if mark_word(&attr) != "untyped_error" {
+        return Err(unknown_mark(&attr, "untyped_error"));
     }
+    if unrecorded_return(output) {
+        return Err(refuse_unreachable_untyped_error(&attr));
+    }
+    Ok(true)
 }
 
 /// Strips `#[lid(untraced)]` from each of a signature's parameters, answering
@@ -625,6 +638,124 @@ fn stale_check_block(ty: &syn::Type) -> TokenStream {
             }
 
             let _: __LidUntraced = (&&::core::marker::PhantomData::<#ty>).__lid_stale_check();
+        }
+    }
+}
+
+// ---- The error bound (owner decision Q13 A, over the error type) --------
+
+/// The error a `#[lid(untyped_error)]` mark reports when the bound and its
+/// stale rule can neither reach the fn it marks: a written return type
+/// naming `impl` or `!` anywhere ([`unrecorded_return`], reused unchanged) —
+/// the genuine new content behind
+/// `AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile`.
+fn refuse_unreachable_untyped_error(attr: &Attribute) -> syn::Error {
+    syn::Error::new_spanned(
+        attr,
+        "lid-rs: `#[lid(untyped_error)]` excuses nothing here — this fn's return type is never bound or stale-checked; remove the mark",
+    )
+}
+
+/// The compile-time check a stale `#[lid(untyped_error)]` mark fails: a
+/// three-tier autoref specialisation over `PhantomData<output>`, the same
+/// idiom [`stale_check_block`] uses for `#[lid(untraced)]`, widened by one
+/// tier to answer three outcomes rather than two — the same tiering
+/// `lid_rs::__private::OutcomeDescribe` already uses in `lib.rs` to pick a
+/// `Result<T, E>` whose `E` is provably `Outcome` over one where it is not.
+///
+/// `output`'s tokens ([`return_type_tokens`]) name a `Result<T, E>` whose
+/// `E` is provably `Outcome` at the two-autoref tier
+/// (`RemoveTheUntypedErrorMarkThisErrorIsAnOutcome`, form (a)); any other
+/// `Result<T, E>` at the one-autoref tier (`__LidUntypedErrorOk`, not
+/// stale); and every other type — including `()` for a fn declaring no
+/// return type at all — at the zero-autoref fallback
+/// (`RemoveTheUntypedErrorMarkThisFnReturnsNoResult`, form (b)). The
+/// ascription below succeeds only in the middle case, so a stale mark of
+/// either outer form fails to compile naming its own fix.
+fn stale_check_block_for_fn_mark(output: &syn::ReturnType) -> TokenStream {
+    let ty = return_type_tokens(output);
+    quote! {
+        {
+            struct __LidUntypedErrorOk;
+            struct RemoveTheUntypedErrorMarkThisErrorIsAnOutcome;
+            struct RemoveTheUntypedErrorMarkThisFnReturnsNoResult;
+
+            trait __LidViaOutcomeError {
+                fn __lid_stale_check(&self) -> RemoveTheUntypedErrorMarkThisErrorIsAnOutcome;
+            }
+            impl<__LidT, __LidE: ::lid_rs::outcome::Outcome> __LidViaOutcomeError
+                for &&::core::marker::PhantomData<::core::result::Result<__LidT, __LidE>>
+            {
+                fn __lid_stale_check(&self) -> RemoveTheUntypedErrorMarkThisErrorIsAnOutcome {
+                    RemoveTheUntypedErrorMarkThisErrorIsAnOutcome
+                }
+            }
+
+            trait __LidViaAnyResult {
+                fn __lid_stale_check(&self) -> __LidUntypedErrorOk;
+            }
+            impl<__LidT, __LidE> __LidViaAnyResult
+                for &::core::marker::PhantomData<::core::result::Result<__LidT, __LidE>>
+            {
+                fn __lid_stale_check(&self) -> __LidUntypedErrorOk {
+                    __LidUntypedErrorOk
+                }
+            }
+
+            trait __LidViaFallback {
+                fn __lid_stale_check(&self) -> RemoveTheUntypedErrorMarkThisFnReturnsNoResult;
+            }
+            impl<__LidR> __LidViaFallback for ::core::marker::PhantomData<__LidR> {
+                fn __lid_stale_check(&self) -> RemoveTheUntypedErrorMarkThisFnReturnsNoResult {
+                    RemoveTheUntypedErrorMarkThisFnReturnsNoResult
+                }
+            }
+
+            let _: __LidUntypedErrorOk =
+                (&&&::core::marker::PhantomData::<#ty>).__lid_stale_check();
+        }
+    }
+}
+
+/// Whether `attrs` carries a `#[lid(untyped_error)]` mark — read here,
+/// before [`mark_statements`] strips it, the same idiom the parameter bound
+/// already established for the covered-parameter set. Reuses [`lid_mark`]'s
+/// own lookup, since the recorded arms need only whether the fn opted out,
+/// not the mark's own validity (which [`marks_for_implements`] still checks,
+/// independently, when it strips the mark).
+fn fn_carries_untyped_error(attrs: &[Attribute]) -> bool {
+    lid_mark(attrs).is_some()
+}
+
+/// The error bound's own emission, spliced in right after `__lid_value` is
+/// bound in both recorded span arms ([`span_around_recorded`],
+/// [`async_span_around_recorded`]): an autoref pair that picks
+/// `IsResultError<E>` for a `Result<T, E>`-shaped value by type alone, and
+/// `NotResultError` otherwise, then calls the bounded method
+/// (`lid_rs::__private::IsResultError::require`, `E: Outcome` on the
+/// method's own where-clause) — an unsatisfied bound is E0277 naming
+/// `Outcome`, not E0599, because the bound sits on the method, not the impl
+/// (measured, `cb17d10`). Answers no tokens at all when `attrs` carries
+/// `#[lid(untyped_error)]` ([`fn_carries_untyped_error`]) — the "unless"
+/// half of `AnErrorTypeThatIsNotOutcomeFailsToCompile`.
+/// Takes `attrs` rather than the bare `bool` `fn_carries_untyped_error`
+/// already answers: this workspace's own `max-fn-params-bools = 0`
+/// (`clippy.toml`) denies a bool parameter outright, and reading the mark
+/// here needs no separate caller-side binding. Spanned on `span`, the span
+/// choice `span_around_recorded` and `async_span_around_recorded` each make
+/// from the fn's own signature.
+fn error_bound_check_tokens(span: proc_macro2::Span, attrs: &[Attribute]) -> TokenStream {
+    if fn_carries_untyped_error(attrs) {
+        return TokenStream::new();
+    }
+    let call = quote_spanned! {span=>
+        (&&::lid_rs::__private::ErrorBoundProbe(&__lid_value)).error_bound_kind().require()
+    };
+    quote! {
+        {
+            use ::lid_rs::__private::ErrorBoundOtherKind as _;
+            use ::lid_rs::__private::ErrorBoundResultKind as _;
+            #call;
         }
     }
 }
@@ -866,8 +997,8 @@ fn cite_fn(mut f: ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<TokenStrea
 /// answer a `syn::Result`.
 fn observed(f: &ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<Block> {
     match (verb, f.sig.asyncness.is_some()) {
-        (Verb::Implements, true) => async_span_around(&f.sig, paths, &f.block),
-        (Verb::Implements, false) => span_around(&f.sig, paths, &f.block),
+        (Verb::Implements, true) => async_span_around(&f.sig, &f.attrs, paths, &f.block),
+        (Verb::Implements, false) => span_around(&f.sig, &f.attrs, paths, &f.block),
         (Verb::Validates, _) => capture_around(paths, &f.block),
     }
 }
@@ -876,11 +1007,13 @@ fn observed(f: &ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<Block> {
 /// [`unrecorded_return`]'s answer for the fn's written return type, over two
 /// leaf arms — [`span_around_unrecorded`] for a return type that names `impl`
 /// or `!` anywhere, [`span_around_recorded`] for every other return type.
-fn span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+/// `attrs` is read only by the recorded arm (the error bound's own
+/// exemption), so it passes through unread here.
+fn span_around(sig: &syn::Signature, attrs: &[Attribute], paths: &[Path], body: &Block) -> syn::Result<Block> {
     if unrecorded_return(&sig.output) {
         span_around_unrecorded(sig, paths, body)
     } else {
-        span_around_recorded(sig, paths, body)
+        span_around_recorded(sig, attrs, paths, body)
     }
 }
 
@@ -977,11 +1110,20 @@ fn span_around_unrecorded(sig: &syn::Signature, paths: &[Path], body: &Block) ->
 /// `OutcomeDescribe` into scope for the one call it enables is nested in its
 /// own block expression, not a top-level statement needing
 /// `#[allow(unused_imports)]`.
-fn span_around_recorded(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+///
+/// Reads the error bound's own exemption from `attrs`, with
+/// [`fn_carries_untyped_error`], before [`mark_statements`] strips it — the
+/// same idiom the parameter bound already established for the
+/// covered-parameter set. The bound's check ([`error_bound_check_tokens`])
+/// is spliced in right after `__lid_value` is bound, spanned on the fn's
+/// own identifier (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the
+/// error bound)").
+fn span_around_recorded(sig: &syn::Signature, attrs: &[Attribute], paths: &[Path], body: &Block) -> syn::Result<Block> {
     let recorded_params = recordable_params(sig)?;
     let name = sig.ident.to_string();
     let (param_fields, param_records) = param_record_tokens(&recorded_params);
     let ty = return_type_tokens(&sig.output);
+    let error_bound_check = error_bound_check_tokens(sig.ident.span(), attrs);
     Ok(parse_quote!({
         let __lid_span = ::lid_rs::__private::tracing::span!(
             target: ::lid_rs::validate::TARGET,
@@ -996,6 +1138,7 @@ fn span_around_recorded(sig: &syn::Signature, paths: &[Path], body: &Block) -> s
         #param_records
         let __lid_entered = __lid_span.enter();
         let __lid_value: #ty = ::lid_rs::__private::call_once(move || -> #ty #body);
+        #error_bound_check
         let __lid_description = {
             use ::lid_rs::__private::OutcomeDescribe as _;
             (&&&::lid_rs::__private::OutcomeProbe(&__lid_value)).describe()
@@ -1010,11 +1153,11 @@ fn span_around_recorded(sig: &syn::Signature, paths: &[Path], body: &Block) -> s
 /// leaf arms — [`async_span_around_unrecorded`] for a return type that names
 /// `impl` or `!` anywhere, [`async_span_around_recorded`] for every other
 /// return type.
-fn async_span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+fn async_span_around(sig: &syn::Signature, attrs: &[Attribute], paths: &[Path], body: &Block) -> syn::Result<Block> {
     if unrecorded_return(&sig.output) {
         async_span_around_unrecorded(sig, paths, body)
     } else {
-        async_span_around_recorded(sig, paths, body)
+        async_span_around_recorded(sig, attrs, paths, body)
     }
 }
 
@@ -1085,12 +1228,23 @@ fn async_span_around_unrecorded(sig: &syn::Signature, paths: &[Path], body: &Blo
 /// borrowing return type compiles under the plain `async move { .. }.await`
 /// (Facts, `lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
 /// value)"). The same nested-block `use` carries the recorded arm here too.
-fn async_span_around_recorded(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+///
+/// Reads the error bound's own exemption from `attrs`, the same way
+/// [`span_around_recorded`] does, and splices its check in right after
+/// `__lid_value` is bound — textually after the `.await`. The check is a
+/// compile-time obligation, not a runtime call: rustc proves it once, over
+/// the generated body's declared and resolved types, before any of it
+/// executes, so its position relative to `.await` has no effect on whether
+/// a call that panics or is dropped while suspended — and so never reaches
+/// this statement at runtime — compiles (`lid-rs-macros/src/lld.md`,
+/// "Amendment 2026-09-28 (the error bound)", "Old-arm guards").
+fn async_span_around_recorded(sig: &syn::Signature, attrs: &[Attribute], paths: &[Path], body: &Block) -> syn::Result<Block> {
     let recorded_params = recordable_params(sig)?;
     let name = sig.ident.to_string();
     let fake_return_edge = fake_return_edge(&sig.output);
     let (param_fields, param_records) = param_record_tokens(&recorded_params);
     let ty = return_type_tokens(&sig.output);
+    let error_bound_check = error_bound_check_tokens(sig.ident.span(), attrs);
     Ok(parse_quote! {{
         let __lid_span = ::lid_rs::__private::tracing::span!(
             target: ::lid_rs::validate::TARGET,
@@ -1112,6 +1266,7 @@ fn async_span_around_recorded(sig: &syn::Signature, paths: &[Path], body: &Block
             __lid_inner,
         )
         .await;
+        #error_bound_check
         let __lid_description = {
             use ::lid_rs::__private::OutcomeDescribe as _;
             (&&&::lid_rs::__private::OutcomeProbe(&__lid_value)).describe()
