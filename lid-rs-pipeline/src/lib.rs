@@ -13,7 +13,7 @@ use cargo_lid_rs::headless_canopy_agent::{PHASES, fork_point, own_commits, slice
 use cargo_lid_rs::layout;
 use cargo_lid_rs::phase::{Phase, Tag, tag_of};
 use cargo_lid_rs::project::Project;
-use lid_rs::{Traceable, implements};
+use lid_rs::{Outcome, Traceable, implements};
 use serde::{Serialize, Serializer};
 
 /// The `git log` format one commit of the branch is read in: its object name,
@@ -196,6 +196,45 @@ pub struct Report {
     pub findings: Vec<Finding>,
 }
 
+/// The pipeline slice's message error: the text a failing leaf composed, for
+/// [`status`](fn@status), [`write_report`], and the seven private fns `status`
+/// composes, which read git, the layout or the filesystem.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`Outcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+#[derive(Debug, Outcome)]
+pub enum PipelineError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for PipelineError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<PipelineError> for String {
+    fn from(error: PipelineError) -> Self {
+        match error {
+            PipelineError::Failed { message } => message,
+        }
+    }
+}
+
 /// The branch's state, read from the branch alone.
 ///
 /// The slice is the one `branch` names, or `slice` where a caller gives one,
@@ -240,8 +279,7 @@ pub struct Report {
     spec::ABranchWithNoPhaseCommitOfItsOwnIsAnsweredWithItsBranchPoint,
     spec::TheReportCarriesTheStateAndTheFindingsTheReadingRaised,
 )]
-#[lid(untyped_error)]
-pub fn status(project: &Project, branch: &str, slice: Option<&str>) -> Result<Report, String> {
+pub fn status(project: &Project, branch: &str, slice: Option<&str>) -> Result<Report, PipelineError> {
     let slice = slice_named(branch, slice)?;
     let branch_point = fork_point(project)?;
     let commits = phase_commits(&branch_log(project, &own_commits(&branch_point))?);
@@ -282,11 +320,10 @@ pub fn status(project: &Project, branch: &str, slice: Option<&str>) -> Result<Re
 /// second wording of it: one convention, stated in one place. What differs is
 /// its shape — a `Stop` is the canopy run's ending, and a reading has none.
 #[implements(spec::ABranchThatNamesNoSliceIsRefusedNamingTheConvention)]
-#[lid(untyped_error)]
-fn slice_named(branch: &str, slice: Option<&str>) -> Result<String, String> {
+fn slice_named(branch: &str, slice: Option<&str>) -> Result<String, PipelineError> {
     match slice {
         Some(given) => Ok(given.to_string()),
-        None => slice_of(branch, None).map_err(|stop| stop.decisions.join("\n")),
+        None => slice_of(branch, None).map_err(|stop| PipelineError::from(stop.decisions.join("\n"))),
     }
 }
 
@@ -304,14 +341,14 @@ fn slice_named(branch: &str, slice: Option<&str>) -> Result<String, String> {
     spec::ABranchWithNoPhaseCommitOfItsOwnIsAnsweredWithItsBranchPoint,
     spec::EveryPhaseCommitOnTheBranchIsReportedWithItsTrailers,
 )]
-#[lid(untyped_error)]
-fn branch_log(project: &Project, range: &str) -> Result<String, String> {
+fn branch_log(project: &Project, range: &str) -> Result<String, PipelineError> {
     let logged = project.git()?.args(["log", LOG_FORMAT, range]).output().map_err(|why| format!("running git log: {why}"))?;
     logged
         .status
         .success()
         .then(|| String::from_utf8_lossy(&logged.stdout).into_owned())
         .ok_or_else(|| format!("reading the branch's own commits over `{range}`: {}", String::from_utf8_lossy(&logged.stderr)))
+        .map_err(PipelineError::from)
 }
 
 /// Every phase commit a [`LOG_FORMAT`] log holds, newest first as `git log`
@@ -402,14 +439,14 @@ fn next_phase(commits: &[PhaseCommit]) -> Option<Phase> {
 /// reading is private to it and answers the opposite question — it refuses a
 /// dirty tree, and this one reports it.
 #[implements(spec::ADirtyWorkingTreeIsReportedAndNotRefused)]
-#[lid(untyped_error)]
-fn uncommitted(project: &Project) -> Result<Vec<String>, String> {
+fn uncommitted(project: &Project) -> Result<Vec<String>, PipelineError> {
     let shown = project.git()?.args(["status", "--porcelain"]).output().map_err(|why| format!("running git status: {why}"))?;
     shown
         .status
         .success()
         .then(|| String::from_utf8_lossy(&shown.stdout).lines().filter_map(|line| line.get(3..)).map(str::to_string).collect())
         .ok_or_else(|| format!("reading the working tree: {}", String::from_utf8_lossy(&shown.stderr)))
+        .map_err(PipelineError::from)
 }
 
 /// The commits the restart verdict reads over: those after the newest
@@ -429,8 +466,7 @@ fn since_newest_phase(commits: &[PhaseCommit], branch_point: &str) -> String {
 /// holds a document for leaves it unanswered rather than answered "resume" —
 /// which would tell a run to carry on from a check nothing made.
 #[implements(spec::AnUnresolvableSliceLeavesTheRestartVerdictUnanswered)]
-#[lid(untyped_error)]
-fn restart_verdict(project: &Project, slice: &str, range: &str, unresolvable: Option<&str>) -> Result<Option<Restart>, String> {
+fn restart_verdict(project: &Project, slice: &str, range: &str, unresolvable: Option<&str>) -> Result<Option<Restart>, PipelineError> {
     match unresolvable {
         Some(_) => Ok(None),
         None => reached_verdict(project, slice, range).map(Some),
@@ -441,8 +477,7 @@ fn restart_verdict(project: &Project, slice: &str, range: &str, unresolvable: Op
 /// changed one of the documents the committed phases were derived from
 /// ([`watched_documents`], [`document_changed`]), as a [`Restart`].
 #[implements(spec::ADocumentChangedAfterTheNewestPhaseCommitRestartsAtPhaseTwo)]
-#[lid(untyped_error)]
-fn reached_verdict(project: &Project, slice: &str, range: &str) -> Result<Restart, String> {
+fn reached_verdict(project: &Project, slice: &str, range: &str) -> Result<Restart, PipelineError> {
     let documents = watched_documents(project, slice)?;
     Ok(restart_of(document_changed(project, range, &documents)?))
 }
@@ -457,8 +492,7 @@ fn reached_verdict(project: &Project, slice: &str, range: &str) -> Result<Restar
 /// here, so that this crate holds no second account of where a document
 /// lives.
 #[implements(spec::ADocumentChangedAfterTheNewestPhaseCommitRestartsAtPhaseTwo)]
-#[lid(untyped_error)]
-fn watched_documents(project: &Project, slice: &str) -> Result<Vec<PathBuf>, String> {
+fn watched_documents(project: &Project, slice: &str) -> Result<Vec<PathBuf>, PipelineError> {
     let index = coach::intent_paths(project);
     let hlds = coach::hlds(&index).into_iter().map(Path::to_path_buf);
     Ok(std::iter::once(layout::lld_path(project, slice)?).chain(hlds).collect())
@@ -467,8 +501,7 @@ fn watched_documents(project: &Project, slice: &str) -> Result<Vec<PathBuf>, Str
 /// Which of `documents` a commit in `range` changed, and none where no commit
 /// in it changed any of them.
 #[implements(spec::ADocumentChangedAfterTheNewestPhaseCommitRestartsAtPhaseTwo)]
-#[lid(untyped_error)]
-fn document_changed(project: &Project, range: &str, documents: &[PathBuf]) -> Result<Option<PathBuf>, String> {
+fn document_changed(project: &Project, range: &str, documents: &[PathBuf]) -> Result<Option<PathBuf>, PipelineError> {
     let root = project.root()?;
     let touched = project.git()?.args(["log", "--name-only", "--format=", range]).output().map_err(|why| format!("running git log: {why}"))?;
     let named = touched
@@ -571,8 +604,7 @@ fn unresolvable_findings(slice: &str, unresolvable: Option<&str>) -> Vec<Finding
 /// reading, and widening the catalog's writer is a change on a slice already
 /// gated (`lld.md`, Decisions).
 #[implements(spec::TheReportIsWrittenToStatusJsonWhateverItFound)]
-#[lid(untyped_error)]
-pub fn write_report(root: &Path, report: &Report) -> Result<PathBuf, String> {
+pub fn write_report(root: &Path, report: &Report) -> Result<PathBuf, PipelineError> {
     let directory = root.join("target").join("lid");
     std::fs::create_dir_all(&directory).map_err(|why| format!("creating {}: {why}", directory.display()))?;
     let path = directory.join("status.json");
@@ -1063,7 +1095,7 @@ mod tests {
     #[validates(spec::ABranchThatNamesNoSliceIsRefusedNamingTheConvention)]
     fn a_branch_that_names_no_slice_is_refused_naming_the_convention() {
         let beside_it = slice_named("feature/status", Some("hello")).expect("the slice given beside the branch");
-        let refusal = slice_named("feature/status", None).expect_err("a branch naming no slice, with none given");
+        let refusal = String::from(slice_named("feature/status", None).expect_err("a branch naming no slice, with none given"));
         assert_eq!(
             (beside_it.as_str(), refusal.contains("feature/status"), refusal.contains("lld/")),
             ("hello", true, true),
