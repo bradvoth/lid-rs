@@ -155,7 +155,7 @@ pub fn kind_of(tool_name: &str) -> ToolKind {
 #[implements(spec::TheSlicesCrateIsTheOneHoldingItsLld)]
 #[lid(untyped_error)]
 pub fn slice_crate(project: &Project, slice: &str) -> Result<PathBuf, String> {
-    layout::own_crate(project, slice)
+    layout::own_crate(project, slice).map_err(String::from)
 }
 
 /// The `[package.metadata.lid_rs]` key that names a proc-macro crate's
@@ -515,7 +515,7 @@ fn other_slice_dirs(project: &Project, crate_root: &Path, dir: &Path) -> Vec<Pat
         .flatten()
         .flatten()
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| layout::slice_dir(project, name) == Ok(under.join(name)))
+        .filter(|name| layout::slice_dir(project, name).is_ok_and(|found| found == under.join(name)))
         .map(|name| dir.join(name))
         .collect()
 }

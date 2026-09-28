@@ -16,7 +16,7 @@ use crate::sync;
 #[implements(spec::SyncedArtifactsMustMatchAtTheStop)]
 #[lid(untyped_error)]
 pub fn synced_artifacts_match(project: &Project) -> Result<(), String> {
-    sync::check(project).map_err(|e| format!("the synced artifacts changed since the phase started — code the check ran may have written them: {e}"))
+    sync::check(project).map_err(|e| format!("the synced artifacts changed since the phase started — code the check ran may have written them: {}", String::from(e)))
 }
 
 /// Nothing outside the phase's staged set — `policy::staged_paths`: both

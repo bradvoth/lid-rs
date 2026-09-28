@@ -1,10 +1,61 @@
 #![doc = include_str!("lld.md")]
 use std::path::{Path, PathBuf};
 
-use lid_rs::implements;
+use lid_rs::{Outcome, implements};
 
+use crate::CargoLidRsError;
 use crate::phase::policy;
 use crate::project::Project;
+
+/// The layout slice's message error: the text a failing leaf composed, for
+/// [`slice_dir`], [`own_crate`], [`lld_path`], [`spec_file`] and
+/// [`intent_file`] — the five doors that resolve a slice's place in the tree,
+/// each refusing by name when no workspace member holds a document for the
+/// slice asked about.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`Outcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+#[derive(Debug, Outcome)]
+pub enum LayoutError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for LayoutError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<LayoutError> for String {
+    fn from(error: LayoutError) -> Self {
+        match error {
+            LayoutError::Failed { message } => message,
+        }
+    }
+}
+
+/// [`lld_path`] reaches the crate root's [`Project::root`] through `?` when a
+/// slice's document keeps the workspace-root fallback path, so the crate
+/// root's error crosses into this slice's.
+impl From<CargoLidRsError> for LayoutError {
+    fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
 
 /// The directory a slice's document sits under before the migration moves it
 /// beside the code — and for good, for a slice whose product is the workspace
@@ -271,9 +322,8 @@ impl Form {
     spec::ACrateRootSlicesDirectoryIsItsCratesSrc,
     spec::ASliceNoMemberHoldsIsRefusedByName,
 )]
-#[lid(untyped_error)]
-pub fn slice_dir(project: &Project, slice: &str) -> Result<PathBuf, String> {
-    Form::of_slice(project, slice).dir().ok_or_else(|| no_crate_refusal(slice))
+pub fn slice_dir(project: &Project, slice: &str) -> Result<PathBuf, LayoutError> {
+    Form::of_slice(project, slice).dir().ok_or_else(|| no_crate_refusal(slice).into())
 }
 
 /// A slice's own crate: the workspace member whose directory holds the slice's
@@ -295,9 +345,8 @@ pub fn slice_dir(project: &Project, slice: &str) -> Result<PathBuf, String> {
     spec::ASlicesOwnCrateIsTheMemberHoldingItsDocument,
     spec::ASliceNoMemberHoldsIsRefusedByName,
 )]
-#[lid(untyped_error)]
-pub fn own_crate(project: &Project, slice: &str) -> Result<PathBuf, String> {
-    Form::of_slice(project, slice).own_crate().map(Path::to_path_buf).ok_or_else(|| no_crate_refusal(slice))
+pub fn own_crate(project: &Project, slice: &str) -> Result<PathBuf, LayoutError> {
+    Form::of_slice(project, slice).own_crate().map(Path::to_path_buf).ok_or_else(|| no_crate_refusal(slice).into())
 }
 
 /// A slice's `lld.md`, in either layout while both stand: the `lld.md` in the
@@ -316,8 +365,7 @@ pub fn own_crate(project: &Project, slice: &str) -> Result<PathBuf, String> {
     spec::ASliceWithNoCrateKeepsItsDocumentAtTheWorkspaceRoot,
     spec::ASlicesDocumentIsNeverUnderItsCompanion,
 )]
-#[lid(untyped_error)]
-pub fn lld_path(project: &Project, slice: &str) -> Result<PathBuf, String> {
+pub fn lld_path(project: &Project, slice: &str) -> Result<PathBuf, LayoutError> {
     match Form::of_slice(project, slice).own_document() {
         Some(document) => Ok(document),
         None => Ok(intent_document(&project.root()?, slice)),
@@ -363,9 +411,8 @@ pub fn lld_path(project: &Project, slice: &str) -> Result<PathBuf, String> {
     spec::ACrateRootSlicesClaimsFileIsTheSpecBesideItsCode,
     spec::ASliceNoMemberHoldsIsRefusedByName,
 )]
-#[lid(untyped_error)]
-pub fn spec_file(project: &Project, slice: &str) -> Result<PathBuf, String> {
-    Form::of_slice(project, slice).spec_file().ok_or_else(|| no_crate_refusal(slice))
+pub fn spec_file(project: &Project, slice: &str) -> Result<PathBuf, LayoutError> {
+    Form::of_slice(project, slice).spec_file().ok_or_else(|| no_crate_refusal(slice).into())
 }
 
 /// A named file of a slice's intent — the human's acceptance of a compile-time
@@ -395,9 +442,8 @@ pub fn spec_file(project: &Project, slice: &str) -> Result<PathBuf, String> {
     spec::ASliceWhoseDirectoryHoldsNoDocumentKeepsItsIntentFilesUnderDocsIntent,
     spec::ASliceNoMemberHoldsIsRefusedByName,
 )]
-#[lid(untyped_error)]
-pub fn intent_file(project: &Project, slice: &str, name: &str) -> Result<PathBuf, String> {
-    Form::of_slice(project, slice).intent_file(name).ok_or_else(|| no_crate_refusal(slice))
+pub fn intent_file(project: &Project, slice: &str, name: &str) -> Result<PathBuf, LayoutError> {
+    Form::of_slice(project, slice).intent_file(name).ok_or_else(|| no_crate_refusal(slice).into())
 }
 
 /// Whether a directory is a companion's — the `src/<module>` a proc-macro
@@ -1106,7 +1152,7 @@ mod tests {
     #[validates(spec::AModuleSlicesDirectoryIsTheOneNamedForItUnderSrc)]
     fn a_module_slices_directory_is_the_one_named_for_it_under_src() {
         let (root, project) = workspace("layout-module-directory");
-        let found = ["alpha", "beta", "lld-review", "delta"].map(|slice| slice_dir(&project, slice));
+        let found = ["alpha", "beta", "lld-review", "delta"].map(|slice| slice_dir(&project, slice).map_err(String::from));
         assert_eq!(
             found,
             [
@@ -1130,7 +1176,7 @@ mod tests {
         // Neither crate holds a module named for its slice, in either layout:
         // the directory is the crate's `src`, and no module is invented.
         assert_eq!(
-            (slice_dir(&project, "tool"), slice_dir(&project, "rooted")),
+            (slice_dir(&project, "tool").map_err(String::from), slice_dir(&project, "rooted").map_err(String::from)),
             (Ok(root.join("tool/src")), Ok(root.join("rooted/src")))
         );
     }
@@ -1157,7 +1203,7 @@ mod tests {
         // The door is asked directly, for a slice of every shape and in both
         // layouts: what it answers is observable nowhere else.
         let found = ["alpha", "beta", "lld-review", "tool", "rooted", "two-phase", "delta"]
-            .map(|slice| own_crate(&project, slice));
+            .map(|slice| own_crate(&project, slice).map_err(String::from));
         assert_eq!(
             found,
             [
@@ -1186,8 +1232,8 @@ mod tests {
         // and this refusal would stop firing for any slice at all.
         assert!(root.join("rooted/src/lld.md").is_file(), "the fixture holds a migrated crate-root slice");
 
-        let unheld = slice_dir(&project, "nobody").expect_err("no member holds a document named `nobody`");
-        let workspace_only = slice_dir(&project, "book").expect_err("`book`'s document is the workspace root's");
+        let unheld = String::from(slice_dir(&project, "nobody").expect_err("no member holds a document named `nobody`"));
+        let workspace_only = String::from(slice_dir(&project, "book").expect_err("`book`'s document is the workspace root's"));
         assert_eq!(
             (unheld.contains("nobody"), unheld.contains("docs/intent/nobody/lld.md"), unheld.contains("no crate")),
             (true, true, true),
@@ -1203,8 +1249,8 @@ mod tests {
         // The second resolver that needs a slice's crate refuses in the same
         // one sentence, and the refusing is observed at the door rather than
         // through another resolver that reaches it.
-        let unheld = own_crate(&project, "nobody").expect_err("no member holds a document named `nobody`");
-        let workspace_only = own_crate(&project, "book").expect_err("`book`'s document is the workspace root's");
+        let unheld = String::from(own_crate(&project, "nobody").expect_err("no member holds a document named `nobody`"));
+        let workspace_only = String::from(own_crate(&project, "book").expect_err("`book`'s document is the workspace root's"));
         assert_eq!(
             (unheld.contains("nobody"), unheld.contains("docs/intent/nobody/lld.md"), unheld.contains("no crate")),
             (true, true, true),
@@ -1219,7 +1265,7 @@ mod tests {
         let (root, project) = workspace("layout-document-beside-the-code");
         // The three shapes that have moved: a module slice, a module slice
         // whose claims are a companion's, and a crate-root slice.
-        let found = ["beta", "delta", "rooted"].map(|slice| lld_path(&project, slice));
+        let found = ["beta", "delta", "rooted"].map(|slice| lld_path(&project, slice).map_err(String::from));
         assert_eq!(
             found,
             [
@@ -1234,7 +1280,7 @@ mod tests {
     #[validates(spec::ASliceWhoseDirectoryHoldsNoDocumentKeepsTheOldPath)]
     fn a_slice_whose_directory_holds_no_document_keeps_the_old_path() {
         let (root, project) = workspace("layout-document-old-path");
-        let found = ["alpha", "lld-review", "tool", "two-phase"].map(|slice| lld_path(&project, slice));
+        let found = ["alpha", "lld-review", "tool", "two-phase"].map(|slice| lld_path(&project, slice).map_err(String::from));
         assert_eq!(
             found,
             [
@@ -1253,7 +1299,7 @@ mod tests {
         let (root, project) = workspace("layout-workspace-root-document");
         // No member holds `book`, in either layout, so its document is the
         // workspace root's and not any crate's.
-        assert_eq!(lld_path(&project, "book"), Ok(root.join("docs/intent/book/lld.md")));
+        assert_eq!(lld_path(&project, "book").map_err(String::from), Ok(root.join("docs/intent/book/lld.md")));
     }
 
     #[test]
@@ -1276,7 +1322,7 @@ mod tests {
         );
         // `app` is searched before `mac`, and answers for neither slice.
         assert_eq!(
-            (lld_path(&project, "two-phase"), lld_path(&project, "delta")),
+            (lld_path(&project, "two-phase").map_err(String::from), lld_path(&project, "delta").map_err(String::from)),
             (Ok(root.join("mac/docs/intent/two-phase/lld.md")), Ok(root.join("mac/src/delta/lld.md")))
         );
         // Read as a directory, a companion's is a shape with no document.
@@ -1316,7 +1362,7 @@ mod tests {
         // that the caller places it under the crate it means. `delta`'s form
         // is read from `mac`, where its document is, and joined by the caller
         // onto `app`, where its claims are.
-        let answers = ["beta", "delta", "gamma"].map(|slice| spec_file(&project, slice));
+        let answers = ["beta", "delta", "gamma"].map(|slice| spec_file(&project, slice).map_err(String::from));
         let expected = ["src/beta/spec.rs", "src/delta/spec.rs", "src/gamma/spec.rs"].map(|p| Ok(PathBuf::from(p)));
         assert_eq!(answers, expected);
     }
@@ -1333,7 +1379,7 @@ mod tests {
             (false, false),
             "the unmigrated slices' directories hold no document"
         );
-        let found = ["alpha", "lld-review", "two-phase"].map(|slice| spec_file(&project, slice));
+        let found = ["alpha", "lld-review", "two-phase"].map(|slice| spec_file(&project, slice).map_err(String::from));
         assert_eq!(
             found,
             [
@@ -1381,7 +1427,7 @@ mod tests {
             ([false; 4], [false; 3]),
             "neither crate-root slice's crate holds a module named for it, nor a claims file at either path"
         );
-        let found = ["tool", "rooted"].map(|slice| spec_file(&project, slice));
+        let found = ["tool", "rooted"].map(|slice| spec_file(&project, slice).map_err(String::from));
         // The one path the two layouts agree on, answered relative to no
         // crate as every answer of this door is.
         assert_eq!(found, [Ok(PathBuf::from("src/spec.rs")), Ok(PathBuf::from("src/spec.rs"))]);
@@ -1395,8 +1441,8 @@ mod tests {
         // whose layout it reads, so it can fail to find one, and it refuses
         // in the same one sentence — observed at the door rather than
         // inferred from another resolver that reaches it.
-        let unheld = spec_file(&project, "nobody").expect_err("no member holds a document named `nobody`");
-        let workspace_only = spec_file(&project, "book").expect_err("`book`'s document is the workspace root's");
+        let unheld = String::from(spec_file(&project, "nobody").expect_err("no member holds a document named `nobody`"));
+        let workspace_only = String::from(spec_file(&project, "book").expect_err("`book`'s document is the workspace root's"));
         assert_eq!(
             (unheld.contains("nobody"), unheld.contains("docs/intent/nobody/lld.md"), unheld.contains("no crate")),
             (true, true, true),
@@ -1412,7 +1458,7 @@ mod tests {
         // Nothing probes for the file answered with: the acceptance a human
         // is asked to write does not exist at the moment it is named.
         assert!(!root.join("app/src/beta/compile-time-accepted").exists(), "the fixture holds no acceptance file");
-        let found = ["beta", "delta", "rooted"].map(|slice| intent_file(&project, slice, ACCEPTANCE));
+        let found = ["beta", "delta", "rooted"].map(|slice| intent_file(&project, slice, ACCEPTANCE).map_err(String::from));
         assert_eq!(
             found,
             [
@@ -1427,14 +1473,17 @@ mod tests {
             ]
         );
         // The document is a named file of the slice's intent like any other.
-        assert_eq!(intent_file(&project, "beta", "lld.md"), lld_path(&project, "beta"));
+        assert_eq!(
+            intent_file(&project, "beta", "lld.md").map_err(String::from),
+            lld_path(&project, "beta").map_err(String::from)
+        );
     }
 
     #[test]
     #[validates(spec::ASliceWhoseDirectoryHoldsNoDocumentKeepsItsIntentFilesUnderDocsIntent)]
     fn a_slice_whose_directory_holds_no_document_keeps_its_intent_files_under_docs_intent() {
         let (root, project) = workspace("layout-intent-file-under-docs-intent");
-        let found = ["alpha", "lld-review", "two-phase", "tool"].map(|slice| intent_file(&project, slice, ACCEPTANCE));
+        let found = ["alpha", "lld-review", "two-phase", "tool"].map(|slice| intent_file(&project, slice, ACCEPTANCE).map_err(String::from));
         assert_eq!(
             found,
             [
@@ -1458,9 +1507,10 @@ mod tests {
         // is the workspace reaches the refusal here and not a workspace-root
         // answer: that answer is `lld_path`'s, beside this door, because no
         // intent file but the document has a form there to answer with.
-        let unheld = intent_file(&project, "nobody", ACCEPTANCE).expect_err("no member holds a document named `nobody`");
-        let workspace_only =
-            intent_file(&project, "book", ACCEPTANCE).expect_err("`book` has no crate to hold an intent file");
+        let unheld = String::from(intent_file(&project, "nobody", ACCEPTANCE).expect_err("no member holds a document named `nobody`"));
+        let workspace_only = String::from(
+            intent_file(&project, "book", ACCEPTANCE).expect_err("`book` has no crate to hold an intent file"),
+        );
         assert_eq!(
             (unheld.contains("nobody"), unheld.contains("docs/intent/nobody/lld.md"), unheld.contains("no crate")),
             (true, true, true),

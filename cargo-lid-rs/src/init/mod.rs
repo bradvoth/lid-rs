@@ -330,7 +330,7 @@ fn apply(change: &Change) -> Result<(), String> {
         Change::AppendManifestTables { path } => append_manifest_tables(path),
         Change::WireLibrary { path } => wire_library(path),
         Change::EnsureLine { path, line } => ensure_line(path, line),
-        Change::SyncSkill { manifest, .. } => sync::write(&Project::load_graph_at(manifest)?),
+        Change::SyncSkill { manifest, .. } => Ok(sync::write(&Project::load_graph_at(manifest)?)?),
         Change::AddDependency { dir, source } => add_dependency(dir, source),
     }
 }

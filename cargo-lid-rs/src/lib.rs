@@ -16,7 +16,7 @@ pub mod shape_report;
 pub mod spec;
 pub mod sync;
 
-use lid_rs::implements;
+use lid_rs::{Outcome, implements};
 
 /// Usage shown for missing or unknown subcommands.
 const USAGE: &str = "usage: cargo lid-rs <mutants [--full] [--diff-base <ref>] | init [--lid-rs-path <dir>] | new <name> [--lid-rs-path <dir>] | sync [--check] | phase-check <n> [--slice <name>] | gate-status [--slice <name>] | lld-check [--slice <name>] | canopy [--slice <name>] [--door <url>] [--max-cost <amount>] | coach [--package <name> | --workspace] [--slice <name>] [--door <url>] [--max-cost <amount>] | shape | conform | runtime | hook <pre-tool | post-edit | stop>>";
@@ -27,7 +27,7 @@ const CARGO_SUBCOMMAND: &str = "lid-rs";
 
 /// Entry point: normalises cargo's argument protocol, then dispatches.
 pub fn run(args: &[String]) -> Result<(), String> {
-    dispatch(without_cargo_subcommand_name(args))
+    Ok(dispatch(without_cargo_subcommand_name(args))?)
 }
 
 /// The arguments with cargo's inserted subcommand name removed, if present.
@@ -40,26 +40,69 @@ fn without_cargo_subcommand_name(args: &[String]) -> &[String] {
     }
 }
 
+/// The crate root's message error: the text a failing leaf composed, for
+/// [`dispatch`], [`Project`](crate::project::Project)'s four cargo-metadata
+/// accessors — [`root`](crate::project::Project::root),
+/// [`target_directory`](crate::project::Project::target_directory),
+/// [`cargo`](crate::project::Project::cargo) and
+/// [`git`](crate::project::Project::git) — and the nine fns of
+/// [`mutants`] that run cargo, cargo-mutants and git to plan and execute the
+/// mutation gate.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`Outcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+#[derive(Debug, Outcome)]
+pub enum CargoLidRsError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for CargoLidRsError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<CargoLidRsError> for String {
+    fn from(error: CargoLidRsError) -> Self {
+        match error {
+            CargoLidRsError::Failed { message } => message,
+        }
+    }
+}
+
 /// Dispatches to one subcommand.
 #[implements(spec::UnknownSubcommandsFailWithUsage)]
-#[lid(untyped_error)]
-fn dispatch(args: &[String]) -> Result<(), String> {
+fn dispatch(args: &[String]) -> Result<(), CargoLidRsError> {
     match args.first().map(String::as_str) {
-        Some("mutants") => mutants::run(&args[1..]),
-        Some("init") => init::run(&args[1..]),
-        Some("new") => init::run_new(&args[1..]),
-        Some("sync") => sync::run(&args[1..]),
-        Some("phase-check") => phase::run(&args[1..]),
-        Some("gate-status") => phase::gate_status(&args[1..]),
-        Some("lld-check") => lld_review::run(&args[1..]),
-        Some("canopy") => headless_canopy_agent::run(&args[1..]),
-        Some("coach") => coach::run(&args[1..]),
-        Some("shape") => shape_report::run(&args[1..]),
-        Some("conform") => conformance::run(&args[1..]),
-        Some("runtime") => runtime::run(&args[1..]),
-        Some("hook") => phase::hook(&args[1..]),
-        Some(other) => Err(format!("unknown subcommand `{other}`\n{USAGE}")),
-        None => Err(USAGE.to_string()),
+        Some("mutants") => mutants::run(&args[1..]).map_err(CargoLidRsError::from),
+        Some("init") => init::run(&args[1..]).map_err(CargoLidRsError::from),
+        Some("new") => init::run_new(&args[1..]).map_err(CargoLidRsError::from),
+        Some("sync") => sync::run(&args[1..]).map_err(CargoLidRsError::from),
+        Some("phase-check") => phase::run(&args[1..]).map_err(CargoLidRsError::from),
+        Some("gate-status") => phase::gate_status(&args[1..]).map_err(CargoLidRsError::from),
+        Some("lld-check") => lld_review::run(&args[1..]).map_err(CargoLidRsError::from),
+        Some("canopy") => headless_canopy_agent::run(&args[1..]).map_err(CargoLidRsError::from),
+        Some("coach") => coach::run(&args[1..]).map_err(CargoLidRsError::from),
+        Some("shape") => shape_report::run(&args[1..]).map_err(CargoLidRsError::from),
+        Some("conform") => conformance::run(&args[1..]).map_err(CargoLidRsError::from),
+        Some("runtime") => runtime::run(&args[1..]).map_err(CargoLidRsError::from),
+        Some("hook") => phase::hook(&args[1..]).map_err(CargoLidRsError::from),
+        Some(other) => Err(format!("unknown subcommand `{other}`\n{USAGE}").into()),
+        None => Err(USAGE.to_string().into()),
     }
 }
 

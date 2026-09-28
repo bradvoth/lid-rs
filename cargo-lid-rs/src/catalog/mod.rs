@@ -383,7 +383,7 @@ fn spawned(project: &Project, command: &str, invocation: &Invocation) -> Result<
         Invocation::JsonDiagnostics { args } => cargo_output(project, args, &[]),
         Invocation::StderrDiagnostics { args, env } => cargo_output(project, args, env),
         Invocation::SyncComparison => {
-            Ok(ToolOutput { stdout: String::new(), stderr: crate::sync::check(project).err().unwrap_or_default() })
+            Ok(ToolOutput { stdout: String::new(), stderr: crate::sync::check(project).err().map(String::from).unwrap_or_default() })
         }
         Invocation::NothingToDo => Ok(ToolOutput::default()),
         Invocation::Unbuilt(reason) => Err(unbuilt_sentence(command, reason)),

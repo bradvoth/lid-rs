@@ -359,7 +359,7 @@ pub fn accepted(project: &Project, slice: &str) -> Result<(), Stop> {
     match layout::intent_file(project, slice, ACCEPTANCE_FILE) {
         Ok(path) if path.exists() => Ok(()),
         Ok(path) => Err(unaccepted(slice, &format!("commit {} to accept that, or run another slice", path.display()))),
-        Err(refusal) => Err(unaccepted(slice, &format!("where its `{ACCEPTANCE_FILE}` file belongs cannot be resolved, so it is not accepted: {refusal}"))),
+        Err(refusal) => Err(unaccepted(slice, &format!("where its `{ACCEPTANCE_FILE}` file belongs cannot be resolved, so it is not accepted: {}", String::from(refusal)))),
     }
 }
 

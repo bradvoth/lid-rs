@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use lid_rs::{Traceable, implements};
 
+use crate::CargoLidRsError;
 use crate::mapping::{EdgeRecord, TestPlan, plan_for_mutant};
 use crate::project::{Project, Scope, capture};
 use crate::spec;
@@ -75,7 +76,7 @@ pub fn run_at(
     let mutants = list_mutants(project, diff.as_deref())?;
     let registry = collect_registries(project)?;
     let groups = group_by_plan(&mutants, &registry);
-    run_groups(project, &groups, diff.as_deref(), output_root)
+    run_groups(project, &groups, diff.as_deref(), output_root).map_err(String::from)
 }
 
 /// Parses `--full` / `--diff-base <ref>` over the configured scope.
@@ -90,8 +91,7 @@ fn parse_scope(args: &[String], configured: Scope) -> Result<Scope, String> {
 
 /// Applies one flag, returning the new scope and the unconsumed arguments.
 #[implements(spec::ScopeFlagsOverrideTheConfiguredScope)]
-#[lid(untyped_error)]
-fn apply_flag<'a>(flag: &str, tail: &'a [String]) -> Result<(Scope, &'a [String]), String> {
+fn apply_flag<'a>(flag: &str, tail: &'a [String]) -> Result<(Scope, &'a [String]), CargoLidRsError> {
     match flag {
         "--full" => Ok((Scope::Full, tail)),
         "--diff-base" => {
@@ -100,7 +100,7 @@ fn apply_flag<'a>(flag: &str, tail: &'a [String]) -> Result<(Scope, &'a [String]
                 .ok_or_else(|| "--diff-base requires a git ref".to_string())?;
             Ok((Scope::Diff { base: base.clone() }, &tail[1..]))
         }
-        other => Err(format!("unknown flag `{other}` for mutants")),
+        other => Err(format!("unknown flag `{other}` for mutants").into()),
     }
 }
 
@@ -108,8 +108,7 @@ fn apply_flag<'a>(flag: &str, tail: &'a [String]) -> Result<(Scope, &'a [String]
 /// for full scope. `path` is the caller's own, not a location this function
 /// resolves.
 #[implements(spec::DiffScopePassesThroughToTheEngine, spec::ScratchPathsComeFromTheCaller)]
-#[lid(untyped_error)]
-fn write_diff_file(scope: &Scope, project: &Project, path: &Path) -> Result<Option<PathBuf>, String> {
+fn write_diff_file(scope: &Scope, project: &Project, path: &Path) -> Result<Option<PathBuf>, CargoLidRsError> {
     let Scope::Diff { base } = scope else {
         return Ok(None);
     };
@@ -169,8 +168,7 @@ fn mutant_of(value: &serde_json::Value) -> Result<Mutant, String> {
 /// edges exist (README §5.2). Members without the graph checks dump nothing
 /// and contribute nothing.
 #[implements(spec::ValidationEdgesComeFromTheOwningCrateTestBinary)]
-#[lid(untyped_error)]
-pub fn collect_registries(project: &Project) -> Result<Registry, String> {
+pub fn collect_registries(project: &Project) -> Result<Registry, CargoLidRsError> {
     let mut registry = Registry::default();
     for package in project.library_members() {
         let dumped = dump_registry(project, &package)?;
@@ -183,8 +181,7 @@ pub fn collect_registries(project: &Project) -> Result<Registry, String> {
 
 /// One crate's registry, dumped by its `intent_graph!()` dump test.
 #[implements(spec::ValidationEdgesComeFromTheOwningCrateTestBinary)]
-#[lid(untyped_error)]
-pub fn dump_registry(project: &Project, package: &str) -> Result<Registry, String> {
+pub fn dump_registry(project: &Project, package: &str) -> Result<Registry, CargoLidRsError> {
     let out = capture(
         project
             .cargo()?
@@ -298,13 +295,12 @@ impl GroupOutcome {
 /// run and before the pass/fail decision, so it covers every group whether or
 /// not any of them survived.
 #[implements(spec::SurvivingMutantsFailTheGate, spec::ScratchPathsComeFromTheCaller)]
-#[lid(untyped_error)]
 fn run_groups(
     project: &Project,
     groups: &BTreeMap<TestPlan, Vec<String>>,
     diff: Option<&Path>,
     output_root: &Path,
-) -> Result<(), String> {
+) -> Result<(), CargoLidRsError> {
     let outcomes = run_groups_with(groups, |index, plan, names| {
         run_group(project, plan, names, diff, &output_root.join(index.to_string()))
     })?;
@@ -322,16 +318,16 @@ fn run_groups(
     spec::AMutantsVerdictComesFromItsOwnGroupsRun,
     spec::EveryGroupsOutcomeIsCarriedInGroupOrder,
 )]
-#[lid(untyped_error)]
 pub fn run_groups_with(
     groups: &BTreeMap<TestPlan, Vec<String>>,
     mut run: impl FnMut(usize, &TestPlan, &[String]) -> Result<GroupOutcome, String>,
-) -> Result<Vec<GroupOutcome>, String> {
+) -> Result<Vec<GroupOutcome>, CargoLidRsError> {
     groups
         .iter()
         .enumerate()
         .map(|(index, (plan, names))| run(index, plan, names.as_slice()))
-        .collect()
+        .collect::<Result<Vec<GroupOutcome>, String>>()
+        .map_err(CargoLidRsError::from)
 }
 
 /// One engine invocation for a group into a fresh `output` directory, judged
@@ -399,12 +395,11 @@ fn verdict_of(outcome: &serde_json::Value) -> Option<(String, String)> {
 /// verdicts; mutants the engine included but the group did not select are not
 /// judged here.
 #[implements(spec::AMutantsVerdictComesFromItsOwnGroupsRun, spec::AGroupsFatesCoverEverySelectedMutant)]
-#[lid(untyped_error)]
 pub fn group_verdicts(
     names: &[String],
     verdicts: &BTreeMap<String, String>,
     plan: &TestPlan,
-) -> Result<Vec<Fate>, String> {
+) -> Result<Vec<Fate>, CargoLidRsError> {
     names
         .iter()
         .map(|name| fate_of(name, verdicts.get(name).map(String::as_str), plan))
@@ -420,8 +415,7 @@ pub fn group_verdicts(
     spec::ACaughtVerdictIsTheCaughtFate,
     spec::AnUnviableVerdictIsTheUnviableFate,
 )]
-#[lid(untyped_error)]
-pub fn fate_of(name: &str, verdict: Option<&str>, plan: &TestPlan) -> Result<Fate, String> {
+pub fn fate_of(name: &str, verdict: Option<&str>, plan: &TestPlan) -> Result<Fate, CargoLidRsError> {
     match verdict {
         Some("CaughtMutant") => Ok(Fate::Caught),
         Some("Unviable") => Ok(Fate::Unviable),
@@ -432,10 +426,12 @@ pub fn fate_of(name: &str, verdict: Option<&str>, plan: &TestPlan) -> Result<Fat
         })),
         Some(other) => Err(format!(
             "the engine reported the unrecognised verdict `{other}` for `{name}` against {plan:?}"
-        )),
+        )
+        .into()),
         None => Err(format!(
             "the engine reported no verdict for `{name}` against {plan:?}"
-        )),
+        )
+        .into()),
     }
 }
 
@@ -519,13 +515,12 @@ fn tally_line(index: usize, plan: &TestPlan, outcome: &GroupOutcome) -> String {
 /// match, and so that printing the report cannot by itself change what the
 /// gate decides.
 #[implements(spec::AVacuousGroupDoesNotFailTheGate, spec::SurvivingMutantsFailTheGate)]
-#[lid(untyped_error)]
-pub fn gate_result(outcomes: &[GroupOutcome]) -> Result<(), String> {
+pub fn gate_result(outcomes: &[GroupOutcome]) -> Result<(), CargoLidRsError> {
     let survivors = surviving_mutants(outcomes);
     if survivors.is_empty() {
         Ok(())
     } else {
-        Err(survivor_report(&survivors))
+        Err(survivor_report(&survivors).into())
     }
 }
 
@@ -792,7 +787,8 @@ mod tests {
         let json = outcomes_json(&[("src/a.rs:1:1: replace f with ()", "CaughtMutant"), ("src/b.rs:9:9: delete field x", "MissedMutant")]);
         let verdicts = verdicts(&json).expect("outcomes parse");
         let group = vec!["src/a.rs:1:1: replace f with ()".to_string()];
-        assert_eq!(group_verdicts(&group, &verdicts, &plan()), Ok(vec![Fate::Caught]), "the stowaway is not this group's verdict");
+        let fates = group_verdicts(&group, &verdicts, &plan()).expect("verdicts present");
+        assert_eq!(fates, vec![Fate::Caught], "the stowaway is not this group's verdict");
     }
 
     #[test]
@@ -815,8 +811,8 @@ mod tests {
     #[test]
     #[validates(spec::AnEngineRunWithoutAVerdictIsAFailure)]
     fn an_engine_run_without_a_verdict_is_a_failure() {
-        let missing = fate_of("m9", None, &plan()).expect_err("no verdict must not pass");
-        let unknown = fate_of("m9", Some("Failure"), &plan()).expect_err("an unrecognised verdict must not pass");
+        let missing = String::from(fate_of("m9", None, &plan()).expect_err("no verdict must not pass"));
+        let unknown = String::from(fate_of("m9", Some("Failure"), &plan()).expect_err("an unrecognised verdict must not pass"));
         assert!(missing.contains("m9") && unknown.contains("Failure"), "{missing}\n{unknown}");
     }
 
@@ -929,8 +925,8 @@ mod tests {
     #[validates(spec::ACaughtVerdictIsTheCaughtFate)]
     fn a_caught_verdict_is_the_caught_fate() {
         assert_eq!(
-            fate_of("m1", Some("CaughtMutant"), &plan()),
-            Ok(Fate::Caught),
+            fate_of("m1", Some("CaughtMutant"), &plan()).expect("caught verdict must not fail"),
+            Fate::Caught,
             "a mutant the tests killed is caught, not the other fate that lets a group pass"
         );
     }
@@ -939,8 +935,8 @@ mod tests {
     #[validates(spec::AnUnviableVerdictIsTheUnviableFate)]
     fn an_unviable_verdict_is_the_unviable_fate() {
         assert_eq!(
-            fate_of("m1", Some("Unviable"), &plan()),
-            Ok(Fate::Unviable),
+            fate_of("m1", Some("Unviable"), &plan()).expect("unviable verdict must not fail"),
+            Fate::Unviable,
             "a mutant the engine could not build is unviable, not the other fate that lets a \
              group pass"
         );
@@ -952,9 +948,10 @@ mod tests {
         let json = outcomes_json(&[("m1", "CaughtMutant"), ("m2", "Unviable"), ("m3", "MissedMutant")]);
         let verdicts = verdicts(&json).expect("outcomes parse");
         let group: Vec<String> = ["m1", "m2", "m3"].iter().map(|m| (*m).to_string()).collect();
+        let fates = group_verdicts(&group, &verdicts, &plan()).expect("verdicts present");
         assert_eq!(
-            group_verdicts(&group, &verdicts, &plan()),
-            Ok(vec![
+            fates,
+            vec![
                 Fate::Caught,
                 Fate::Unviable,
                 Fate::Survivor(Survivor {
@@ -962,7 +959,7 @@ mod tests {
                     verdict: "MissedMutant".to_string(),
                     plan: plan(),
                 }),
-            ]),
+            ],
             "one fate per selected mutant — caught, unviable and survivor alike, none dropped"
         );
     }
@@ -1012,25 +1009,26 @@ mod tests {
     #[test]
     #[validates(spec::AVacuousGroupDoesNotFailTheGate, spec::SurvivingMutantsFailTheGate)]
     fn a_vacuous_group_does_not_fail_the_gate() {
-        assert_eq!(
-            gate_result(&[GroupOutcome { caught: 0, unviable: 4, survivors: Vec::new() }]),
-            Ok(()),
+        assert!(
+            gate_result(&[GroupOutcome { caught: 0, unviable: 4, survivors: Vec::new() }]).is_ok(),
             "a group whose every mutant was unviable proves nothing, but it carries no survivor"
         );
-        assert_eq!(
+        assert!(
             gate_result(&[
                 GroupOutcome { caught: 0, unviable: 4, survivors: Vec::new() },
                 GroupOutcome { caught: 2, unviable: 0, survivors: Vec::new() },
-            ]),
-            Ok(()),
+            ])
+            .is_ok(),
             "a vacuous group alongside a proven one still carries no survivor"
         );
-        let failed = gate_result(&[GroupOutcome {
-            caught: 0,
-            unviable: 0,
-            survivors: vec![survivor("m7")],
-        }])
-        .expect_err("a survivor fails the gate");
+        let failed = String::from(
+            gate_result(&[GroupOutcome {
+                caught: 0,
+                unviable: 0,
+                survivors: vec![survivor("m7")],
+            }])
+            .expect_err("a survivor fails the gate"),
+        );
         assert!(failed.contains("m7"), "the failure must name the survivor: {failed}");
     }
 

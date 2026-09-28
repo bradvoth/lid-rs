@@ -5,8 +5,9 @@ pub mod spec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use lid_rs::{Traceable, implements};
+use lid_rs::{Outcome, Traceable, implements};
 
+use crate::CargoLidRsError;
 use crate::project::Project;
 
 /// Where the skill lives inside the `lid-rs` package.
@@ -14,6 +15,53 @@ const SKILL_IN_CRATE: &str = "skill";
 
 /// Where the project's copy lives, relative to the workspace root.
 pub const SKILL_IN_PROJECT: &str = ".claude/skills/lid-rs";
+
+/// The sync slice's message error: the text a failing leaf composed, for
+/// [`write`](fn@write), [`check`], and the private [`mode_of`],
+/// [`artifact_files`] and [`artifact_root`] they call.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`Outcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+#[derive(Debug, Outcome)]
+pub enum SyncError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for SyncError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<SyncError> for String {
+    fn from(error: SyncError) -> Self {
+        match error {
+            SyncError::Failed { message } => message,
+        }
+    }
+}
+
+/// [`artifact_root`] reaches the crate root's [`Project::root`] through `?`,
+/// so the crate root's error crosses into this slice's.
+impl From<CargoLidRsError> for SyncError {
+    fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
 
 /// What `sync` was asked to do.
 #[derive(Debug, PartialEq, Eq)]
@@ -29,28 +77,26 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let mode = mode_of(args)?;
     let project = Project::load_graph()?;
     match mode {
-        Mode::Write => write(&project),
-        Mode::Check => check(&project),
+        Mode::Write => write(&project).map_err(String::from),
+        Mode::Check => check(&project).map_err(String::from),
     }
 }
 
 /// Parses `--check`; anything else is rejected by name.
 #[implements(spec::SyncCheckFailsOnAnyDifferenceAndWritesNothing)]
-#[lid(untyped_error)]
-fn mode_of(args: &[String]) -> Result<Mode, String> {
+fn mode_of(args: &[String]) -> Result<Mode, SyncError> {
     match args {
         [] => Ok(Mode::Write),
         [flag] if flag == "--check" => Ok(Mode::Check),
-        [flag, ..] => Err(format!("unknown flag `{flag}` for sync; the only flag is --check")),
+        [flag, ..] => Err(format!("unknown flag `{flag}` for sync; the only flag is --check").into()),
     }
 }
 
 /// Writes every file of every artifact the dependency ships to its place in
 /// the project, then registers the hooks; a second run changes nothing.
 #[implements(spec::TheSkillCopyLivesAtTheWorkspaceRoot, crate::phase::spec::SyncMirrorsEveryArtifactTheDependencyShips)]
-#[lid(untyped_error)]
-pub fn write(project: &Project) -> Result<(), String> {
-    artifacts().iter().try_for_each(|artifact| write_artifact(project, artifact))
+pub fn write(project: &Project) -> Result<(), SyncError> {
+    artifacts().iter().try_for_each(|artifact| write_artifact(project, artifact).map_err(SyncError::from))
 }
 
 /// Writes one artifact's files under its project root.
@@ -61,8 +107,7 @@ fn write_artifact(project: &Project, artifact: &Artifact) -> Result<(), String> 
 /// Fails naming every file the project's copies are missing, have extra, or
 /// differ in, against what the dependency ships; writes nothing.
 #[implements(spec::SyncCheckFailsOnAnyDifferenceAndWritesNothing, crate::phase::spec::SyncMirrorsEveryArtifactTheDependencyShips)]
-#[lid(untyped_error)]
-pub fn check(project: &Project) -> Result<(), String> {
+pub fn check(project: &Project) -> Result<(), SyncError> {
     let differences: Vec<String> = artifacts()
         .iter()
         .map(|artifact| artifact_differences(project, artifact))
@@ -73,6 +118,7 @@ pub fn check(project: &Project) -> Result<(), String> {
             "the project's copies are missing or differ from what the resolved lid-rs ships; run `cargo lid-rs sync`:\n  {}",
             differences.join("\n  ")
         )
+        .into()
     })
 }
 
@@ -190,11 +236,10 @@ pub fn artifacts() -> [Artifact; 3] {
     spec::AMissingSkillSourceFailsByName,
     crate::phase::spec::SyncMirrorsEveryArtifactTheDependencyShips,
 )]
-#[lid(untyped_error)]
-fn artifact_files(project: &Project, artifact: &Artifact) -> Result<BTreeMap<PathBuf, String>, String> {
+fn artifact_files(project: &Project, artifact: &Artifact) -> Result<BTreeMap<PathBuf, String>, SyncError> {
     let dir = project
         .lid_rs_package_dir()
-        .ok_or("the project resolves no `lid-rs` dependency; add it first")?;
+        .ok_or_else(|| "the project resolves no `lid-rs` dependency; add it first".to_string())?;
     let root = dir.join(artifact.in_crate);
     read_relative_files(&root).map_err(|e| {
         format!(
@@ -204,13 +249,13 @@ fn artifact_files(project: &Project, artifact: &Artifact) -> Result<BTreeMap<Pat
             root.display(),
             env!("CARGO_PKG_VERSION")
         )
+        .into()
     })
 }
 
 /// The project-side root of one artifact.
 #[implements(crate::phase::spec::SyncMirrorsEveryArtifactTheDependencyShips)]
-#[lid(untyped_error)]
-fn artifact_root(project: &Project, artifact: &Artifact) -> Result<PathBuf, String> {
+fn artifact_root(project: &Project, artifact: &Artifact) -> Result<PathBuf, SyncError> {
     Ok(project.root()?.join(artifact.in_project))
 }
 
@@ -285,10 +330,12 @@ mod tests {
     fn a_missing_skill_source_fails_by_name() {
         let root = scratch("missing");
         let no_dependency = Project::from_json(&doc(&root, &[("app", &root)])).expect("parses");
-        let without = artifact_files(&no_dependency, &artifacts()[0]).expect_err("no lid-rs must fail");
+        let without = String::from(artifact_files(&no_dependency, &artifacts()[0]).expect_err("no lid-rs must fail"));
         let old_lid_rs = scratch("old-lid-rs");
         let too_old = Project::from_json(&doc(&root, &[("app", &root), ("lid-rs", &old_lid_rs)])).expect("parses");
-        let too_old = artifact_files(&too_old, &artifacts()[0]).expect_err("a lid-rs without a skill directory must fail");
+        let too_old = String::from(
+            artifact_files(&too_old, &artifacts()[0]).expect_err("a lid-rs without a skill directory must fail"),
+        );
         assert!(without.contains("lid-rs") && too_old.contains(&old_lid_rs.display().to_string()), "{without}\n{too_old}");
     }
 
@@ -314,18 +361,18 @@ mod tests {
         let root = scratch("check");
         let project = project_at(&root);
         let copy_dir = root.join(SKILL_IN_PROJECT);
-        let absent = check(&project).expect_err("an absent copy fails");
+        let absent = String::from(check(&project).expect_err("an absent copy fails"));
         let created_by_check = copy_dir.exists();
         write(&project).expect("write");
-        let identical = check(&project);
+        let identical = check(&project).map_err(String::from);
 
         let skill_md = copy_dir.join("SKILL.md");
         std::fs::write(&skill_md, "edited\n").expect("edit");
-        let edited = check(&project).expect_err("an edited file fails");
+        let edited = String::from(check(&project).expect_err("an edited file fails"));
 
         let extra = copy_dir.join("stray.md");
         std::fs::write(&extra, "not part of the skill\n").expect("write extra");
-        let with_extra = check(&project).expect_err("an extra file fails");
+        let with_extra = String::from(check(&project).expect_err("an extra file fails"));
 
         let overwritten = std::fs::read_to_string(&skill_md).expect("read") != "edited\n";
         let extra_removed = !extra.exists();
@@ -349,7 +396,12 @@ mod tests {
         // `run` rejects the flag before touching the project.
         let via_run = run(&strings(&["--bogus"])).is_err();
         assert_eq!(
-            (mode_of(&[]), mode_of(&strings(&["--check"])), mode_of(&strings(&["--bogus"])).is_err_and(|e| e.contains("--bogus")), via_run),
+            (
+                mode_of(&[]).map_err(String::from),
+                mode_of(&strings(&["--check"])).map_err(String::from),
+                mode_of(&strings(&["--bogus"])).is_err_and(|e| String::from(e).contains("--bogus")),
+                via_run,
+            ),
             (Ok(Mode::Write), Ok(Mode::Check), true, true)
         );
     }
@@ -391,7 +443,7 @@ mod tests {
         write(&project).expect("writes every artifact");
         check(&project).expect("a fresh mirror passes");
         std::fs::write(root.join(".claude/agents/extra.md"), "x").expect("write");
-        let err = check(&project).expect_err("an extra file is a difference");
+        let err = String::from(check(&project).expect_err("an extra file is a difference"));
         assert!(err.contains("extra.md"), "{err}");
     }
 }

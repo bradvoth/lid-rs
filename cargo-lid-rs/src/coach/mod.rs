@@ -416,7 +416,7 @@ pub fn members(project: &Project) -> Vec<Member> {
 #[lid(untyped_error)]
 pub fn package_dir(project: &Project, target: Option<&Where>) -> Result<PathBuf, String> {
     match target {
-        Some(Where::Workspace) => project.root(),
+        Some(Where::Workspace) => project.root().map_err(String::from),
         Some(Where::Package(name)) => named_member(&members(project), name),
         None => sole_member(&members(project)),
     }

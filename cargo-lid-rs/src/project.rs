@@ -7,6 +7,7 @@ use std::process::Command;
 
 use lid_rs::{Traceable, implements};
 
+use crate::CargoLidRsError;
 use crate::spec;
 
 /// How much of the tree to mutate, from configuration or flags.
@@ -87,16 +88,14 @@ impl Project {
 
     /// The workspace root cargo reports.
     #[implements(spec::TheProjectRootComesFromCargoMetadata)]
-    #[lid(untyped_error)]
-    pub fn root(&self) -> Result<PathBuf, String> {
-        self.path_at("/workspace_root")
+    pub fn root(&self) -> Result<PathBuf, CargoLidRsError> {
+        self.path_at("/workspace_root").map_err(CargoLidRsError::from)
     }
 
     /// The build directory cargo reports, where the diff file is written.
     #[implements(spec::TheProjectRootComesFromCargoMetadata)]
-    #[lid(untyped_error)]
-    pub fn target_directory(&self) -> Result<PathBuf, String> {
-        self.path_at("/target_directory")
+    pub fn target_directory(&self) -> Result<PathBuf, CargoLidRsError> {
+        self.path_at("/target_directory").map_err(CargoLidRsError::from)
     }
 
     /// The configured mutation scope, with its fallback chain applied.
@@ -205,8 +204,7 @@ impl Project {
 
     /// A cargo invocation rooted at the project.
     #[implements(spec::TheProjectRootComesFromCargoMetadata)]
-    #[lid(untyped_error)]
-    pub fn cargo(&self) -> Result<Command, String> {
+    pub fn cargo(&self) -> Result<Command, CargoLidRsError> {
         let mut command = cargo_command();
         command.current_dir(self.root()?);
         Ok(command)
@@ -214,8 +212,7 @@ impl Project {
 
     /// A git invocation rooted at the project.
     #[implements(spec::TheProjectRootComesFromCargoMetadata)]
-    #[lid(untyped_error)]
-    pub fn git(&self) -> Result<Command, String> {
+    pub fn git(&self) -> Result<Command, CargoLidRsError> {
         let mut command = Command::new("git");
         command.current_dir(self.root()?);
         Ok(command)

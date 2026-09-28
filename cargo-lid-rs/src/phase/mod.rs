@@ -1647,7 +1647,7 @@ fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), S
             cargo_step(project, &args_of(step), &[(key, value.as_deref())])
         }
         Step::Doc => cargo_step(project, &args_of(step), &[("RUSTDOCFLAGS", Some("-D rustdoc::broken_intra_doc_links"))]),
-        Step::SyncCheck => sync::check(project),
+        Step::SyncCheck => sync::check(project).map_err(String::from),
         Step::Shape => crate::shape_report::report(project),
         Step::Conform => crate::conformance::report(project),
         Step::Runtime => crate::runtime::report(project),
@@ -2274,7 +2274,11 @@ fn package_registries(project: &Project) -> Result<Vec<PackageRegistry>, String>
     project
         .library_members()
         .into_iter()
-        .map(|package| dump_registry(project, &package).map(|registry| PackageRegistry { package, registry }))
+        .map(|package| {
+            dump_registry(project, &package)
+                .map(|registry| PackageRegistry { package, registry })
+                .map_err(String::from)
+        })
         .collect()
 }
 

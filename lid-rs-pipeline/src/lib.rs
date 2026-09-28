@@ -7,10 +7,12 @@ pub mod spec;
 
 use std::path::{Path, PathBuf};
 
+use cargo_lid_rs::CargoLidRsError;
 use cargo_lid_rs::catalog::Finding;
 use cargo_lid_rs::coach;
 use cargo_lid_rs::headless_canopy_agent::{PHASES, fork_point, own_commits, slice_of};
 use cargo_lid_rs::layout;
+use cargo_lid_rs::layout::LayoutError;
 use cargo_lid_rs::phase::{Phase, Tag, tag_of};
 use cargo_lid_rs::project::Project;
 use lid_rs::{Outcome, Traceable, implements};
@@ -235,6 +237,24 @@ impl From<PipelineError> for String {
     }
 }
 
+/// `branch_log`, `uncommitted` and `document_changed` reach
+/// [`Project::root`] and [`Project::git`] through `?`, so the crate root's
+/// error crosses into this crate's.
+impl From<CargoLidRsError> for PipelineError {
+    fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// `watched_documents` reaches
+/// [`layout::lld_path`](cargo_lid_rs::layout::lld_path) through `?`, so the
+/// layout slice's error crosses into this crate's.
+impl From<LayoutError> for PipelineError {
+    fn from(error: LayoutError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
 /// The branch's state, read from the branch alone.
 ///
 /// The slice is the one `branch` names, or `slice` where a caller gives one,
@@ -283,7 +303,7 @@ pub fn status(project: &Project, branch: &str, slice: Option<&str>) -> Result<Re
     let slice = slice_named(branch, slice)?;
     let branch_point = fork_point(project)?;
     let commits = phase_commits(&branch_log(project, &own_commits(&branch_point))?);
-    let unresolvable = layout::own_crate(project, &slice).err();
+    let unresolvable = layout::own_crate(project, &slice).err().map(String::from);
     let state = Status {
         phase: newest_phase(&commits),
         next: next_phase(&commits),

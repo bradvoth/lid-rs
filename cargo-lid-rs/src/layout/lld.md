@@ -71,7 +71,7 @@ slice no member holds a document for, and `ASliceNoMemberHoldsIsRefusedByName`
 covers it after all:
 
 ```text
-spec_file(project: &Project, slice: &str) -> Result<PathBuf, String>
+spec_file(project: &Project, slice: &str) -> Result<PathBuf, LayoutError>
 ```
 
 The two doors are alike after all: both resolve the slice's own crate to read
@@ -115,7 +115,7 @@ it. The order that works:
    three existing entries stand on.
 
 2. **A Phase 8 on `layout`** exposing `own_crate(project, slice) ->
-   Result<PathBuf, String>`, wrapping the private `Form::own_crate` and
+   Result<PathBuf, LayoutError>`, wrapping the private `Form::own_crate` and
    `no_crate_refusal`. Without it, `policy` would have to match `Form`'s
    variants itself and rebuild the refusal sentence that
    `ASliceNoMemberHoldsIsRefusedByName` owns — one decision duplicated across
@@ -1060,6 +1060,7 @@ set, or a harness's report.
 | `cargo_lid_rs::layout::slice_mod_files` | The paths of one crate's slices' module files — a module slice's `src/<module>/mod.rs`, a crate-root slice's `src/lib.rs` — for rule B's (check 16) `slice_mods` argument to `lid_rs_shape::check`. Built on the same enumerations `slices_of` composes, so a companion directory (no `lld.md`) and an old-form slice (no `mod.rs` yet) are answered by their absence rather than by a second test. |
 | `cargo_lid_rs::layout::slices_of` | Every slice a crate holds a document for, by name — module, crate-root, and, until it moves, old-form. Made public so `shape_report`'s per-slice levels can list every slice a crate holds, findings or none, without a second door answering the same enumeration. |
 | `cargo_lid_rs::layout::slice_owning` | The slice whose code a file under one crate is: a module slice's directory or flat file in either layout, a companion's presence (a slice of another crate), or the crate itself when its own `src/lld.md` names it a slice in either form — and `None` for a file no slice owns. Built on `Form::of_directory` plus the crate-root fallback through `Form::of_slice`; unlike `slice_mod_files`, which never calls `of_directory` at all, this door dispatches through it directly. |
+| `cargo_lid_rs::layout::LayoutError` (enum: `Failed { message: String }`) | This slice's message error (README §6.5): one variant, deriving `Outcome`, with `From<String>` and `From<LayoutError> for String` both ways, and `From<CargoLidRsError> for LayoutError` for the crate root's error `lld_path` crosses through `project.root()`. `slice_dir`, `own_crate`, `lld_path`, `spec_file` and `intent_file` all return it in place of `String`. |
 
 ## Amendment 2026-09-25 (refusal-actor)
 
