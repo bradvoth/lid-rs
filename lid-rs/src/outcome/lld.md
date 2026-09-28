@@ -196,7 +196,7 @@ what it fails.
 | `owner` names a type that is not an enum | The bound fails: `E0277`, the type does not implement `Outcome`. The diagnostic names the type. | Unreachable — such a type registers nothing into `OUTCOMES`. |
 | `owner` names an enum in another crate, without the derive | `E0277` at the claim. A foreign enum cannot be given the derive, so the claim must be reworded or the dependency wrapped; the diagnostic is the signal, not a special case. | The enum registers nothing, so it owns no claimed variant and E2 excludes it. |
 | Variant exists, on an enum *without* `derive(Outcome)` | `E0277` — the bound, not the variant match, is what fails, and it fails first. | The enum is absent from `OUTCOMES` entirely, so E2 never considers it. |
-| Enum with the derive, zero claimed variants | n/a | **Excluded by README's scope rule.** This is what `Halt` becomes the day it takes the derive, and why taking it costs nothing. |
+| Enum with the derive, zero claimed variants | n/a | **Excluded by README's scope rule.** This is `Halt` since it took the derive, and why taking it cost nothing. |
 | Enum with the derive, some claimed and some not | n/a | **Fails**, naming each unclaimed variant. This is the rule's whole point. |
 
 The last two rows are the rule; the middle rows are all the same answer, which

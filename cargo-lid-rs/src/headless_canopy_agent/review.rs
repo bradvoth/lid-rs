@@ -5,6 +5,7 @@
 use lid_rs::{Traceable, implements};
 use serde_json::json;
 
+use super::HeadlessCanopyAgentError;
 use super::Precondition;
 use super::door::{Door, Settings, policy_for};
 use super::ending::{agent_body, halt_reason, number, numbered, turn};
@@ -41,20 +42,18 @@ pub enum Review {
 /// two, or a malformed one — is the error, worded as the format to ask
 /// for.
 #[implements(spec::TheReviewBlockParsesToApprovedOrFindings)]
-#[lid(untyped_error)]
-pub fn review_of(text: &str) -> Result<Review, String> {
+pub fn review_of(text: &str) -> Result<Review, HeadlessCanopyAgentError> {
     verdict_of(review_block(text)?)
 }
 
 /// The body of the one ```` ```review ```` block in a text; none or more
 /// than one is the error, worded as the format to ask for.
 #[implements(spec::TheReviewBlockParsesToApprovedOrFindings)]
-#[lid(untyped_error)]
-pub fn review_block(text: &str) -> Result<&str, String> {
+pub fn review_block(text: &str) -> Result<&str, HeadlessCanopyAgentError> {
     let blocks: Vec<&str> = text.split("```review\n").skip(1).filter_map(|rest| rest.split_once("```")).map(|(body, _)| body).collect();
     match blocks.as_slice() {
         [block] => Ok(block),
-        [] | [_, _, ..] => Err(REVIEW_FORMAT.to_string()),
+        [] | [_, _, ..] => Err(REVIEW_FORMAT.to_string().into()),
     }
 }
 
@@ -62,13 +61,12 @@ pub fn review_block(text: &str) -> Result<&str, String> {
 /// followed by numbered lines is rejected with those findings; anything
 /// else is the error, worded as the format to ask for.
 #[implements(spec::TheReviewBlockParsesToApprovedOrFindings)]
-#[lid(untyped_error)]
-pub fn verdict_of(block: &str) -> Result<Review, String> {
+pub fn verdict_of(block: &str) -> Result<Review, HeadlessCanopyAgentError> {
     let stated = block.lines().map(str::trim).find_map(|line| line.strip_prefix("approved:")).map(str::trim);
     match (stated, numbered(block)) {
         (Some("yes"), _) => Ok(Review::Approved),
         (Some("no"), findings) if !findings.is_empty() => Ok(Review::Rejected(findings)),
-        (Some(_), _) | (None, _) => Err(REVIEW_FORMAT.to_string()),
+        (Some(_), _) | (None, _) => Err(REVIEW_FORMAT.to_string().into()),
     }
 }
 
@@ -107,8 +105,7 @@ pub fn review_prompt(phase: Phase, state: &Precondition, commit: &str, paths: &[
 /// and `glob` and nothing else, empty `params`, `max_cost`; and the user
 /// message ([`review_prompt`]), naming the paths the commit touched.
 #[implements(spec::TheReviewerPolicyAdmitsOnlyTheObservationTools, spec::TheReviewPromptNamesTheCommitTheLldAndTheSkillFiles)]
-#[lid(untyped_error)]
-pub fn review_session(project: &Project, phase: Phase, state: &Precondition, commit: &str, paths: &[String], max_cost: f64) -> Result<(Settings, String), String> {
+pub fn review_session(project: &Project, phase: Phase, state: &Precondition, commit: &str, paths: &[String], max_cost: f64) -> Result<(Settings, String), HeadlessCanopyAgentError> {
     let system = agent_body(project, "lid-rs-review")?;
     let settings = Settings { system, policy: policy_for(&declarations(&REVIEW_TOOLS)), params: json!({}), max_cost };
     Ok((settings, review_prompt(phase, state, commit, paths)))
@@ -122,24 +119,22 @@ pub fn review_session(project: &Project, phase: Phase, state: &Precondition, com
 /// the door refuses is the error even after a verdict. `Err` is a reason
 /// outside the model's doing that stops the run.
 #[implements(spec::EverySessionIsStoppedWhenItsPhaseEnds, spec::TheReviewPromptNamesTheCommitTheLldAndTheSkillFiles, spec::TheReviewerPolicyAdmitsOnlyTheObservationTools)]
-#[lid(untyped_error)]
-pub fn review(project: &Project, door: &Door, phase: Phase, state: &Precondition, commit: &str, max_cost: f64) -> Result<Review, String> {
+pub fn review(project: &Project, door: &Door, phase: Phase, state: &Precondition, commit: &str, max_cost: f64) -> Result<Review, HeadlessCanopyAgentError> {
     let paths = super::commit_paths(project, commit)?;
     let (settings, prompt) = review_session(project, phase, state, commit, &paths, max_cost)?;
     let mut session = Session::open(door, &settings, Some(phase), declarations(&REVIEW_TOOLS))?;
     let verdict = verdicts(project, &mut session, &prompt);
-    let sealed = session.stop().map_err(halt_reason);
+    let sealed = session.stop().map_err(halt_reason).map_err(HeadlessCanopyAgentError::from);
     verdict.and_then(|review| sealed.map(|()| review))
 }
 
 /// The reviewer's turns: the prompt's turn parsed; a missing or malformed
 /// block is asked for once more with the format ([`second_ask`]).
 #[implements(spec::AMissingReviewBlockIsAskedForOnceMore)]
-#[lid(untyped_error)]
-fn verdicts(project: &Project, session: &mut Session, prompt: &str) -> Result<Review, String> {
+fn verdicts(project: &Project, session: &mut Session, prompt: &str) -> Result<Review, HeadlessCanopyAgentError> {
     match review_of(&turn(project, session, prompt)?) {
         Ok(review) => Ok(review),
-        Err(format) => second_ask(project, session, &format),
+        Err(format) => second_ask(project, session, &String::from(format)),
     }
 }
 
@@ -147,8 +142,7 @@ fn verdicts(project: &Project, session: &mut Session, prompt: &str) -> Result<Re
 /// a second miss is a rejection whose one finding is that the reviewer
 /// gave no verdict.
 #[implements(spec::AMissingReviewBlockIsAskedForOnceMore, spec::ASecondMissingReviewBlockIsARejection)]
-#[lid(untyped_error)]
-fn second_ask(project: &Project, session: &mut Session, format: &str) -> Result<Review, String> {
+fn second_ask(project: &Project, session: &mut Session, format: &str) -> Result<Review, HeadlessCanopyAgentError> {
     match review_of(&turn(project, session, format)?) {
         Ok(review) => Ok(review),
         Err(_) => Ok(Review::Rejected(vec![NO_VERDICT.to_string()])),
@@ -173,7 +167,7 @@ mod tests {
     /// A reviewer driven on the replay for Phase 3's commit, which is the
     /// fixture's `HEAD`: a commit whose paths git can name.
     fn run(project: &Project, dir: &Path, replay: &Replay) -> Result<Review, String> {
-        review(project, &replay.door("k"), Phase::Three, &state(project), &fixture::head(dir), 5.0)
+        review(project, &replay.door("k"), Phase::Three, &state(project), &fixture::head(dir), 5.0).map_err(String::from)
     }
 
     #[test]
@@ -184,7 +178,7 @@ mod tests {
         assert_eq!(rejected, Review::Rejected(strings(&["the leaf branches", "a helper sits in phase.rs"])));
         let malformed = ["No block at all.", "```review\napproved: maybe\n```", "```review\napproved: yes\n```\n```review\napproved: no\n1. x\n```", "```review\napproved: no\n```"];
         assert!(malformed.iter().all(|text| review_of(text).is_err()), "none, two, an unknown verdict, and a rejection without findings are malformed");
-        mentions(&review_of("No block at all.").expect_err("malformed"), &["```review", "approved:"]);
+        mentions(&String::from(review_of("No block at all.").expect_err("malformed")), &["```review", "approved:"]);
     }
 
     #[test]
@@ -193,7 +187,7 @@ mod tests {
         assert_eq!(review_block("Before.\n```review\napproved: yes\n```\nAfter.\n").expect("one block"), "approved: yes\n");
         assert!(review_block("```review\na\n```\n```review\nb\n```").is_err(), "two blocks");
         assert_eq!(verdict_of("approved: no\n1. one\n2. two\n").expect("rejected"), Review::Rejected(strings(&["one", "two"])));
-        mentions(&verdict_of("approved: perhaps\n").expect_err("malformed"), &["```review", "approved:"]);
+        mentions(&String::from(verdict_of("approved: perhaps\n").expect_err("malformed")), &["```review", "approved:"]);
     }
 
     #[test]

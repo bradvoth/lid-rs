@@ -425,7 +425,7 @@ What changes is confidentiality, and it changes materially:
 | `Budget`, `REWORK_BUDGET`, `Budget::spend(&mut self) -> bool` | The run's six reworks, spent across every phase; false when none remain |
 | `Door` | The HTTP client over one door's URL and the API key, stateless: `start(settings) -> Started`, `send(credential, offered, idem) -> cursor`, `tail(credential, after, wait) -> Page`, `refresh(credential) -> Started`, `stop(credential)`; every refusal carries the door's sentence |
 | `Started`, `Page`, `Record`, `Offered` | The boundary types over the door's JSON: `session`, `token`, `expires`, `stream`; `records`, `through`; a landed record's `cursor`, `kind`, `producer`, `body`, `envelope`; and what the client offers, `kind` and `body` alone |
-| `Door::request(method, path, bearer, body, idem) -> Result<Value, String>`, `refusal_of(status, body) -> String` | The one boundary over the HTTP library every method shares: a `2xx` yields the JSON; anything else yields the door's `refused` sentence (or the status when there is none) as the error |
+| `Door::request(method, path, bearer, body, idem) -> Result<Value, HeadlessCanopyAgentError>`, `refusal_of(status, body) -> String` | The one boundary over the HTTP library every method shares: a `2xx` yields the JSON; anything else yields the door's `refused` sentence (or the status when there is none) as the error |
 | `shed(status, header, attempt) -> Option<u64>`, `retry_after(header) -> u64`, `SHED_ATTEMPTS`, `SHED_DEFAULT_PAUSE` | Whether an answer is a shed this attempt may wait out, and for how long: the `Retry-After` seconds, or five when the header is missing or unreadable; the fourth shed is a refusal. The header map stops at `exchange`, so the decision is handed the one header it reads |
 | `Session::bearer(&mut self) -> Result<&Started, Halt>` | The credential to present, refreshed when it is within five seconds of expiry — asked before every request the session makes, not before reads alone |
 | `Settings`, `policy_for(declarations) -> Policy` | The dial: `system`, an inline policy of `allows` and `tools`, empty `params`, and `max_cost`. The policy is built from the declarations a host offers rather than from this host's `Tool`, so a second host can dial a session with a set of its own |
@@ -444,13 +444,13 @@ What changes is confidentiality, and it changes materially:
 | `SKIPPED`, `skipped(component) -> bool` | The two directory names `grep` and `glob` never enter, `target` and `.git`, as one predicate the one walk both tools share asks; that walk never enters a symlinked directory and yields no symlinked file, since a link out of the root would let `grep` read and transmit what confinement refuses |
 | `literal_prefix(pattern) -> &Path`, `pattern_components_ok(pattern) -> Result<(), String>` | A glob pattern's text before its first metacharacter, confined like a path; and the whole pattern's refusal when absolute or carrying a `..` component |
 | `completion(forward_cursor, pairing, result) -> (Offered, String)` | The `app.invoke.completed` record to offer and its idempotency key |
-| `worker_session(project, phase, state, findings, max_cost) -> Result<(Settings, String), String>` | The phase agent's body as `system`, the five tools, the worker prompt |
-| `worker(project, door, phase, state, findings, max_cost) -> Result<WorkerEnd, String>` | Drives the worker: turn → stop verdict → commit, refusal round, or stop block; ends the session |
+| `worker_session(project, phase, state, findings, max_cost) -> Result<(Settings, String), HeadlessCanopyAgentError>` | The phase agent's body as `system`, the five tools, the worker prompt |
+| `worker(project, door, phase, state, findings, max_cost) -> Result<WorkerEnd, HeadlessCanopyAgentError>` | Drives the worker: turn → stop verdict → commit, refusal round, or stop block; ends the session |
 | `WorkerEnd::{Committed(hash, decisions), Decisions(Vec<String>), Refused(reason)}` | How a worker session ended |
-| `review_session(project, phase, state, commit, paths, max_cost) -> Result<(Settings, String), String>` | The reviewer's body, the three observation tools, the review prompt |
-| `review(project, door, phase, state, commit, max_cost) -> Result<Review, String>` | Drives the reviewer; parses the block; one re-ask |
-| `Review::{Approved, Rejected(findings)}`, `review_of(text) -> Result<Review, String>` | The review block, parsed |
-| `agent_body(project, name) -> Result<String, String>` | A synced agent file with its frontmatter removed |
+| `review_session(project, phase, state, commit, paths, max_cost) -> Result<(Settings, String), HeadlessCanopyAgentError>` | The reviewer's body, the three observation tools, the review prompt |
+| `review(project, door, phase, state, commit, max_cost) -> Result<Review, HeadlessCanopyAgentError>` | Drives the reviewer; parses the block; one re-ask |
+| `Review::{Approved, Rejected(findings)}`, `review_of(text) -> Result<Review, HeadlessCanopyAgentError>` | The review block, parsed |
+| `agent_body(project, name) -> Result<String, HeadlessCanopyAgentError>` | A synced agent file with its frontmatter removed |
 | [`phase::hook_pre_tool`](crate::phase::hook_pre_tool), `hook_post_edit`, `hook_stop` (phase slice, made `pub`) | The three verdicts this host calls with a `HookInput` it builds; `agent_id` is `canopy:<session>` |
 | [`tally::trailers(tally, phase, agents, reworks)`](crate::phase::tally::trailers) (phase slice, gains the agent id) | Renders `Lid-Rs-Agent` between the phase and the tools |
 

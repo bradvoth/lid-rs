@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::HeadlessCanopyAgentError;
 use super::spec;
 
 /// The client over one door: its URL and the API key, which is presented on
@@ -45,7 +46,6 @@ impl Door {
     /// when there is none ([`refusal_of`]), as the error, which stops the
     /// run.
     #[implements(spec::ADoorRefusalStopsTheRunWithItsSentence)]
-    #[lid(untyped_error)]
     pub fn request(
         &self,
         method: &str,
@@ -53,9 +53,13 @@ impl Door {
         bearer: &str,
         #[lid(untraced)] body: Option<&Value>,
         idem: Option<&str>,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, HeadlessCanopyAgentError> {
         let (status, text) = self.sent(method, path, bearer, body, idem)?;
-        if (200..300).contains(&status) { answer_json(method, path, &text) } else { Err(refusal_of(status, &text)) }
+        if (200..300).contains(&status) {
+            answer_json(method, path, &text).map_err(HeadlessCanopyAgentError::from)
+        } else {
+            Err(HeadlessCanopyAgentError::from(refusal_of(status, &text)))
+        }
     }
 
     /// The same request until an answer stands: it goes through
@@ -69,7 +73,6 @@ impl Door {
     /// idempotency key, so a shed that in fact landed does not land twice;
     /// anything else stands as the answer [`Door::request`] then judges.
     #[implements(spec::AShedIsWaitedOutAndTheSameRequestSentAgain, spec::ARetriedSendCarriesTheFirstAttemptsIdempotencyKey)]
-    #[lid(untyped_error)]
     fn sent(
         &self,
         method: &str,
@@ -77,7 +80,7 @@ impl Door {
         bearer: &str,
         #[lid(untraced)] body: Option<&Value>,
         idem: Option<&str>,
-    ) -> Result<(u16, String), String> {
+    ) -> Result<(u16, String), HeadlessCanopyAgentError> {
         let (mut status, mut header, mut text) = self.exchange(method, path, bearer, body, idem)?;
         for attempt in 0..SHED_ATTEMPTS {
             let Some(pause) = shed(status, header.as_deref(), attempt) else { break };
@@ -123,9 +126,8 @@ impl Door {
         spec::AConfigThatPinsADialledSettingStopsTheRunNamingIt,
         spec::TheClientCallsOnlyTheConverseExecuteAndStopFaces,
     )]
-    #[lid(untyped_error)]
-    pub fn start(&self, settings: &Settings) -> Result<Started, String> {
-        decoded("the dial", self.request("POST", "/sessions", &self.key, Some(&json!({ "settings": settings })), None)?)
+    pub fn start(&self, settings: &Settings) -> Result<Started, HeadlessCanopyAgentError> {
+        decoded("the dial", self.request("POST", "/sessions", &self.key, Some(&json!({ "settings": settings })), None)?).map_err(HeadlessCanopyAgentError::from)
     }
 
     /// `POST /sessions/{id}/events`: lands what the client offers — `kind`
@@ -134,37 +136,33 @@ impl Door {
     /// `app.client.user_message` and `app.invoke.completed` — never
     /// `app.policy.configured`.
     #[implements(spec::NoPolicyRecordIsLandedAfterTheDial, spec::TheClientCallsOnlyTheConverseExecuteAndStopFaces)]
-    #[lid(untyped_error)]
-    pub fn send(&self, credential: &Started, offered: &Offered, idem: Option<&str>) -> Result<u64, String> {
+    pub fn send(&self, credential: &Started, offered: &Offered, idem: Option<&str>) -> Result<u64, HeadlessCanopyAgentError> {
         let path = format!("/sessions/{}/events", credential.session);
-        cursor_of(&self.request("POST", &path, &credential.token, Some(&json!(offered)), idem)?)
+        cursor_of(&self.request("POST", &path, &credential.token, Some(&json!(offered)), idem)?).map_err(HeadlessCanopyAgentError::from)
     }
 
     /// `GET /sessions/{id}/tail?after=&wait=&envelope=true`: the records
     /// after a cursor, with their envelopes, parked for up to `wait` seconds
     /// when there are none yet.
     #[implements(spec::TheClientCallsOnlyTheConverseExecuteAndStopFaces)]
-    #[lid(untyped_error)]
-    pub fn tail(&self, credential: &Started, after: u64, wait: u64) -> Result<Page, String> {
+    pub fn tail(&self, credential: &Started, after: u64, wait: u64) -> Result<Page, HeadlessCanopyAgentError> {
         let path = format!("/sessions/{}/tail?after={after}&wait={wait}&envelope=true", credential.session);
-        decoded("a tail read", self.request("GET", &path, &credential.token, None, None)?)
+        decoded("a tail read", self.request("GET", &path, &credential.token, None, None)?).map_err(HeadlessCanopyAgentError::from)
     }
 
     /// `POST /sessions/{id}/refresh`: a fresh credential for the same
     /// session, presenting the API key.
     #[implements(spec::TheKeyIsPresentedOnlyToTheDoor, spec::TheClientCallsOnlyTheConverseExecuteAndStopFaces)]
-    #[lid(untyped_error)]
-    pub fn refresh(&self, credential: &Started) -> Result<Started, String> {
+    pub fn refresh(&self, credential: &Started) -> Result<Started, HeadlessCanopyAgentError> {
         let path = format!("/sessions/{}/refresh", credential.session);
-        decoded("a refresh", self.request("POST", &path, &self.key, None, None)?)
+        decoded("a refresh", self.request("POST", &path, &self.key, None, None)?).map_err(HeadlessCanopyAgentError::from)
     }
 
     /// `POST /sessions/{id}/stop`: ends the session; its log is sealed.
     #[implements(spec::TheClientCallsOnlyTheConverseExecuteAndStopFaces)]
-    #[lid(untyped_error)]
-    pub fn stop(&self, credential: &Started) -> Result<(), String> {
+    pub fn stop(&self, credential: &Started) -> Result<(), HeadlessCanopyAgentError> {
         let path = format!("/sessions/{}/stop", credential.session);
-        cursor_of(&self.request("POST", &path, &credential.token, None, None)?).map(|_| ())
+        cursor_of(&self.request("POST", &path, &credential.token, None, None)?).map(|_| ()).map_err(HeadlessCanopyAgentError::from)
     }
 }
 
@@ -461,7 +459,7 @@ mod tests {
     #[validates(spec::AConfigThatPinsADialledSettingStopsTheRunNamingIt)]
     fn a_config_that_pins_a_dialled_setting_refuses_the_dial_naming_it() {
         let replay = Replay::serve(vec![SessionScript::new("s1").refusing(Route::Start, 403, "the config pins `max_cost`")]);
-        let err = replay.door("key-1").start(&settings(5.0)).expect_err("refused");
+        let err = String::from(replay.door("key-1").start(&settings(5.0)).expect_err("refused"));
         assert_eq!(err, "the config pins `max_cost`");
     }
 
@@ -486,13 +484,13 @@ mod tests {
         let door = replay.door("key-1");
         let started = door.start(&settings(5.0)).expect("dialled");
         let refusals = [
-            door.tail(&started, 0, 1).expect_err("tail"),
-            door.send(&started, &user("hi"), None).expect_err("send"),
-            door.refresh(&started).expect_err("refresh"),
-            door.stop(&started).expect_err("stop"),
+            String::from(door.tail(&started, 0, 1).expect_err("tail")),
+            String::from(door.send(&started, &user("hi"), None).expect_err("send")),
+            String::from(door.refresh(&started).expect_err("refresh")),
+            String::from(door.stop(&started).expect_err("stop")),
         ];
         assert_eq!(refusals, ["the session has stopped", "the credential lacks the converse face", "no such key", "shed; retry later"]);
-        assert_eq!(door.request("GET", "/nowhere", "key-1", None, None).expect_err("404"), "no such route");
+        assert_eq!(String::from(door.request("GET", "/nowhere", "key-1", None, None).expect_err("404")), "no such route");
     }
 
     #[test]
@@ -544,7 +542,7 @@ mod tests {
         let replay = Replay::shedding(vec![SessionScript::new("s-shed-out")], vec![Shed::new(Route::Send, 9, Some("0"))]);
         let door = replay.door("key-1");
         let started = door.start(&settings(5.0)).expect("dialled");
-        let refusal = door.send(&started, &user("hi"), None).expect_err("shed out");
+        let refusal = String::from(door.send(&started, &user("hi"), None).expect_err("shed out"));
         let stood = (refusal.as_str(), on(&replay, Route::Send).len(), replay.landed("s-shed-out").len());
         assert_eq!(stood, (SHED_SENTENCE, 4, 0), "the first answer and the three sheds waited out, and then the door's own sentence, as any other refusal");
     }
@@ -558,7 +556,7 @@ mod tests {
         let replay = Replay::serve(vec![SessionScript::new("s-once").refusing(Route::Send, 503, "the door is down")]);
         let door = replay.door("key-1");
         let started = door.start(&settings(5.0)).expect("dialled");
-        assert_eq!(door.send(&started, &user("hi"), None).expect_err("refused"), "the door is down");
+        assert_eq!(String::from(door.send(&started, &user("hi"), None).expect_err("refused")), "the door is down");
         assert_eq!(on(&replay, Route::Send).len(), 1, "refused on its first answer: nothing but a shed is ever sent twice");
     }
 

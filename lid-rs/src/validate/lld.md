@@ -3280,8 +3280,8 @@ type not known at the fn to implement `Outcome` records the sentinel `?` in
   `fn bearer(&mut self) -> Result<&Started, Halt>`, the one cited
   workspace fn whose written return type names a reference, records
   `Ok` of its whole, qualified reference type on success (a reference
-  is not a path) and `Err(?)` on failure (`Halt` derives `Traceable`,
-  not `Outcome`). Measured with a whole-workspace
+  is not a path) and, on failure, the `Halt` variant it is (`Halt`
+  derives `Outcome`). Measured with a whole-workspace
   `cargo check --all-targets --workspace`, clean.
 - Value capture needs two things, confirmed against the real crate with a
   whole-workspace `cargo check --all-targets`: a return type that is
@@ -3311,7 +3311,7 @@ type not known at the fn to implement `Outcome` records the sentinel `?` in
     character no identifier can start with — and is recorded whole:
     `(u8, alloc::string::String)`, fully qualified. Two already-cited
     production fns return exactly this shape today, both declared
-    `-> Result<(Settings, String), String>`
+    `-> Result<(Settings, String), HeadlessCanopyAgentError>`
     (`cargo-lid-rs/src/headless_canopy_agent/ending.rs`'s `worker_session`
     and `.../review.rs`'s `review_session`), and record their whole,
     qualified tuple text once this change lands.

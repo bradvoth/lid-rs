@@ -16,10 +16,71 @@ use door::Door;
 use ending::{WorkerEnd, number, worker};
 use review::{Review, review};
 
+use crate::CargoLidRsError;
 use crate::layout;
 use crate::phase::policy::{ExecutionClass, execution_class, slice_crate};
 use crate::phase::{Phase, Tag};
 use crate::project::Project;
+
+/// The headless canopy agent slice's message error: the text a failing leaf
+/// composed, for door.rs's seven boundary methods over the HTTP library —
+/// [`door::Door::request`], `Door::sent`, [`door::Door::start`],
+/// [`door::Door::send`], [`door::Door::tail`], [`door::Door::refresh`] and
+/// [`door::Door::stop`]; ending.rs's seven fns driving the worker and its
+/// ending — [`ending::agent_body`], [`ending::worker_session`],
+/// [`ending::worker`], `rounds`, `round`, [`ending::turn`] and `ended`; and
+/// review.rs's seven fns driving the reviewer — [`review::review_of`],
+/// [`review::review_block`], [`review::verdict_of`],
+/// [`review::review_session`], [`review::review`], `verdicts` and
+/// `second_ask`. The unlinked names are private to their own module, out of
+/// reach of an intra-doc link from this one.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`lid_rs::Outcome`] unless the fn carries
+/// `#[lid(untyped_error)]`. `From` both ways keeps each `String` producer and
+/// consumer of the error unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+///
+/// Derived as `lid_rs::Outcome` rather than imported bare: this module
+/// already declares its own [`Outcome`], the run's PR-ready-or-stopped
+/// result, and the two names would collide.
+#[derive(Debug, lid_rs::Outcome)]
+pub enum HeadlessCanopyAgentError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for HeadlessCanopyAgentError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<HeadlessCanopyAgentError> for String {
+    fn from(error: HeadlessCanopyAgentError) -> Self {
+        match error {
+            HeadlessCanopyAgentError::Failed { message } => message,
+        }
+    }
+}
+
+/// [`ending::agent_body`] reaches [`crate::project::Project::root`] through
+/// `?`, so the crate root's error crosses into this slice's.
+impl From<CargoLidRsError> for HeadlessCanopyAgentError {
+    fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
 
 /// Canopy's production door: `--door`'s default.
 pub const PRODUCTION_DOOR: &str = "https://api.canopyhq.dev";
@@ -493,7 +554,7 @@ pub fn skipped_line(phase: Phase) -> String {
 #[implements(spec::EveryPhasePrintsItsSessionsAndItsEnding)]
 #[lid(untyped_error)]
 fn attempt(run: &mut Run, phase: Phase, findings: Option<&[String]>) -> Result<Vec<String>, Stop> {
-    let end = worker(run.project, run.door, phase, run.state, findings, run.max_cost);
+    let end = worker(run.project, run.door, phase, run.state, findings, run.max_cost).map_err(String::from);
     println!("{}", ending_line(phase, &end));
     phase_ended(run, phase, end)
 }
@@ -524,7 +585,7 @@ fn phase_ended(run: &mut Run, phase: Phase, end: Result<WorkerEnd, String>) -> R
 #[implements(spec::EveryPhasePrintsItsSessionsAndItsEnding)]
 #[lid(untyped_error)]
 fn reviewed(run: &mut Run, phase: Phase, commit: &str, decisions: Vec<String>) -> Result<Vec<String>, Stop> {
-    let verdict = review(run.project, run.door, phase, run.state, commit, run.max_cost);
+    let verdict = review(run.project, run.door, phase, run.state, commit, run.max_cost).map_err(String::from);
     println!("{}", verdict_line(phase, &verdict));
     phase_judged(run, phase, verdict, decisions)
 }

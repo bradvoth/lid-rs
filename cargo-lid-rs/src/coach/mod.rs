@@ -879,7 +879,6 @@ pub fn amending(repository: &str, slice: &str, document: &str) -> String {
     spec::TheDraftedDocumentSurvivesAHalt,
     spec::ARunThatDraftedNothingEndsSayingSo,
 )]
-#[lid(untyped_error)]
 pub fn converse(project: &Project, coach: &mut Coach, opening: &str) -> Result<Option<bool>, Halt> {
     let path = coach.path.clone();
     let mut verdict = None;

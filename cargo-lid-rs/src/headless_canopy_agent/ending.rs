@@ -5,6 +5,7 @@
 use lid_rs::{Traceable, implements};
 use serde_json::json;
 
+use super::HeadlessCanopyAgentError;
 use super::Precondition;
 use super::door::{Door, Settings, policy_for};
 use super::tools::{Tool, declarations, execute};
@@ -45,8 +46,7 @@ enum Round {
 /// root — with its frontmatter removed ([`without_frontmatter`]); a missing
 /// file is an error naming its path.
 #[implements(spec::TheSystemPromptIsTheSyncedAgentBodyWithoutItsFrontmatter)]
-#[lid(untyped_error)]
-pub fn agent_body(project: &Project, name: &str) -> Result<String, String> {
+pub fn agent_body(project: &Project, name: &str) -> Result<String, HeadlessCanopyAgentError> {
     let path = project.root()?.join(".claude/agents").join(format!("{name}.md"));
     let text = std::fs::read_to_string(&path).map_err(|e| format!("reading the synced agent {}: {e}", path.display()))?;
     Ok(without_frontmatter(&text))
@@ -129,8 +129,7 @@ pub fn findings_section(findings: Option<&[String]>) -> String {
 /// declarations of the five tools, empty `params`, `max_cost`; and the user
 /// message ([`prompt_text`]).
 #[implements(spec::TheSystemPromptIsTheSyncedAgentBodyWithoutItsFrontmatter, spec::TheWorkerPolicyAdmitsExactlyTheFiveTools)]
-#[lid(untyped_error)]
-pub fn worker_session(project: &Project, phase: Phase, state: &Precondition, findings: Option<&[String]>, max_cost: f64) -> Result<(Settings, String), String> {
+pub fn worker_session(project: &Project, phase: Phase, state: &Precondition, findings: Option<&[String]>, max_cost: f64) -> Result<(Settings, String), HeadlessCanopyAgentError> {
     let system = agent_body(project, &format!("lid-rs-phase-{}", number(phase)))?;
     let settings = Settings { system, policy: policy_for(&declarations(&WORKER_TOOLS)), params: json!({}), max_cost };
     Ok((settings, prompt_text(phase, state, &oneline_log(project)?, findings)))
@@ -143,12 +142,11 @@ pub fn worker_session(project: &Project, phase: Phase, state: &Precondition, fin
 /// commit. `Err` is a reason outside the model's doing — a halt, a quiet
 /// tail, the provider's sentence, the door's — that stops the run.
 #[implements(spec::EverySessionIsStoppedWhenItsPhaseEnds, spec::TheWorkerPolicyAdmitsExactlyTheFiveTools)]
-#[lid(untyped_error)]
-pub fn worker(project: &Project, door: &Door, phase: Phase, state: &Precondition, findings: Option<&[String]>, max_cost: f64) -> Result<WorkerEnd, String> {
+pub fn worker(project: &Project, door: &Door, phase: Phase, state: &Precondition, findings: Option<&[String]>, max_cost: f64) -> Result<WorkerEnd, HeadlessCanopyAgentError> {
     let (settings, prompt) = worker_session(project, phase, state, findings, max_cost)?;
     let mut session = Session::open(door, &settings, Some(phase), declarations(&WORKER_TOOLS))?;
     let end = rounds(project, &mut session, phase, prompt);
-    let sealed = session.stop().map_err(halt_reason);
+    let sealed = session.stop().map_err(halt_reason).map_err(HeadlessCanopyAgentError::from);
     end.and_then(|ended| sealed.map(|()| ended))
 }
 
@@ -159,8 +157,7 @@ pub fn worker(project: &Project, door: &Door, phase: Phase, state: &Precondition
 /// down to its verdict rather than read back off the session, which holds it
 /// only for the hosts that run one.
 #[implements(spec::ARefusedStopIsLandedAsTheNextUserMessage, spec::TheNinthConsecutiveRefusalEndsTheRun)]
-#[lid(untyped_error)]
-fn rounds(project: &Project, session: &mut Session, phase: Phase, prompt: String) -> Result<WorkerEnd, String> {
+fn rounds(project: &Project, session: &mut Session, phase: Phase, prompt: String) -> Result<WorkerEnd, HeadlessCanopyAgentError> {
     let mut message = prompt;
     for _ in 0..STOP_ROUNDS {
         match round(project, session, phase, &message)? {
@@ -175,8 +172,7 @@ fn rounds(project: &Project, session: &mut Session, phase: Phase, prompt: String
 /// stop verdict for `phase` under `canopy:<session>` ([`stop_input`]) —
 /// allowed, the ending it carried ([`ended`]); refused, the reason.
 #[implements(spec::TheSettledTextGoesToTheStopVerdictAsTheSession)]
-#[lid(untyped_error)]
-fn round(project: &Project, session: &mut Session, phase: Phase, message: &str) -> Result<Round, String> {
+fn round(project: &Project, session: &mut Session, phase: Phase, message: &str) -> Result<Round, HeadlessCanopyAgentError> {
     let settled = turn(project, session, message)?;
     match hook_stop(project, phase, &stop_input(session, &settled))? {
         HookVerdict::Allow => Ok(Round::Ended(ended(project, &settled)?)),
@@ -189,9 +185,8 @@ fn round(project: &Project, session: &mut Session, phase: Phase, message: &str) 
 /// being this host's; a halt is the reason that stops the run
 /// ([`halt_reason`]).
 #[implements(spec::APairedForwardRunsThroughTheExecutorTheTurnWasHanded)]
-#[lid(untyped_error)]
-pub(super) fn turn(project: &Project, session: &mut Session, message: &str) -> Result<String, String> {
-    drive(project, session, &mut execute, &mut silent(), message).map(|settled| settled.text).map_err(halt_reason)
+pub(super) fn turn(project: &Project, session: &mut Session, message: &str) -> Result<String, HeadlessCanopyAgentError> {
+    drive(project, session, &mut execute, &mut silent(), message).map(|settled| settled.text).map_err(halt_reason).map_err(HeadlessCanopyAgentError::from)
 }
 
 /// A halt as the reason the run stops with: the platform's reason, the
@@ -222,8 +217,7 @@ pub fn stop_input(session: &Session, text: &str) -> HookInput {
 /// has committed — the new `HEAD` and the decisions the commit's body
 /// numbered; a stop block — its numbered decisions, nothing committed.
 #[implements(spec::AWorkersStopBlockEndsTheRunWithItsDecisions)]
-#[lid(untyped_error)]
-fn ended(project: &Project, text: &str) -> Result<WorkerEnd, String> {
+fn ended(project: &Project, text: &str) -> Result<WorkerEnd, HeadlessCanopyAgentError> {
     match ending_of(text)? {
         Ending::Commit(message) => Ok(WorkerEnd::Committed(head(project)?, numbered(&message))),
         Ending::Stop(decisions) => Ok(WorkerEnd::Decisions(numbered(&decisions))),
@@ -262,7 +256,7 @@ mod tests {
 
     /// A worker driven on the replay for Phase 3.
     fn run(project: &Project, replay: &Replay, key: &str) -> Result<WorkerEnd, String> {
-        worker(project, &replay.door(key), Phase::Three, &state(project), None, 5.0)
+        Ok(worker(project, &replay.door(key), Phase::Three, &state(project), None, 5.0)?)
     }
 
     /// The reason a worker ended refused with; any other ending fails.
@@ -282,7 +276,7 @@ mod tests {
         let synced = std::fs::read_to_string(dir.join(".claude/agents/lid-rs-phase-3.md")).expect("synced");
         let body = agent_body(&project, "lid-rs-phase-3").expect("read");
         assert!(synced.trim_end().ends_with(body.trim_end()) && !body.contains("tools: Read") && body.contains("Phase 3"), "{body}");
-        mentions(&agent_body(&project, "lid-rs-phase-9").expect_err("missing"), &[".claude/agents/lid-rs-phase-9.md"]);
+        mentions(&String::from(agent_body(&project, "lid-rs-phase-9").expect_err("missing")), &[".claude/agents/lid-rs-phase-9.md"]);
     }
 
     #[test]
