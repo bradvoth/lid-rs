@@ -12,7 +12,7 @@ const USAGE: &str = "usage: cargo xtask gate-selftest";
 pub fn run(args: &[String]) -> Result<(), String> {
     let command = args.first().map(String::as_str);
     match command {
-        Some("gate-selftest") => selftest::run_all(),
+        Some("gate-selftest") => selftest::run_all().map_err(String::from),
         Some(other) => Err(format!("unknown command `{other}`\n{USAGE}")),
         None => Err(USAGE.to_string()),
     }

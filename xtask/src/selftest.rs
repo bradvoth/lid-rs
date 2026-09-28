@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use lid_rs::implements;
+use lid_rs::{Outcome, implements};
 
 use crate::workspace_root;
 use crate::spec;
@@ -54,10 +54,48 @@ pub const FIXTURES: &[Fixture] = &[
     Fixture { name: "vacuous_test", gate: Gate::Mutants, expect: "MISSED", needs_lid: false },
 ];
 
+/// The xtask slice's message error: the text a failing leaf composed, for
+/// [`run_all`], [`run_fixture`], and the private `expect_gate_failure`, which
+/// synthesize and run the gate self-test's fixtures.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`Outcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+#[derive(Debug, Outcome)]
+pub enum XtaskError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for XtaskError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<XtaskError> for String {
+    fn from(error: XtaskError) -> Self {
+        match error {
+            XtaskError::Failed { message } => message,
+        }
+    }
+}
+
 /// Runs every fixture, reporting all failures at once.
 #[implements(spec::EveryGateFixtureFailsItsGate)]
-#[lid(untyped_error)]
-pub fn run_all() -> Result<(), String> {
+pub fn run_all() -> Result<(), XtaskError> {
     let failures: Vec<String> = FIXTURES
         .iter()
         .filter_map(|f| check_fixture(f).err().map(|e| format!("{}: {e}", f.name)))
@@ -65,20 +103,19 @@ pub fn run_all() -> Result<(), String> {
     if failures.is_empty() {
         Ok(())
     } else {
-        Err(format!("gate self-test failures:\n{}", failures.join("\n")))
+        Err(format!("gate self-test failures:\n{}", failures.join("\n")).into())
     }
 }
 
 /// Runs a single fixture by name (used by the check-12 validation, which
 /// pins the vacuous-test demonstration on its own).
 #[implements(spec::EveryGateFixtureFailsItsGate)]
-#[lid(untyped_error)]
-pub fn run_fixture(name: &str) -> Result<(), String> {
+pub fn run_fixture(name: &str) -> Result<(), XtaskError> {
     let fixture = FIXTURES
         .iter()
         .find(|f| f.name == name)
         .ok_or_else(|| format!("no fixture named `{name}`"))?;
-    check_fixture(fixture)
+    check_fixture(fixture).map_err(XtaskError::from)
 }
 
 /// Synthesizes and gates one fixture.
@@ -86,7 +123,7 @@ fn check_fixture(fixture: &Fixture) -> Result<(), String> {
     let dir = synthesize(fixture)?;
     let mut command = gate_command(fixture.gate);
     command.current_dir(&dir);
-    expect_gate_failure(&mut command, fixture.expect)
+    expect_gate_failure(&mut command, fixture.expect).map_err(String::from)
 }
 
 /// Synthesizes the detached crate for a fixture under
@@ -176,8 +213,7 @@ fn gate_command(gate: Gate) -> Command {
 
 /// Runs the gate and demands it fail with the expected diagnostic.
 #[implements(spec::EveryGateFixtureFailsItsGate)]
-#[lid(untyped_error)]
-fn expect_gate_failure(command: &mut Command, expect: &str) -> Result<(), String> {
+fn expect_gate_failure(command: &mut Command, expect: &str) -> Result<(), XtaskError> {
     let output = command
         .output()
         .map_err(|e| format!("spawning gate: {e}"))?;
@@ -187,12 +223,13 @@ fn expect_gate_failure(command: &mut Command, expect: &str) -> Result<(), String
         String::from_utf8_lossy(&output.stderr)
     );
     if output.status.success() {
-        return Err("gate PASSED on a fixture that must fail it".to_string());
+        return Err("gate PASSED on a fixture that must fail it".to_string().into());
     }
     if !text.contains(expect) {
         return Err(format!(
             "gate failed, but without the expected diagnostic `{expect}`; output:\n{text}"
-        ));
+        )
+        .into());
     }
     Ok(())
 }
@@ -259,7 +296,7 @@ mod tests {
         command.arg("--version");
         let result = expect_gate_failure(&mut command, "anything");
         assert!(
-            result.is_err_and(|e| e.contains("PASSED")),
+            result.is_err_and(|e| String::from(e).contains("PASSED")),
             "a gate that passes on a violation fixture must fail the self-test"
         );
     }
@@ -269,7 +306,7 @@ mod tests {
     fn unknown_fixture_names_are_rejected() {
         let result = run_fixture("no_such_fixture");
         assert!(
-            result.is_err_and(|e| e.contains("no fixture")),
+            result.is_err_and(|e| String::from(e).contains("no fixture")),
             "asking for an unknown fixture must be an error, not a silent pass"
         );
     }
