@@ -2,7 +2,7 @@
 
 use lid_rs::implements;
 
-use crate::{Shape, function::Function, rule, spec};
+use crate::{Foreign, Shape, function::Function, rule, spec};
 
 /// One function's [`Shape`]: the verdict the six rules compose, beside the
 /// readings of the declaration a rule is stated over.
@@ -20,16 +20,16 @@ use crate::{Shape, function::Function, rule, spec};
     spec::AFlowMarkIsAPinNotAClassification,
 )]
 pub(crate) fn shape_of(function: &Function, allow_macros: &[String]) -> Shape {
-    let failed = first_failed(&function.block, allow_macros);
+    let failed = first_failed(Foreign(&function.block), allow_macros);
     Shape {
         file: function.file.clone(),
         function: function.sig.ident.to_string(),
-        public: is_public(&function.vis),
+        public: is_public(Foreign(&function.vis)),
         flow: failed.is_none(),
         first_failed: failed,
-        dispatch_arity: rule::dispatch_arity(&function.block),
-        marked_leaf: marked_leaf(&function.attrs),
-        marked_flow: marked_flow(&function.attrs),
+        dispatch_arity: rule::dispatch_arity(Foreign(&function.block)),
+        marked_leaf: marked_leaf(Foreign(&function.attrs)),
+        marked_flow: marked_flow(Foreign(&function.attrs)),
     }
 }
 
@@ -41,7 +41,7 @@ pub(crate) fn shape_of(function: &Function, allow_macros: &[String]) -> Shape {
 /// that breaks more than one rule at once. Both halves of F2 answer 2, being
 /// one rule cut in two for the two ways it can be broken.
 #[implements(spec::TheVerdictNamesTheLowestNumberedRuleTheBodyFailed)]
-fn first_failed(#[lid(untraced)] body: &syn::Block, allow_macros: &[String]) -> Option<u8> {
+fn first_failed(body: Foreign<'_, syn::Block>, allow_macros: &[String]) -> Option<u8> {
     [
         (1, rule::fails_f1(body)),
         (2, rule::fails_f2_a_second_decision_structure(body)),
@@ -64,8 +64,8 @@ fn first_failed(#[lid(untraced)] body: &syn::Block, allow_macros: &[String]) -> 
 /// private leaves of a slice's `mod.rs`, and one that called none public would
 /// report nothing at all. That is why it cites the rule it feeds.
 #[implements(spec::AnUnmarkedPublicLeafInASliceModIsAFindingUnderRuleB)]
-fn is_public(#[lid(untraced)] vis: &syn::Visibility) -> bool {
-    matches!(vis, syn::Visibility::Public(_))
+fn is_public(vis: Foreign<'_, syn::Visibility>) -> bool {
+    matches!(&*vis, syn::Visibility::Public(_))
 }
 
 /// Whether the declaration carries `#[leaf]`, bare or as `#[lid_rs::leaf]`.
@@ -79,7 +79,7 @@ fn is_public(#[lid(untraced)] vis: &syn::Visibility) -> bool {
     spec::TheShapeOfAMarkedFunctionCarriesTheMarkSoItIsCounted,
     spec::AQualifiedLidRsLeafMarkReadsAsMarkedLeaf,
 )]
-fn marked_leaf(#[lid(untraced)] attrs: &[syn::Attribute]) -> bool {
+fn marked_leaf(attrs: Foreign<'_, [syn::Attribute]>) -> bool {
     attribute_named(attrs, "leaf")
 }
 
@@ -94,7 +94,7 @@ fn marked_leaf(#[lid(untraced)] attrs: &[syn::Attribute]) -> bool {
     spec::ABareFlowMarkReadsAsMarkedFlow,
     spec::AQualifiedLidRsFlowMarkReadsAsMarkedFlow,
 )]
-fn marked_flow(#[lid(untraced)] attrs: &[syn::Attribute]) -> bool {
+fn marked_flow(attrs: Foreign<'_, [syn::Attribute]>) -> bool {
     attribute_named(attrs, "flow")
 }
 
@@ -111,7 +111,7 @@ fn marked_flow(#[lid(untraced)] attrs: &[syn::Attribute]) -> bool {
     spec::ABareFlowMarkReadsAsMarkedFlow,
     spec::AQualifiedLidRsFlowMarkReadsAsMarkedFlow,
 )]
-fn attribute_named(#[lid(untraced)] attrs: &[syn::Attribute], name: &str) -> bool {
+fn attribute_named(attrs: Foreign<'_, [syn::Attribute]>, name: &str) -> bool {
     attrs.iter().any(|attribute| {
         let path = attribute.path();
         path.is_ident(name)
@@ -170,7 +170,7 @@ mod tests {
         let literal_argument = block("{ record(read, 3)?; }");
         let bound_closure = block("{ let answer = |input| respond(input); answer(read) }");
         assert_eq!(
-            (first_failed(&literal_argument, &[]), first_failed(&bound_closure, &[])),
+            (first_failed(Foreign(&literal_argument), &[]), first_failed(Foreign(&bound_closure), &[])),
             (Some(3), Some(1)),
             "the lowest-numbered rule among those the body failed, so a report is stable under a body breaking two",
         );
@@ -196,7 +196,7 @@ mod tests {
     #[test]
     #[validates(spec::TheShapeOfAMarkedFunctionCarriesTheMarkSoItIsCounted)]
     fn the_shape_of_a_marked_function_carries_the_mark_so_it_is_counted() {
-        let read_from_the_attributes = marked_leaf(&function("#[leaf] pub fn allowed() { work(input) }").attrs);
+        let read_from_the_attributes = marked_leaf(Foreign(&function("#[leaf] pub fn allowed() { work(input) }").attrs));
         let carried = shape_of(&function("#[leaf] pub fn allowed() { let total = left + right; answer(total) }"), &[]);
         let unmarked = shape_of(&function(WORKS), &[]);
         assert_eq!(

@@ -186,11 +186,11 @@ planned body, `attrs.iter().any(|a| a.path().is_ident("flow"))`, recognises
 only the bare spelling and misses every one of those six real uses — the same
 gap `marked_leaf` already has today, landed at `12ec913` before this
 qualified spelling was on anyone's radar. Both marks are corrected together,
-by one shared private leaf rather than two copies: `fn attribute_named(attrs:
-&[syn::Attribute], name: &str) -> bool`, matching a path against `name`
-either bare (`path.is_ident(name)`) or as the two-segment form
-`lid_rs::<name>` (`path.segments.len() == 2 && path.segments[0].ident ==
-"lid_rs" && path.segments[1].ident == name`) — one boolean expression inside
+by one shared private leaf rather than two copies:
+`fn attribute_named(attrs: Foreign<'_, [syn::Attribute]>, name: &str) -> bool`,
+matching a path against `name` either bare (`path.is_ident(name)`) or as the
+two-segment form `lid_rs::<name>` (`path.segments.len() == 2 &&
+path.segments[0].ident == "lid_rs" && path.segments[1].ident == name`) — one boolean expression inside
 one `.any()` closure, no `match`/`if`, so it stays a leaf with dispatch arity
 0 exactly as `marked_leaf` is today; shape-clean by the same argument.
 `marked_leaf` becomes `attribute_named(attrs, "leaf")` and `marked_flow`
@@ -491,6 +491,7 @@ on that precondition.
 | **This crate has no `level`.** Every rule reports; nothing here gates | `check` returns `Finding`s and takes no level | Inject `level` into `check`; a third state for unregistered rules | This is the row that makes Phase 2 possible, and an earlier draft had it the other way. If a rule's claim reads "shall fail" under one measurement and "shall report" under another, Phase 2 cannot write the claim, Phase 5 cannot write its validator, and check 14's one-validator-per-claim binding makes the choice unrecoverable without a rename cascade — so **every claim of this slice is written level-agnostically, as `Finding` production**. That is what the row above already required: a crate that reads no workspace metadata and writes no files has no business knowing whether a finding is fatal. `shape.level` is applied by `cargo lid-rs shape`, in `cargo-lid-rs`, which owns the exit status. The measurement then decides only that caller's default, which is a metadata value and not a claim, and so can wait for the pass that measures it. |
 | Whether the walk defends against a `#[path]` cycle | It does not: the precondition is that rustc has already accepted the crate, and rustc refuses a module cycle before the walk could see one | (a) a set of visited files, threading a fourth argument through `read`, `read_all`, `read_parsed` and `submodule_files` — rejected: a file two `#[path]` attributes each name once would then be classified once, where rustc compiles it twice, trading correctness for a case the gate never delivers. (b) an ancestor chain with a new `Finding::CircularPath` kind, changing the same three signatures to carry it — rejected for the same signature cost, and for a finding kind whose input the gate never delivers | The gate runs `Step::Check` before `Step::Shape` (`cargo-lid-rs/src/phase/mod.rs:1486`, `:1490`) and stops at the first failing step (`execute_with`, `:1512-1513`), so a walk under the gate never reaches a crate rustc has refused; measured directly, rustc's own refusal reads `error: circular modules: src/main.rs -> src/b.rs -> src/main.rs`. Only running `cargo lid-rs shape` against a crate that does not compile could reach one, and that is outside this pass's contract. |
 | Whether a literal `#[path]` naming a file outside the crate's directory is followed | Followed, with no bound: `declared_file` already joins the literal to the searched directory unconditionally (`source.rs:147`) | Report it `Unreachable`, the finding a non-literal `#[path]` already raises | rustc compiles that file into the crate wherever on disk it sits, so a bound here would cover less than rustc does. "One crate's source" names the module tree rustc builds for the crate, not the directory tree beneath its `src/`. |
+| How the 25 `#[lid(untraced)]` parameters meet the `Traceable` bound | Ruled 2026-09-28: one crate-private borrowed wrapper, `Foreign<'a, T: ?Sized>(&'a T)`, hand-implementing `Traceable` with `NOUN = "Foreign"`, `Clone`/`Copy` by hand and `Deref<Target = T>`; the 25 parameters change from `&syn::X` (and `&[syn::Attribute]`) to `Foreign<'_, syn::X>` (and `Foreign<'_, [syn::Attribute]>`), and all 25 marks go | Per-type lifetime newtypes, `#[derive(Traceable)] struct Block<'a>(&'a syn::Block)`, one per wrapped type; a `record` override writing `core::any::type_name::<T>()`; a shared `lid_rs::Foreign` in the vocab slice | `derive(Traceable)` refuses a type parameter (`lid-rs-macros/src/noun_assertion/mod.rs:46-63`), so the impl is hand-written; `Traceable` is not sealed, only `Noun` is, through `Declared`. The vocab recording convention's own row for a wrapper's `NOUN` holds here too: `const NOUN` cannot format `T::NOUN` without a dependency tenet 3 refuses, so a generic impl's `NOUN` is one literal regardless of `T`, and `"Foreign"` follows it — the parameter's own name, not the wrapper's, is what distinguishes one recording from another. Rule V denies only the 18 primitive spellings, so the wrapper moves no V count either way. All 25 parameters sit on private or `pub(crate)` free fns, none a trait-impl method, and no fn outside `lid-rs-shape` calls one, so the change is crate-internal. The per-type newtypes were rejected: the derive admits them, but the crate would need eleven types, each with its own `Deref`, recording only the `syn` type's short name — which the fn's own signature already states. The `type_name` override was rejected: std documents that string as best-effort and changeable between compiler versions, and unwrapping it for `[syn::Attribute]` would need parsing, a branch in an uncited impl. The shared `lid_rs::Foreign` was rejected: it is a public API addition to `lid-rs` and a phase change with a claim, for a helper about twelve lines long that only two in-workspace crates need; lifting it into `lid-rs` is recorded as a candidate, not done. |
 
 ## Open Questions & Future Decisions
 
@@ -652,6 +653,7 @@ or verified against the source.
 | `lid_rs_shape::Signature` | One function's written signature: the `file` and `function` the two answers join on, `parameters` in declaration order, `returns` whole, and `owner` — the `impl` block's self type as written, the `trait`'s name, or none for a free function. Every field is tokens the source wrote, so a `Self` in either type position stays `Self` and the owner is what explains it. |
 | `lid_rs_shape::function::functions_of` | The reading's one dispatch over item kinds — a free function, the methods of an `impl` block, the bodied methods of a `trait`, the functions of an inline module — and so the one body that decides a function's owner, because it is the only place that knows which kind the tokens came from. Three kinds are one decision and it is made here, once. |
 | `lid_rs_shape::Classification` | The serialisable whole: every `Shape`, which `cargo-lid-rs` writes as `shape-classify.json`. |
+| `lid_rs_shape::Foreign` | A crate-private, `Copy` borrowed view of a type this crate does not own, so that a cited fn's parameter can meet the `Traceable` bound `syn`'s own types cannot carry. Records under the fixed name `"Foreign"` regardless of what it wraps; the twenty-five parameters it wraps across `function.rs`, `rule.rs`, `signature.rs`, `source.rs` and `verdict.rs` are `&syn::Block`, `&syn::Stmt`, `&syn::File`, `&syn::Signature`, `&syn::Item`, `&syn::Type`, `&syn::Ident`, `&syn::ExprIf`, `&syn::ItemMod`, `&syn::Visibility` and `&[syn::Attribute]`. |
 
 `signatures`' breadth is README's, not a choice: §4.7 says it "returns **each
 function's** parameter and **return** type tokens" (README.md:870-872), and
@@ -1027,9 +1029,10 @@ mechanically" and "The ratchet", above):
 
 - `Shape` gains `marked_flow: bool`, populated by a new private `marked_flow`
   fn in `verdict.rs`, `attribute_named(attrs, "flow")`.
-- `verdict.rs` gains a new private, shared `attribute_named(attrs: &[syn::
-  Attribute], name: &str) -> bool`, recognising a bare mark
-  (`path.is_ident(name)`) or the qualified form `lid_rs::<name>`; `marked_leaf`
+- `verdict.rs` gains a new private, shared
+  `attribute_named(attrs: Foreign<'_, [syn::Attribute]>, name: &str) -> bool`,
+  recognising a bare mark (`path.is_ident(name)`) or the qualified form
+  `lid_rs::<name>`; `marked_leaf`
   is rewritten onto it too, `attribute_named(attrs, "leaf")` — "Two spellings,
   one reader," above.
 - `violations.rs` gains a new private `rule_p(shape: &Shape) -> Option<Finding>`,

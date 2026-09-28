@@ -3,7 +3,7 @@
 use lid_rs::implements;
 use quote::ToTokens;
 
-use crate::{Signature, function::Function, spec};
+use crate::{Foreign, Signature, function::Function, spec};
 
 /// One function's [`Signature`]: the file and name it is joined on, the type
 /// tokens of both positions, and the owner the reading decided for it.
@@ -16,8 +16,8 @@ pub(crate) fn signature_of(function: &Function) -> Signature {
     Signature {
         file: function.file.clone(),
         function: function.sig.ident.to_string(),
-        parameters: parameter_tokens(&function.sig),
-        returns: return_tokens(&function.sig),
+        parameters: parameter_tokens(Foreign(&function.sig)),
+        returns: return_tokens(Foreign(&function.sig)),
         owner: function.owner.clone(),
     }
 }
@@ -29,7 +29,7 @@ pub(crate) fn signature_of(function: &Function) -> Signature {
 /// is a resolution, and this pass resolves nothing. A receiver is a parameter
 /// like any other where the declaration wrote a type for it.
 #[implements(spec::EveryFunctionOfTheCrateHasItsSignatureTokens)]
-fn parameter_tokens(#[lid(untraced)] sig: &syn::Signature) -> Vec<String> {
+fn parameter_tokens(sig: Foreign<'_, syn::Signature>) -> Vec<String> {
     sig.inputs.iter().map(written_type).collect()
 }
 
@@ -53,7 +53,7 @@ fn written_type(input: &syn::FnArg) -> String {
 /// out of it. Rule V reads the `Ok` type from this and a consumer that wants
 /// the whole type cannot recover it from a part.
 #[implements(spec::TheReturnTokensAreTheWholeWrittenTypeAndNotTheOkTypeAlone)]
-fn return_tokens(#[lid(untraced)] sig: &syn::Signature) -> Option<String> {
+fn return_tokens(sig: Foreign<'_, syn::Signature>) -> Option<String> {
     match &sig.output {
         syn::ReturnType::Default => None,
         syn::ReturnType::Type(_, written) => Some(written.to_token_stream().to_string()),
@@ -88,8 +88,8 @@ mod tests {
     #[test]
     #[validates(spec::TheReturnTokensAreTheWholeWrittenTypeAndNotTheOkTypeAlone)]
     fn the_return_tokens_are_the_whole_written_type_and_not_the_ok_type_alone() {
-        let whole = return_tokens(&signature("fn read(path: &Path) -> Result<Report, Error> { todo!() }"));
-        let nothing = return_tokens(&signature("fn record(report: &Report) { todo!() }"));
+        let whole = return_tokens(Foreign(&signature("fn read(path: &Path) -> Result<Report, Error> { todo!() }")));
+        let nothing = return_tokens(Foreign(&signature("fn record(report: &Report) { todo!() }")));
         assert_eq!(
             (whole.as_deref().map(tight), nothing),
             (Some("Result<Report,Error>".to_string()), None),

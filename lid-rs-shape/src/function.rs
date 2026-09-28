@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use lid_rs::{Traceable, implements};
 use quote::ToTokens;
 
-use crate::spec;
+use crate::{Foreign, spec};
 
 /// One function's tokens, as one file wrote them.
 ///
@@ -52,13 +52,13 @@ pub(crate) struct Function {
     spec::EveryFunctionOfTheCrateHasItsSignatureTokens,
     spec::ACfgGatedModuleIsClassifiedAsWritten,
 )]
-pub(crate) fn functions_in(file: &Path, #[lid(untraced)] parsed: &syn::File) -> Vec<Function> {
+pub(crate) fn functions_in(file: &Path, parsed: Foreign<'_, syn::File>) -> Vec<Function> {
     functions_among(file, &parsed.items)
 }
 
 /// Every function the items hold, in the order they were written.
 fn functions_among(file: &Path, items: &[syn::Item]) -> Vec<Function> {
-    items.iter().flat_map(|item| functions_of(file, item)).collect()
+    items.iter().flat_map(|item| functions_of(file, Foreign(item))).collect()
 }
 
 /// Every function one item holds: the function the item is, the methods an
@@ -76,8 +76,8 @@ fn functions_among(file: &Path, items: &[syn::Item]) -> Vec<Function> {
 /// owned by the block's self type, and a trait's method by the trait. What
 /// each of those is spelled as is one unit of work apiece, below.
 #[implements(spec::ASignaturesOwnerIsTheBlockItWasReadFrom)]
-fn functions_of(file: &Path, #[lid(untraced)] item: &syn::Item) -> Vec<Function> {
-    if let syn::Item::Fn(declared) = item {
+fn functions_of(file: &Path, item: Foreign<'_, syn::Item>) -> Vec<Function> {
+    if let syn::Item::Fn(declared) = &*item {
         return vec![function(
             file,
             &declared.vis,
@@ -87,7 +87,7 @@ fn functions_of(file: &Path, #[lid(untraced)] item: &syn::Item) -> Vec<Function>
             owner_of_free_function(),
         )];
     }
-    if let syn::Item::Impl(block) = item {
+    if let syn::Item::Impl(block) = &*item {
         return block
             .items
             .iter()
@@ -99,12 +99,12 @@ fn functions_of(file: &Path, #[lid(untraced)] item: &syn::Item) -> Vec<Function>
                     &method.attrs,
                     &method.sig,
                     &method.block,
-                    owner_of_impl_block(&block.self_ty),
+                    owner_of_impl_block(Foreign(&block.self_ty)),
                 ))
             })
             .collect();
     }
-    if let syn::Item::Trait(declared) = item {
+    if let syn::Item::Trait(declared) = &*item {
         return declared
             .items
             .iter()
@@ -117,12 +117,12 @@ fn functions_of(file: &Path, #[lid(untraced)] item: &syn::Item) -> Vec<Function>
                     &method.attrs,
                     &method.sig,
                     body,
-                    owner_of_trait_block(&declared.ident),
+                    owner_of_trait_block(Foreign(&declared.ident)),
                 ))
             })
             .collect();
     }
-    if let syn::Item::Mod(module) = item {
+    if let syn::Item::Mod(module) = &*item {
         return module.content.iter().flat_map(|(_, items)| functions_among(file, items)).collect();
     }
     Vec::new()
@@ -137,13 +137,13 @@ fn owner_of_free_function() -> Option<String> {
 /// The owner a method of an `impl` block carries: the block's self type, as
 /// the source wrote it.
 #[implements(spec::ASignaturesOwnerIsTheBlockItWasReadFrom)]
-fn owner_of_impl_block(#[lid(untraced)] self_ty: &syn::Type) -> Option<String> {
+fn owner_of_impl_block(self_ty: Foreign<'_, syn::Type>) -> Option<String> {
     Some(self_ty.to_token_stream().to_string())
 }
 
 /// The owner a method of a `trait` block carries: the trait's name.
 #[implements(spec::ASignaturesOwnerIsTheBlockItWasReadFrom)]
-fn owner_of_trait_block(#[lid(untraced)] name: &syn::Ident) -> Option<String> {
+fn owner_of_trait_block(name: Foreign<'_, syn::Ident>) -> Option<String> {
     Some(name.to_string())
 }
 

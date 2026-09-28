@@ -15,6 +15,37 @@ use std::path::{Path, PathBuf};
 
 use lid_rs::{Outcome, Traceable, implements, leaf};
 
+/// A borrowed view of a type this crate does not own, so that a cited fn's
+/// parameter can meet the [`Traceable`] bound.
+///
+/// Records by the fixed name `"Foreign"`, following the wrapper convention in
+/// `lid-rs/src/vocab/lld.md` — "a generic impl's `NOUN` is one literal
+/// regardless of `T`" — with the parameter's own name distinguishing one
+/// recording from another.
+///
+/// Crate-private: one per crate that needs it.
+pub(crate) struct Foreign<'a, T: ?Sized>(pub(crate) &'a T);
+
+impl<T: ?Sized> Clone for Foreign<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: ?Sized> Copy for Foreign<'_, T> {}
+
+impl<T: ?Sized> core::ops::Deref for Foreign<'_, T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        self.0
+    }
+}
+
+impl<T: ?Sized> Traceable for Foreign<'_, T> {
+    const NOUN: &'static str = "Foreign";
+}
+
 /// One function's verdict, as the source wrote it.
 ///
 /// Four of its fields are the verdict a reader wants — the name, whether it is
@@ -255,7 +286,7 @@ pub fn classify(crate_root: &Path, allow_macros: &[String]) -> (Classification, 
     let (sources, findings) = source::sources(crate_root);
     let shapes = sources
         .iter()
-        .flat_map(|(file, parsed)| function::functions_in(file, parsed))
+        .flat_map(|(file, parsed)| function::functions_in(file, Foreign(parsed)))
         .map(|function| verdict::shape_of(&function, allow_macros))
         .collect();
     (Classification { shapes }, findings)
@@ -287,7 +318,7 @@ pub fn signatures(crate_root: &Path) -> Vec<Signature> {
     let (sources, _) = source::sources(crate_root);
     sources
         .iter()
-        .flat_map(|(file, parsed)| function::functions_in(file, parsed))
+        .flat_map(|(file, parsed)| function::functions_in(file, Foreign(parsed)))
         .map(|function| signature::signature_of(&function))
         .collect()
 }

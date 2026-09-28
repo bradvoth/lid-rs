@@ -15,7 +15,7 @@
 
 use lid_rs::implements;
 
-use crate::spec;
+use crate::{Foreign, spec};
 
 /// Whether one statement is the decision structure F2 admits: one `match`, or
 /// one two-way `if`.
@@ -30,8 +30,8 @@ use crate::spec;
     spec::ABodyWithMoreThanOneDecisionStructureIsALeafUnderF2,
     spec::AClosureOrANonArmBlockMakesTheBodyALeafUnderF4,
 )]
-pub(crate) fn is_decision_structure(#[lid(untraced)] stmt: &syn::Stmt) -> bool {
-    let syn::Stmt::Expr(expression, _) = stmt else { return false };
+pub(crate) fn is_decision_structure(stmt: Foreign<'_, syn::Stmt>) -> bool {
+    let syn::Stmt::Expr(expression, _) = &*stmt else { return false };
     if let syn::Expr::If(branch) = expression {
         return branch.else_branch.is_some();
     }
@@ -57,8 +57,8 @@ fn is_call(expression: &syn::Expr) -> bool {
 /// The decision structure F2 admits is not tested here — [`fails_f1`] admits it
 /// beside these — so this item answers for the call forms alone.
 #[implements(spec::ABodyWithAStatementThatIsNoCallFormIsALeafUnderF1)]
-fn is_admitted_statement(#[lid(untraced)] stmt: &syn::Stmt) -> bool {
-    match stmt {
+fn is_admitted_statement(stmt: Foreign<'_, syn::Stmt>) -> bool {
+    match &*stmt {
         syn::Stmt::Local(bound) => bound.init.as_ref().is_some_and(|init| init.diverge.is_none() && is_call(&init.expr)),
         syn::Stmt::Macro(_) => true,
         syn::Stmt::Expr(expression, _) => is_call(expression),
@@ -69,22 +69,22 @@ fn is_admitted_statement(#[lid(untraced)] stmt: &syn::Stmt) -> bool {
 /// **F1** — whether the body holds a statement that is neither one of the call
 /// forms F1 admits nor the decision structure F2 admits.
 #[implements(spec::ABodyWithAStatementThatIsNoCallFormIsALeafUnderF1)]
-pub(crate) fn fails_f1(#[lid(untraced)] body: &syn::Block) -> bool {
-    body.stmts.iter().any(|stmt| !is_admitted_statement(stmt) && !is_decision_structure(stmt))
+pub(crate) fn fails_f1(body: Foreign<'_, syn::Block>) -> bool {
+    body.stmts.iter().any(|stmt| !is_admitted_statement(Foreign(stmt)) && !is_decision_structure(Foreign(stmt)))
 }
 
 /// **F2, first half** — whether the body holds a second decision structure. One
 /// is admitted; two is a body making two flow decisions in one function.
 #[implements(spec::ABodyWithMoreThanOneDecisionStructureIsALeafUnderF2)]
-pub(crate) fn fails_f2_a_second_decision_structure(#[lid(untraced)] body: &syn::Block) -> bool {
-    body.stmts.iter().filter(|stmt| is_decision_structure(stmt)).count() > 1
+pub(crate) fn fails_f2_a_second_decision_structure(body: Foreign<'_, syn::Block>) -> bool {
+    body.stmts.iter().filter(|stmt| is_decision_structure(Foreign(*stmt))).count() > 1
 }
 
 /// **F2, second half** — whether an arm of the decision structure the body
 /// holds is anything but a single call.
 #[implements(spec::ADecisionArmThatIsNoSingleCallMakesTheBodyALeafUnderF2)]
-pub(crate) fn fails_f2_an_arm_that_is_no_single_call(#[lid(untraced)] body: &syn::Block) -> bool {
-    body.stmts.iter().filter(|stmt| is_decision_structure(stmt)).any(|stmt| !arms_are_single_calls(stmt))
+pub(crate) fn fails_f2_an_arm_that_is_no_single_call(body: Foreign<'_, syn::Block>) -> bool {
+    body.stmts.iter().filter(|stmt| is_decision_structure(Foreign(*stmt))).any(|stmt| !arms_are_single_calls(stmt))
 }
 
 /// Whether every arm of the decision structure one statement holds is the
@@ -123,7 +123,7 @@ fn is_single_call_block(block: &syn::Block) -> bool {
 /// **F3** — whether a call in the body takes an argument outside the forms F3
 /// admits: a path, a field access, a reference, an accessor chain.
 #[implements(spec::AnArgumentOutsideTheAdmittedFormsMakesTheBodyALeafUnderF3)]
-pub(crate) fn fails_f3(#[lid(untraced)] body: &syn::Block) -> bool {
+pub(crate) fn fails_f3(body: Foreign<'_, syn::Block>) -> bool {
     body.stmts.iter().flat_map(statement_calls).flat_map(arguments_of).any(|argument| !is_admitted_argument(argument))
 }
 
@@ -218,7 +218,7 @@ fn is_admitted_argument(argument: &syn::Expr) -> bool {
 /// arm is a closure in the body. Which blocks are arms is
 /// [`is_decision_structure`]'s answer, read from inside this rule.
 #[implements(spec::AClosureOrANonArmBlockMakesTheBodyALeafUnderF4)]
-pub(crate) fn fails_f4(#[lid(untraced)] body: &syn::Block) -> bool {
+pub(crate) fn fails_f4(body: Foreign<'_, syn::Block>) -> bool {
     body.stmts.iter().any(|stmt| is_non_arm_block(stmt) || holds_a_closure(stmt))
 }
 
@@ -244,7 +244,7 @@ fn statement_expressions(stmt: &syn::Stmt) -> Vec<&syn::Expr> {
 
 /// **F5** — whether the body holds a literal other than `()`.
 #[implements(spec::ALiteralOtherThanUnitMakesTheBodyALeafUnderF5)]
-pub(crate) fn fails_f5(#[lid(untraced)] body: &syn::Block) -> bool {
+pub(crate) fn fails_f5(body: Foreign<'_, syn::Block>) -> bool {
     body.stmts.iter().flat_map(statement_expressions).any(|expression| matches!(expression, syn::Expr::Lit(_)))
 }
 
@@ -253,7 +253,7 @@ pub(crate) fn fails_f5(#[lid(untraced)] body: &syn::Block) -> bool {
 /// The set is the caller's and this rule holds none of its own, so a project
 /// that allows a macro is a project that passed it in.
 #[implements(spec::AMacroOutsideTheAllowedSetMakesTheBodyALeafUnderF6)]
-pub(crate) fn fails_f6(#[lid(untraced)] body: &syn::Block, allow_macros: &[String]) -> bool {
+pub(crate) fn fails_f6(body: Foreign<'_, syn::Block>, allow_macros: &[String]) -> bool {
     body.stmts.iter().flat_map(macro_names).any(|invoked| !allow_macros.contains(&invoked))
 }
 
@@ -290,8 +290,8 @@ fn last_segment(path: &syn::Path) -> Option<String> {
 /// dozen kinds counted as routing among none is a leaf the rule cannot see. The
 /// three items that make the count therefore cite the rule they feed.
 #[implements(spec::ALeafRoutingAmongTheGivenArmCountIsAFindingUnderRuleA)]
-pub(crate) fn dispatch_arity(#[lid(untraced)] body: &syn::Block) -> usize {
-    body.stmts.iter().filter_map(routed_arms).max().unwrap_or(0)
+pub(crate) fn dispatch_arity(body: Foreign<'_, syn::Block>) -> usize {
+    body.stmts.iter().filter_map(|stmt| routed_arms(Foreign(stmt))).max().unwrap_or(0)
 }
 
 /// The arms the decision structure one statement holds routes among, and none
@@ -302,8 +302,8 @@ pub(crate) fn dispatch_arity(#[lid(untraced)] body: &syn::Block) -> usize {
 /// value, because a body routing among a dozen kinds routes among them either
 /// way, and rule A is stated over what a function routes among.
 #[implements(spec::ALeafRoutingAmongTheGivenArmCountIsAFindingUnderRuleA)]
-fn routed_arms(#[lid(untraced)] stmt: &syn::Stmt) -> Option<usize> {
-    let decided = match stmt {
+fn routed_arms(stmt: Foreign<'_, syn::Stmt>) -> Option<usize> {
+    let decided = match &*stmt {
         syn::Stmt::Local(bound) => bound.init.as_ref().map(|init| &*init.expr),
         syn::Stmt::Expr(expression, _) => Some(expression),
         syn::Stmt::Item(_) | syn::Stmt::Macro(_) => None,
@@ -312,7 +312,7 @@ fn routed_arms(#[lid(untraced)] stmt: &syn::Stmt) -> Option<usize> {
         return Some(routed.arms.len());
     }
     if let syn::Expr::If(branch) = decided {
-        return Some(branches(branch));
+        return Some(branches(Foreign(branch)));
     }
     None
 }
@@ -324,10 +324,10 @@ fn routed_arms(#[lid(untraced)] stmt: &syn::Stmt) -> Option<usize> {
 /// how many arms it has and a chain has to be walked — so this is the arity
 /// rule A is most easily given wrong.
 #[implements(spec::ALeafRoutingAmongTheGivenArmCountIsAFindingUnderRuleA)]
-fn branches(#[lid(untraced)] branch: &syn::ExprIf) -> usize {
+fn branches(branch: Foreign<'_, syn::ExprIf>) -> usize {
     let Some((_, otherwise)) = &branch.else_branch else { return 1 };
     if let syn::Expr::If(chained) = &**otherwise {
-        return 1 + branches(chained);
+        return 1 + branches(Foreign(chained));
     }
     2
 }
@@ -380,7 +380,7 @@ mod tests {
     fn a_body_with_a_statement_that_is_no_call_form_is_a_leaf_under_f1() {
         let computes = block("{ let total = left + right; answer(total) }");
         assert_eq!(
-            (fails_f1(&computes), fails_f1(&block(CALLS)), fails_f1(&block(ONE_MATCH))),
+            (fails_f1(Foreign(&computes)), fails_f1(Foreign(&block(CALLS))), fails_f1(Foreign(&block(ONE_MATCH)))),
             (true, false, false),
             "F1 admits its three call forms and the statement F2 allows, and no other statement",
         );
@@ -393,8 +393,8 @@ mod tests {
     fn a_body_with_more_than_one_decision_structure_is_a_leaf_under_f2() {
         assert_eq!(
             (
-                fails_f2_a_second_decision_structure(&block(TWO_MATCHES)),
-                fails_f2_a_second_decision_structure(&block(ONE_MATCH)),
+                fails_f2_a_second_decision_structure(Foreign(&block(TWO_MATCHES))),
+                fails_f2_a_second_decision_structure(Foreign(&block(ONE_MATCH))),
             ),
             (true, false),
             "one decision structure is admitted and a second is not",
@@ -415,10 +415,10 @@ mod tests {
         let working_else = block("{ if ready(input) { first(input) } else { let read = source(path)?; answer(read) } }");
         assert_eq!(
             (
-                fails_f2_an_arm_that_is_no_single_call(&working_arm),
-                fails_f2_an_arm_that_is_no_single_call(&working_else),
-                fails_f2_an_arm_that_is_no_single_call(&block(ONE_MATCH)),
-                fails_f2_an_arm_that_is_no_single_call(&block(ONE_IF)),
+                fails_f2_an_arm_that_is_no_single_call(Foreign(&working_arm)),
+                fails_f2_an_arm_that_is_no_single_call(Foreign(&working_else)),
+                fails_f2_an_arm_that_is_no_single_call(Foreign(&block(ONE_MATCH))),
+                fails_f2_an_arm_that_is_no_single_call(Foreign(&block(ONE_IF))),
             ),
             (true, true, false, false),
             "an arm doing work is a leaf's arm, wherever it is written, and an arm that is one call is not",
@@ -434,7 +434,7 @@ mod tests {
         let chained = block("{ answer(read.of(kind))? }");
         let admitted = block("{ let read = source(&self.path)?; record(read.name())? }");
         assert_eq!(
-            (fails_f3(&computed), fails_f3(&chained), fails_f3(&admitted)),
+            (fails_f3(Foreign(&computed)), fails_f3(Foreign(&chained)), fails_f3(Foreign(&admitted))),
             (true, true, false),
             "an argument the caller computed is work in a routing node, as is a method passed one, and a written access is not",
         );
@@ -448,7 +448,7 @@ mod tests {
         let closure = block("{ let answer = |input| respond(input); answer(read) }");
         let bare_block = block("{ { record(read)?; } answer(read) }");
         assert_eq!(
-            (fails_f4(&closure), fails_f4(&bare_block), fails_f4(&block(ONE_IF))),
+            (fails_f4(Foreign(&closure)), fails_f4(Foreign(&bare_block)), fails_f4(Foreign(&block(ONE_IF)))),
             (true, true, false),
             "F4's exception is the arm of the structure F2 admits, and nothing else is excepted",
         );
@@ -462,10 +462,10 @@ mod tests {
         let in_an_arm = block("{ if ready(input) { first(3) } else { second(input) } }");
         assert_eq!(
             (
-                fails_f5(&block("{ record(read, 3)? }")),
-                fails_f5(&in_an_arm),
-                fails_f5(&block("{ record(read, ())? }")),
-                fails_f5(&block(ONE_IF)),
+                fails_f5(Foreign(&block("{ record(read, 3)? }"))),
+                fails_f5(Foreign(&in_an_arm)),
+                fails_f5(Foreign(&block("{ record(read, ())? }"))),
+                fails_f5(Foreign(&block(ONE_IF))),
             ),
             (true, true, false, false),
             "F5 admits the unit literal alone, and a literal written inside an arm is written inside the body",
@@ -480,7 +480,10 @@ mod tests {
     fn a_macro_outside_the_allowed_set_makes_the_body_a_leaf_under_f6() {
         let allowed = ["todo".to_string(), "unimplemented".to_string()];
         assert_eq!(
-            (fails_f6(&block("{ assert!(ready); }"), &allowed), fails_f6(&block("{ todo!(\"not yet\") }"), &allowed)),
+            (
+                fails_f6(Foreign(&block("{ assert!(ready); }")), &allowed),
+                fails_f6(Foreign(&block("{ todo!(\"not yet\") }")), &allowed),
+            ),
             (true, false),
             "the allowed set is the one passed in, so a skeleton's `todo!` is flow and another macro is not",
         );

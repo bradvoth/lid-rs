@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use lid_rs::implements;
 use quote::ToTokens;
 
-use crate::{Finding, spec};
+use crate::{Finding, Foreign, spec};
 
 /// One reading of a crate's source: the files it parsed, each with the tokens
 /// that file holds, and the findings the reading raised on the way.
@@ -79,9 +79,9 @@ fn parse_source(file: &Path) -> Result<syn::File, Finding> {
 /// findings for the declarations the pass cannot follow.
 fn submodule_files(file: &Path, parsed: &syn::File) -> (Vec<PathBuf>, Vec<Finding>) {
     let dir = module_dir(file);
-    let named: Vec<Result<PathBuf, Finding>> = declared_modules(parsed)
+    let named: Vec<Result<PathBuf, Finding>> = declared_modules(Foreign(parsed))
         .into_iter()
-        .map(|(under, module)| declared_file(&dir.join(under), file, module))
+        .map(|(under, module)| declared_file(&dir.join(under), file, Foreign(module)))
         .collect();
     (named.iter().cloned().filter_map(Result::ok).collect(), named.into_iter().filter_map(Result::err).collect())
 }
@@ -108,10 +108,10 @@ const ROOT_STEMS: [&str; 3] = ["lib", "main", "mod"];
 /// and does not evaluate, so the file a gated declaration stands for is walked
 /// like any other and the functions it holds are classified as written.
 #[implements(spec::ACfgGatedModuleIsClassifiedAsWritten)]
-fn declared_modules(#[lid(untraced)] parsed: &syn::File) -> Vec<(PathBuf, &syn::ItemMod)> {
+fn declared_modules(parsed: Foreign<'_, syn::File>) -> Vec<(PathBuf, &syn::ItemMod)> {
     let mut standing = Vec::new();
     let mut pending: Vec<(PathBuf, &syn::Item)> =
-        parsed.items.iter().rev().map(|item| (PathBuf::new(), item)).collect();
+        parsed.0.items.iter().rev().map(|item| (PathBuf::new(), item)).collect();
     while let Some((under, item)) = pending.pop() {
         let syn::Item::Mod(module) = item else { continue };
         match &module.content {
@@ -136,7 +136,7 @@ fn declared_modules(#[lid(untraced)] parsed: &syn::File) -> Vec<(PathBuf, &syn::
 /// module cycle before this pass runs. See "What the pass does when it
 /// cannot answer" in the LLD.
 #[implements(spec::APathAttributeThatIsNoLiteralIsReportedUnreachable)]
-fn declared_file(dir: &Path, from: &Path, #[lid(untraced)] module: &syn::ItemMod) -> Result<PathBuf, Finding> {
+fn declared_file(dir: &Path, from: &Path, module: Foreign<'_, syn::ItemMod>) -> Result<PathBuf, Finding> {
     let Some(attribute) = module.attrs.iter().find(|attribute| attribute.path().is_ident("path")) else {
         return Ok(beside(dir, &module.ident.to_string()));
     };
