@@ -354,8 +354,8 @@ pub struct ASatisfiedRuleIsNoFinding;
 
 /// When [`event_driven`](fn@crate::validate::event_driven) is given a
 /// [`Trace`](crate::validate::Trace) in which a span citing the claim closed
-/// `Ok` of the claim's [`object`](crate::claim::ClaimMeta::object), it shall be
-/// satisfied.
+/// `Ok` naming the last segment of the claim's
+/// [`object`](crate::claim::ClaimMeta::object), it shall be satisfied.
 #[derive(Spec)]
 pub struct TheEventDrivenRuleIsSatisfiedByAnOkOutcome;
 
@@ -377,8 +377,8 @@ pub struct TheEventDrivenRuleOfAClaimWithNoObjectIsSatisfiedByAReturnedSpan;
 
 /// When [`unwanted`](fn@crate::validate::unwanted) is given a
 /// [`Trace`](crate::validate::Trace) in which a span citing the claim closed
-/// `Err` of the claim's [`object`](crate::claim::ClaimMeta::object), it shall
-/// be satisfied.
+/// `Err` naming the last segment of the claim's
+/// [`object`](crate::claim::ClaimMeta::object), it shall be satisfied.
 #[derive(Spec)]
 pub struct TheUnwantedRuleIsSatisfiedByAnErrOutcome;
 
@@ -709,3 +709,41 @@ pub struct AnEmittedFieldWithNoSpecialCharacterIsUnchanged;
 /// other such character as `\u00XX`.
 #[derive(Spec)]
 pub struct AnEmittedFieldEscapesASpecialCharacter;
+
+/// When [`implements`](macro@crate::implements) is written on a fn whose
+/// written return type names neither `impl` nor `!`, whose return type is
+/// `Result<T, E>`, and whose body returns `Ok`, the `tracing::Span` it
+/// opens shall carry `lid.outcome` naming `T`'s last segment when `T`'s
+/// type name is a path, or `T`'s whole type name otherwise.
+#[derive(Spec)]
+pub struct AnOkReturnCarriesTheReturnedTypesLastSegment;
+
+/// When [`implements`](macro@crate::implements) is written on a fn whose
+/// written return type names neither `impl` nor `!`, whose return type is
+/// `Result<T, E>`, and whose body returns `Err` of a value whose type is
+/// known at the fn to implement `Outcome`, the `tracing::Span` it opens
+/// shall carry `lid.outcome` naming the variant the value is.
+#[derive(Spec)]
+pub struct AnErrWithAnOutcomeImplementationCarriesItsVariant;
+
+/// When [`implements`](macro@crate::implements) is written on a fn whose
+/// written return type names neither `impl` nor `!`, whose return type is
+/// `Result<T, E>`, and whose body returns `Err` of a value whose type is
+/// not known at the fn to implement `Outcome`, the `tracing::Span` it
+/// opens shall carry `lid.outcome` naming the sentinel `?`.
+#[derive(Spec)]
+pub struct AnUnprovenErrCarriesTheSentinel;
+
+/// When [`implements`](macro@crate::implements) is written on a fn whose
+/// written return type names neither `impl` nor `!`, and whose return type
+/// is not `Result<T, E>`, the `tracing::Span` it opens shall carry
+/// `lid.outcome` naming `()`.
+#[derive(Spec)]
+pub struct AReturnTypeThatIsNotAResultCarriesUnit;
+
+/// When [`implements`](macro@crate::implements) is written on a fn whose
+/// written return type names `impl` or `!`, the `tracing::Span` it opens
+/// shall carry `lid.outcome` naming `()`, unchanged from before this
+/// change.
+#[derive(Spec)]
+pub struct AnUnrecordableReturnTypeKeepsTodaysUnitOutcome;

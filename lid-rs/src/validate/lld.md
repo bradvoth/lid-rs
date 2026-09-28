@@ -3221,3 +3221,986 @@ has not created yet would break `cargo doc` for two commits. Locations are plain
 - `lid-rs/src/trace/lld.md` — slice 21, for the `$crate`-only constraint, the
   spiked package cycle, and `lid-rs-site`'s dependency on captured traces.
 - `lid-rs/src/claim/lld.md` — slice 15, for `Pattern` and `ClaimMeta`.
+
+## Amendment 2026-09-27 (the outcome value)
+
+A `Result`-returning cited fn's `lid.outcome` field records a real value —
+`Ok`'s type name, and `Err`'s variant when the error type is known at the fn
+to implement `Outcome` — in place of the fixed `()` every span closes with
+today. This is the reading half of a split whose writing half already
+landed: `Outcome::variant` (`lid-rs/src/outcome/lld.md`, "Amendment
+2026-09-27 (the variant method)") gave a value a name to report; this
+change reports it. Today every span records `()` regardless of what its
+cited fn returns. The bound that makes every cited fn's error type
+implement `Outcome` is a later, separate change; until it lands, an error
+type not known at the fn to implement `Outcome` records the sentinel `?` in
+`Err`'s place.
+
+### Facts
+
+- Measured against an unmodified checkout of main (`974748d`):
+  `cargo test -p lid-rs --lib --locked` — 174 passed, 0 failed, 1 ignored;
+  `cargo run -q -p cargo-lid-rs -- shape` — 441 lines;
+  `cargo run -q -p cargo-lid-rs -- conform` — 244 lines, validate's
+  Findings row at 9.
+- A three-tier autoref probe, measured end to end in a throwaway worktree
+  off that commit: one trait, `OutcomeDescribe`, with one method,
+  `describe(&self) -> String`, given three impls at three reference depths
+  on a wrapper struct around a reference to the returned value —
+  `&&OutcomeProbe<'_, Result<T, E>>` where `E: Outcome` (`Ok`/`Err` with a
+  real variant), `&OutcomeProbe<'_, Result<T, E>>` with no bound on `E`
+  (`Ok`/`Err(?)`), and `OutcomeProbe<'_, R>` for every other `R` (`()`) —
+  called as `(&&&OutcomeProbe(&value)).describe()`, written directly at the
+  macro's expansion site, never from inside a further shared, already-
+  generic function. One trait with three impls selects identically to
+  three separately named traits, each with one impl: Rust's method
+  resolution keys on the impl's `Self` type at each autoderef step, not the
+  trait's name — confirmed by the end-to-end fixture below, which compiles
+  and runs correctly under the single-trait form.
+- A sync recorded arm calling its closure bare fails to compile for a
+  return type an elided lifetime ties to a mutable capture. Measured
+  directly with the closure form `(move || -> #ty #body)()` on a method
+  declared `fn mut_elided(&mut self) -> Result<Guard, Refused>`, with
+  `struct Guard<'a>(&'a mut Vec<u8>)`: "captured variable cannot escape
+  `FnMut` closure body", though its return type's tokens hold no `&` at
+  all. Passed through a generic `FnOnce` call instead,
+  `lid_rs::__private::call_once(move || -> #ty #body)`, the closure's
+  kind is pinned to `FnOnce`, and this shape compiles and runs, along
+  with `Result<&mut u8, Refused>` from `&mut self`, the same with an
+  early `return`, and `&'a mut u8` from a `&'a mut Vec<u8>` parameter:
+  measured directly against the real macro, all four compiling and
+  recording correctly (`mut_elided` to `Ok(Guard)`, `mut_ref` to
+  `Ok(&mut u8)`, measured, not assumed). An `async fn`'s recorded arm
+  needs no such call: an `async move` block is not a closure — it owns
+  its captures and has no closure kind to infer — measured directly for
+  the same elided-lifetime shape on `&mut self` (`Ok(Guard)`).
+- No syntactic scan for a reference in the written return type is
+  needed: with `call_once`, every return type that is not
+  `unascribable` is captured correctly. `turn.rs`'s `bearer`, declared
+  `fn bearer(&mut self) -> Result<&Started, Halt>`, the one cited
+  workspace fn whose written return type names a reference, records
+  `Ok` of its whole, qualified reference type on success (a reference
+  is not a path) and `Err(?)` on failure (`Halt` derives `Traceable`,
+  not `Outcome`). Measured with a whole-workspace
+  `cargo check --all-targets --workspace`, clean.
+- Value capture needs two things, confirmed against the real crate with a
+  whole-workspace `cargo check --all-targets`: a return type that is
+  `unascribable` (an `impl Trait` or one mentioning `!`, the same test the
+  async return-edge already uses) keeps the unrecorded mechanism, since
+  neither the sync closure's return-type position nor the async `let`
+  binding's ascription can name a type that is `impl`-anonymous or that
+  names `!`; and an `async fn`'s diverging or otherwise
+  under-constrained body needs its captured value's type pinned twice —
+  once on the inner `async move` block, through the existing
+  `fake_return_edge` turbofish trick (an async block accepts no `-> Type`
+  ascription), and once more on the outer `let` binding that
+  receives the awaited value, one layer further out.
+- `Ok`'s type name is `core::any::type_name::<T>()`, dispatched on whether
+  its text is a path. A path is one identifier, or several joined by `::`,
+  holding nothing else before its first `<`, every character alphanumeric
+  (Unicode), `_` or `:`; a path's last such segment is what is recorded.
+  Every other shape — a tuple, a reference, an array, a slice, a pointer,
+  `dyn`, a function pointer — is recorded whole, its qualified text
+  unreduced. Measured directly, each against the real toolchain:
+  - A plain path (`u32` to `u32`), a crate-root type (a locally declared
+    enum, to its bare name, no crate qualification surviving the
+    reduction), a generic path (`Vec<u8>` to `Vec`), and a real
+    already-cited standard-library path (`std::path::PathBuf` to
+    `PathBuf`) all reduce to their last segment.
+  - A tuple (`(u8, String)`) is not a path — its text opens with `(`, a
+    character no identifier can start with — and is recorded whole:
+    `(u8, alloc::string::String)`, fully qualified. Two already-cited
+    production fns return exactly this shape today, both declared
+    `-> Result<(Settings, String), String>`
+    (`cargo-lid-rs/src/headless_canopy_agent/ending.rs`'s `worker_session`
+    and `.../review.rs`'s `review_session`), and record their whole,
+    qualified tuple text once this change lands.
+  - A function pointer (`fn() -> Typed`) opens with a letter, the same
+    character a path opens with, but is not a path — the parenthesized
+    parameter list and arrow hold characters neither alphanumeric, `_` nor
+    `:` — and is recorded whole too: measured end to end through a real
+    cited fn, `Ok(fn() -> <crate>::Typed)`, the qualified return type
+    kept, not reduced to `Typed` alone.
+  - A real standard-library path whose definition module carries an
+    interior `_` — `std::collections::VecDeque`, whose `type_name` text
+    names the module it is defined in, `alloc::collections::vec_deque`,
+    not the public re-export path — still reduces correctly to
+    `VecDeque`, confirmed end to end through a real cited fn.
+  - A type whose name is not ASCII — `Größe`, a struct declared at a
+    fixture's crate root — reduces to `Größe`: `type_name::<Größe>()`
+    renders as `<crate>::Größe`, a path under a test reading every head
+    character as Unicode-alphanumeric, `_` or `:`. No lint fires on a
+    struct with this name, measured directly with `rustc`.
+- `trybuild` numbers its generated crate per process, not per fixture
+  file, and the number is not stable across runs or across how many other
+  trybuild fixtures ran first in the same test binary: measured directly,
+  the same fixture read `trybuild000` in isolation and a different number
+  inside the full suite. The end-to-end fixture's assertion of the
+  function-pointer case therefore checks the recorded text's shape (opens
+  on `Ok(fn() -> `, closes on `::Typed)`), not the literal string,
+  Validation below.
+- A claim naming the macro as its actor, not a private helper's delegate
+  fn, is what an end-to-end fixture can validate and what a plain code
+  span cannot be: an actor must be a link an operation mark marks
+  (`fn@`, `derive@`, `macro@`, `method@` — `fn roles`,
+  `lid-rs-macros/src/claim/mod.rs` about :600-636), and a bare
+  backticked term is not a link at all. The five claims below take
+  `` [`implements`](macro@crate::implements) `` as their actor, the
+  same markup every other macro-actor claim in this document already
+  compiles under (`lid-rs/src/lid_rs_macros/spec.rs`), measured in a
+  throwaway worktree off main `974748d`.
+- `record_outcome`, `ok_type_name`, `is_path_type_name`,
+  `path_last_segment`, `err_variant`, `err_sentinel`, `unit_outcome`
+  and `call_once` cannot be `#[implements]`-cited. Each runs on every
+  recordable citation's span close — `record_outcome` *is* that
+  recording, `call_once` is what every sync recorded citation calls
+  through — so citing any one of them would open a further span on
+  every citation in the workspace, for the recording machinery's sake,
+  not for any cited fn's behaviour.
+  `err_variant`'s parameter would additionally need every workspace
+  `E: Outcome` type to also satisfy `Traceable`, a bound this change does
+  not ask for. None of the eight carries a claim: the tier they each
+  answer for is what the five claims below state, and a wrong answer in
+  any one of them is what an end-to-end fixture citing the real emission
+  catches (Validation, below).
+- A hand edge naming a `lid_rs::__private::*` item directly — the
+  `record_param` precedent's granularity — is not available to these five
+  claims, measured: `conform`'s S2-op join
+  (`cargo-lid-rs/src/conformance/mod.rs:315-317, 480-530`) treats an edge
+  as "in crate" by its `item` text alone (`owned_by_crate`, a
+  `starts_with` on the crate's module prefix), never by where the edge
+  itself is written. `record_param`'s two claims name it as their actor
+  (`fn@crate::__private::record_param`), so their hand edge's item matches
+  that actor exactly and the join is `Matched` — no S2-op line at all.
+  These five claims' actor is the macro, which no item can equal, so a
+  hand edge naming `lid_rs::__private::ok_type_name` (and so on) directly
+  would itself be the in-crate citing edge S2-op finds and reports
+  unmatched — a counted finding, not the uncounted "cannot be joined"
+  note every other macro-actor claim in this document carries. Edging all
+  five to `lid_rs_macros::expand` instead — the same module-level
+  granularity the async and mark-vocabulary claims already use — keeps
+  every one of them `NoInCrateEdge`, confirmed by a real `conform` run
+  (below).
+- `closed_ok`/`closed_err` (`lid-rs/src/validate/mod.rs`) compare a
+  claim's object against a span's recorded value by the object's last
+  `::`-segment (`last_segment`, the same idiom
+  `cargo_lid_rs::conformance::last_segment` already uses): neither
+  `ok_type_name` nor `err_variant` ever records a qualified path, so a
+  claim whose object link spells a qualified path — as a doc link may —
+  is satisfied by the bare value a real span records. Confirmed
+  non-vacuous by check 12: both of `last_segment`'s mutants are caught by
+  the qualified-object test (Check 12, below).
+- A reworded claim — no rename, only its doc comment edited — carries no
+  diff on its `pub struct` declaration line, and phase-check 5's red set
+  is exactly the claims a diff's *added* lines declare as a `struct`
+  (`added_structs`, `cargo-lid-rs/src/phase/mod.rs:2313-2321`). Measured: a
+  real `git diff main -- lid-rs/src/validate/spec.rs` over this whole
+  change carries no `+`/`-` on either
+  `pub struct TheEventDrivenRuleIsSatisfiedByAnOkOutcome;` or
+  `pub struct TheUnwantedRuleIsSatisfiedByAnErrOutcome;` — both lines are
+  unchanged context. Neither claim enters this branch's red set; both are
+  validated anyway, and both turn red, collaterally, through
+  `last_segment`'s `todo!()` (Validation, below).
+- Measured, before and after the whole change (an unmodified worktree
+  versus a throwaway worktree off main `974748d` with the whole change
+  applied): `cargo run -q -p cargo-lid-rs -- shape` — 441 lines
+  both times, no new finding of any kind — `ok_type_name`'s dispatch (one
+  decision, over `is_path_type_name`'s answer, delegating to
+  `path_last_segment`'s call or a literal `full.to_string()`) and the new
+  `describe` impls' two-arm matches are none of them flagged, each being
+  the whole of its fn's body.
+  `cargo run -q -p cargo-lid-rs -- conform` — 244 lines before, 249 after;
+  the five new lines are each an S2-op note on one of the five claims
+  below ("the actor `crate::implements` cannot be joined against any
+  in-crate implementer") — the same note every other macro-actor claim in
+  this document already carries. The Findings table is unchanged:
+  validate's row stays at 9, before and after.
+- `cargo test --lib --workspace --locked`, with the whole change and its
+  final validating tests in place: every crate's `test result` line reads
+  `ok` — `lid-rs` 176 passed (174 to 176, the two new tests, none newly
+  failing), `lid-rs-macros` 0, `cargo-lid-rs` 918, `lid-rs-pipeline` 23,
+  `lid-rs-shape` 41, `xtask` 10. A `FAILED` block naming
+  `app::intent_graph::trace_document_is_fresh` prints inside
+  `cargo-lid-rs`'s run, ahead of its `ok. 918 passed` line: it is `app`, a
+  nested fixture package `cargo-lid-rs`'s test harness builds and runs a
+  copy of this checkout as, printing its own `test result` line — not a
+  failure of `cargo-lid-rs`'s suite, whose line says `ok`.
+- `RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --no-deps --document-private-items --locked -p lid-rs -p lid-rs-macros`:
+  clean, no warnings. `ok_type_name`'s doc comment names
+  `path_last_segment` in plain text, not a doc link: `path_last_segment`
+  is private, and
+  `lid-rs`'s `#![deny(rustdoc::private_intra_doc_links)]` refuses a public
+  item's doc linking to one.
+- `cargo clippy --all-targets --locked -- -D warnings`: clean,
+  workspace-wide — no `#[allow]` anywhere in the emission or in the
+  fixture; the `use ::lid_rs::__private::OutcomeDescribe as _;` import is
+  scoped inside a nested block expression around the one call it enables
+  (Design, below), and clippy raises nothing about it either scoped or
+  not.
+- `cargo run -q -p cargo-lid-rs -- mutants --diff-base main`, the final
+  run over the whole diff: 37 mutants across five groups, 29 caught, 8
+  unviable, 0 survived (Check 12, below).
+
+### Design
+
+One decision, over two leaf arms, routes a cited fn's span to the
+recorded or the unrecorded mechanism — for a sync fn and for an
+`async fn` alike:
+
+```rust,ignore
+/// One decision — `unrecorded_return`'s answer for the fn's written
+/// return type — over two leaf arms: `span_around_unrecorded`, today's
+/// unchanged mechanism, for a return type that names `impl` or `!`
+/// anywhere; `span_around_recorded`, the new value-capturing mechanism,
+/// for every other return type.
+fn span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    if unrecorded_return(&sig.output) {
+        span_around_unrecorded(sig, paths, body)
+    } else {
+        span_around_recorded(sig, paths, body)
+    }
+}
+
+/// A dispatcher: one decision — whether a fn's written return type routes
+/// its span to the unrecorded arm — `unascribable` alone (reused
+/// unchanged from the async return-edge). A fn declaring no return type
+/// at all (`syn::ReturnType::Default`) names neither `impl` nor `!` and
+/// always routes to the recorded arm.
+fn unrecorded_return(output: &syn::ReturnType) -> bool {
+    match output {
+        syn::ReturnType::Type(_, ty) => unascribable(ty),
+        syn::ReturnType::Default => false,
+    }
+}
+
+/// A cited fn's written return type, as tokens a closure's return-type
+/// position or an outer `let` binding's ascription can name — `()` for a
+/// fn declaring none.
+fn return_type_tokens(output: &syn::ReturnType) -> proc_macro2::TokenStream {
+    match output {
+        syn::ReturnType::Type(_, ty) => ty.to_token_stream(),
+        syn::ReturnType::Default => quote! { () },
+    }
+}
+```
+
+The recorded arm, for a sync fn — the body runs inside a closure whose
+return type is explicitly ascribed to the cited fn's declared return
+type, the pinning a diverging body otherwise loses, passed through a
+generic `FnOnce` call so a body returning a value borrowed from
+`&mut self` or a `&mut` parameter still compiles (Facts, above); the
+three-tier probe reads `lid.outcome` from the closure's returned value,
+written directly at this citation site, and `record_outcome` writes it,
+handing the value back so it can stand in this block's tail position.
+The `use` that brings `OutcomeDescribe` into scope for the one call it
+enables is nested in a block expression, not a top-level statement
+needing `#[allow(unused_imports)]` — measured clean under clippy
+`-D warnings` (Facts, above):
+
+```rust,ignore
+fn span_around_recorded(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    let recorded_params = recordable_params(sig)?;
+    let name = sig.ident.to_string();
+    let (param_fields, param_records) = param_record_tokens(&recorded_params);
+    let ty = return_type_tokens(&sig.output);
+    Ok(parse_quote!({
+        let __lid_span = ::lid_rs::__private::tracing::span!(
+            target: ::lid_rs::validate::TARGET,
+            ::lid_rs::validate::SPAN_LEVEL,
+            #name,
+            lid.claims = [#(<#paths as ::lid_rs::Spec>::NAME),*]
+                .join(&::lid_rs::validate::SEPARATOR.to_string())
+                .as_str(),
+            lid.outcome = ::lid_rs::__private::tracing::field::Empty,
+            #param_fields
+        );
+        #param_records
+        let __lid_entered = __lid_span.enter();
+        let __lid_value: #ty = ::lid_rs::__private::call_once(move || -> #ty #body);
+        let __lid_description = {
+            use ::lid_rs::__private::OutcomeDescribe as _;
+            (&&&::lid_rs::__private::OutcomeProbe(&__lid_value)).describe()
+        };
+        drop(__lid_entered);
+        ::lid_rs::__private::record_outcome(&__lid_span, __lid_description, __lid_value)
+    }))
+}
+```
+
+The same one decision, for an `async fn`'s span, over
+`async_span_around_unrecorded` (today's mechanism, unchanged) and
+`async_span_around_recorded`. The recorded arm's span is cloned before
+the `.await`, since the original is needed again afterward for
+`record_outcome`'s call; `fake_return_edge` still pins the inner
+`async move` block's inferred type, and the outer `let` binding that
+receives the awaited value is ascribed a second time; the same
+nested-block `use` carries the recorded arm here too. This arm needs no
+`call_once`: an `async move` block is not a closure and has no closure
+kind to infer (Facts, above):
+
+```rust,ignore
+fn async_span_around_recorded(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    let recorded_params = recordable_params(sig)?;
+    let name = sig.ident.to_string();
+    let fake_return_edge = fake_return_edge(&sig.output);
+    let (param_fields, param_records) = param_record_tokens(&recorded_params);
+    let ty = return_type_tokens(&sig.output);
+    Ok(parse_quote! {{
+        let __lid_span = ::lid_rs::__private::tracing::span!(
+            target: ::lid_rs::validate::TARGET,
+            ::lid_rs::validate::SPAN_LEVEL,
+            #name,
+            lid.claims = [#(<#paths as ::lid_rs::Spec>::NAME),*]
+                .join(&::lid_rs::validate::SEPARATOR.to_string())
+                .as_str(),
+            lid.outcome = ::lid_rs::__private::tracing::field::Empty,
+            #param_fields
+        );
+        #param_records
+        let __lid_inner = __lid_span.clone();
+        let __lid_value: #ty = ::lid_rs::__private::tracing::Instrument::instrument(
+            async move {
+                #fake_return_edge
+                #body
+            },
+            __lid_inner,
+        )
+        .await;
+        let __lid_description = {
+            use ::lid_rs::__private::OutcomeDescribe as _;
+            (&&&::lid_rs::__private::OutcomeProbe(&__lid_value)).describe()
+        };
+        ::lid_rs::__private::record_outcome(&__lid_span, __lid_description, __lid_value)
+    }})
+}
+```
+
+The three-tier probe itself, and its delegate fns, land in `lid-rs`'s
+`__private` module, beside `record_param`. `Ok`'s type name is a
+dispatch, not a plain leaf: one decision, over whether the type's
+`type_name` text is a path, delegating to `path_last_segment`'s call or
+standing as a literal `full.to_string()` where there is no other work to
+do:
+
+```rust,ignore
+/// Wraps a reference to a returned value so `OutcomeDescribe` can be
+/// implemented for it at three different reference depths — the
+/// mechanism the three tiers are selected through.
+pub struct OutcomeProbe<'a, R>(pub &'a R);
+
+/// What a returned value's span field, `lid.outcome`, is described as.
+/// Three impls, at three reference depths, are the whole of the tiers:
+/// the compiler tries the fewest-deref candidate first, so a
+/// `Result<T, E>` whose `E` implements `Outcome` selects the
+/// double-reference impl over the single-reference one, and a
+/// non-`Result` value falls through to the value-typed blanket impl. The
+/// macro's emission writes the call `(&&&OutcomeProbe(&value)).describe()`
+/// directly at the citation site, never from inside a further shared,
+/// already-generic function: a probe from inside a generic body sees only
+/// the unconstrained type parameter, never the concrete type a real call
+/// substitutes.
+pub trait OutcomeDescribe {
+    fn describe(&self) -> String;
+}
+
+impl<T, E: crate::outcome::Outcome> OutcomeDescribe for &&OutcomeProbe<'_, Result<T, E>> {
+    fn describe(&self) -> String {
+        match self.0 {
+            Ok(_) => format!("Ok({})", ok_type_name::<T>()),
+            Err(e) => format!("Err({})", err_variant(e)),
+        }
+    }
+}
+
+impl<T, E> OutcomeDescribe for &OutcomeProbe<'_, Result<T, E>> {
+    fn describe(&self) -> String {
+        match self.0 {
+            Ok(_) => format!("Ok({})", ok_type_name::<T>()),
+            Err(_) => format!("Err({})", err_sentinel()),
+        }
+    }
+}
+
+impl<R> OutcomeDescribe for OutcomeProbe<'_, R> {
+    fn describe(&self) -> String {
+        unit_outcome()
+    }
+}
+
+/// `Ok`'s type name for `lid.outcome`: `core::any::type_name::<T>()`,
+/// dispatched on whether its text is a path — one identifier, or several
+/// joined by `::`, before any `<` — or any other shape (a tuple, a
+/// reference, an array, a slice, a pointer, `dyn`, a function pointer). A
+/// path's last segment is `path_last_segment`'s call; every other
+/// shape's whole text is the fn's answer, unreduced, the same standing a
+/// literal has in a decision with no other work to do.
+pub fn ok_type_name<T: ?Sized>() -> String {
+    let full = core::any::type_name::<T>();
+    if is_path_type_name(full) { path_last_segment(full) } else { full.to_string() }
+}
+
+/// Whether a `type_name` text's head — everything before its first `<`,
+/// or the whole text if it names none — is a path: every character
+/// alphanumeric (Unicode), `_` or `:`, and nothing else. A tuple, a
+/// reference, an array, a slice, and a pointer each hold a character none
+/// of those admits; `dyn` and a function pointer's `fn` are each made
+/// only of such characters but are not paths — the trait object's bound
+/// or the parenthesized parameter list beside them holds one that is
+/// not, so this test alone excludes both (Decisions, below).
+fn is_path_type_name(full: &str) -> bool {
+    let head = full.split_once('<').map_or(full, |(before, _)| before);
+    head.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ':')
+}
+
+/// A path's last `::`-segment, before its first `<` — the reduction a
+/// path type's name keeps.
+fn path_last_segment(full: &str) -> String {
+    let head = full.split_once('<').map_or(full, |(before, _)| before);
+    head.rsplit_once("::").map_or(head, |(_, last)| last).to_string()
+}
+
+/// The real variant a value whose type implements `Outcome` is.
+/// Reachable only from `OutcomeDescribe`'s double-reference impl, itself
+/// selected only once `E`'s concrete type is known to implement
+/// `Outcome` at the citation site.
+pub fn err_variant<E: crate::outcome::Outcome>(e: &E) -> String {
+    e.variant().to_string()
+}
+
+/// The sentinel an `Err` records for an error type not known at the fn
+/// to implement `Outcome` — a type with no implementation, or a type
+/// parameter the fn does not bound on it — until a bound proves the
+/// implementation to the compiler. `?` can never equal a real variant
+/// identifier, so it can never falsely satisfy `closed_err`.
+pub fn err_sentinel() -> String {
+    "?".to_string()
+}
+
+/// What every return type but `Result<T, E>` records.
+pub fn unit_outcome() -> String {
+    "()".to_string()
+}
+
+/// Every recordable citation's recording call reaches this: writes
+/// `description` into `span`'s `lid.outcome` field and hands `value`
+/// back unchanged, so the call can stand in the body's tail position
+/// without costing it the coercion to the fn's declared return type.
+/// Carries no `#[implements]` citation, despite being a real, linkable
+/// fn (Facts, above).
+pub fn record_outcome<R>(span: &tracing::Span, description: String, value: R) -> R {
+    span.record("lid.outcome", description.as_str());
+    value
+}
+
+/// Passes a value-returning closure through a generic `FnOnce` call so a
+/// body returning a value borrowed from `&mut self` or a `&mut`
+/// parameter can still be captured for the probe: called bare, such a
+/// closure fails to compile for a return type an elided lifetime ties to
+/// a mutable capture, because nothing pins its inferred kind to
+/// `FnOnce`; passed through this call instead, the same closure
+/// compiles, because `FnOnce::call_once` consumes the closure outright
+/// (Facts, above).
+pub fn call_once<R>(f: impl FnOnce() -> R) -> R {
+    f()
+}
+```
+
+The claim object's qualification is reconciled against what a real span
+actually records:
+
+```rust,ignore
+fn closed_ok(trace: &Trace, spec: &SpecMeta) -> bool {
+    let closes = format!("Ok({})", last_segment(spec.claim.object));
+    citing(trace, spec).iter().any(|span| span.outcome.as_deref() == Some(closes.as_str()))
+}
+
+fn closed_err(trace: &Trace, spec: &SpecMeta) -> bool {
+    let closes = format!("Err({})", last_segment(spec.claim.object));
+    citing(trace, spec).iter().any(|span| span.outcome.as_deref() == Some(closes.as_str()))
+}
+
+/// The part of a claim's object after its final `::` — what a real
+/// span's recorded `lid.outcome` compares against, since
+/// `ok_type_name`/`err_variant` never record a qualified path, whatever
+/// a claim's object link spells out. Same idiom as
+/// `cargo_lid_rs::conformance::last_segment`.
+fn last_segment(path: &str) -> &str {
+    path.rsplit_once("::").map_or(path, |(_, last)| last)
+}
+```
+
+### Shape
+
+| Item | Role |
+|---|---|
+| `lid_rs_macros::expand::span_around`, `async_span_around` | Dispatchers: one decision each (`unrecorded_return`'s answer), over the unrecorded and recorded leaf arms. |
+| `span_around_unrecorded`, `async_span_around_unrecorded` | Today's mechanism, renamed, byte for byte — unchanged shape. |
+| `span_around_recorded`, `async_span_around_recorded` | New leaves: build the span, capture the value, probe it, record it. |
+| `unrecorded_return` | A dispatcher: its one match is the whole of its body — one flow decision, no other work, the same standing `ok_type_name`'s dispatch has. |
+| `return_type_tokens` | A new leaf, no findings. |
+| `lid_rs::__private::OutcomeDescribe::describe` (three impls) | Flow: each impl's body is a single `match` (two of the three) or a single call (the third) and nothing else — one flow decision, no other work, the same pattern `variant_arm`'s dispatcher already uses. |
+| `ok_type_name` | A dispatcher: one decision (`is_path_type_name`'s answer), over `path_last_segment`'s call and a literal `full.to_string()` — the same standing a literal has in `unrecorded_return`'s second arm. |
+| `is_path_type_name` | A leaf: one boolean expression, no findings. |
+| `path_last_segment`, `err_variant`, `err_sentinel`, `unit_outcome`, `record_outcome`, `call_once` | New leaves, no findings. |
+| `closed_ok`, `closed_err` | Unchanged shape (pre-existing leaves); their one call is `last_segment`, not a field read. |
+| `last_segment` | A new leaf, one `rsplit_once` plus `map_or`. |
+
+Measured (Facts, above): `cargo run -q -p cargo-lid-rs -- shape` — 441
+lines before and after, no new finding.
+
+### Phase 2 (exact text)
+
+Five claims, `#[derive(Spec)]` unit structs appended to
+`lid-rs/src/validate/spec.rs`, plus two pre-existing claims reworded in
+place. Compiled and documented in a throwaway worktree off main
+`974748d`: `cargo check --all-targets` clean, and
+`RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --no-deps --document-private-items -p lid-rs`
+clean — every intra-doc link below resolves.
+
+```rust,ignore
+/// When [`implements`](macro@crate::implements) is written on a fn whose
+/// written return type names neither `impl` nor `!`, whose return type is
+/// `Result<T, E>`, and whose body returns `Ok`, the `tracing::Span` it
+/// opens shall carry `lid.outcome` naming `T`'s last segment when `T`'s
+/// type name is a path, or `T`'s whole type name otherwise.
+#[derive(Spec)]
+pub struct AnOkReturnCarriesTheReturnedTypesLastSegment;
+
+/// When [`implements`](macro@crate::implements) is written on a fn whose
+/// written return type names neither `impl` nor `!`, whose return type is
+/// `Result<T, E>`, and whose body returns `Err` of a value whose type is
+/// known at the fn to implement `Outcome`, the `tracing::Span` it opens
+/// shall carry `lid.outcome` naming the variant the value is.
+#[derive(Spec)]
+pub struct AnErrWithAnOutcomeImplementationCarriesItsVariant;
+
+/// When [`implements`](macro@crate::implements) is written on a fn whose
+/// written return type names neither `impl` nor `!`, whose return type is
+/// `Result<T, E>`, and whose body returns `Err` of a value whose type is
+/// not known at the fn to implement `Outcome`, the `tracing::Span` it
+/// opens shall carry `lid.outcome` naming the sentinel `?`.
+#[derive(Spec)]
+pub struct AnUnprovenErrCarriesTheSentinel;
+
+/// When [`implements`](macro@crate::implements) is written on a fn whose
+/// written return type names neither `impl` nor `!`, and whose return type
+/// is not `Result<T, E>`, the `tracing::Span` it opens shall carry
+/// `lid.outcome` naming `()`.
+#[derive(Spec)]
+pub struct AReturnTypeThatIsNotAResultCarriesUnit;
+
+/// When [`implements`](macro@crate::implements) is written on a fn whose
+/// written return type names `impl` or `!`, the `tracing::Span` it opens
+/// shall carry `lid.outcome` naming `()`, unchanged from before this
+/// change.
+#[derive(Spec)]
+pub struct AnUnrecordableReturnTypeKeepsTodaysUnitOutcome;
+```
+
+The reworded pair, in place, no rename:
+
+```rust,ignore
+/// When [`event_driven`](fn@crate::validate::event_driven) is given a
+/// [`Trace`](crate::validate::Trace) in which a span citing the claim closed
+/// `Ok` naming the last segment of the claim's
+/// [`object`](crate::claim::ClaimMeta::object), it shall be satisfied.
+#[derive(Spec)]
+pub struct TheEventDrivenRuleIsSatisfiedByAnOkOutcome;
+```
+
+```rust,ignore
+/// When [`unwanted`](fn@crate::validate::unwanted) is given a
+/// [`Trace`](crate::validate::Trace) in which a span citing the claim closed
+/// `Err` naming the last segment of the claim's
+/// [`object`](crate::claim::ClaimMeta::object), it shall be satisfied.
+#[derive(Spec)]
+pub struct TheUnwantedRuleIsSatisfiedByAnErrOutcome;
+```
+
+Four forms, not five, would leave two of them identical in what they
+state ("records `()`") while true for different reasons; five, not four,
+keeps each validated through its own code path rather than folding two
+into one imprecise sentence. Each of the four probe-answering claims
+carries the same capture condition — the written return type names
+neither `impl` nor `!` — the test the code itself runs (`unascribable`,
+`lid-rs-macros/src/expand.rs` about :1019-1024), not a broader semantic
+description of it. "Return type," not "written return type," names
+`Result<T, E>` in claims 1 through 4: tier selection is type-level, so a
+fn written `-> ToolResult` — an alias whose written tokens are not
+`Result<T, E>` — still records `Ok`/`Err` once `ToolResult` resolves to
+one. "Written" is kept only where the test really is syntactic: the
+capture condition itself, and claim 5's exclusion.
+
+- **`AnOkReturnCarriesTheReturnedTypesLastSegment`,
+  `AnErrWithAnOutcomeImplementationCarriesItsVariant`,
+  `AnUnprovenErrCarriesTheSentinel`, `AReturnTypeThatIsNotAResultCarriesUnit`.**
+  Actor: `` [`implements`](macro@crate::implements) `` — the four forms the
+  recorded arm's tiered probe answers, reached whenever a cited fn's
+  return type is not excluded from capture. Subject: none — the clause
+  holds no other link. Cited by a hand edge naming `lid_rs_macros::expand`
+  (Facts, above); its S2-op is the uncounted "cannot be joined" note.
+- **`AnUnrecordableReturnTypeKeepsTodaysUnitOutcome`.** Actor:
+  `` [`implements`](macro@crate::implements) ``, subject: none. The one
+  form the value-capturing mechanism itself excludes — kept apart from
+  `AReturnTypeThatIsNotAResultCarriesUnit` because a real span never
+  reaches it through the same code path: this claim's fn never builds
+  the tiered probe at all, `unrecorded_return` having already routed it to
+  the wholly unrecorded arm (`span_around_unrecorded`); the other's fn
+  builds the probe and is answered by its third tier (`unit_outcome`).
+  Cited by a hand edge naming `lid_rs_macros::expand`, the same form the
+  variant method's macro-actor claim already uses. Its S2-op is the
+  uncounted "cannot be joined" note.
+- **`TheEventDrivenRuleIsSatisfiedByAnOkOutcome`.** Actor:
+  `` [`event_driven`](fn@crate::validate::event_driven) ``. Subject:
+  `` [`Trace`](crate::validate::Trace) `` — the first unmarked link in the
+  clause. Unchanged from before this amendment; only the doc comment's
+  wording changed, to say "last segment."
+- **`TheUnwantedRuleIsSatisfiedByAnErrOutcome`.** Actor:
+  `` [`unwanted`](fn@crate::validate::unwanted) ``. Subject:
+  `` [`Trace`](crate::validate::Trace) ``. Unchanged from before this
+  amendment for the same reason.
+
+### Validation
+
+- **The end-to-end harness.** One `#[validates]` test,
+  `an_ok_return_carries_the_returned_types_last_segment_end_to_end`, in
+  `validate/mod.rs`'s test module, cites all five claims above and runs
+  `tests/ui/async/pass/outcome_value.rs` through
+  `trybuild::TestCases::new().pass(..)`. The fixture installs a capture
+  (`lid_rs::validate::captured`, the same seam `#[validates]`'s capture
+  already uses) around real `#[implements]`-cited fns — each cited on a
+  fixture claim of its own, marked `#[lid(free)]`, so the fixture adds no
+  implementer row to any real claim and no trace section — and
+  reads each one's `lid.outcome` back out of the trace. The rows, driven
+  the way the existing `lid-rs/tests/ui/async/pass/*.rs` fixtures drive
+  their futures (the same hand-written, dependency-free `block_on`
+  reused, not a second one invented):
+  - a plain path (`Ok(u32)`), a typed `Err` (`Err(Refused)`), an untyped
+    `Err` (`Err(?)`), a non-`Result` return (`()`), a generic path
+    (`Ok(Vec)`), a tuple (`Ok((u8, alloc::string::String))`, its whole,
+    qualified text, not a path), the fixture's crate-root type
+    (`Ok(Typed)`), a function pointer (asserted on its shape rather than
+    its literal text, since `trybuild` numbers its generated crate per
+    process — Facts, above — `starts_with("Ok(fn() -> ")` and
+    `ends_with("::Typed)")`), a real standard-library type whose
+    definition module carries an interior `_` (`Ok(VecDeque)`), and a
+    type whose name is not ASCII (`Ok(Größe)`);
+  - a sync `&mut self` fn returning an elided-lifetime path that
+    borrows (`Result<Guard, Refused>`, asserting `Ok(Guard)`), and a
+    sync `&mut self` fn returning `Result<&mut u8, Refused>` (asserting
+    `Ok(&mut u8)`, measured, not assumed) — the shapes `call_once`
+    exists for (Facts, above);
+  - `unascribable_return`, a fn returning `impl core::fmt::Display`,
+    asserting `()` through the excluded arm — claim 5's row;
+  - a fn generic over `E: Outcome`, called with `Refused`
+    (`Err(Refused)`), and a fn generic over an unbounded `E`, called with
+    the same value (`Err(?)`) — showing that the fn's own bound, not the
+    argument's concrete type, decides the tier;
+  - an `async fn` returning `Ok(u32)`, an `async fn` returning a typed
+    `Err(Refused)`, an `async fn` whose return type names `impl`
+    (asserting `()`), and an `async fn` on `&mut self` returning the
+    elided-lifetime borrowing path (asserting `Ok(Guard)`) — the rows
+    that give `async_span_around_recorded` a real assertion.
+
+  **No `#[implements]` citation appears anywhere inside the lib** — every
+  citation the real emission is exercised through lives in the fixture, a
+  separate binary (README §5.2).
+- **The claim object's qualification.** A second validating test,
+  `the_event_driven_rule_is_satisfied_by_an_ok_outcome_qualified`, builds
+  two claims from the fixture helper already in `validate`'s test module,
+  with only the recorded value's qualification varied — the bare recorded
+  spelling satisfies a qualified object, the qualified spelling never
+  does, since no real emission ever produces one. Cited on both
+  `TheEventDrivenRuleIsSatisfiedByAnOkOutcome` and
+  `TheUnwantedRuleIsSatisfiedByAnErrOutcome`, strengthening rather than
+  duplicating their existing tests (check 14 admits a validator named for
+  any one of the claims it cites).
+- **Which validator makes each claim red at Phase 5, and why — measured
+  directly**, at the Phase 5 checkpoint (emission unwired, today's
+  `span_around`; `last_segment` `todo!()`), not inferred:
+  - `an_ok_return_carries_the_returned_types_last_segment_end_to_end`
+    is red because the trybuild subprocess's `fn main` fails at run
+    time: its first assertion,
+    `assert_eq!(outcome_of("typed_ok").as_deref(), Some("Ok(u32)"))`,
+    reads `left: Some("()"), right: Some("Ok(u32)")` — today's
+    `Returned` guard still records the fixed `()` for every span.
+    Nothing here panics on a `todo!()`; the eight `__private` items and
+    the dispatch all land complete at Phase 3/4 (`lib.rs`'s phase-path
+    policy admits nothing else there), so there is no leaf left to panic
+    on.
+  - **`AReturnTypeThatIsNotAResultCarriesUnit` and
+    `AnUnrecordableReturnTypeKeepsTodaysUnitOutcome` are both already true
+    before this change lands** — today, every span closes recording `()`,
+    whatever its cited fn returns, so both claims' stated behaviour
+    already holds. Neither is red because its assertion fails: the one
+    shared harness citing all five claims fails first on `typed_ok`'s
+    assertion, ahead of `not_a_result`'s and `unascribable_return`'s in
+    the same `fn main`, so the test as a whole is red and satisfies
+    `red_verdict` for all five claims it cites at once, not because these
+    two claims' specific behaviour is disproven. Their assertions do pass
+    once reached, both before and after this change; what changes is only
+    that the fixture around them exists and runs.
+  - `the_event_driven_rule_is_satisfied_by_an_ok_outcome` and its
+    qualified-object neighbour both panic on `last_segment`'s `todo!()`
+    (`lid-rs/src/validate/mod.rs:540`, "not yet implemented: path:
+    Account" and "not yet implemented: path: app::Account"),
+    collaterally: `closed_ok`'s body calls `last_segment` before
+    comparing, so a claim complete since an earlier slice turns red
+    through a change to a fn it did not itself gain.
+  - `the_unwanted_rule_is_satisfied_by_an_err_outcome` panics the same
+    way, naming `InvalidCredentials`.
+  - Neither `TheEventDrivenRuleIsSatisfiedByAnOkOutcome` nor
+    `TheUnwantedRuleIsSatisfiedByAnErrOutcome` is in this branch's red set
+    (Facts, above) — a reworded, unrenamed claim's `struct` line never
+    appears as an added line of the diff `added_structs` reads. Both are
+    validated and both are red regardless; phase-check 5 does not ask
+    about either, the same standing exception `cargo test --lib` failing
+    mid-slice already carries.
+
+### Check 12
+
+Measured, the final run over the whole diff:
+`cargo run -q -p cargo-lid-rs -- mutants --diff-base main` found 37
+mutants across five groups. 29 caught, 8 unviable, 0 survived.
+
+- **Two `Traced` pairs, 2 mutants each, both fully caught.** `closed_ok`'s
+  mutants (`true`, `false`) trace to `TheEventDrivenRuleIsSatisfiedByAnOkOutcome`'s
+  two validators — the pre-existing test and the qualified-object test,
+  since the latter cites that claim too. `closed_err`'s mutants trace the
+  same way, to the qualified-object test and
+  `TheUnwantedRuleIsSatisfiedByAnErrOutcome`'s pre-existing test.
+- **One `ModuleFallback` group of 24 mutants, over `lib.rs`'s module —
+  22 caught, 2 unviable.** Every mutant in the three `OutcomeDescribe`
+  impls, `ok_type_name`'s dispatch, `is_path_type_name`,
+  `path_last_segment`, `err_variant` and `err_sentinel`, `unit_outcome`,
+  is caught: `is_path_type_name`'s two `||`-to-`&&` and two `==`-to-`!=`
+  mutants are killed between `crate_root_ok`, `vec_deque_ok`,
+  `generic_path`, `tuple_ok` and `fn_pointer_ok`, each real cited fn the
+  end-to-end fixture carries — a path whose head contains `:` or `_`, and
+  a non-path head containing neither, are each needed to reach one of the
+  four. **Unviable: `record_outcome`'s and `call_once`'s one mutant
+  each**, both a `Default::default()` substitution on a generic return —
+  neither compiles, since neither fn's `R` carries a `Default` bound.
+  None of these items carries a claim (Decisions, above), so
+  `specs_for_fn` never finds them by name; `specs_in_file` finds every
+  claim any hand edge in `lib.rs` cites instead — the five claims above
+  among them — and the test set is every validator of any of those, 21
+  tests including the end-to-end harness.
+  `plan_for_mutant` keys a hand edge's `file` on where `macro_edge!` was
+  written, not on where the mutated item lives, so this is the
+  granularity a helper behind a hand-edged macro-actor claim gets:
+  coarser than a `Traced` group, still measured to 0 survivors.
+- **One `ModuleFallback` group of 2 mutants, over `validate/mod.rs`'s
+  module (60 tests: 59 of `validate::tests`, plus one
+  `lid_rs_macros::tests` validator that cites the same module's claims) —
+  both caught.** `last_segment`'s two mutants (`""`, `"xyzzy"`), reached by
+  the whole module's validators, the qualified-object test's two
+  assertions foremost among them. `last_segment` carries no
+  `#[implements]`, like its neighbour `citing`, so check 12 plans it by
+  the module fallback.
+- **One `FullSuite` group, 7 mutants — 1 caught, 6 unviable.** This is
+  the dispatcher wiring `span_around`/`async_span_around` and
+  `unrecorded_return` in `expand.rs`: no per-claim validator runs this
+  code alone, since a hand edge's `file` is always where `macro_edge!`
+  was written (`lib.rs`), never `lid_rs_macros/src/expand.rs`, so
+  neither `specs_for_fn` nor `specs_in_file`
+  (`cargo-lid-rs/src/mapping.rs`) ever matches a mutant found there.
+  Named individually:
+  - `unrecorded_return -> bool` with `true`: caught. Routing every
+    citation to the unrecorded arm makes `typed_ok`'s span close `()`
+    instead of `Ok(u32)`, the same assertion the Phase 5 red state fails
+    on (Validation, above).
+  - `unrecorded_return -> bool` with `false`: unviable. Routing
+    `unascribable_return`'s `impl core::fmt::Display` return through the
+    recorded arm splices that written type into a `let` binding's
+    ascription, which `rustc` refuses (`impl Trait` is not legal outside
+    a fn or method's return position) — a compile failure, not a
+    wrong answer.
+  - `span_around`, `span_around_recorded`, `async_span_around` and
+    `async_span_around_recorded`, each `-> syn::Result<Block>` with
+    `Ok(Default::default())`: all four unviable. `syn::Block` carries no
+    `Default` impl, so `lid-rs-macros` itself fails to compile.
+  - `return_type_tokens -> proc_macro2::TokenStream` with
+    `Default::default()`: unviable. `TokenStream` does carry `Default`,
+    so `lid-rs-macros` compiles, but the empty stream it returns
+    splices into every `#ty` position as no type at all
+    (`let __lid_value: = ...`), so every citation's emission fails to
+    compile instead.
+
+### What lands by hand
+
+Two hand edits, in order, neither a phase commit — the same order the
+variant method's emission used, for the same reason: a macro-actor claim
+needs genuine red at Phase 5, and its real implementation is not
+reachable by any phase of this branch to defer further.
+
+1. **The pin, before Phase 5.**
+   `lid-rs/tests/ui/async/pass/outcome_value.rs` — the fixture file
+   alone, its claims marked `#[lid(free)]` so it adds no trace section or
+   implementer row to any real claim (Decisions, below). It compiles
+   under either mechanism — nothing in its fns' signatures depends on
+   which arm handles them — but a trybuild `pass` fixture is run, not
+   merely compiled: with the recorded arm unwired, its `main`'s
+   assertions (`Ok(u32)`, and so on) fail at run time, giving these
+   claims' genuine red without a `todo!()`.
+2. **The swap, after Phase 5, before the Phase 6/7 agent is spawned.**
+   `lid-rs-macros/src/expand.rs`'s whole new content — the dispatcher
+   wiring in `span_around`/`async_span_around`, `span_around_recorded`,
+   `async_span_around_recorded`, `unrecorded_return` and
+   `return_type_tokens`, landing complete, not as a `todo!()` skeleton
+   Phase 6/7 fills in, since it is what turns the pinned fixture's red
+   green. `span_around_unrecorded`/`async_span_around_unrecorded` are the
+   renamed, otherwise byte-for-byte original bodies; nothing else in
+   `expand.rs` is touched. No `#[allow]` anywhere in this content (Design,
+   above; Facts, above).
+
+Phase 6 has no commit of its own in this toolchain — the same agent that
+implements `last_segment` also gates, so the swap must land before that
+agent is spawned, not merely before its commit.
+
+### Decisions
+
+| Decision | Chosen | Rejected alternative | Rationale |
+|---|---|---|---|
+| The claims are behavioural, with the macro as actor — PO ruling 2026-09-27 | One claim per recorded form (five total), each actor `` [`implements`](macro@crate::implements) ``, validated end to end by the trybuild fixture; no `#[implements]` citation on any fixture fn inside the lib | Six helper-level claims, each naming its delegate fn as a plain, unmarked term with no actor at all | None of the six compiled: a claim's actor or subject must be a link an operation mark marks, and a bare backticked term is not a link (`fn roles`). The tier dispatch is the change's whole user-visible decision and needed a claim about the macro's real behaviour, not six claims about private helpers' isolated correctness. |
+| The `__private` helpers stay complete and uncited — PO ruling 2026-09-27 | Hand edges from `lib.rs` cite all five claims against `lid_rs_macros::expand` — the same module-level granularity every other macro-actor claim in this document already uses — reached by check 12 through the shared file-level fallback, measured to 0 survivors | A hand edge naming each delegate fn directly (`lid_rs::__private::ok_type_name`, and so on), the `record_param` precedent's granularity | `record_param`'s edge matches its actor exactly (`fn@crate::__private::record_param`) and so is `Matched` — no S2-op line at all. These five claims' actor is the macro, not a delegate fn, so a hand edge naming a `lid_rs::__private::*` item directly is itself an in-crate implementer S2-op's join finds and reports unmatched (`owned_by_crate`) — a counted finding, not the uncounted note every other macro-actor claim carries. Measured: edging to `lid_rs_macros::expand` instead keeps conform's Findings table unchanged (Facts, above). |
+| Red at Phase 5 through one shared harness — PO ruling 2026-09-27 | One `#[validates]` test in `validate/mod.rs`'s test module runs the pinned trybuild fixture and cites all five claims; it is red because the emission is unwired, not because a leaf is `todo!()` | Five or six separate direct unit tests of the private helpers, red on `todo!()` | The helpers land complete at Phase 3/4 (`lib.rs`'s phase-path policy admits nothing else there); a direct test of a complete fn passes immediately, and `red_verdict` refuses Phase 5 the moment any validator of a red-set claim passes before the real behaviour exists. The one shared harness is red for the true reason instead: the recorded arm is not wired into `expand.rs` until the hand swap. |
+| The two rule claims are reworded, not renamed — PO ruling 2026-09-27 | `TheEventDrivenRuleIsSatisfiedByAnOkOutcome` and `TheUnwantedRuleIsSatisfiedByAnErrOutcome` keep their names; only their doc comments change, to say "last segment" | A rename, or a new claim alongside the old one, deprecating it | A doc-comment-only edit declares no new `struct` line, so it is invisible to `added_structs`, which scans a diff's added lines for one that declares `struct <Name>` — confirmed by a real diff against `main`: neither `pub struct` line carries a `+` or a `-`. Neither claim enters phase-check 5's red set on this branch; the qualified-object test and the two pre-existing tests it strengthens turn red anyway, collaterally, through `last_segment`'s `todo!()` — read directly from a real Phase 5 run (Validation, above). |
+| No `#[allow]` in the emission — PO ruling 2026-09-27 | The `use ::lid_rs::__private::OutcomeDescribe as _;` import is scoped inside a nested block expression, immediately around the one call it enables | `#[allow(unused_imports)]` on the `use` statement | Measured: `cargo clippy --all-targets --locked -- -D warnings` is clean with the import nested and no `#[allow]` anywhere in the emission; the CLAUDE.md exception is only for macro-generated registration statics (README §5.1), which this is not. |
+| `Err` records its real variant, through the three-tier probe — PO ruling 2026-09-27: accepted | The three-tier autoref probe, called at the expansion site | The sentinel `?` unconditionally, until the bound lands | Measured directly against the real toolchain: the bound needs no read mechanism once it lands, since tier one always applies to an unmarked `E` the moment it is bound. The sentinel unconditionally would record `Err(?)` for an `E` that already implements `Outcome`, the exact case this change exists for, and would push a whole redesign onto the later bound change. |
+| Claims 2 and 3 split on whether `E` is known at the fn to implement `Outcome`, not on genericity — PO ruling 2026-09-28 | "Known at the fn to implement `Outcome`" (claim 2) and its negation (claim 3), covering a concrete implementing type and a bounded generic alike on one side, an unimplemented type and an unbounded generic alike on the other | "Whose type implements `Outcome`" and "whose type the fn is generic over" | Measured directly, called inside the fn as the expansion is: a fn generic over `E: Outcome`, called with a type that implements it, records `Err` of the real variant — tier one, because the fn's own bound proves `E: Outcome` at the expansion site. So "whose type the fn is generic over" is false of a bounded generic, and describes the same fn as claim 2 with a different outcome. |
+| The sync recorded arm passes its closure through a generic `FnOnce` call — PO ruling 2026-09-28 | Wrap the recorded arm's empty-parameter closure in a call to `lid_rs::__private::call_once` | A syntactic scan for any `&` in the written return type (`borrows`), keeping such a return type on the unrecorded mechanism | Measured: the syntactic scan is blind to an elided-lifetime return type that borrows (`Result<Guard, Refused>` from `&mut self`, whose tokens hold no `&` at all) and would have let such a fn reach the bare-closure form, which fails to compile. `call_once` fixes the true cause — the closure's inferred kind — and compiles all four measured shapes, including ones the scan would have excluded needlessly (`Result<&mut u8, Refused>`). The one cited workspace fn the scan would exclude, `bearer`, records a real value (Facts, above). |
+| The path test reads the head's characters alone — PO ruling 2026-09-28 | Every character of the head before the first `<` is `char::is_alphanumeric`, `_` or `:` | An additional test on the opening character, ASCII-only | Redundant: any text the opening-character test would additionally reject has a head made only of identifier characters and `::` that opens with `_` or a digit, and no `type_name` text this crate can produce ever does — it is always qualified from its compilation unit's name first. Rejecting on ASCII alone is also wrong by that logic: `type_name::<Größe>()` is a path whose head contains a non-ASCII letter, measured directly, so an ASCII-only test would record it whole instead of reducing it. |
+| `Ok`'s name from `core::any::type_name`, dispatched on whether it is a path — PO ruling 2026-09-28 | A path's last `::`-segment before its first `<`; every other shape's whole, qualified text unreduced — a tuple, a reference, an array, a slice, a pointer, `dyn`, a function pointer all fall to the second branch | Reducing every shape to a last `::`-segment unconditionally, mangling a tuple containing a path (`(u8, String)` to `String)`, a dangling close-paren left on the end) | Measured directly against the real toolchain and against two already-cited production fns returning exactly this shape (`worker_session`, `review_session`, Facts above): the unconditional reduction was never correct for a non-path shape, only silent about it. The path/non-path dispatch costs one more decision and renders every shape it was measured against exactly. |
+| `validate` owns this amendment — PO ruling 2026-09-27: accepted | One LLD, `lid-rs/src/validate/lld.md`, on branch `lld/validate--outcome-value`, spanning both `lid-rs` and `lid-rs-macros` | A separate LLD in `lid-rs-macros/src/lld.md`, mirroring where most of the new leaf code lands | The claims are validate's (event-driven and unwanted rule satisfaction), and the precedent — `derive(Outcome)`'s first landing across the same crate boundary, and the parameter bound before it — already establishes that the claim-owning slice's LLD, not the leaf-owning crate's, records a cross-crate change. |
+| Check 12 over the whole diff is measured to 0 survivors before this document is committed — PO ruling 2026-09-27: required, and met | Every tier's logic reached by check 12 through the shared file-level fallback, measured to 0 survivors across eight helpers | Deferring the mutation measurement to Phase 2, or citing a Phase-3-complete helper directly from a validating test to close a survivor | A design whose citations are decorative is not a finished Phase 1; the measurement belongs to Phase 1, not to a later phase's discovery. A validator that calls a Phase-3-complete helper directly is green at Phase 5 before the real emission exists, so every kill had to run through the one shared, emission-driven harness. |
+| The seat order: Phase 3/4 complete, hand pin, Phase 5, hand swap, Phase 6/7 — PO ruling 2026-09-27: accepted | This order, following the variant method's precedent | A hand commit after the Phase 7 gate | A hand commit after the gate would land on main ungated, the one thing the gate exists to prevent (README §4.5, and this workspace's second tenet). |
+| Where the end-to-end fixture lives — PO ruling 2026-09-27: accepted by measurement | A trybuild `pass/` fixture under `tests/ui/async/pass/`, its claims `#[lid(free)]` | A cited fixture fn inside `validate`'s lib test module | A fixture fn cited from inside the lib adds a new implementer row to whatever claim it cites, in the crate's registry (measured: citing a fixture fn directly on a real claim from inside the lib test module raised validate's Findings row from 9 to 10). A separate binary (README §5.2) adds neither. |
+| The claim object's qualification is reconciled by comparing last segments, not by requiring every claim's object to be written unqualified | `last_segment` on both sides of the comparison | Requiring every claim author to write an object with no `::` in it | The object is a doc-link target, and a doc link to a type outside the current module is routinely qualified; forbidding that would fight rustdoc's linking convention for no benefit, since the reduction is free and total. |
+
+### Deferred
+
+1. **The bound itself** (`E: Outcome` at every cited fn's boundary,
+   unless marked `#[lid(untyped_error)]`) is a later, separate change. Its
+   read mechanism needs nothing this change has not already built: tier
+   one already applies the moment `E` is concretely bound.
+2. **`lid-rs/tests/ui/async/pass/question_mark.rs`'s mark.** Its error
+   type cannot derive `Outcome`; once the bound lands it will need
+   `#[lid(untyped_error)]` on the fn that coerces through it. That mark
+   lands with the bound's cascade, not this change.
+3. **The per-slice error enums** the bound will eventually cover are the
+   owner's later design, reserved for that later batch.
+
+### Per-phase sequence
+
+1. Phase 1 — this amendment.
+2. Phase 2 — the five claims above, appended to `lid-rs/src/validate/spec.rs`,
+   and the two pre-existing rule claims reworded in place, "Phase 2 (exact
+   text)," above.
+3. Phase 3/4 (companion, `lid-rs/src/lib.rs`; own slice, `lid-rs/src/validate/mod.rs`):
+   `lib.rs`'s `OutcomeProbe`, `OutcomeDescribe` and its three impls, and its
+   delegate fns (`ok_type_name`, `is_path_type_name`, `path_last_segment`,
+   `err_variant`, `err_sentinel`, `unit_outcome`, `record_outcome`,
+   `call_once`) all land complete, not `todo!()` — `lib.rs`'s phase path
+   policy admits it only at Phases 3 and 4, the same reason `record_param`
+   landed complete there rather than at Phase 7. Its five hand-authored
+   edges land in the same `const _` block as `record_param`'s.
+   `validate/mod.rs` gains `last_segment` as a `todo!()` leaf, and
+   `closed_ok`/`closed_err` are edited to call it — collaterally reddening
+   the two pre-existing tests that already exercise them, the same
+   standing exception `cargo test --lib` already accepts mid-slice, though
+   neither claim those tests validate enters phase-check 5's red set
+   (Decisions, above). `lid-rs-macros/src/expand.rs` is **not** touched —
+   `span_around`, `async_span_around` and every fn beside them stay
+   exactly as they are today.
+
+   **Hand pin** (before Phase 5, "What lands by hand," above):
+   `tests/ui/async/pass/outcome_value.rs`.
+4. Phase 5 (own slice, `lid-rs/src/validate/mod.rs`): the two new
+   validating tests, "Validation," above — the end-to-end harness citing
+   all five new claims, and the qualified-object test strengthening the
+   two reworded ones. Confirm the red table there: the harness is red on
+   the fixture's run-time assertion, not a `todo!()` — true even for the
+   two claims already true before this change lands, since the harness's
+   first failing assertion is a different claim's; the qualified-object
+   test and the two pre-existing tests beside it are red on
+   `last_segment`'s `todo!()`, collaterally.
+
+   **Hand swap** (after Phase 5, before the Phase 6/7 agent is spawned,
+   "What lands by hand," above): `lid-rs-macros/src/expand.rs`'s whole new
+   content.
+5. Phase 6/7 (one agent, own slice only): implement `last_segment`
+   ("Design," above) — the one remaining `todo!()` leaf in the slice's
+   claim set; this alone turns the qualified-object test and its two
+   collateral neighbours green, and the pinned fixture's run already
+   turned green at the hand swap. Gate.
+
+No Phase 8: nothing is renamed, deprecated, or aliased.
+
+### Landing obligations
+
+Grepped `lid.outcome`, `Outcome` impl, and the variant method's
+Landing-obligations note across README and the HLD on main `974748d`.
+
+- **README §6.4.** Currently reads (`README.md:1143-1147`, in part):
+  "`#[implements]` wraps the body in a `tracing` span (`target = "lid"`,
+  level configurable) named for the function — a claim's actor — carrying
+  `lid.claims`, each parameter through its `Traceable` policy — a subject
+  among them — and `lid.outcome` on exit through the return type's
+  `Outcome` impl. On an `async fn` it instruments that fn's own future with
+  `tracing::Instrument`, entering the span once per poll." Replace the
+  sentence about `lid.outcome` with: "and `lid.outcome` on exit: for a
+  `Result<T, E>` return, `Ok` names `T`'s last segment when `T`'s type
+  name is a path, or `T`'s whole, qualified type name otherwise, and
+  `Err` names the variant the value is once its type is known at the fn
+  to implement `Outcome`; `Err(?)` for an error type not known at the fn
+  to implement `Outcome`; `()` for every other return type, and for one
+  whose written return type names `impl` or `!`." The rest of the
+  paragraph, including the `async fn` sentence, is unaffected.
+- **README §12, "What is built."** Currently reads (in part, before "Not
+  built:"): "...`Traceable` recording on every covered parameter
+  (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+  bound)"); `#[implements]` consumes and registers both marks,
+  stale-checks only `#[lid(untraced)]`; `MARKS` holds only its canary
+  mark; `trace.md` counts each slice's marks, the canary excluded. Not
+  built: ...". Insert, before "Not built:": "; `lid.outcome` recording a
+  real `Ok`/`Err` value through a three-tier autoref probe — `Ok`'s type
+  name, reduced to its last segment when it is a path, its whole
+  qualified text otherwise; `Err`'s variant once its type is known at the
+  fn to implement `Outcome`, the sentinel `?` otherwise; `()` unchanged
+  for every other return type (`lid-rs/src/validate/lld.md`, "Amendment
+  2026-09-27 (the outcome value)")."
+- **HLD row 20.** Currently reads (in part): "...`Traceable` recording on
+  every covered parameter (`lid-rs-macros/src/lld.md`, "Amendment
+  2026-09-27 (the parameter bound)"). **Not delivered:** `lid_rs::spawn`,
+  ...". Insert, before "**Not delivered:**": "; the three-tier autoref
+  probe recording a real `Ok`/`Err` value as `lid.outcome` — `Ok`'s type
+  name, reduced when it is a path, whole otherwise — the sentinel `?` for
+  an error type not known at the fn to implement `Outcome`, `()`
+  unchanged for every other return type (`lid-rs/src/validate/lld.md`,
+  "Amendment 2026-09-27 (the outcome value)")".
+- **The outcome slice's Deferred item 3** (`lid-rs/src/outcome/lld.md`,
+  "Amendment 2026-09-27 (the variant method)": "`closed_ok`/`closed_err`'s
+  comparison, and the value-capture emission that would let a span record
+  a real variant. Both belong to the next change; this one only makes the
+  variant readable.") is fulfilled by this change; it remains true as
+  written and needs no edit.
+- **No other LLD's sentence is made false.** The `.stderr` fixtures
+  grepped for `Outcome`/`Result`/`lid.outcome` under
+  `lid-rs/tests/ui/{outcome,claim,noun_assertion/subject,vocab}/fail/`
+  print only an `impl Outcome for CanaryOutcome` opening line, an
+  `E0277`/`E0599` message about the `Outcome` trait's bound, or a claim
+  name — none of which this change alters; confirmed unchanged by a full
+  `cargo test --lib --workspace` run against the final state (Facts,
+  above).
+
+### References
+
+- `lid-rs/src/outcome/lld.md` — the variant method, the amendment this one
+  reads its value through, and the precedent for the seat order and the
+  hand-pin/hand-swap split.
+- `lid-rs-macros/src/lld.md` — the parameter bound, the precedent for a
+  companion crate's `__private` items landing complete at Phase 3/4.
+- `lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (recorded
+  parameters)" — the same document, immediately above this amendment: the
+  wire contract this change's claims sit beside.

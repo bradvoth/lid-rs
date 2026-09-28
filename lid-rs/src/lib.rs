@@ -99,7 +99,12 @@ pub use ::lid_rs_macros::{flow, leaf};
 [`crate::lid_rs_macros::spec::ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded`], \
 [`crate::lid_rs_macros::spec::ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded`], \
 [`crate::lid_rs_macros::spec::ACoveredParameterThatIsNotTraceableFailsToCompile`], \
-[`crate::lid_rs_macros::spec::AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll`]."]
+[`crate::lid_rs_macros::spec::AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll`], \
+[`crate::validate::spec::AnOkReturnCarriesTheReturnedTypesLastSegment`], \
+[`crate::validate::spec::AnErrWithAnOutcomeImplementationCarriesItsVariant`], \
+[`crate::validate::spec::AnUnprovenErrCarriesTheSentinel`], \
+[`crate::validate::spec::AReturnTypeThatIsNotAResultCarriesUnit`], \
+[`crate::validate::spec::AnUnrecordableReturnTypeKeepsTodaysUnitOutcome`]."]
 const _: () = {
     /// One hand edge per (claim, macro item) pair.
     macro_rules! macro_edge {
@@ -189,6 +194,23 @@ const _: () = {
     // bound)").
     macro_edge!(crate::lid_rs_macros::spec::ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded, "lid_rs::__private::record_param");
     macro_edge!(crate::lid_rs_macros::spec::ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded, "lid_rs::__private::record_param");
+
+    // The outcome value: the tiered probe's four recordable forms and the
+    // one form the capture excludes, kept by `span_around`,
+    // `async_span_around`, `unrecorded_return`, `span_around_recorded`,
+    // `async_span_around_recorded`, `span_around_unrecorded` and
+    // `async_span_around_unrecorded` in `lid_rs_macros::expand`, the module
+    // these edges name — the same hand-edge granularity as the rows above,
+    // for the same reason: the actor is the macro, not a delegate fn, so a
+    // hand edge naming a `lid_rs::__private::*` item directly would itself
+    // be an in-crate implementer conform's join finds and reports unmatched
+    // (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
+    // value)").
+    macro_edge!(crate::validate::spec::AnOkReturnCarriesTheReturnedTypesLastSegment, "lid_rs_macros::expand");
+    macro_edge!(crate::validate::spec::AnErrWithAnOutcomeImplementationCarriesItsVariant, "lid_rs_macros::expand");
+    macro_edge!(crate::validate::spec::AnUnprovenErrCarriesTheSentinel, "lid_rs_macros::expand");
+    macro_edge!(crate::validate::spec::AReturnTypeThatIsNotAResultCarriesUnit, "lid_rs_macros::expand");
+    macro_edge!(crate::validate::spec::AnUnrecordableReturnTypeKeepsTodaysUnitOutcome, "lid_rs_macros::expand");
 };
 
 // The same exception, for the controlled-language slice: the language is
@@ -502,5 +524,139 @@ pub mod __private {
             }
             span.record(field, tracing::field::display(AsRecorded(value)));
         }
+    }
+
+    /// Wraps a reference to a returned value so [`OutcomeDescribe`] can be
+    /// implemented for it at three reference depths — the mechanism the
+    /// three tiers are selected through.
+    pub struct OutcomeProbe<'a, R>(pub &'a R);
+
+    /// What a returned value's span field, `lid.outcome`, is described as.
+    /// Three impls, at three reference depths, are the whole of the tiers:
+    /// the compiler tries the fewest-deref candidate first, so a
+    /// `Result<T, E>` whose `E` implements `Outcome` selects the
+    /// double-reference impl over the single-reference one, and a
+    /// non-`Result` value falls through to the value-typed blanket impl.
+    /// The macro's emission writes the call
+    /// `(&&&OutcomeProbe(&value)).describe()` directly at the citation
+    /// site, never from inside a further shared, already-generic function:
+    /// a probe from inside a generic body sees only the unconstrained type
+    /// parameter, never the concrete type a real call substitutes
+    /// (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
+    /// value)").
+    pub trait OutcomeDescribe {
+        fn describe(&self) -> String;
+    }
+
+    impl<T, E: crate::outcome::Outcome> OutcomeDescribe for &&OutcomeProbe<'_, Result<T, E>> {
+        fn describe(&self) -> String {
+            match self.0 {
+                Ok(_) => format!("Ok({})", ok_type_name::<T>()),
+                Err(e) => format!("Err({})", err_variant(e)),
+            }
+        }
+    }
+
+    impl<T, E> OutcomeDescribe for &OutcomeProbe<'_, Result<T, E>> {
+        fn describe(&self) -> String {
+            match self.0 {
+                Ok(_) => format!("Ok({})", ok_type_name::<T>()),
+                Err(_) => format!("Err({})", err_sentinel()),
+            }
+        }
+    }
+
+    impl<R> OutcomeDescribe for OutcomeProbe<'_, R> {
+        fn describe(&self) -> String {
+            unit_outcome()
+        }
+    }
+
+    /// `Ok`'s type name for `lid.outcome`: `core::any::type_name::<T>()`,
+    /// dispatched on whether its text is a path — one identifier, or
+    /// several joined by `::`, before any `<` — or any other shape (a
+    /// tuple, a reference, an array, a slice, a pointer, `dyn`, a function
+    /// pointer). A path's last segment is `path_last_segment`'s call;
+    /// every other shape's whole text is the answer, unreduced, the same
+    /// standing a literal has in a decision with no other work to do.
+    pub fn ok_type_name<T: ?Sized>() -> String {
+        let full = core::any::type_name::<T>();
+        if is_path_type_name(full) { path_last_segment(full) } else { full.to_string() }
+    }
+
+    /// Whether a `type_name` text's head — everything before its first
+    /// `<`, or the whole text if it names none — is a path: every
+    /// character alphanumeric (Unicode), `_` or `:`, and nothing else. A
+    /// tuple, a reference, an array, a slice, and a pointer each hold a
+    /// character none of those admits; `dyn` and a function pointer's
+    /// `fn` are each made only of such characters but are not paths —
+    /// the trait object's bound or the parenthesized parameter list
+    /// beside them holds one that is not, so this test alone excludes
+    /// both, with no separate test on the opening character (Decisions,
+    /// `lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
+    /// value)").
+    fn is_path_type_name(full: &str) -> bool {
+        let head = full.split_once('<').map_or(full, |(before, _)| before);
+        head.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ':')
+    }
+
+    /// A path's last `::`-segment, before its first `<` — the reduction a
+    /// path type's name keeps.
+    fn path_last_segment(full: &str) -> String {
+        let head = full.split_once('<').map_or(full, |(before, _)| before);
+        head.rsplit_once("::").map_or(head, |(_, last)| last).to_string()
+    }
+
+    /// The real variant a value whose type implements `Outcome` is.
+    /// Reachable only from `OutcomeDescribe`'s double-reference impl,
+    /// itself selected only once `E`'s concrete type is known to
+    /// implement `Outcome` at the citation site.
+    pub fn err_variant<E: crate::outcome::Outcome>(e: &E) -> String {
+        e.variant().to_string()
+    }
+
+    /// The sentinel an `Err` records for an error type not known at the fn
+    /// to implement `Outcome` — a type with no implementation, or a type
+    /// parameter the fn does not bound on it — until a bound proves the
+    /// implementation to the compiler. `?` can never equal a real variant
+    /// identifier, so it can never falsely satisfy `closed_err`.
+    pub fn err_sentinel() -> String {
+        "?".to_string()
+    }
+
+    /// What every return type but `Result<T, E>` records.
+    pub fn unit_outcome() -> String {
+        "()".to_string()
+    }
+
+    /// Every recordable citation's recording call reaches this: writes
+    /// `description` into `span`'s `lid.outcome` field and hands `value`
+    /// back unchanged, so the call can stand in the body's tail position
+    /// without costing it the coercion to the fn's declared return type.
+    /// Carries no `#[implements]` citation, despite being a real, linkable
+    /// fn.
+    pub fn record_outcome<R>(span: &tracing::Span, description: String, value: R) -> R {
+        span.record("lid.outcome", description.as_str());
+        value
+    }
+
+    /// Passes a value-returning closure through a generic `FnOnce` call so a
+    /// body returning a value borrowed from `&mut self` or a `&mut`
+    /// parameter can still be captured for the probe.
+    ///
+    /// Called bare as `(move || -> R { .. })()`, such a closure fails to
+    /// compile for a return type an elided lifetime ties to a mutable
+    /// capture ("captured variable cannot escape `FnMut` closure body"):
+    /// nothing pins the closure's inferred kind to `FnOnce`. Passed through
+    /// a generic fn declared to take `impl FnOnce() -> R` instead, the same
+    /// closure compiles, because `FnOnce::call_once` consumes the closure
+    /// outright — measured against four shapes (an elided-lifetime path
+    /// from `&mut self`, `Result<&mut u8, E>` from `&mut self`, the same
+    /// with an early `return`, and `&'a mut u8` from a `&'a mut Vec<u8>`
+    /// parameter), all four compiling and running correctly through this
+    /// call (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the
+    /// outcome value)").
+    pub fn call_once<R>(f: impl FnOnce() -> R) -> R {
+        f()
     }
 }

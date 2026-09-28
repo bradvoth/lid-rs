@@ -487,7 +487,7 @@ pub fn event_driven(trace: &Trace, spec: &SpecMeta) -> bool {
     spec::TheEventDrivenRuleIsNotSatisfiedWithoutAnOkOutcome,
 )]
 fn closed_ok(trace: &Trace, spec: &SpecMeta) -> bool {
-    let closes = format!("Ok({})", spec.claim.object);
+    let closes = format!("Ok({})", last_segment(spec.claim.object));
     citing(trace, spec).iter().any(|span| span.outcome.as_deref() == Some(closes.as_str()))
 }
 
@@ -522,8 +522,22 @@ pub fn unwanted(trace: &Trace, spec: &SpecMeta) -> bool {
     spec::TheUnwantedRuleIsNotSatisfiedWithoutAnErrOutcome,
 )]
 fn closed_err(trace: &Trace, spec: &SpecMeta) -> bool {
-    let closes = format!("Err({})", spec.claim.object);
+    let closes = format!("Err({})", last_segment(spec.claim.object));
     citing(trace, spec).iter().any(|span| span.outcome.as_deref() == Some(closes.as_str()))
+}
+
+/// The part of a claim's object after its final `::` — what a real span's
+/// recorded `lid.outcome` compares against, since `ok_type_name`/
+/// `err_variant` never record a qualified path, whatever a claim's object
+/// link spells out. Same idiom as `cargo_lid_rs::conformance::last_segment`.
+///
+/// Carries no `#[implements]` citation, like its neighbour [`citing`]: every
+/// question it is asked belongs to [`closed_ok`]/[`closed_err`], which name
+/// `event_driven`/`unwanted` as actor, so check 12 plans a mutant of it
+/// through the module fallback (`lid-rs/src/validate/lld.md`, "Amendment
+/// 2026-09-27 (the outcome value)").
+fn last_segment(path: &str) -> &str {
+    path.rsplit_once("::").map_or(path, |(_, last)| last)
 }
 
 /// Whether a span citing the claim recorded an outcome — closed without a
@@ -1146,6 +1160,17 @@ mod tests {
     /// closed `Err` of.
     const UNWANTED: SpecMeta =
         fixture("fixture::BadCredentialsAreRefused", Pattern::Unwanted, "InvalidCredentials");
+
+    /// The event-driven fixture, its object written qualified — a doc link to a
+    /// type outside the current module may spell one this way. No real span
+    /// ever records a qualified value, so the object side alone carries the
+    /// qualification here.
+    const EVENT_DRIVEN_QUALIFIED: SpecMeta =
+        fixture("fixture::AnAccountIsLoadedQualified", Pattern::EventDriven, "app::Account");
+
+    /// The unwanted fixture, its object written qualified, for the same reason.
+    const UNWANTED_QUALIFIED: SpecMeta =
+        fixture("fixture::BadCredentialsAreRefusedQualified", Pattern::Unwanted, "app::InvalidCredentials");
 
     /// The optional fixture: its response object is the feature a span must
     /// stand behind.
@@ -1779,6 +1804,45 @@ mod tests {
         let (satisfied, unsatisfied) = unwanted_traces();
         assert!(unwanted(&satisfied, &UNWANTED));
         assert!(!unwanted(&unsatisfied, &UNWANTED), "Err(Timeout) is not the variant claimed");
+    }
+
+    /// A claim's object compared against a recorded value by last segment, not
+    /// by whole text: a span never records a qualified value — `ok_type_name`
+    /// and `err_variant` both reduce to a bare identifier — so a claim whose
+    /// object is written qualified, as a doc link to a type outside the
+    /// current module may be, is satisfied by the bare spelling a real span
+    /// closes with.
+    #[test]
+    #[validates(
+        spec::TheEventDrivenRuleIsSatisfiedByAnOkOutcome,
+        spec::TheUnwantedRuleIsSatisfiedByAnErrOutcome
+    )]
+    fn the_event_driven_rule_is_satisfied_by_an_ok_outcome_qualified() {
+        let ok = trace(vec![closed(span("loaded", &[EVENT_DRIVEN_QUALIFIED.name]), "Ok(Account)")]);
+        assert!(event_driven(&ok, &EVENT_DRIVEN_QUALIFIED), "the bare recorded value satisfies a qualified object");
+
+        let err = trace(vec![closed(span("refused", &[UNWANTED_QUALIFIED.name]), "Err(InvalidCredentials)")]);
+        assert!(unwanted(&err, &UNWANTED_QUALIFIED), "the bare recorded value satisfies a qualified object");
+    }
+
+    /// The tiered probe's four recordable forms and the one form the capture
+    /// excludes, driven end to end through `#[implements]`'s real emission:
+    /// `tests/ui/async/pass/outcome_value.rs`, a separate binary whose own
+    /// fixture fns each cite one `#[lid(free)]` claim of their own — no
+    /// `#[implements]` citation of any claim below appears anywhere inside
+    /// this lib (README §5.2). The fixture's `main` reads each fn's recorded
+    /// `lid.outcome` back out of the trace and asserts it.
+    #[test]
+    #[validates(
+        spec::AnOkReturnCarriesTheReturnedTypesLastSegment,
+        spec::AnErrWithAnOutcomeImplementationCarriesItsVariant,
+        spec::AnUnprovenErrCarriesTheSentinel,
+        spec::AReturnTypeThatIsNotAResultCarriesUnit,
+        spec::AnUnrecordableReturnTypeKeepsTodaysUnitOutcome
+    )]
+    fn an_ok_return_carries_the_returned_types_last_segment_end_to_end() {
+        let t = trybuild::TestCases::new();
+        t.pass("tests/ui/async/pass/outcome_value.rs");
     }
 
     /// The no-object rule from both sides: a citing span that returned — the

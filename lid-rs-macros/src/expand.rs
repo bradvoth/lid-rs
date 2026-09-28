@@ -872,8 +872,43 @@ fn observed(f: &ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<Block> {
     }
 }
 
-/// `#[implements]`'s span: `target = "lid"`, the cited claims, and the outcome
-/// recorded on the way out.
+/// `#[implements]`'s span for a synchronous fn: one decision,
+/// [`unrecorded_return`]'s answer for the fn's written return type, over two
+/// leaf arms — [`span_around_unrecorded`] for a return type that names `impl`
+/// or `!` anywhere, [`span_around_recorded`] for every other return type.
+fn span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    if unrecorded_return(&sig.output) {
+        span_around_unrecorded(sig, paths, body)
+    } else {
+        span_around_recorded(sig, paths, body)
+    }
+}
+
+/// Whether a fn's written return type routes its span to the unrecorded arm:
+/// [`unascribable`] (reused unchanged from the async return edge). A fn
+/// declaring no return type at all (`syn::ReturnType::Default`) names no
+/// `impl` and no `!`, so it always routes to the recorded arm.
+fn unrecorded_return(output: &syn::ReturnType) -> bool {
+    match output {
+        syn::ReturnType::Type(_, ty) => unascribable(ty),
+        syn::ReturnType::Default => false,
+    }
+}
+
+/// A fn's written return type, as tokens a closure's return-type position or
+/// an outer `let` binding's ascription can name — `()` for a fn declaring
+/// none.
+fn return_type_tokens(output: &syn::ReturnType) -> proc_macro2::TokenStream {
+    match output {
+        syn::ReturnType::Type(_, ty) => ty.to_token_stream(),
+        syn::ReturnType::Default => quote! { () },
+    }
+}
+
+/// `#[implements]`'s span for a synchronous fn whose return type
+/// [`unrecorded_return`] excludes: `target = "lid"`, the cited claims, and
+/// `lid.outcome` reserved as `field::Empty` and left that way — today's
+/// mechanism, unchanged.
 ///
 /// The claims are joined with `lid_rs::validate::SEPARATOR` rather than a
 /// character written here, because the split at the other end is
@@ -889,25 +924,22 @@ fn observed(f: &ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<Block> {
 ///
 /// `lid.outcome` is reserved with `field::Empty` and recorded by a `Returned`
 /// guard on drop, so a body that unwinds leaves it absent — which is what
-/// `lid_rs::validate::no_panics` reads. It records `()` and not the value: a
-/// rendering of the returned value needs a bound on the return type that this
-/// workspace's 549 citation sites do not carry, and that is deferred with the
-/// `Traceable` recording method.
+/// `lid_rs::validate::no_panics` reads.
 ///
-/// `span_around` reads the parameter bound's own covered-parameter set
-/// itself, with [`recordable_params`], from the whole signature it is now
-/// given rather than the bare identifier it used to take — reading before
-/// [`mark_statements`] strips any mark, the same idiom the mark vocabulary
-/// already established. That read is this fn's first statement and its own
-/// `?` is this fn's only fallible point, which is why it now answers a
-/// `syn::Result<Block>`, not a bare `Block`: computing that set in
-/// [`observed`]'s own arm and passing it down would make that arm two
-/// statements, which the shape pass reads as a second decision, not a leaf
-/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
-/// bound)"). The covered set's `lid.param.<name>` field declarations are
-/// spliced into `span!`'s own argument list, right after `lid.outcome`, and
-/// its recording calls run once, right after the span opens.
-fn span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+/// Reads the parameter bound's covered-parameter set, with
+/// [`recordable_params`], from the whole signature it is given rather than
+/// the bare identifier it used to take — reading before [`mark_statements`]
+/// strips any mark, the same idiom the mark vocabulary already established.
+/// That read is this fn's first statement and its `?` is this fn's only
+/// fallible point, which is why it answers a `syn::Result<Block>`, not a bare
+/// `Block`: computing that set in [`observed`]'s arm and passing it down
+/// would make that arm two statements, which the shape pass reads as a
+/// second decision, not a leaf (`lid-rs-macros/src/lld.md`, "Amendment
+/// 2026-09-27 (the parameter bound)"). The covered set's `lid.param.<name>`
+/// field declarations are spliced into `span!`'s argument list, right after
+/// `lid.outcome`, and its recording calls run once, right after the span
+/// opens.
+fn span_around_unrecorded(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
     let recorded_params = recordable_params(sig)?;
     let name = sig.ident.to_string();
     let (param_fields, param_records) = param_record_tokens(&recorded_params);
@@ -929,9 +961,68 @@ fn span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Resul
     }))
 }
 
-/// `#[implements]`'s span for an `async fn`: the span [`span_around`] opens for
-/// a synchronous one — the same target, level, name, `lid.claims` and
+/// `#[implements]`'s span for a synchronous fn whose return type
+/// [`unrecorded_return`] does not exclude: the same span as
+/// [`span_around_unrecorded`], but `lid.outcome` closes naming a real value.
+/// The body runs inside a closure whose return type is ascribed to the fn's
+/// declared return type, the pinning a diverging body otherwise loses,
+/// passed through `lid_rs::__private::call_once` — a generic `FnOnce` call the
+/// closure kind is pinned to, needed because a bare `(move || -> #ty #body)()`
+/// fails to compile for a return type an elided lifetime ties to a mutable
+/// capture (Decisions, `lid-rs/src/validate/lld.md`, "Amendment 2026-09-27
+/// (the outcome value)"). The three-tier probe reads
+/// `lid.outcome` from the closure's returned value, written directly at this
+/// citation site, and `record_outcome` writes it, handing the value back so
+/// it can stand in this block's tail position. The `use` that brings
+/// `OutcomeDescribe` into scope for the one call it enables is nested in its
+/// own block expression, not a top-level statement needing
+/// `#[allow(unused_imports)]`.
+fn span_around_recorded(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    let recorded_params = recordable_params(sig)?;
+    let name = sig.ident.to_string();
+    let (param_fields, param_records) = param_record_tokens(&recorded_params);
+    let ty = return_type_tokens(&sig.output);
+    Ok(parse_quote!({
+        let __lid_span = ::lid_rs::__private::tracing::span!(
+            target: ::lid_rs::validate::TARGET,
+            ::lid_rs::validate::SPAN_LEVEL,
+            #name,
+            lid.claims = [#(<#paths as ::lid_rs::Spec>::NAME),*]
+                .join(&::lid_rs::validate::SEPARATOR.to_string())
+                .as_str(),
+            lid.outcome = ::lid_rs::__private::tracing::field::Empty,
+            #param_fields
+        );
+        #param_records
+        let __lid_entered = __lid_span.enter();
+        let __lid_value: #ty = ::lid_rs::__private::call_once(move || -> #ty #body);
+        let __lid_description = {
+            use ::lid_rs::__private::OutcomeDescribe as _;
+            (&&&::lid_rs::__private::OutcomeProbe(&__lid_value)).describe()
+        };
+        drop(__lid_entered);
+        ::lid_rs::__private::record_outcome(&__lid_span, __lid_description, __lid_value)
+    }))
+}
+
+/// `#[implements]`'s span for an `async fn`: one decision,
+/// [`unrecorded_return`]'s answer for the fn's written return type, over two
+/// leaf arms — [`async_span_around_unrecorded`] for a return type that names
+/// `impl` or `!` anywhere, [`async_span_around_recorded`] for every other
+/// return type.
+fn async_span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    if unrecorded_return(&sig.output) {
+        async_span_around_unrecorded(sig, paths, body)
+    } else {
+        async_span_around_recorded(sig, paths, body)
+    }
+}
+
+/// `#[implements]`'s span for an `async fn` whose return type
+/// [`unrecorded_return`] excludes: the span [`span_around_unrecorded`] opens
+/// for a synchronous one — the same target, level, name, `lid.claims` and
 /// `lid.outcome` — entered only while the fn's future is polled or dropped.
+/// Today's mechanism, unchanged.
 ///
 /// The body is wrapped in `async move { .. }` and instrumented through
 /// `tracing::Instrument`, never by an entered guard held across its `.await`s,
@@ -941,18 +1032,18 @@ fn span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Resul
 /// wrapped block needs the declared return type back as well
 /// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)").
 ///
-/// `async_span_around` reads the parameter bound's own covered-parameter set
-/// itself, with [`recordable_params`], the same way [`span_around`] now does
-/// — from the whole signature, as this fn's first, only-fallible statement,
-/// which is why it now answers a `syn::Result<Block>` rather than a bare
-/// `Block` (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
-/// bound)"). Its `lid.param.<name>` fields are spliced into `span!`'s own
+/// Reads the parameter bound's covered-parameter set itself, with
+/// [`recordable_params`], the same way [`span_around_unrecorded`] does — from
+/// the whole signature, as this fn's first, only-fallible statement, which is
+/// why it answers a `syn::Result<Block>` rather than a bare `Block`
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+/// bound)"). Its `lid.param.<name>` fields are spliced into `span!`'s
 /// argument list, and its recording calls run once, right after the span
 /// opens and one line before the `async move` block that would otherwise move
 /// a covered parameter's value away from them. Nothing in an `async fn`'s
 /// body runs before its returned future is first polled, so those calls run
 /// once, during that first poll, never once per poll.
-fn async_span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+fn async_span_around_unrecorded(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
     let recorded_params = recordable_params(sig)?;
     let name = sig.ident.to_string();
     let fake_return_edge = fake_return_edge(&sig.output);
@@ -979,6 +1070,53 @@ fn async_span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn:
             __lid_span,
         )
         .await
+    }})
+}
+
+/// `#[implements]`'s span for an `async fn` whose return type
+/// [`unrecorded_return`] does not exclude: the same span as
+/// [`async_span_around_unrecorded`], but `lid.outcome` closes naming a real
+/// value. The span is cloned before the `.await`, since the original is
+/// needed again afterward for `record_outcome`'s call; [`fake_return_edge`]
+/// still pins the inner `async move` block's inferred type, and the outer
+/// `let` binding that receives the awaited value is ascribed a second time.
+/// Needs no `lid_rs::__private::call_once`: an `async move` block is not a
+/// closure — it owns its captures and has no closure kind to infer — so a
+/// borrowing return type compiles under the plain `async move { .. }.await`
+/// (Facts, `lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
+/// value)"). The same nested-block `use` carries the recorded arm here too.
+fn async_span_around_recorded(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    let recorded_params = recordable_params(sig)?;
+    let name = sig.ident.to_string();
+    let fake_return_edge = fake_return_edge(&sig.output);
+    let (param_fields, param_records) = param_record_tokens(&recorded_params);
+    let ty = return_type_tokens(&sig.output);
+    Ok(parse_quote! {{
+        let __lid_span = ::lid_rs::__private::tracing::span!(
+            target: ::lid_rs::validate::TARGET,
+            ::lid_rs::validate::SPAN_LEVEL,
+            #name,
+            lid.claims = [#(<#paths as ::lid_rs::Spec>::NAME),*]
+                .join(&::lid_rs::validate::SEPARATOR.to_string())
+                .as_str(),
+            lid.outcome = ::lid_rs::__private::tracing::field::Empty,
+            #param_fields
+        );
+        #param_records
+        let __lid_inner = __lid_span.clone();
+        let __lid_value: #ty = ::lid_rs::__private::tracing::Instrument::instrument(
+            async move {
+                #fake_return_edge
+                #body
+            },
+            __lid_inner,
+        )
+        .await;
+        let __lid_description = {
+            use ::lid_rs::__private::OutcomeDescribe as _;
+            (&&&::lid_rs::__private::OutcomeProbe(&__lid_value)).describe()
+        };
+        ::lid_rs::__private::record_outcome(&__lid_span, __lid_description, __lid_value)
     }})
 }
 
