@@ -13,7 +13,7 @@ mod violations;
 
 use std::path::{Path, PathBuf};
 
-use lid_rs::{Traceable, implements, leaf};
+use lid_rs::{Outcome, Traceable, implements, leaf};
 
 /// One function's verdict, as the source wrote it.
 ///
@@ -117,7 +117,7 @@ pub struct Signature {
 ///
 /// Nothing here says what a finding costs. Whether one is fatal is read from
 /// configuration by the caller that owns the exit status.
-#[derive(Debug, Clone, PartialEq, Eq, Traceable)]
+#[derive(Debug, Clone, PartialEq, Eq, Traceable, Outcome)]
 #[implements(
     spec::AFileSynCannotParseIsAFindingAndNotAPanic,
     spec::APathAttributeThatIsNoLiteralIsReportedUnreachable,

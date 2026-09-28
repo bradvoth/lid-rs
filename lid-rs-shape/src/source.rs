@@ -69,7 +69,6 @@ fn merged(first: Sources, second: Sources) -> Sources {
 /// gap in the coverage of every rule at once, and the pass says so and reads
 /// the rest of the crate.
 #[implements(spec::AFileSynCannotParseIsAFindingAndNotAPanic)]
-#[lid(untyped_error)]
 fn parse_source(file: &Path) -> Result<syn::File, Finding> {
     let unread = |saw: String| Finding::Unparsable { file: file.to_path_buf(), saw };
     let text = std::fs::read_to_string(file).map_err(|refusal| unread(refusal.to_string()))?;
@@ -137,7 +136,6 @@ fn declared_modules(#[lid(untraced)] parsed: &syn::File) -> Vec<(PathBuf, &syn::
 /// module cycle before this pass runs. See "What the pass does when it
 /// cannot answer" in the LLD.
 #[implements(spec::APathAttributeThatIsNoLiteralIsReportedUnreachable)]
-#[lid(untyped_error)]
 fn declared_file(dir: &Path, from: &Path, #[lid(untraced)] module: &syn::ItemMod) -> Result<PathBuf, Finding> {
     let Some(attribute) = module.attrs.iter().find(|attribute| attribute.path().is_ident("path")) else {
         return Ok(beside(dir, &module.ident.to_string()));
