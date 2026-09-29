@@ -5,9 +5,9 @@
 //! at a time: `document_path` says where the page goes, `render` composes it
 //! from one crate's registrations, `sections`, `slice_of`, `row`, `citations`
 //! and `ledger` are the leaves it composes from, `committed` reads the file that
-//! is there, and `stale` is the verdict. The claims below are those ten items
+//! is there, and `stale` is the verdict. The claims below are those nine items
 //! (`document_path`, `render`, `sections`, `slice_of`, `row`, `citations`,
-//! `ledger`, `mark_ledger`, `committed`, `stale`), in that order.
+//! `ledger`, `committed`, `stale`), in that order.
 //!
 //! **The document's location is claimed on the function, never on the constant.**
 //! The path is data — `DOCUMENT`, joined onto a manifest directory — and a claim
@@ -290,89 +290,3 @@ pub struct AStaleDocumentIsNamedByItsFirstDifferingLine;
 /// again.
 #[derive(Spec)]
 pub struct AStaleDocumentsMessageNamesTheRegenCommand;
-
-// ---- `render`: the mark count, drawn from the marks linked into the binary --
-
-/// When [`render`](fn@crate::trace::render) is given a crate's registrations,
-/// the marks its document counts shall be drawn from every mark linked into
-/// the binary.
-#[derive(Spec)]
-pub struct RenderComposesFromTheMarksLinkedIntoTheBinary;
-
-// ---- `trusted`: the mark canary's own refusal --------------------------------
-
-/// When `trusted` is given [`Mark`](crate::Mark)s without the mark canary,
-/// it shall refuse with [`CanaryStripped`](crate::graph::CanaryStripped).
-#[derive(Spec)]
-pub struct MarksWithoutTheCanaryAreRefused;
-
-// ---- `document_text`/`marks_line`: the crate's own mark line -----------------
-
-/// When [`render`](fn@crate::trace::render) is given a crate's registrations,
-/// the document it carries shall name the crate's own mark count above its
-/// first section.
-#[derive(Spec)]
-pub struct TheDocumentNamesTheCratesMarksAboveItsSections;
-
-// ---- `section_text`/`marks_line`: each section's own mark line ---------------
-
-/// When [`render`](fn@crate::trace::render) is given a crate's registrations,
-/// the document it carries shall name each section's own mark count directly
-/// below that section's claim ledger.
-#[derive(Spec)]
-pub struct TheDocumentNamesEachSectionsMarksDirectlyBelowItsClaimLedger;
-
-// ---- `sections`: the crate scope and the canary exclusion -----------------
-
-/// When [`sections`](fn@crate::trace::sections) is given a mark registered by
-/// another crate, the sections it carries shall not carry that mark.
-#[derive(Spec)]
-pub struct MarksAreScopedToTheCrateTheyWereGiven;
-
-/// When [`sections`](fn@crate::trace::sections) is given the mark canary, the
-/// sections it carries shall not carry that mark.
-#[derive(Spec)]
-pub struct TheCanaryMarkIsExcludedFromEveryCount;
-
-// ---- `sections`: the mapping --------------------------------------------------
-
-/// When [`sections`](fn@crate::trace::sections) is given a mark whose module
-/// path matches more than one of the crate's own section names, the section
-/// it carries that mark in shall be the longest of those names.
-#[derive(Spec)]
-pub struct ANestedSectionsMarkOutranksItsParent;
-
-/// When [`sections`](fn@crate::trace::sections) is given a mark in a module
-/// below the crate's root that matches none of the crate's own section names,
-/// the section it carries that mark in shall be named for the crate it was
-/// given.
-#[derive(Spec)]
-pub struct AMarkMatchingNoSectionFallsToTheCrateSection;
-
-/// When [`sections`](fn@crate::trace::sections) is given a mark registered
-/// directly in the crate's own root module, the section it carries that mark
-/// in shall be named for the crate it was given.
-#[derive(Spec)]
-pub struct AMarkAtTheCrateRootFallsToTheCrateSection;
-
-// ---- `sections`/`section`: each section's own mark ledger --------------------
-
-/// When [`sections`](fn@crate::trace::sections) is given marks falling into
-/// one of the crate's own sections, the mark count that section carries
-/// shall be exactly those marks, by their own kind.
-#[derive(Spec)]
-pub struct EachSectionCarriesTheMarkLedgerOfItsOwnMarks;
-
-// ---- `mark_ledger`: the two mark counts, mirroring `ledger` ------------------
-
-/// When [`mark_ledger`](fn@crate::trace::mark_ledger) is given marks, the
-/// untraced count it carries shall be how many of them carry
-/// [`MarkKind::Untraced`](crate::MarkKind::Untraced).
-#[derive(Spec)]
-pub struct TheUntracedCountIsTheMarksOfThatKind;
-
-/// When [`mark_ledger`](fn@crate::trace::mark_ledger) is given marks, the
-/// untyped-error count it carries shall be how many of them carry
-/// [`MarkKind::UntypedError`](crate::MarkKind::UntypedError).
-#[derive(Spec)]
-pub struct TheUntypedErrorCountIsTheMarksOfThatKind;

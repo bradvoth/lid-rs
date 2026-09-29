@@ -9,12 +9,10 @@ to a free claim's wording changes no row here; for a claim held to the controlle
 language it changes the row that claim stands in.
 
 Claims: 499 controlled, 303 free, 802 total.
-Marks: 0 untraced, 0 untyped-error.
 
 ## cargo_lid_rs
 
 Claims: 11 controlled, 16 free, 27 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -49,7 +47,6 @@ Marks: 0 untraced, 0 untyped-error.
 ## catalog
 
 Claims: 24 controlled, 0 free, 24 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -81,7 +78,6 @@ Marks: 0 untraced, 0 untyped-error.
 ## coach
 
 Claims: 0 controlled, 91 free, 91 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -180,7 +176,6 @@ Marks: 0 untraced, 0 untyped-error.
 ## conformance
 
 Claims: 139 controlled, 0 free, 139 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -327,7 +322,6 @@ Marks: 0 untraced, 0 untyped-error.
 ## headless_canopy_agent
 
 Claims: 0 controlled, 82 free, 82 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -417,7 +411,6 @@ Marks: 0 untraced, 0 untyped-error.
 ## init
 
 Claims: 3 controlled, 8 free, 11 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -436,7 +429,6 @@ Marks: 0 untraced, 0 untyped-error.
 ## layout
 
 Claims: 26 controlled, 0 free, 26 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -470,7 +462,6 @@ Marks: 0 untraced, 0 untyped-error.
 ## lld_review
 
 Claims: 16 controlled, 49 free, 65 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -543,7 +534,6 @@ Marks: 0 untraced, 0 untyped-error.
 ## phase
 
 Claims: 147 controlled, 53 free, 200 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -751,7 +741,6 @@ Marks: 0 untraced, 0 untyped-error.
 ## runtime
 
 Claims: 54 controlled, 0 free, 54 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -813,7 +802,6 @@ Marks: 0 untraced, 0 untyped-error.
 ## shape_report
 
 Claims: 79 controlled, 0 free, 79 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |
@@ -900,7 +888,6 @@ Marks: 0 untraced, 0 untyped-error.
 ## sync
 
 Claims: 0 controlled, 4 free, 4 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |

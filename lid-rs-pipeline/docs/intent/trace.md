@@ -9,12 +9,10 @@ to a free claim's wording changes no row here; for a claim held to the controlle
 language it changes the row that claim stands in.
 
 Claims: 17 controlled, 0 free, 17 total.
-Marks: 0 untraced, 0 untyped-error.
 
 ## lid_rs_pipeline
 
 Claims: 17 controlled, 0 free, 17 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |

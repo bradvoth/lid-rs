@@ -9,12 +9,10 @@ to a free claim's wording changes no row here; for a claim held to the controlle
 language it changes the row that claim stands in.
 
 Claims: 0 controlled, 1 free, 1 total.
-Marks: 0 untraced, 0 untyped-error.
 
 ## xtask
 
 Claims: 0 controlled, 1 free, 1 total.
-Marks: 0 untraced, 0 untyped-error.
 
 | Claim | Pattern | Language | Implemented by | Validated by |
 | --- | --- | --- | --- | --- |

@@ -1911,13 +1911,12 @@ any hand-written page beyond the LLDs. If a slice needs a better introduction,
 the LLD needs a better introduction.
 
 **Tool output.** `docs/intent/trace.md` holds a header, the crate's own
-ledger and mark lines, then one `## <section>` per slice, each with its own
-ledger and mark lines and a table of `| Claim | Pattern | Language |
-Implemented by | Validated by |`; locations are plain `file:line` text, not
-links. The ledger line, `Claims: N controlled, N free, N total.`, counts the
-`#[lid(free)]` ramp; the mark line, `Marks: N untraced, N untyped-error.`,
-counts the registry's marks, the canary excluded. The document is generated
-from the registry, committed, and freshness-gated (check 26) the way `cargo
+ledger line, then one `## <section>` per slice, each with its own ledger
+line and a table of `| Claim | Pattern | Language | Implemented by |
+Validated by |`; locations are plain `file:line` text, not links. The
+ledger line, `Claims: N controlled, N free, N total.`, counts the
+`#[lid(free)]` ramp. The document is generated from the registry,
+committed, and freshness-gated (check 26) the way `cargo
 fmt --check` works: small enough to belong in PR diffs, where a claim's
 wording change appears in the same row as its validators. There is no shape section and no conformance section inside `trace.md`
 itself. Shape's counts are committed instead, one document per crate at `docs/intent/shape.md`
@@ -2065,8 +2064,7 @@ held) and 5 unreached flow nodes. Their flip to errors is carried with its own p
 bound)"); `#[implements]` consumes and registers both marks and stale-checks both, and bounds a cited
 fn's resolved `Result` error type on `Outcome` unless the fn carries `#[lid(untyped_error)]`
 (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)"); `MARKS` holds the canary mark
-and every mark the workspace writes; `trace.md` counts each slice's marks, the canary excluded;
-`lid.outcome` recording a real `Ok`/`Err` value through a three-tier autoref probe —
+and every mark the workspace writes; `lid.outcome` recording a real `Ok`/`Err` value through a three-tier autoref probe —
 `Ok`'s type name, reduced to its last segment when it is a path, its whole qualified
 text otherwise; `Err`'s variant once its type is known at the fn to implement
 `Outcome`, the sentinel `?` otherwise; `()` unchanged for every other return type

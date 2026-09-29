@@ -676,33 +676,29 @@ amendment untouched — they need Stage 4's noun types, a later slice's work.
 | `lid_rs::trace::DOCUMENT` | The generated document's path relative to a package root: `docs/intent/trace.md`. Data, carrying no citation — the claim about where the document goes is cited on `document_path`, so that Phase 5 has a reachable red. |
 | `lid_rs::trace::document_path(manifest_dir) -> PathBuf` | Work leaf: `DOCUMENT` joined onto the invoking package's manifest directory. The emitted tests pass `env!("CARGO_MANIFEST_DIR")`, which is what makes the document per-package without any setting being read. |
 | `lid_rs::trace::render(crate_name, specs, impls, validations) -> Result<String, CanaryStripped>` | The whole document, for one crate. Canary-first, reusing the graph slice's [`CanaryStripped`](crate::graph::CanaryStripped): a stripped registry must not render the empty document, because `regen` would then erase a committed file. Below the guard it composes the header, the crate's ledger line and the sections — and holds **one** decision besides the guard: a crate whose own claims are none renders the empty string, not a header and a count line standing over no rows. An earlier draft of this row said it held no decision of its own, which the absence rule in the Decisions table contradicts; two branches is inside check 7's bound. |
-| `lid_rs::trace::Section` | One slice's part of the document: the section name as the claim names spell it, **the claims in the order their rows are written**, the section's `Ledger`, the marks `sections` placed in it, and their own `MarkLedger`. An earlier draft of this row said "the rows in order", which the code cannot honour: `sections` is handed no edge sets, so it can render no row. `render` holds the edges and turns each claim into a row. It borrows the registrations rather than copying them, so it carries a lifetime. |
+| `lid_rs::trace::Section` | One slice's part of the document: the section name as the claim names spell it, **the claims in the order their rows are written**, and the section's `Ledger`. An earlier draft of this row said "the rows in order", which the code cannot honour: `sections` is handed no edge sets, so it can render no row. `render` holds the edges and turns each claim into a row. It borrows the registrations rather than copying them, so it carries a lifetime. |
 | `lid_rs::trace::Ledger` | One count line's material: how many of a set of claims are controlled and how many are free. The shape a count section takes, defined here so the shape pass fills the same shape when it has a producer. |
-| `lid_rs::trace::MarkLedger` | One count line's mark-side material: how many of a set of marks carry each `MarkKind`, the mark canary always excluded. A sibling of `Ledger`, not a widening of it: the two mark kinds are counted and burned down independently (owner decision Q17 A), and `Ledger`'s own total already means "claims, by language". Data, carrying no citation, the same as `Ledger`. |
-| `lid_rs::trace::sections(crate_name, specs, marks) -> Vec<Section>` | Work leaf: the current crate's claims, grouped by the slice their `Spec::NAME` spells, each group sorted by name and the groups sorted by section. Crate-scoped by `Spec::NAME` prefix, as `orphaned_specs` is. **`Vec`, not `impl Iterator`** — Phase 3 cannot skeleton an `impl Trait` return, since `!` does not implement `Iterator` and the workarounds fire denied lints. Widened by the mark counts amendment (below) to a third parameter, `marks`, the marks it files into sections. |
+| `lid_rs::trace::sections(crate_name, specs) -> Vec<Section>` | Work leaf: the current crate's claims, grouped by the slice their `Spec::NAME` spells, each group sorted by name and the groups sorted by section. Crate-scoped by `Spec::NAME` prefix, as `orphaned_specs` is. **`Vec`, not `impl Iterator`** — Phase 3 cannot skeleton an `impl Trait` return, since `!` does not implement `Iterator` and the workarounds fire denied lints. |
 | `lid_rs::trace::slice_of(name) -> &str` | Work leaf: the segments of a `Spec::NAME` between the crate and the trailing `spec::<Name>` — `graph` from `lid_rs::graph::spec::X`, and empty from `cargo_lid_rs::spec::X`, which is a crate-root slice whose section takes the crate's name. Read from the name and never from `SpecMeta.file`, so the document assumes nothing about the layout. |
 | `lid_rs::trace::row(meta, impls, validations) -> String` | Work leaf: one claim's row — its name, its pattern, whether it is controlled or free, its implementing items and its validating items, each with `file:line` as plain text. No links; see the Decisions table. |
 | `lid_rs::trace::citations(spec_name, edges) -> Vec<String>` | Work leaf: the items in `edges` citing `spec_name`, formatted `item (file:line)`, sorted. One function for both edge sets, which is why it takes the set rather than an `EdgeKind`. |
 | `lid_rs::trace::ledger(specs) -> Ledger` | Work leaf: the controlled and free counts over a set of claims, read from `meta.claim.language`. The one ramp count the registry can answer today. |
-| `lid_rs::trace::mark_ledger(marks) -> MarkLedger` | Work leaf: the counts over a set of marks, by `MarkKind`. Mirrors `ledger`'s own shape and its own `#[leaf]` mark: a single struct-literal tail statement fails rule A unconditionally, the same structural reason `ledger` is already marked. A second, independently burned-down ramp (owner decision Q17 A). |
 | `lid_rs::trace::committed(path) -> String` | Work leaf: the document as it stands, or the empty string where there is none. The **only** item that reads the filesystem, and it exists because the absence rule is a decision of this slice and had nowhere else to live: `read_to_string(path).unwrap_or_default()` written in the caller would put a governing decision inside the emitted test, which is uncited, in the graph slice's module, and lands after this slice's Phase 7 — so checks 10 and 11 would name the claim an orphan. Reading a path that is not there is also the one branch of this slice a synthetic input cannot produce. |
 | `lid_rs::trace::stale(generated, committed) -> Option<String>` | Work leaf: check 26's verdict — `None` when the two agree, and otherwise a message naming the first line that differs and the command that repairs it. An absent file is passed as the empty string by the caller, so absence is staleness only when something was generated. |
 | `intent_graph!()`'s freshness test | Renders, reads `document_path`, and asserts `stale` is `None`. Plain and uncited, as every emitted test is. Lands in `lid-rs/src/graph/mod.rs` by hand, after this slice's Phase 7. |
 | `intent_graph!()`'s `regen` test | `#[ignore]`d, so `cargo test --lib` never writes into a source tree; renders and writes `document_path`. Run as `cargo test --lib -- --ignored regen`, which regenerates every member's document in one invocation. Lands in the same hand commit — **superseded by `f7d6118`: no hand commit lands it; it runs as `Step::Regen` in the Phase 7 gate floor, landing with change B's Phase 7 stop instead (see "Settled: how a phase keeps `trace.md` fresh," above).** |
-| `trusted(specs, impls, validations, marks) -> Result<(), CanaryStripped>` | The canary refusal, as a leaf rather than inline. `render` returns what it answers. It is a leaf and not a guard written into `render` because a refusal written inline is implemented before Phase 5 can redden it, and check 12 would have no item to mutate for it. Widened by the mark counts amendment (below) to a fourth parameter, `marks`, so the mark canary is settled beside the triple's. |
+| `trusted(specs, impls, validations) -> Result<(), CanaryStripped>` | The canary refusal, as a leaf rather than inline. `render` returns what it answers. It is a leaf and not a guard written into `render` because a refusal written inline is implemented before Phase 5 can redden it, and check 12 would have no item to mutate for it. |
 | `header() -> &'static str` | The document's opening, including the qualification that a free claim's row holds none of its wording. A function and not a `const` for the reason `document_path` is a function and `DOCUMENT` is not: a claim whose only implementer is data can never be red. |
-| `document_text(parts, impls, validations) -> String` | The order the document is read in — the header, the crate's ledger line, the crate's mark line, then the sections. One of the two placement decisions `render` was carrying; its own signature is unchanged, since the crate's mark total is re-flattened from `parts`, which already carries it. |
-| `section_text(part, impls, validations) -> String` | A section's own order — its name, its ledger below that name, its own mark line directly below that, its rows below that. The other placement decision, at the other scope. Its own signature is unchanged for the same reason as `document_text`'s. |
-| `ledger_line(counts) -> String` | The one place a claim count line is written, so a section's line and the crate's line are one answer. **This is the shape this slice owes the shape ramp**: `Claims: N controlled, N free, N total.` Its total is a sum over the categories the `Ledger` lists rather than an addition of two counts — the binary form leaves check 12 a surviving `+`-to-`*` mutant, because the tests that pin a count line call this function themselves and so mutate both sides of their own comparison. |
-| `marks_line(counts) -> String` | The one place a mark count line is written, mirroring `ledger_line`'s own shape rather than sharing it: the two counts are never read together, and the free ramp's total has no mark analogue. Rendered with the zero count included, never a line whose absence could mean either "no marks" or "not generated by a version of this slice that counts them." |
+| `document_text(parts, impls, validations) -> String` | The order the document is read in — the header, the crate's ledger line, then the sections. One of the two placement decisions `render` was carrying. |
+| `section_text(part, impls, validations) -> String` | A section's own order — its name, its ledger below that name, its rows below that. The other placement decision, at the other scope. Two items because two claims are about two scopes. |
+| `ledger_line(counts) -> String` | The one place a count line is written, so a section's line and the crate's line are one answer. **This is the shape this slice owes the shape ramp**: `Claims: N controlled, N free, N total.` Its total is a sum over the categories the `Ledger` lists rather than an addition of two counts — the binary form leaves check 12 a surviving `+`-to-`*` mutant, because the tests that pin a count line call this function themselves and so mutate both sides of their own comparison. |
 | `section_name(crate_name, spec_name) -> &str` | The crate-root branch: a claim whose slice is empty takes the crate's name for its section. |
-| `section(name, claims, marks) -> Section` | One group's own order, its claim ledger, and its mark ledger. Widened by the mark counts amendment (below) to a third parameter, `marks`. |
+| `section(name, claims) -> Section` | One group's own order and its claim ledger. |
 | `first_difference(generated, committed) -> Option<usize>` | Whether the two documents differ and where. Its loop is bounded by the lines and not by a counter its own body increments — the other form is a hang rather than a wrong answer, and check 12 reports that as a TIMEOUT an hour later. |
 | `repair_message(line) -> String` | What to tell the reader: the line at which they differ and the command that regenerates the document. |
 
 **The last eight rows were added by Phase 4's descent (`6e7945d`) and are private to
-the module; `marks_line`, added by "Amendment 2026-09-27 (mark counts)", is a ninth.**
-The rows above them are the surface the forty-two claims cite; these are what
+the module.** The rows above them are the surface the thirty claims cite; these are what
 the descent found beneath that surface. The table names them so that it describes the
 slice rather than only its citations — Phase 7 checks that every identifier here resolves
 in `src/`, and nothing checks the converse, so an under-specified table is the failure
@@ -724,9 +720,8 @@ shape ramp's six rule-B findings" (below) is where the six work leaves this
 note's earlier draft worried about were pinned.
 
 An earlier draft of this note promised the public surface would be "kept
-flow-shaped where it is public". **It is not, and it cannot be.** All thirteen
-items are `pub`, `MarkLedger` and `mark_ledger` joining the base's own count,
-seven of them work leaves, because the forty-two claims link to
+flow-shaped where it is public". **It is not, and it cannot be.** All eleven
+items are `pub`, seven of them work leaves, because the thirty claims link to
 them from the public `spec` module and a public doc linking a private item
 would fail `lid-rs`'s own `#![deny(rustdoc::private_intra_doc_links)]`
 (`lib.rs:3`). The same is already true of the graph and outcome slices. `#[leaf]` is what the
@@ -1859,3 +1854,448 @@ staleness (it read as though the emission were withheld, which `d547110`
 already superseded, independent of this amendment) and adds this amendment's
 clause, one edit to one line; the row's own pre-existing `lid-rs-site` clause
 is unchanged.
+
+
+## Amendment 2026-09-29 (marks line retired)
+
+### Context
+
+Every library member's own mark counts are 0, and the marks are being
+deleted from the language in five changes, forced into one order.
+`cargo-lid-rs/src/phase/lld.md`'s "Amendment 2026-09-29 (mark counts
+retired)" gives the forcing facts and is change 1 of five: it retired
+`Step::MarkCounts`, the only reader of the `Marks:` line, and the installed
+`cargo-lid-rs` no longer carries it. With the reader gone from the
+installed binary, nothing left in the toolchain demands a well-formed
+`Marks:` line from a committed `trace.md`, so the writer can go: **this change
+retires the `Marks:` lines and everything in `trace` that exists only to
+produce them.** `MARKS`, the registry's canary mark, and `#[implements]`'s
+acceptance of `#[lid(untraced)]`/`#[lid(untyped_error)]` are untouched
+(Deferred, below); they wait on changes 3-5.
+
+### What goes
+
+The set is everything in `lid-rs/src/trace/` whose only reason to exist is
+to count, map, or render a mark (`Mark`, `MarkKind`, `crate::MARKS`) into
+the document. Derived by reading `lid-rs/src/trace/mod.rs` whole and, for
+each item that mentions a mark, following every one of its callers to
+confirm the mark is the only reason it is there.
+
+- **`MarkLedger`.** Goes whole. Its only role is holding the two counts
+  `marks_line` renders; nothing else reads it.
+- **`marks_line`.** Goes whole. Its only role is rendering `Marks: {n}
+  untraced, {n} untyped-error.`. Its two callers, `document_text` and
+  `section_text`, each lose the one call — a body edit, neither signature
+  moves.
+- **`mark_ledger`.** Goes whole. Its only role is counting `&[&Mark]` by
+  `MarkKind`. Its one caller, `section`, loses the call.
+- **The mark half of `Section`.** The struct stays; it loses the `marks:
+  Vec<&'a Mark>` and `mark_ledger: MarkLedger` fields. `name`, `claims` and
+  `ledger` are unaffected — the struct's own top doc comment already names
+  only those three (this document, "A note on the public surface").
+- **The mark half of `sections`.** `sections` stays; it loses its third
+  parameter, `marks: &'a [Mark]`, and everything computed from it alone:
+  the `known` set (read only by the mark-to-section match), the second
+  `for` loop that builds `mark_groups`, the seeding loop that adds an empty
+  claim group for every mark-group name the claim groups lack, and the
+  closure's `mark_groups.remove(name)` call. What survives is exactly the
+  claims-only bucketing: filter by crate prefix, group by `section_name`,
+  map each group through `section`.
+- **`section`.** Stays; loses its third parameter, `marks: Vec<&'a Mark>`,
+  its `mark_ledger(&marks)` call, and the two fields that call fed.
+- **`trusted`'s canary check and its refusal variant.** `trusted` stays;
+  loses its fourth parameter, `marks: &[Mark]`, and the `&&
+  canary::mark_is_present(marks)` operand — its refusal reverts to
+  `canary::triple_is_present(specs, impls, validations).then_some(())
+  .ok_or(CanaryStripped::CanaryStripped)`. The *type* it refuses with,
+  [`CanaryStripped`](crate::graph::CanaryStripped), is not this slice's own
+  item — it is the graph slice's, shared with the base triple canary — and
+  is untouched.
+- **`render`.** Keeps its signature (`crate_name, specs, impls, validations
+  -> Result<String, CanaryStripped>`, unchanged since before the marks
+  landed and unchanged by this retirement too). Loses the `&crate::MARKS`
+  argument from each of its two calls, and its empty-document guard reverts
+  from `parts.iter().all(|part| part.claims.is_empty())` to
+  `parts.is_empty()` — sound again once `sections` no longer seeds a
+  claim-less section to hold a fallback mark.
+- **`document_text`.** Keeps its signature. Loses the marks `flat_map`
+  (`let marks: Vec<&Mark> = parts.iter().flat_map(...)`), the
+  `marks_line(mark_ledger(&marks))` call, and the format string's line for
+  it.
+- **`section_text`.** Keeps its signature. Loses the `marks_line(part
+  .mark_ledger)` call and the format string's line for it.
+- **The crate-wide and per-section `Marks:` lines.** Go, as the visible
+  consequence of the four items above — nothing left in `render`'s
+  composition names a mark.
+- **Imports.** `Mark` and `MarkKind` drop from the module's own `use
+  crate::registry::{Edge, Mark, MarkKind, SpecMeta};` and from the test
+  module's own copy of the same line; `crate::canary` stays, still needed
+  for `canary::triple_is_present`.
+
+**Every caller outside `trace`, named.** `render` is `trace`'s only item
+any other module calls: `graph::trace_is_stale` and
+`graph::write_trace_document` each call `trace::render` once; `graph`'s
+own `#[cfg(test)]` module calls it twice more; and `intent_graph!()`'s own
+macro body calls `trace_is_stale` and `write_trace_document`, not `render`
+directly. Every one of those call sites already passes exactly
+`(crate_name, specs, impls, validations)` — four arguments, the same four
+`render` has always taken — so none needs editing; `render`'s signature
+has never carried a `marks` parameter, before the mark counts amendment or
+after this one. No other function this change
+touches (`sections`, `trusted`, `section`, `MarkLedger`, `mark_ledger`,
+`marks_line`) has a caller anywhere outside `lid-rs/src/trace/mod.rs`
+itself — confirmed by a workspace-wide search for each name, including
+`lid-rs-macros`' own source, which references no item under `trace::` at
+all, and no `#[path]` or macro emission reaches into this module. So this
+change widens no other crate, slice, fixture or macro emission.
+
+### The document afterwards
+
+A `trace.md` section today (`lid-rs/docs/intent/trace.md`, before this
+change):
+
+```text
+Claims: 296 controlled, 0 free, 296 total.
+Marks: 0 untraced, 0 untyped-error.
+
+## claim
+
+Claims: 63 controlled, 0 free, 63 total.
+Marks: 0 untraced, 0 untyped-error.
+
+| Claim | Pattern | Language | Implemented by | Validated by |
+| --- | --- | --- | --- | --- |
+```
+
+After this change:
+
+```text
+Claims: 296 controlled, 0 free, 296 total.
+
+## claim
+
+Claims: 63 controlled, 0 free, 63 total.
+
+| Claim | Pattern | Language | Implemented by | Validated by |
+| --- | --- | --- | --- | --- |
+```
+
+Directly below the claim ledger — the crate's own, and every section's own
+— stands nothing: a blank line, then the next thing in document order (the
+first `## <section>` heading for the crate's own ledger, the `| Claim | ...
+|` table header for a section's own), exactly as it stood before the mark
+counts amendment landed.
+
+### Claims
+
+The full set is the twelve claims whose sentence mentions a mark,
+`MARKS`, the canary mark or the `Marks:` line — every claim "Amendment
+2026-09-27 (mark counts)" added, and no others. Quoted whole, from
+`lid-rs/src/trace/spec.rs` as it stands today:
+
+```rust,ignore
+/// When [`render`](fn@crate::trace::render) is given a crate's registrations,
+/// the marks its document counts shall be drawn from every mark linked into
+/// the binary.
+#[derive(Spec)]
+pub struct RenderComposesFromTheMarksLinkedIntoTheBinary;
+
+/// When `trusted` is given [`Mark`](crate::Mark)s without the mark canary,
+/// it shall refuse with [`CanaryStripped`](crate::graph::CanaryStripped).
+#[derive(Spec)]
+pub struct MarksWithoutTheCanaryAreRefused;
+
+/// When [`render`](fn@crate::trace::render) is given a crate's registrations,
+/// the document it carries shall name the crate's own mark count above its
+/// first section.
+#[derive(Spec)]
+pub struct TheDocumentNamesTheCratesMarksAboveItsSections;
+
+/// When [`render`](fn@crate::trace::render) is given a crate's registrations,
+/// the document it carries shall name each section's own mark count directly
+/// below that section's claim ledger.
+#[derive(Spec)]
+pub struct TheDocumentNamesEachSectionsMarksDirectlyBelowItsClaimLedger;
+
+/// When [`sections`](fn@crate::trace::sections) is given a mark registered by
+/// another crate, the sections it carries shall not carry that mark.
+#[derive(Spec)]
+pub struct MarksAreScopedToTheCrateTheyWereGiven;
+
+/// When [`sections`](fn@crate::trace::sections) is given the mark canary, the
+/// sections it carries shall not carry that mark.
+#[derive(Spec)]
+pub struct TheCanaryMarkIsExcludedFromEveryCount;
+
+/// When [`sections`](fn@crate::trace::sections) is given a mark whose module
+/// path matches more than one of the crate's own section names, the section
+/// it carries that mark in shall be the longest of those names.
+#[derive(Spec)]
+pub struct ANestedSectionsMarkOutranksItsParent;
+
+/// When [`sections`](fn@crate::trace::sections) is given a mark in a module
+/// below the crate's root that matches none of the crate's own section names,
+/// the section it carries that mark in shall be named for the crate it was
+/// given.
+#[derive(Spec)]
+pub struct AMarkMatchingNoSectionFallsToTheCrateSection;
+
+/// When [`sections`](fn@crate::trace::sections) is given a mark registered
+/// directly in the crate's own root module, the section it carries that mark
+/// in shall be named for the crate it was given.
+#[derive(Spec)]
+pub struct AMarkAtTheCrateRootFallsToTheCrateSection;
+
+/// When [`sections`](fn@crate::trace::sections) is given marks falling into
+/// one of the crate's own sections, the mark count that section carries
+/// shall be exactly those marks, by their own kind.
+#[derive(Spec)]
+pub struct EachSectionCarriesTheMarkLedgerOfItsOwnMarks;
+
+/// When [`mark_ledger`](fn@crate::trace::mark_ledger) is given marks, the
+/// untraced count it carries shall be how many of them carry
+/// [`MarkKind::Untraced`](crate::MarkKind::Untraced).
+#[derive(Spec)]
+pub struct TheUntracedCountIsTheMarksOfThatKind;
+
+/// When [`mark_ledger`](fn@crate::trace::mark_ledger) is given marks, the
+/// untyped-error count it carries shall be how many of them carry
+/// [`MarkKind::UntypedError`](crate::MarkKind::UntypedError).
+#[derive(Spec)]
+pub struct TheUntypedErrorCountIsTheMarksOfThatKind;
+```
+
+All twelve: **deleted**, together with `MarkLedger`, `mark_ledger`,
+`marks_line`, and the mark-handling code in `sections`, `section` and
+`trusted` (What goes, above) — "Deleting a spec breaks the build at every
+site that implemented it" (README, Phase 8). None survives reworded: each
+states a fact — a count is drawn from the binary's marks, a refusal fires
+over an absent mark canary, a line names a count above or below a
+boundary, a mark is scoped, excluded, mapped or counted — that has no
+narrower true form once its own implementer is gone.
+
+The module doc's own item list (`lid-rs/src/trace/spec.rs`, its `//!`
+header) reverts from "those ten items... (`document_path`, `render`,
+`sections`, `slice_of`, `row`, `citations`, `ledger`, `mark_ledger`,
+`committed`, `stale`)" to "those nine items... (`document_path`, `render`,
+`sections`, `slice_of`, `row`, `citations`, `ledger`, `committed`,
+`stale`)" — dropping `mark_ledger`, the only addition "Amendment
+2026-09-27 (mark counts)" made to that list.
+
+No other claim in any `spec.rs` names the `Marks:` line: a workspace-wide
+search for `Marks:`, `MarkCounts` or `MarkLedger` across every `spec.rs`
+finds only this file (the twelve above) and `cargo-lid-rs/src/phase/spec.rs`
+(five claims, all already retired by change 1; its own surviving
+`#[deprecated]` alias names `Step::MarkCounts` in its own explanatory doc
+comment, not the `Marks:` line, and registers no claim of its own).
+
+### Validators and fixtures
+
+Every `#[validates]` test in `lid-rs/src/trace/mod.rs`'s own `#[cfg(test)]`
+module that cites one of the twelve claims above is deleted with it — one
+test per claim, following this file's own stated habit ("the twelve claims
+above are each validated by one `#[validates]` unit test"):
+
+1. `render_composes_from_the_marks_linked_into_the_binary`
+2. `marks_without_the_canary_are_refused`
+3. `the_document_names_the_crates_marks_above_its_sections`
+4. `the_document_names_each_sections_marks_directly_below_its_claim_ledger`
+5. `marks_are_scoped_to_the_crate_they_were_given`
+6. `the_canary_mark_is_excluded_from_every_count`
+7. `a_nested_sections_mark_outranks_its_parent`
+8. `a_mark_matching_no_section_falls_to_the_crate_section`
+9. `a_mark_at_the_crate_root_falls_to_the_crate_section`
+10. `each_section_carries_the_mark_ledger_of_its_own_marks`
+11. `the_untraced_count_is_the_marks_of_that_kind`
+12. `the_untyped_error_count_is_the_marks_of_that_kind`
+
+Nothing else in the test module cites any of the twelve, and nothing
+outside `trace`'s own test module cites them (`#[validates]` edges are
+`#[cfg(test)]` and exist only in their home crate's own test binary; a
+workspace-wide search for each struct name outside `lid-rs/src/trace/`
+finds none).
+
+Their own fixtures go with them, since nothing else calls them: the
+hand-registered mark canary precedent's own fixture, `FIXTURE_MARK` (the
+`const _: () = { ... }` block registering one synthetic `Mark` under
+`FIXTURE_MARK_ITEM`), `FIXTURE_MARK_ITEM` and `FIXTURE_CLAIM` themselves
+(used only by test 1, above); the `mark(kind, item) -> Mark` helper and
+the two named fixture marks it feeds, `GREETER_MARK` and `COUNTER_MARK`
+(used only by tests 3, 4, 6, 8-10 above, directly or through `mark(...)`);
+and the doc comment above the `FIXTURE_MARK` block explaining why it
+exists. `three_sections()`, `held`, `free_claim`, `spec_meta`, `edge`,
+`canary_edges`, `CRATE`, `CONSUMER`, `CANARY`, `GREETING`, `FAREWELL`,
+`COUNT`, `ROOT_CLAIM`, `FOREIGN`, `SITE`, `HEADINGS`, `SLICES`,
+`GENERATED`, `COMMITTED`, `REGEN` and `scratch` all stay — every one is
+shared with a still-live claim's own validator (`three_sections()` alone
+feeds five surviving tests) and none constructs mark content.
+
+The test module's own imports narrow with the deletions: `MarkLedger` and
+`mark_ledger` drop from the `use super::{...}` line; `Mark` and `MarkKind`
+drop from the test module's own `use crate::registry::{Edge, Mark,
+MarkKind, SpecMeta};`.
+
+Nothing outside `lid-rs/src/trace/` constructs or asserts a `Marks:` line
+for a reason unrelated to this change. `cargo-lid-rs/src/phase/mod.rs`'s
+own `trace_document` fixture builder — the one `fixture::two_member_workspace`
+feeds to `Step::FreeMarks`, `Step::ShapeCounts` and `Step::ConformCounts`
+tests, over an "owner" and an "app" member — writes only `Claims:` lines;
+it was never widened to include a `Marks:` one, and its own readers
+(`slice_sections`, `free_count_in_section`) read by prefix search for
+`Claims:` alone, never at a fixed offset. It already matches the
+post-retirement document and needs no edit — the fixture this brief's own
+house rule anticipates: "A fixture document fed to a reader that ignores
+the `Marks:` line may keep it." `marks_trace_document`, the one fixture
+builder that did hardcode a `Marks:` line, was already deleted by change 1
+along with every test that called it (`cargo-lid-rs/src/phase/lld.md`,
+"Amendment 2026-09-29 (mark counts retired)", "What goes"). No scaffold
+under `cargo-lid-rs/templates/` or `cargo-lid-rs/src/init/` names
+`trace.md` or a mark at all (confirmed by search). The five committed
+`docs/intent/trace.md` files (`lid-rs`, `cargo-lid-rs`, `lid-rs-shape`,
+`lid-rs-pipeline`, `xtask` — 17 `Marks: 0 untraced, 0 untyped-error.`
+lines today, one crate-wide and one per section) are not hand-edited
+fixtures; they are the generator's own output and are regenerated, not
+patched (Landing, below).
+
+### Landing
+
+This change deletes claims its own slice's code cites, so no phase agent
+can land it, the same obstruction change 1 met: Phase 2's forced edits
+admit only a same-position rename or the `pub mod spec;` declaration,
+never a claim lost, and no later phase may edit the claims file at all
+(`cargo-lid-rs/src/phase/lld.md`, "Amendment 2026-09-29 (mark counts
+retired)", Deferred item 1: "Every change below that retires a claim by
+deletion pays this same cost, not only this one."). So it lands as one
+hand `cascade:` commit following this amendment, gated by `phase-check
+7`'s own floor — the same shape change 1 used, and there are no Phase 2-7
+commits.
+
+No claim survives reworded (Claims, above), so this change needs no red
+run of its own: unlike change 1's ordering-claim swap, nothing here is
+renamed or reworded for `check_red` to redden.
+
+The commit carries:
+
+- `lid-rs/src/trace/spec.rs` losing the twelve claims and the module doc's
+  "ten items"/"nine items" edit (Claims, above).
+- `lid-rs/src/trace/mod.rs` losing `MarkLedger`, `marks_line`,
+  `mark_ledger`, `Section`'s two mark fields, the mark half of `sections`
+  and `section`, `trusted`'s fourth parameter and its mark-canary operand,
+  the `&crate::MARKS` arguments and `render`'s reverted empty-document
+  guard, the twelve validators and their now-dead fixtures, and the two
+  now-unused imports (What goes; Validators and fixtures, above).
+- Three doc comments this change makes false, corrected alongside the
+  source they sit on. `render`'s own closing paragraph reverts from
+  "Parameterized over the claim, implementation and validation slices as
+  the graph slice's checks are, so every branch but one is reachable from
+  synthetic registrations while the emitted tests apply this same function
+  to the real registries. The one exception is the marks: `render` reads
+  `crate::MARKS` itself rather than taking it as a parameter, so its own
+  tests reach that one branch through a mark this slice's own test module
+  hand-registers, on the mark canary's own precedent." to "Parameterized
+  over the slices as the graph slice's checks are, so every branch is
+  reachable from synthetic registrations while the emitted tests apply
+  this same function to the real registries." The test module's own top
+  doc reverts from "Almost nothing here reads the real registries: that is
+  the emitted tests' job, and they land after this slice's Phase 7. The
+  one exception is `render`'s own reading of `crate::MARKS`, which no
+  longer takes marks as a parameter — proving it composes from that real
+  static needs a real mark, so this module hand-registers exactly one,
+  under a crate prefix no real document renders." to "Nothing here reads
+  the real registries: that is the emitted tests' job, and they land after
+  this slice's Phase 7." `trusted`'s own doc comment reverts from "A
+  registry whose spec/impl/validation triple, or whose mark, is absent was
+  stripped by the linker or never populated. Settled over both canaries at
+  once." to its own pre-amendment text, as it read before "Amendment
+  2026-09-27 (mark counts)" widened it: "Whether the registrations
+  [`render`] was given may be rendered from at all, carried as the refusal
+  [`render`] answers with. A registry whose canary triple is absent was
+  stripped by the linker or never populated, and it is indistinguishable
+  from a crate that registered nothing: it renders as the empty document,
+  regeneration then erases every row of a committed file, and the
+  freshness check demands the erasure. So the question is settled before
+  anything is grouped or rendered. It carries [`CanaryStripped`] rather
+  than a `bool` because the answer this leaf gives is the answer [`render`]
+  returns — a `bool` would leave the refusal itself written in the
+  composition, where no test could tell a wrong answer from a missing
+  one."
+- This document's own base `## Shape` table: the `sections`, `trusted` and
+  `section` rows narrow back to their pre-amendment arity
+  (`sections(crate_name, specs) -> Vec<Section>`, `trusted(specs, impls,
+  validations) -> Result<(), CanaryStripped>`, `section(name, claims) ->
+  Section`) in this same commit, once the source narrows with it — this
+  document's own established rule for exactly this tension, run in the
+  direction it has not yet been run: state the arity the source holds at
+  Phase 1, and hand-edit the row the moment, and the same commit, the
+  source changes ("Amendment 2026-09-27 (mark counts)", the base table's
+  own `sections`/`trusted`/`section` rows and "Per-phase sequence" item 3,
+  which did this in the widening direction). The "Widened by
+  the mark counts amendment (below) to a third/fourth parameter..." clause
+  each of those three rows carries is removed in the same edit, since
+  there is no longer a widening for it to explain. Those three rows are
+  therefore **not** touched by this Phase 1 draft — narrowing them now,
+  ahead of the source, would fail `lld-check`'s own `ShapeAgrees` (Checks,
+  below).
+- The five committed `docs/intent/trace.md` — `lid-rs`, `cargo-lid-rs`,
+  `lid-rs-shape`, `lid-rs-pipeline`, `xtask` — regenerated by `cargo test
+  --lib --locked -- --ignored regen` in each crate, once the code above
+  compiles; every `Marks:` line in all five disappears, and nothing else
+  in them changes (`render`'s own claim ledger lines, sections and rows
+  are untouched by this change).
+- `lid-rs/docs/intent/shape.md`, regenerated by `cargo run -q -p
+  cargo-lid-rs -- shape`: the `trace` row's Pinned count falls from 7 to
+  6, losing the one `#[leaf]` mark `mark_ledger` carried (Shape and
+  conformance, below); its Findings count is unaffected.
+
+The README, HLD and this document's own base Behaviour/Shape/Decisions
+prose (everything but the base Shape table's three arity rows, above) are
+corrected now, in place, alongside this amendment's own draft — not
+deferred to the cascade (see the edits below this amendment): they are
+documentation naming the `Marks:` line, not code or a Shape-row fragment
+`lld-check` compares against source, so nothing gates them against the
+tree the way `ShapeAgrees` gates a Shape row.
+
+### Shape and conformance
+
+`lid-rs/docs/intent/shape.md`'s only row naming an item this change
+retires is the `trace` crate's own Pinned count, which counts `#[leaf]`
+marks rather than naming items by name: it stands at 7 today ("Amendment
+2026-09-27 (mark counts)", Facts: "Pinned rises 6 → 7, from the one new
+`#[leaf]` mark on `mark_ledger`") and falls to 6 once `mark_ledger` is
+deleted with its mark. No `## Findings` row anywhere in `shape.md` names
+`MarkLedger`, `marks_line`, `mark_ledger`, or the mark half of
+`sections`/`section`/`trusted` — none of the six was ever flagged there
+(this document, "Burn-down: the shape ramp's six rule-B findings," pinned
+`citations`, `ledger`, `render`, `row`, `sections` and `slice_of`;
+`mark_ledger`'s own `#[leaf]` came later, from "Amendment 2026-09-27
+(mark counts)" alone, and needed no Findings row of its own to begin with,
+since a single struct-literal tail statement fails rule A unconditionally
+— the same reason `ledger` already carried the mark). `lid-rs/docs/intent/conformance.md`'s
+five findings under `lid_rs::trace::spec::*` are all S2-noun, on claims
+this change does not touch (`EachSectionCarriesTheLedgerOfItsOwnClaims`
+confirmed among them, unrelated to marks); none names a retired claim, so
+the count stays at 5. This document's own base `## Shape` table is covered
+in Landing, above.
+
+### Decisions
+
+| Decision | Chosen | Alternatives Considered | Rationale |
+|---|---|---|---|
+| Whether `trusted`'s canary check goes now or waits for `MARKS` in change 5 | Now: `trusted` drops its fourth parameter and the `&& canary::mark_is_present(marks)` operand in this change | Wait, and leave `trusted` checking a mark canary that no crate's document renders any longer | `trusted`'s own mark-canary check exists to protect `render`'s composition of the `Marks:` line from a stripped `MARKS` — the identical reasoning the triple canary already carries for claims. Once nothing composes a `Marks:` line, the check protects a rendering this same commit deletes, in the same file, which is the divergence tenet 1 forbids. `MARKS` and the canary mark itself — `registry::canary::mark_is_present`, `CANARY_MARK_ITEM`, the hand-registered static — are not `trace`'s own items and are untouched; they still guard `MARKS`'s own presence claim, `TheMarkCanaryIsEnumerableWhereverTheCrateIsLinked`, inside `registry`'s own test. Only `trace`'s own use of that canary goes. |
+| Whether a section keeps an empty line where `Marks:` stood | No: the document reverts to its pre-amendment shape exactly, a blank line then the next heading or table, with nothing standing in the `Marks:` line's old place | A blank line marking where a `Marks:` line used to stand; a comment noting the line's retirement | `document_text`/`section_text` compose the document from `format!`, not from a template with a slot to leave empty — reverting each format string to its pre-amendment form is the same one-line change either way, and an empty line marking an absence is exactly the report-nobody-reads shape constraint 3 refuses: a blank line means nothing to a reader who never saw the line it once held, and everyone who did already has `git log` (tenet 1: "git history is the revision record"). |
+| How the subtraction lands | One hand `cascade:` commit following this amendment, gated by `phase-check 7`'s own floor | Phases 2-7 by their own agents; a forced edit for deletion, built first | Identical to change 1's own row and for the identical reason: Phase 2 cannot delete a claim its slice's code still cites, and no later phase may edit the claims file (`cargo-lid-rs/src/phase/lld.md`, "Amendment 2026-09-29 (mark counts retired)", Phase sequencing and Deferred item 1, which names this exact cost as paid by "every change below that retires a claim by deletion, not only this one"). Building a forced edit for deletion first would close the gap for every future retirement, but that is a change to `admits_forced_edit`'s own policy, not a claim of this one's, and using it here would make this change wait on a policy change it does not otherwise need. |
+
+### Deferred
+
+1. `#[implements]`'s own acceptance of `#[lid(untraced)]` and
+   `#[lid(untyped_error)]` — `lid-rs-macros/src/lld.md` (change 3).
+2. The outcome probe's sentinel tier — `lid-rs/src/validate/lld.md`
+   (change 4).
+3. `MARKS` and its vocabulary, including the mark canary
+   (`registry::canary::mark_is_present`, `CANARY_MARK_ITEM`, the
+   hand-registered `MARK` static) that `trusted` no longer calls but that
+   still guards `MARKS`'s own presence claim — `lid-rs/src/registry/lld.md`
+   (change 5).
+
+This change decides none of their own shape, only that the writer goes
+after the reader (change 1) and before them.
