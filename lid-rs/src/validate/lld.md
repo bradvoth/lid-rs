@@ -168,8 +168,8 @@ A span opened by `#[implements]` carries these fields and no others:
 | Field | Grammar | Read by |
 |---|---|---|
 | `lid.claims` | the cited claims' `Spec::NAME`s, `'\x1f'`-separated — the same `<Path as Spec>::NAME` form `Edge.spec` already uses (`expand.rs:365`), so the two sides of the join can never disagree about naming. A unit separator rather than a comma because a `NAME` is a path and may not contain one | check 23, and every rule of check 24 to find its citing spans |
-| `lid.outcome` | reserved with `field::Empty` at creation and recorded as `()` when the body returns, by a `Returned` guard whose `Drop` checks `std::thread::panicking()`. **Present means returned, absent means unwound**, and today that is all it means: the `Outcome`-derived rendering README §6.4 asks for needs a bound on every cited fn's return type, which the workspace's 549 citation sites do not carry. Deferred 11 | `no_panics` today; `any_returned`, for presence alone, since the 2026-09-25 no-object amendment below; `closed_ok`/`closed_err`, comparing its value against the claim's object — the typed rendering still waits on the bound |
-| `lid.param.<name>` | **Amendment 2026-09-27 (recorded parameters).** For each parameter that is not a receiver, not marked `#[lid(untraced)]`, and whose type's `Traceable::RECORDED` is `true` — `<name>` is the parameter's own identifier and the value is what `Traceable::record` wrote for it. Absent for a receiver, a marked parameter, or one whose type's `RECORDED` is `false`. The capture layer preserves the order fields arrive in — measured against `tracing-core` 0.1.36's own source, `ValueSet::record` (`src/field.rs:1068-1089`) visits its held slice in the order given, neither sorting nor filtering by anything but callsite identity — so `Span::fields` and every reader of it, `render` included, see a span's recorded parameters in the order the `span!` invocation that opened it named them; this document does not choose that order, since the invocation is the emission's own | `distinct_inputs`; `render` |
+| `lid.outcome` | reserved with `field::Empty` at creation. For a fn whose written return type names neither `impl` nor `!`: a `Result<T, E>` return records `Ok` naming `T`'s last segment when `T`'s type name is a path, or `T`'s whole, qualified type name otherwise, or `Err` naming the variant the value is — `E` bound on `Outcome` unconditionally (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)", "Amendment 2026-09-29 (marks deleted)") — and every other return type records `()`; all written by `record_outcome` once the body's closure or `async move` block completes (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome value)", "Amendment 2026-09-29 (sentinel retired)"). For a fn whose written return type names `impl` or `!`: `()` unconditionally, written by a `Returned` guard whose `Drop` checks `std::thread::panicking()` — unchanged from before either amendment. **Present means returned, absent means unwound** under both mechanisms: the recorded mechanism's own write never runs if the body's closure or block panics, and the `Returned` guard's `Drop` skips recording while the thread is unwinding | `no_panics` today; `any_returned`, for presence alone, since the 2026-09-25 no-object amendment below; `closed_ok`/`closed_err`, comparing its value against the claim's object |
+| `lid.param.<name>` | **Amendment 2026-09-27 (recorded parameters).** For each parameter that is not a receiver and whose type's `Traceable::RECORDED` is `true` — `<name>` is the parameter's own identifier and the value is what `Traceable::record` wrote for it. Absent for a receiver, or one whose type's `RECORDED` is `false`. The capture layer preserves the order fields arrive in — measured against `tracing-core` 0.1.36's own source, `ValueSet::record` (`src/field.rs:1068-1089`) visits its held slice in the order given, neither sorting nor filtering by anything but callsite identity — so `Span::fields` and every reader of it, `render` included, see a span's recorded parameters in the order the `span!` invocation that opened it named them; this document does not choose that order, since the invocation is the emission's own | `distinct_inputs`; `render` |
 | `lid.feature` | the `feature` gate the item stands behind, absent when there is none | `optional` |
 | `lid.state` | the state the span observed, absent when the claim is not state-driven | `state_driven` |
 
@@ -4229,3 +4229,468 @@ Landing-obligations note across README and the HLD on main `974748d`.
 - `lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (recorded
   parameters)" — the same document, immediately above this amendment: the
   wire contract this change's claims sit beside.
+
+## Amendment 2026-09-29 (sentinel retired)
+
+### Context
+
+`lid-rs-macros/src/lld.md`, "Amendment 2026-09-29 (marks deleted)" made the
+error bound (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error
+bound)") unconditional: `error_bound_check_tokens` lost its early return,
+and with it the only way a `#[implements]`-cited fn's `Result` error type
+could compile without provably implementing `Outcome`. That document's own
+Decisions row, "`AnUnprovenErrCarriesTheSentinel`, left cited but
+unexercised," and its Deferred item 1 both name this change: with the
+exemption gone, `OutcomeDescribe`'s single-reference impl — the tier
+`AnUnprovenErrCarriesTheSentinel` (`lid-rs/src/validate/spec.rs`) describes
+— can no longer be selected by any citation that compiles. This is change 4
+of the five that delete `#[lid(untraced)]` and `#[lid(untyped_error)]` from
+the language; change 5 (`lid-rs/src/registry/lld.md`) retires `MARKS`.
+
+The design the tiered probe was built by is "Amendment 2026-09-27 (the
+outcome value)", above, left as written; this document does not restate it.
+
+### What goes
+
+Defined as everything whose only reason to exist is to produce or describe
+the `Err(?)` sentinel:
+
+- `OutcomeDescribe`'s single-reference impl, `impl<T, E> OutcomeDescribe
+  for &OutcomeProbe<'_, Result<T, E>>` (`lid-rs/src/lib.rs`).
+- `err_sentinel` (`lid-rs/src/lib.rs`).
+- The claim, `AnUnprovenErrCarriesTheSentinel`
+  (`lid-rs/src/validate/spec.rs`).
+- Its hand edge in `lid-rs/src/lib.rs`: the claim's own line in the
+  `#[doc = "Implements [...]"]` link list (one of twenty-nine, narrowing to
+  twenty-eight), and its own `macro_edge!` line (one of twenty-nine,
+  narrowing to twenty-eight).
+- The validator's citation of it:
+  `an_ok_return_carries_the_returned_types_last_segment_end_to_end`'s own
+  `#[validates(...)]` list (`lid-rs/src/validate/mod.rs`).
+
+What stays, and why. `OutcomeDescribe`'s double-reference impl (`E:
+Outcome`) and its bare, blanket impl; the call site itself,
+`(&&&OutcomeProbe(&value)).describe()`, in both `span_around_recorded` and
+`async_span_around_recorded` (`lid-rs-macros/src/expand.rs`) — untouched:
+autoref from that call site reaches the bare impl directly, with no impl at
+the depth between, once the middle one is gone (The spike, below). Every
+delegate fn beside the probe — `ok_type_name`, `is_path_type_name`,
+`path_last_segment`, `err_variant`, `unit_outcome`, `record_outcome`,
+`call_once` — stays: each is read by a surviving tier or by another fn's
+own dispatch, none by the deleted one alone. The other four claims from
+"Amendment 2026-09-27 (the outcome value)" stay:
+`AnOkReturnCarriesTheReturnedTypesLastSegment`,
+`AnErrWithAnOutcomeImplementationCarriesItsVariant`,
+`AReturnTypeThatIsNotAResultCarriesUnit`,
+`AnUnrecordableReturnTypeKeepsTodaysUnitOutcome`.
+
+**No use of any deleted item exists outside this set.** `err_sentinel`,
+`AnUnprovenErrCarriesTheSentinel`, and the single-reference impl's own
+trait and type names name no site, across every `.rs`, `.md` and `.stderr`
+file in the workspace at `HEAD`, beyond those already named above — the
+hand edge's two lines, the validator's citation, and the deleted items' own
+definitions and bodies. No `#[validates]` list, no `#[doc]` link list, no
+`macro_edge!` line and no fixture string names either deleted item anywhere
+else in the workspace.
+
+**Every item whose only reader is one of these**: none. Neither
+`err_sentinel` nor the single-reference impl is named by any `use` import
+— both are reached by a fully qualified path or by method resolution,
+never imported by name — or by any intra-doc link (a `[`name`]`-bracketed
+reference) anywhere in the workspace; only the plain-text, backtick-quoted
+mentions inside the frozen "Amendment 2026-09-27 (the outcome value)"
+prose, above, name them outside `lib.rs` itself, and that prose is left as
+written. The nested `use ::lid_rs::__private::OutcomeDescribe as _;` in
+both recorded arms is not an only-reader of the deleted impl: it brings the
+trait into scope for method resolution generally, and stays, now resolving
+to one of the two surviving impls.
+
+### The premise
+
+The amendment rests on one premise: no compiling `#[implements]` citation
+can reach the deleted tier. Verified from the emission, not asserted:
+
+- Both recorded-arm emission fns in `lid-rs-macros/src/expand.rs` —
+  `span_around_recorded` (sync) and `async_span_around_recorded` (async) —
+  emit the error-bound check, `error_bound_check_tokens`'s call,
+  immediately after `__lid_value` is bound (after the `.await` in the async
+  arm) and before the `OutcomeDescribe` `describe()` call, in the same
+  block and the same generic scope. `expand.rs` calls `OutcomeProbe` at
+  exactly these two sites, and only these two;
+  `span_around_unrecorded` and `async_span_around_unrecorded` never call it
+  at all — an unrecordable return type is routed there by
+  `unrecorded_return`, a wholly separate, syntactic exclusion, before any
+  probe is built.
+- The check's own dispatch (`ErrorBoundResultKind`/`ErrorBoundOtherKind`,
+  `lid-rs/src/lib.rs`) selects `IsResultError<E>` under the identical
+  structural condition the deleted tier answered to: the probed value
+  structurally unifies with `Result<T, E>`, matched irrespective of whether
+  `E: Outcome` — the same condition `OutcomeDescribe`'s own
+  single-reference impl matched before it was deleted.
+  `IsResultError::require`'s own `where E: crate::outcome::Outcome` then
+  imposes that bound on that same `E`, in that same generic scope, as a
+  hard compile-time obligation (`lid-rs-macros/src/lld.md`, "Amendment
+  2026-09-28 (the error bound)"), unconditional since "Amendment 2026-09-29
+  (marks deleted)" deleted `error_bound_check_tokens`'s early return.
+- So any citation whose `Result`-shaped return would have selected the
+  deleted tier — `E` not provably `Outcome` in the citing fn's own generic
+  scope — fails to compile at the error-bound check, textually before the
+  probe's `describe()` call, in the same fn body. Pinned directly:
+  `lid-rs/tests/ui/error_bound/fail/unbounded_generic.rs`'s `fn traced<E>()
+  -> Result<u8, E>` — structurally the exact shape the deleted tier
+  answered to — fails to compile today, `E0277` naming `Outcome`,
+  `unbounded_generic.stderr`'s own pin.
+
+No emission site calls `OutcomeProbe` without the check beside it; the
+premise holds.
+
+### The spike
+
+A crate that copies `OutcomeProbe`, `OutcomeDescribe` and its two surviving
+impls verbatim from `lid-rs/src/lib.rs`, alongside a minimal `Outcome`
+trait (`const NAME`, `fn variant`) and one implementing enum, `Typed`, and
+calls `(&&&OutcomeProbe(&value)).describe()` — the same call, at the same
+autoref depth, `lid-rs-macros/src/expand.rs` writes — records:
+
+| Value | Recorded |
+|---|---|
+| `Ok::<u8, Typed>(1)` | `Ok(u8)` |
+| `Err::<u8, Typed>(Typed::Refused)` | `Err(Refused)` |
+| `5u8` | `()` |
+| `()` | `()` |
+
+matching the double-reference and bare impls exactly as "Amendment
+2026-09-27 (the outcome value)" describes them, with no impl at all
+standing where the deleted tier stood. A fifth call, a generic `fn
+g<E>(r: Result<u8, E>) -> String` calling the probe alone with an unbounded
+`E` (`g(Ok::<u8, String>(9))`), records `()` — the bare impl, autoderef
+reaching past the missing middle tier rather than any `Err(?)` —
+confirming "no impl at the depth between." The real macro emission never
+reaches this state: the same `g`, written as an `#[implements]`-cited fn,
+is exactly `unbounded_generic.rs`'s own shape, refused at compile time by
+the unconditional error bound before the probe is ever built (The premise,
+above).
+
+### Claims
+
+One claim in `lid-rs/src/validate/spec.rs` names the sentinel, deleted
+whole:
+
+> When [`implements`](macro@crate::implements) is written on a fn whose
+> written return type names neither `impl` nor `!`, whose return type is
+> `Result<T, E>`, and whose body returns `Err` of a value whose type is
+> not known at the fn to implement `Outcome`, the `tracing::Span` it
+> opens shall carry `lid.outcome` naming the sentinel `?`.
+
+(`AnUnprovenErrCarriesTheSentinel`)
+
+No claim is reworded by this change. Exactly two `spec.rs` occurrences of
+"sentinel" exist in the workspace at `HEAD`: this one, and
+`cargo-lid-rs/src/runtime/spec.rs`'s
+`TheCanarySentinelIsNeverCountedMissing`, an unrelated claim about the
+registry canary's own sentinel edge, naming neither this tier nor either
+mark. No other `spec.rs` in the workspace names `Err(?)`, "three tiers," or
+"unproven."
+
+`lid-rs/src/validate/spec.rs` carries 81 claims before this change, 80
+after.
+
+### Validators and fixtures
+
+- `an_ok_return_carries_the_returned_types_last_segment_end_to_end`
+  (`lid-rs/src/validate/mod.rs`) drops
+  `spec::AnUnprovenErrCarriesTheSentinel,` from its `#[validates(...)]`
+  list. Its own doc comment's opening sentence, "The tiered probe's four
+  recordable forms and the one form the capture excludes, driven end to
+  end through `#[implements]`'s real emission: ...", changes one word:
+  "four" becomes "three." The rest of the comment, naming the fixture and
+  what its `main` does, is unchanged.
+- `lid-rs/tests/ui/async/pass/outcome_value.rs` carries no fn, assertion,
+  or comment naming `Err(?)` or the sentinel: "Amendment 2026-09-29 (marks
+  deleted)" already deleted its only two such fns, `untyped_err` and
+  `generic_unbounded`, since neither could compile once the exemption they
+  needed was gone (`lid-rs-macros/src/lld.md`, Decisions,
+  "`AnUnprovenErrCarriesTheSentinel`, left cited but unexercised"). Nothing
+  in this fixture needs further edit.
+- `lid-rs/tests/ui/async/pass/question_mark.rs` carries no such mention
+  either, for the same reason: `coerces_via_question_mark` was already
+  rewritten there to a hand `Outcome` impl on `MyError`, in the same
+  change.
+- No other test anywhere in the workspace asserts `Err(?)`: the literal
+  string appears in no other `.rs` file at `HEAD`, outside the two
+  fixtures above, both already clean.
+
+### Doc comments outside `validate`
+
+`lid-rs/src/lib.rs`'s own doc comments on `OutcomeProbe` and
+`OutcomeDescribe` — the two items whose own reference-depth count
+changes. Neither surviving impl carries a doc comment of its own; the
+trait-level doc below is the whole of it.
+
+Before:
+
+```rust,ignore
+/// Wraps a reference to a returned value so [`OutcomeDescribe`] can be
+/// implemented for it at three reference depths — the mechanism the
+/// three tiers are selected through.
+pub struct OutcomeProbe<'a, R>(pub &'a R);
+
+/// What a returned value's span field, `lid.outcome`, is described as.
+/// Three impls, at three reference depths, are the whole of the tiers:
+/// the compiler tries the fewest-deref candidate first, so a
+/// `Result<T, E>` whose `E` implements `Outcome` selects the
+/// double-reference impl over the single-reference one, and a
+/// non-`Result` value falls through to the value-typed blanket impl.
+/// The macro's emission writes the call
+/// `(&&&OutcomeProbe(&value)).describe()` directly at the citation
+/// site, never from inside a further shared, already-generic function:
+/// a probe from inside a generic body sees only the unconstrained type
+/// parameter, never the concrete type a real call substitutes
+/// (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
+/// value)").
+pub trait OutcomeDescribe {
+    fn describe(&self) -> String;
+}
+```
+
+After:
+
+```rust,ignore
+/// Wraps a reference to a returned value so [`OutcomeDescribe`] can be
+/// implemented for it at two reference depths — the mechanism the two
+/// tiers are selected through.
+pub struct OutcomeProbe<'a, R>(pub &'a R);
+
+/// What a returned value's span field, `lid.outcome`, is described as.
+/// Two impls, at two reference depths, are the whole of the tiers: the
+/// compiler tries the fewest-deref candidate first, so a `Result<T, E>`
+/// whose `E` implements `Outcome` selects the double-reference impl, and
+/// every other value falls through to the value-typed blanket impl — a
+/// `Result` whose `E` does not implement `Outcome` cannot reach this
+/// probe at all, refused to compile first by the unconditional error
+/// bound (`lid_rs::__private::IsResultError::require`'s own `E: Outcome`
+/// where-clause). The macro's emission writes the call
+/// `(&&&OutcomeProbe(&value)).describe()` directly at the citation
+/// site, never from inside a further shared, already-generic function:
+/// a probe from inside a generic body sees only the unconstrained type
+/// parameter, never the concrete type a real call substitutes
+/// (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
+/// value)", "Amendment 2026-09-29 (sentinel retired)").
+pub trait OutcomeDescribe {
+    fn describe(&self) -> String;
+}
+```
+
+The comment above the five `macro_edge!` lines this claim's hand edge sits
+among (`lid-rs/src/lib.rs`) is otherwise unchanged, with two edits: "four
+recordable forms" becomes "three recordable forms," and its own closing
+citation, "(`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the
+outcome value)")," gains a second name, "Amendment 2026-09-29 (sentinel
+retired)."
+
+`lid-rs-macros/src/expand.rs`'s doc comment on `span_around_recorded` — the
+one place in that file naming "the three-tier probe" — is otherwise
+unchanged, with one edit: "The three-tier probe reads" becomes "The probe
+reads."
+
+These are doc-only edits, carried by this change's cascade (Landing,
+below).
+
+### Landing
+
+One hand `cascade:` commit follows this amendment, gated by `phase-check
+7`'s floor, citing `cargo-lid-rs/src/phase/lld.md`, "Amendment 2026-09-29
+(mark counts retired)", Deferred item 1 — Phase 2 has no forced edit that
+deletes a cited claim together with its citations, and no later phase may
+edit the claims file, so a claim retired by deletion lands as a hand
+cascade until a forced edit for deletion exists, the same standing the
+three earlier 2026-09-29 amendments already establish. It carries:
+
+- `lid-rs/src/validate/spec.rs`: the one claim deleted (Claims, above).
+- `lid-rs/src/lib.rs`: the single-reference impl and `err_sentinel`
+  deleted; the doc-attribute list's one line and the one `macro_edge!`
+  line deleted; the `OutcomeProbe`/`OutcomeDescribe` doc comments and the
+  comment above the `macro_edge!` block reworded (Doc comments, above).
+- `lid-rs/src/validate/mod.rs`: the one citation dropped and the one doc
+  comment reworded (Validators and fixtures, above).
+- `lid-rs-macros/src/expand.rs`: the one doc-comment wording edit (Doc
+  comments, above) — no signature, body, or emission change anywhere in
+  this file.
+- `docs/intent/shape.md`, `conformance.md` and `runtime.md`, `lid-rs`'s own
+  copies: gate-written, not hand-edited (Shape and conformance, below).
+
+No red run: this change deletes a claim and its own citation together,
+carrying no validator forward to redden — unlike a reworded claim with an
+observable delta, nothing here needs a red state established by hand.
+
+No Shape row in this LLD writes an argument list for any item this change
+touches: `lld-check`'s `ShapeAgrees` compares only those, and both this
+document's master "## Shape" catalog and "Amendment 2026-09-27 (the
+outcome value)"'s own "### Shape" table name the touched items, where they
+name them at all, by role alone (Shape and conformance, below).
+
+### Documents revised in place
+
+These five edits land in this same Phase 1 commit, alongside this
+amendment.
+
+- **README §6.4.** Before, in the sentence beginning "and `lid.outcome` on
+  exit": "...and `Err` names the variant the value is once its type is
+  known at the fn to implement `Outcome`; `Err(?)` for an error type not
+  known at the fn to implement `Outcome` — reachable only through a fn
+  marked `#[lid(untyped_error)]`, since every other error type is bound on
+  `Outcome` at compile time (`lid-rs-macros/src/lld.md`, "Amendment
+  2026-09-28 (the error bound)"); `()` for every other return type, and
+  for one whose written return type names `impl` or `!`." After: "...and
+  `Err` names the variant the value is — every `#[implements]`-cited fn's
+  resolved `Result` error type is bound on `Outcome` unconditionally
+  (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-29 (marks deleted)");
+  `()` for every other return type, and for one whose written return type
+  names `impl` or `!`." The rest of the paragraph is unaffected.
+- **README §12, "What is built."** Before (in part): "`lid.outcome`
+  recording a real `Ok`/`Err` value through a three-tier autoref probe —
+  `Ok`'s type name, reduced to its last segment when it is a path, its
+  whole qualified text otherwise; `Err`'s variant once its type is known
+  at the fn to implement `Outcome`, the sentinel `?` otherwise; `()`
+  unchanged for every other return type (`lid-rs/src/validate/lld.md`,
+  "Amendment 2026-09-27 (the outcome value)")." After: "`lid.outcome`
+  recording a real `Ok`/`Err` value through an autoref probe — `Ok`'s type
+  name, reduced to its last segment when it is a path, its whole qualified
+  text otherwise; `Err`'s variant, its error type bound on `Outcome`
+  unconditionally; `()` unchanged for every other return type
+  (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
+  value)", "Amendment 2026-09-29 (sentinel retired)")."
+- **HLD row 20.** Before (in part): "...the three-tier autoref probe
+  recording a real `Ok`/`Err` value as `lid.outcome` — `Ok`'s type name,
+  reduced when it is a path, whole otherwise — the sentinel `?` for an
+  error type not known at the fn to implement `Outcome`, reachable only
+  through a fn marked `#[lid(untyped_error)]` since every other error type
+  is bound on `Outcome` at compile time (`lid-rs-macros/src/lld.md`,
+  "Amendment 2026-09-28 (the error bound)"), `()` unchanged for every
+  other return type (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27
+  (the outcome value)"); ..." After, over the same clause, from "the
+  three-tier" through the first citation: "the autoref probe recording a
+  real `Ok`/`Err` value as `lid.outcome` — `Ok`'s type name, reduced when
+  it is a path, whole otherwise — `Err`'s variant, its error type bound on
+  `Outcome` unconditionally at compile time (`lid-rs-macros/src/lld.md`,
+  "Amendment 2026-09-29 (marks deleted)"), `()` unchanged for every other
+  return type (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the
+  outcome value)", "Amendment 2026-09-29 (sentinel retired)"); ..." The
+  rest of the row is unaffected.
+- **`validate/lld.md`'s Behaviour table**, `lid.param.<name>` row, above
+  the first dated amendment. Before (in part): "For each parameter that is
+  not a receiver, not marked `#[lid(untraced)]`, and whose type's
+  `Traceable::RECORDED` is `true` — `<name>` is the parameter's own
+  identifier and the value is what `Traceable::record` wrote for it.
+  Absent for a receiver, a marked parameter, or one whose type's
+  `RECORDED` is `false`." After: "For each parameter that is not a
+  receiver and whose type's `Traceable::RECORDED` is `true` — `<name>` is
+  the parameter's own identifier and the value is what `Traceable::record`
+  wrote for it. Absent for a receiver, or one whose type's `RECORDED` is
+  `false`." The rest of the row, naming the capture layer's field order,
+  is unaffected.
+- **This document's own Behaviour table**, `lid.outcome` row, above the
+  first dated amendment. Before: "reserved with `field::Empty` at creation
+  and recorded as `()` when the body returns, by a `Returned` guard whose
+  `Drop` checks `std::thread::panicking()`. **Present means returned,
+  absent means unwound**, and today that is all it means: the
+  `Outcome`-derived rendering README §6.4 asks for needs a bound on every
+  cited fn's return type, which the workspace's 549 citation sites do not
+  carry. Deferred 11" in its Grammar cell, and "`no_panics` today;
+  `any_returned`, for presence alone, since the 2026-09-25 no-object
+  amendment below; `closed_ok`/`closed_err`, comparing its value against
+  the claim's object — the typed rendering still waits on the bound" in
+  its Read-by cell. After: "reserved with `field::Empty` at creation. For
+  a fn whose written return type names neither `impl` nor `!`: a
+  `Result<T, E>` return records `Ok` naming `T`'s last segment when `T`'s
+  type name is a path, or `T`'s whole, qualified type name otherwise, or
+  `Err` naming the variant the value is — `E` bound on `Outcome`
+  unconditionally (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the
+  error bound)", "Amendment 2026-09-29 (marks deleted)") — and every other
+  return type records `()`; all written by `record_outcome` once the
+  body's closure or `async move` block completes (`lid-rs/src/validate/
+  lld.md`, "Amendment 2026-09-27 (the outcome value)", "Amendment
+  2026-09-29 (sentinel retired)"). For a fn whose written return type
+  names `impl` or `!`: `()` unconditionally, written by a `Returned` guard
+  whose `Drop` checks `std::thread::panicking()` — unchanged from before
+  either amendment. **Present means returned, absent means unwound** under
+  both mechanisms: the recorded mechanism's own write never runs if the
+  body's closure or block panics, and the `Returned` guard's `Drop` skips
+  recording while the thread is unwinding" in its Grammar cell, and
+  "`no_panics` today; `any_returned`, for presence alone, since the
+  2026-09-25 no-object amendment below; `closed_ok`/`closed_err`,
+  comparing its value against the claim's object" in its Read-by cell —
+  the trailing clause dropped, since the rendering it named as waiting on
+  a bound is delivered (Decisions, "The stale `lid.outcome` Behaviour
+  row," below).
+
+  **The row's own "Deferred 11" pointer.** The base Deferred list's item
+  11 is "The README and HLD reconciliation" — a general documentation-sync
+  item naming no bound and no citation count. Item 10, "The typed outcome
+  and the recorded parameters (README §6.4)," is the item whose own cause
+  ("both need bounds on cited items... which the workspace's 549 citation
+  sites do not carry") the row's dropped clause paraphrased; it is not
+  numbered 11 either. Since the row's own fact is now true rather than
+  deferred, its pointer is dropped rather than corrected to point at item
+  10 instead; the base Deferred list itself is left as written (that list
+  belongs to the base document, not this amendment, and remains a record
+  of what is left open elsewhere in the slice).
+- **Left to change 5** (`lid-rs/src/registry/lld.md`): README §5.1's
+  `MARKS` declaration and its preceding comment, §12's "`MARKS` holds the
+  canary mark and every mark the workspace writes" clause, and HLD row 1's
+  `MARKS`/canary-mark clause — none names the sentinel, and each is a mark
+  vocabulary sentence, not an outcome-recording one.
+- **No other passage outside a dated amendment**, in `validate/lld.md` or
+  the README, describes three tiers, the sentinel, or either mark: outside
+  the locations above, "sentinel," "three-tier," "three tier,"
+  `#[lid(untraced)]` and `#[lid(untyped_error)]` each occur only in the
+  unrelated registry-canary sense of "sentinel," and the unrelated
+  traced/untraced-code sense of "untraced" (README §6).
+
+### Shape and conformance
+
+No row in this document's master "## Shape" catalog, above, names
+`err_sentinel`, the single-reference impl, or `OutcomeDescribe::describe`:
+all three were only ever entered in "Amendment 2026-09-27 (the outcome
+value)"'s own "### Shape" table, itself a dated amendment left as written.
+No row in `lid-rs/docs/intent/shape.md` names any of them either — the
+generated document carries none by name, since neither the deleted impl
+nor `err_sentinel` was ever flagged under any rule there. `lid-rs/docs/
+intent/conformance.md` carries exactly one row naming the claim, the same
+S2-op note every other macro-actor claim in this document carries ("the
+actor `crate::implements` cannot be joined against any in-crate
+implementer"); it disappears once the claim and its hand edge are gone.
+`lid-rs/docs/intent/runtime.md`'s own five unreached-flow-node lines for
+`validate` — `cited_claims`, `event_driven`, `min_inputs_from`,
+`unreached`, `unwanted` — name none of the deleted items either; check 25
+finds nothing here to lose. All three documents are gate-written, not
+hand-edited (each says so at its own head); the cascade's own gate
+regenerates them narrower, with no hand edit to any of the three.
+
+### Decisions
+
+| Decision | Chosen | Rejected alternative | Rationale |
+|---|---|---|---|
+| Delete the middle tier; keep the other two impls and the call site exactly as they are | Only `OutcomeDescribe`'s single-reference impl and `err_sentinel` go. The double-reference impl, the bare impl, and the emitted call `(&&&OutcomeProbe(..)).describe()` in `lid-rs-macros/src/expand.rs` are untouched: autoderef from the call site reaches the bare impl with no impl at the depth between (The spike, above) | Renumbering the depths to one and zero | Renumbering edits another slice's emission (`expand.rs`'s two call sites) for no observable change: the compiler's own candidate search reaches the same two impls at the same two depths whether or not this document renames them. |
+| No new claim for the refusal that makes the tier unreachable | The refusal is already a claim: `lid-rs/src/lid_rs_macros/spec.rs`'s `AnErrorTypeThatIsNotOutcomeFailsToCompile`, pinned by `lid-rs/tests/ui/error_bound/fail/unbounded_generic.rs` | A `validate` claim restating the refusal | It would duplicate a claim another slice owns: the refusal is the error bound's own behaviour, stated and pinned there, not a second fact about `validate`'s own probe. |
+| The stale `lid.outcome` Behaviour row | Rewritten now, in this Phase 1, to describe today's behaviour (Documents revised in place, above) | Deferring it | A known-false sentence in the document being amended, on this amendment's own subject: the row's own claim that the typed rendering "needs a bound... which the workspace's 549 citation sites do not carry" is false, and has been since "Amendment 2026-09-27 (the outcome value)" landed a bound-carrying rendering; deferring a stale sentence about the very mechanism this amendment revises would leave the document contradicting itself for no reason connected to any other open item. |
+
+### Deferred
+
+1. **Change 5** (`lid-rs/src/registry/lld.md`): `MARKS`, `Mark`,
+   `MarkKind`, and the hand-registered canary mark are retired.
+
+### References
+
+- `lid-rs-macros/src/lld.md`, "Amendment 2026-09-29 (marks deleted)" — the
+  forcing change: the error bound's exemption goes, making this tier
+  unreachable.
+- `lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)" —
+  where the bound itself, and its own probe pair
+  (`ErrorBoundProbe`/`IsResultError`/`NotResultError`), were designed.
+- `lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
+  value)", immediately above — the tiered probe's own design, left as
+  written.
+- `cargo-lid-rs/src/phase/lld.md`, "Amendment 2026-09-29 (mark counts
+  retired)" — Deferred item 1, the standing reason a claim retired by
+  deletion lands as a hand cascade.

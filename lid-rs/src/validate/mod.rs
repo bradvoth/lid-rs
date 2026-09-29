@@ -1825,7 +1825,7 @@ mod tests {
         assert!(unwanted(&err, &UNWANTED_QUALIFIED), "the bare recorded value satisfies a qualified object");
     }
 
-    /// The tiered probe's four recordable forms and the one form the capture
+    /// The tiered probe's three recordable forms and the one form the capture
     /// excludes, driven end to end through `#[implements]`'s real emission:
     /// `tests/ui/async/pass/outcome_value.rs`, a separate binary whose own
     /// fixture fns each cite one `#[lid(free)]` claim of their own — no
@@ -1836,7 +1836,6 @@ mod tests {
     #[validates(
         spec::AnOkReturnCarriesTheReturnedTypesLastSegment,
         spec::AnErrWithAnOutcomeImplementationCarriesItsVariant,
-        spec::AnUnprovenErrCarriesTheSentinel,
         spec::AReturnTypeThatIsNotAResultCarriesUnit,
         spec::AnUnrecordableReturnTypeKeepsTodaysUnitOutcome
     )]

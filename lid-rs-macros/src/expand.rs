@@ -654,7 +654,7 @@ fn span_around_unrecorded(sig: &syn::Signature, paths: &[Path], body: &Block) ->
 /// closure kind is pinned to, needed because a bare `(move || -> #ty #body)()`
 /// fails to compile for a return type an elided lifetime ties to a mutable
 /// capture (Decisions, `lid-rs/src/validate/lld.md`, "Amendment 2026-09-27
-/// (the outcome value)"). The three-tier probe reads
+/// (the outcome value)"). The probe reads
 /// `lid.outcome` from the closure's returned value, written directly at this
 /// citation site, and `record_outcome` writes it, handing the value back so
 /// it can stand in this block's tail position. The `use` that brings

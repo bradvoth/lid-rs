@@ -18,7 +18,7 @@
 //! spans whose `lid.claims` holds the claim's name, and a name is what
 //! `SpecMeta` has (`lid-rs/src/registry/mod.rs:6-22`) and `ClaimMeta` does not
 //! (`lid-rs/src/claim/mod.rs:57-78`); a free claim's `ClaimMeta` is
-//! `Ubiquitous` with every part empty, so 304 of the workspace's 1035 claims
+//! `Ubiquitous` with every part empty, so 304 of the workspace's 1034 claims
 //! share one value and no rule could tell them apart. The pattern and the
 //! expected object are still `ClaimMeta`'s and are still linked as such, since
 //! `SpecMeta::claim` is where they live.
@@ -725,14 +725,6 @@ pub struct AnOkReturnCarriesTheReturnedTypesLastSegment;
 /// shall carry `lid.outcome` naming the variant the value is.
 #[derive(Spec)]
 pub struct AnErrWithAnOutcomeImplementationCarriesItsVariant;
-
-/// When [`implements`](macro@crate::implements) is written on a fn whose
-/// written return type names neither `impl` nor `!`, whose return type is
-/// `Result<T, E>`, and whose body returns `Err` of a value whose type is
-/// not known at the fn to implement `Outcome`, the `tracing::Span` it
-/// opens shall carry `lid.outcome` naming the sentinel `?`.
-#[derive(Spec)]
-pub struct AnUnprovenErrCarriesTheSentinel;
 
 /// When [`implements`](macro@crate::implements) is written on a fn whose
 /// written return type names neither `impl` nor `!`, and whose return type

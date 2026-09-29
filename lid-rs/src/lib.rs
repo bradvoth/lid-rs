@@ -92,7 +92,6 @@ pub use ::lid_rs_macros::{flow, leaf};
 [`crate::lid_rs_macros::spec::AnErrorTypeThatIsNotOutcomeFailsToCompile`], \
 [`crate::validate::spec::AnOkReturnCarriesTheReturnedTypesLastSegment`], \
 [`crate::validate::spec::AnErrWithAnOutcomeImplementationCarriesItsVariant`], \
-[`crate::validate::spec::AnUnprovenErrCarriesTheSentinel`], \
 [`crate::validate::spec::AReturnTypeThatIsNotAResultCarriesUnit`], \
 [`crate::validate::spec::AnUnrecordableReturnTypeKeepsTodaysUnitOutcome`]."]
 const _: () = {
@@ -169,7 +168,7 @@ const _: () = {
     // "Amendment 2026-09-28 (the error bound)").
     macro_edge!(crate::lid_rs_macros::spec::AnErrorTypeThatIsNotOutcomeFailsToCompile, "lid_rs_macros::expand");
 
-    // The outcome value: the tiered probe's four recordable forms and the
+    // The outcome value: the tiered probe's three recordable forms and the
     // one form the capture excludes, kept by `span_around`,
     // `async_span_around`, `unrecorded_return`, `span_around_recorded`,
     // `async_span_around_recorded`, `span_around_unrecorded` and
@@ -179,10 +178,9 @@ const _: () = {
     // hand edge naming a `lid_rs::__private::*` item directly would itself
     // be an in-crate implementer conform's join finds and reports unmatched
     // (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
-    // value)").
+    // value)", "Amendment 2026-09-29 (sentinel retired)").
     macro_edge!(crate::validate::spec::AnOkReturnCarriesTheReturnedTypesLastSegment, "lid_rs_macros::expand");
     macro_edge!(crate::validate::spec::AnErrWithAnOutcomeImplementationCarriesItsVariant, "lid_rs_macros::expand");
-    macro_edge!(crate::validate::spec::AnUnprovenErrCarriesTheSentinel, "lid_rs_macros::expand");
     macro_edge!(crate::validate::spec::AReturnTypeThatIsNotAResultCarriesUnit, "lid_rs_macros::expand");
     macro_edge!(crate::validate::spec::AnUnrecordableReturnTypeKeepsTodaysUnitOutcome, "lid_rs_macros::expand");
 };
@@ -501,23 +499,25 @@ pub mod __private {
     }
 
     /// Wraps a reference to a returned value so [`OutcomeDescribe`] can be
-    /// implemented for it at three reference depths — the mechanism the
-    /// three tiers are selected through.
+    /// implemented for it at two reference depths — the mechanism the two
+    /// tiers are selected through.
     pub struct OutcomeProbe<'a, R>(pub &'a R);
 
     /// What a returned value's span field, `lid.outcome`, is described as.
-    /// Three impls, at three reference depths, are the whole of the tiers:
-    /// the compiler tries the fewest-deref candidate first, so a
-    /// `Result<T, E>` whose `E` implements `Outcome` selects the
-    /// double-reference impl over the single-reference one, and a
-    /// non-`Result` value falls through to the value-typed blanket impl.
-    /// The macro's emission writes the call
+    /// Two impls, at two reference depths, are the whole of the tiers: the
+    /// compiler tries the fewest-deref candidate first, so a `Result<T, E>`
+    /// whose `E` implements `Outcome` selects the double-reference impl, and
+    /// every other value falls through to the value-typed blanket impl — a
+    /// `Result` whose `E` does not implement `Outcome` cannot reach this
+    /// probe at all, refused to compile first by the unconditional error
+    /// bound (`lid_rs::__private::IsResultError::require`'s own `E: Outcome`
+    /// where-clause). The macro's emission writes the call
     /// `(&&&OutcomeProbe(&value)).describe()` directly at the citation
     /// site, never from inside a further shared, already-generic function:
     /// a probe from inside a generic body sees only the unconstrained type
     /// parameter, never the concrete type a real call substitutes
     /// (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome
-    /// value)").
+    /// value)", "Amendment 2026-09-29 (sentinel retired)").
     pub trait OutcomeDescribe {
         fn describe(&self) -> String;
     }
@@ -527,15 +527,6 @@ pub mod __private {
             match self.0 {
                 Ok(_) => format!("Ok({})", ok_type_name::<T>()),
                 Err(e) => format!("Err({})", err_variant(e)),
-            }
-        }
-    }
-
-    impl<T, E> OutcomeDescribe for &OutcomeProbe<'_, Result<T, E>> {
-        fn describe(&self) -> String {
-            match self.0 {
-                Ok(_) => format!("Ok({})", ok_type_name::<T>()),
-                Err(_) => format!("Err({})", err_sentinel()),
             }
         }
     }
@@ -587,15 +578,6 @@ pub mod __private {
     /// implement `Outcome` at the citation site.
     pub fn err_variant<E: crate::outcome::Outcome>(e: &E) -> String {
         e.variant().to_string()
-    }
-
-    /// The sentinel an `Err` records for an error type not known at the fn
-    /// to implement `Outcome` — a type with no implementation, or a type
-    /// parameter the fn does not bound on it — until a bound proves the
-    /// implementation to the compiler. `?` can never equal a real variant
-    /// identifier, so it can never falsely satisfy `closed_err`.
-    pub fn err_sentinel() -> String {
-        "?".to_string()
     }
 
     /// What every return type but `Result<T, E>` records.

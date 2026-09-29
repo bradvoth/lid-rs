@@ -1143,11 +1143,9 @@ configurable) named for the function — a claim's actor — carrying `lid.claim
 parameter through its `Traceable` policy — a subject among them — and `lid.outcome`
 on exit: for a `Result<T, E>` return, `Ok` names `T`'s last segment when `T`'s type
 name is a path, or `T`'s whole, qualified type name otherwise, and `Err` names the
-variant the value is once its type is known at the fn to implement `Outcome`;
-`Err(?)` for an error type not known at the fn to implement `Outcome` —
-reachable only through a fn marked `#[lid(untyped_error)]`, since every other
-error type is bound on `Outcome` at compile time (`lid-rs-macros/src/lld.md`,
-"Amendment 2026-09-28 (the error bound)"); `()` for every other return type,
+variant the value is — every `#[implements]`-cited fn's resolved `Result` error
+type is bound on `Outcome` unconditionally (`lid-rs-macros/src/lld.md`,
+"Amendment 2026-09-29 (marks deleted)"); `()` for every other return type,
 and for one whose written return type names `impl` or `!`. On an `async fn`
 it instruments that fn's own future with
 `tracing::Instrument`, entering the span once per poll.
@@ -2060,11 +2058,12 @@ held) and 5 unreached flow nodes. Their flip to errors is carried with its own p
 `record` is called from its span (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
 bound)"); `#[implements]` bounds a cited fn's resolved `Result` error type on `Outcome`
 (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-29 (marks deleted)"); `MARKS` holds the canary mark
-and every mark the workspace writes; `lid.outcome` recording a real `Ok`/`Err` value through a three-tier autoref probe —
+and every mark the workspace writes; `lid.outcome` recording a real `Ok`/`Err` value through an autoref probe —
 `Ok`'s type name, reduced to its last segment when it is a path, its whole qualified
-text otherwise; `Err`'s variant once its type is known at the fn to implement
-`Outcome`, the sentinel `?` otherwise; `()` unchanged for every other return type
-(`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome value)"). Not built: `fail`
+text otherwise; `Err`'s variant, its error type bound on `Outcome` unconditionally;
+`()` unchanged for every other return type
+(`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome value)", "Amendment
+2026-09-29 (sentinel retired)"). Not built: `fail`
 and `refuse` as failure verbs (79 claims wait on them), `conformance.aliases` and `runtime.level` in
 [§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline beyond
 `status`.
