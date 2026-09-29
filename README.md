@@ -582,17 +582,15 @@ a gate step: the Phase 7 floor runs it as `Step::Shape`, immediately before
 `shape.md` at every Phase 7. `Step::Shape` runs in-process in the installed
 `cargo-lid-rs`, so a change to the shape pass itself can land with documents
 still rendered by the previous version until the next gate runs; no check yet
-compares a committed `shape.md` to a fresh rendering; `Step::ShapeCounts`, after
-`Step::MarkCounts` (itself immediately after `Step::FreeMarks`), refuses any
-per-slice Findings-count rise against HEAD's copy (absent = 0), enforcing `warn`
-as a ramp. `[workspace.metadata.lid_rs.shape]` gained a `slices` sub-table
-narrowing or widening a level per slice against the workspace default — four
-slices, `graph`, `noun_assertion`, `registry`, and `vocab`, are already flipped
-to `deny`. `trace.md` still commits the `#[lid(free)]` ramp's counts as this
-section asks; `Step::FreeMarks` ratchets its per-slice `Claims: … free` line the
-same way, and `Step::MarkCounts` ratchets its per-slice `Marks: ` line the same
-way too, over the untraced and the untyped-error counts independently. A warning
-is a ramp, not a resting state.
+compares a committed `shape.md` to a fresh rendering; `Step::ShapeCounts`,
+after `Step::FreeMarks`, refuses any per-slice Findings-count rise against
+HEAD's copy (absent = 0), enforcing `warn` as a ramp.
+`[workspace.metadata.lid_rs.shape]` gained a `slices` sub-table narrowing or
+widening a level per slice against the workspace default — four slices,
+`graph`, `noun_assertion`, `registry`, and `vocab`, are already flipped to
+`deny`. `trace.md` still commits the `#[lid(free)]` ramp's counts as this
+section asks; `Step::FreeMarks` ratchets its per-slice `Claims: … free` line
+the same way. A warning is a ramp, not a resting state.
 <!-- ANCHOR_END: mapping -->
 
 ---
@@ -2039,11 +2037,8 @@ writing and staging each crate's `docs/intent/shape.md` at every Phase 7; `Step:
 any Findings-count rise. A workspace `level` and per-slice `slices` sub-table govern it — four slices,
 `graph`, `noun_assertion`, `registry`, `vocab` — flip to `deny`), checks 19–20 (`cargo lid-rs conform`
 runs as `Step::Conform` after `Step::Shape`, at `conformance.level` (`warn`), writing
-`docs/intent/conformance.md`; `Step::ConformCounts` refuses any per-slice rise.
-`Step::MarkCounts` refuses any per-slice rise in the untraced or the
-untyped-error mark count against `HEAD`'s `trace.md`, an absent count read as
-a seed. S1 matches implementers' return types against the verb's templates;
-S2 reads actor and subject. A
+`docs/intent/conformance.md`; `Step::ConformCounts` refuses any per-slice rise. S1 matches
+implementers' return types against the verb's templates; S2 reads actor and subject. A
 `derive@`/`macro@` actor's S2-op is unjoinable until the companion-edge gap closes), the phase agents,
 the skill, the workflow, the book, the controlled language with its lexicon
 ([§3.5](https://bradvoth.github.io/lid-rs/spec/mapping.html)) — with every claim either written in the

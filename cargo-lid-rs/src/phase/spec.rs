@@ -2431,21 +2431,21 @@ pub struct TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument;
 
 /// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
 /// answers with shall carry `Step::ShapeCounts` immediately after
-/// [`Step::MarkCounts`](crate::phase::Step::MarkCounts), ahead of the package,
+/// [`Step::FreeMarks`](crate::phase::Step::FreeMarks), ahead of the package,
 /// `sync --check` and mutation steps, so a rise refuses the gate before the
 /// tarball build and the mutation run are paid for.
 #[derive(Spec)]
-pub struct TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor;
+pub struct TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor;
 
 /// The name
-/// [`TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor`]
-/// carried while `Step::ShapeCounts` ran immediately after `Step::FreeMarks`, with
-/// nothing between them. The alias registers no claim, so the graph sees
-/// only the claim it points at; every citation of this name warns with its
+/// [`TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`]
+/// carried while `Step::MarkCounts` sat between `Step::FreeMarks` and
+/// `Step::ShapeCounts`. The alias registers no claim, so the graph sees only
+/// the claim it points at; every citation of this name warns with its
 /// replacement.
-#[deprecated = "replaced by TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor"]
-pub type TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor =
-    TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor;
+#[deprecated = "replaced by TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor"]
+pub type TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor =
+    TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor;
 
 /// When [`run_step`](fn@crate::phase::run_step) reaches
 /// [`Step::Conform`](crate::phase::Step::Conform) for a project, the step's
@@ -2557,57 +2557,3 @@ pub struct TheRegeneratedConformanceDocumentsJoinTheStagedSetAtPhaseSevenOnly;
 /// committed there.
 #[derive(Spec)]
 pub struct AChangedConformanceDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop;
-
-// ---- phase-check 7: the mark counts may never rise -------------------------------
-
-/// When [`untraced_count_in_section`](fn@crate::phase::untraced_count_in_section)
-/// is handed a `Path`, a slice and a section body whose first line beginning
-/// `Marks: ` has the shape `Marks: {untraced} untraced, {untyped_error}
-/// untyped-error.` that `marks_line` renders, its answer shall be `Ok`
-/// carrying that line's `{untraced}` count, the first of its two `", "`-
-/// separated fields stripped of `" untraced"` and parsed as `u32`.
-#[derive(Spec)]
-pub struct AWellFormedMarksLineAnswersItsSlicesUntracedCount;
-
-/// When
-/// [`untyped_error_count_in_section`](fn@crate::phase::untyped_error_count_in_section)
-/// is handed a `Path`, a slice and a section body whose first line beginning
-/// `Marks: ` has the shape `Marks: {untraced} untraced, {untyped_error}
-/// untyped-error.` that `marks_line` renders, its answer shall be `Ok`
-/// carrying that line's `{untyped_error}` count, the second of its two `",
-/// "`-separated fields stripped of `" untyped-error."` and parsed as `u32`.
-#[derive(Spec)]
-pub struct AWellFormedMarksLineAnswersItsSlicesUntypedErrorCount;
-
-/// When [`untraced_count_in_section`](fn@crate::phase::untraced_count_in_section)
-/// or
-/// [`untyped_error_count_in_section`](fn@crate::phase::untyped_error_count_in_section)
-/// is handed a `Path`, a slice and a section body with no line beginning
-/// `Marks: `, or whose first such line does not split into two `", "`-
-/// separated fields, or whose relevant field does not end in the suffix that
-/// function reads, or whose count does not parse as `u32`, it shall refuse
-/// naming that path and that slice, never reading the section's count as
-/// zero.
-#[derive(Spec)]
-pub struct AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice;
-
-/// When [`run_step`](fn@crate::phase::run_step) reaches `Step::MarkCounts` for
-/// a [`Project`](crate::project::Project), the step's answer shall be `Ok(())`
-/// exactly when neither the untraced count nor the untyped-error count rose
-/// for any library member's `docs/intent/trace.md`, each compared per slice
-/// against its committed copy at `HEAD` (an absent copy on either side read
-/// as the empty document), and otherwise `Err` joining, by a newline, every
-/// untraced rise's own line under the noun `"untraced marks"` followed by
-/// every untyped-error rise's own line under the noun `"untyped-error
-/// marks"`, each block sorted by crate name — so a rise in either count is
-/// never named as the other, nor as free marks.
-#[derive(Spec)]
-pub struct TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument;
-
-/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
-/// answers with shall carry `Step::MarkCounts` immediately after
-/// [`Step::FreeMarks`](crate::phase::Step::FreeMarks), ahead of the package,
-/// `sync --check` and mutation steps, so a rise refuses the gate before the
-/// tarball build and the mutation run are paid for.
-#[derive(Spec)]
-pub struct TheMarkCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor;

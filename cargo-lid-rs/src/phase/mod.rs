@@ -227,21 +227,13 @@ pub enum Step {
     /// and `args_of` answers nothing for it; placed in the phase 7 floor
     /// immediately after `LibTests`, ahead of the package and mutation steps.
     FreeMarks,
-    /// The mark-count ratchet: every library member's `docs/intent/trace.md`
-    /// as committed at `HEAD`, compared per `## <slice>` section against the
-    /// working copy the regen has just written, refusing any slice whose
-    /// untraced or untyped-error mark count rose. Run in-process by
-    /// `mark_counts_step`, so it invokes no cargo and `args_of` answers
-    /// nothing for it; placed in the phase 7 floor immediately after
-    /// `FreeMarks`, ahead of `ShapeCounts`.
-    MarkCounts,
     /// The shape-finding ratchet: every library member's
     /// `docs/intent/shape.md` as committed at `HEAD`, compared per row of its
     /// `Slice`/`Level`/`Findings` table against the working copy the shape
     /// pass has just written, refusing any slice whose findings count rose.
     /// Run in-process by `shape_counts_step`, so it invokes no cargo and
     /// `args_of` answers nothing for it; placed in the phase 7 floor
-    /// immediately after `MarkCounts`, ahead of the package and mutation steps.
+    /// immediately after `FreeMarks`, ahead of the package and mutation steps.
     ShapeCounts,
     /// The conformance-finding ratchet: every library member's
     /// `docs/intent/conformance.md` as committed at `HEAD`, compared per row of
@@ -1570,8 +1562,7 @@ pub fn check(project: &Project, phase: Phase, slice: Option<&str>) -> Result<(),
     spec::TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor,
     spec::TheRuntimeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor,
     spec::TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor,
-    spec::TheMarkCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor,
-    spec::TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor,
+    spec::TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor,
     spec::TheConformCountsStepRunsImmediatelyAfterTheShapeCountsStepInThePhaseSevenFloor,
     spec::PhaseTwosPlanIsTheCheckThenTheForcedEditsStep,
 )]
@@ -1590,8 +1581,7 @@ pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<S
 /// conformance pass immediately before the runtime pass, the runtime pass
 /// immediately before the regen step and the regen step immediately before
 /// the library tests, then the free-mark ratchet immediately after the
-/// library tests, the mark-count ratchet immediately after that, the
-/// shape-finding ratchet immediately after that and the
+/// library tests, the shape-finding ratchet immediately after that and the
 /// conformance-finding ratchet immediately after that, then, only when the
 /// workspace has a publishing member, one `cargo package` naming all of them
 /// at once, then the two library steps — and after that floor, one
@@ -1611,8 +1601,7 @@ pub fn plan(phase: Phase, publishing: &[String], extra: &[Vec<String>]) -> Vec<S
     spec::TheConformStepRunsImmediatelyBeforeTheRuntimeStepInThePhaseSevenFloor,
     spec::TheRuntimeStepRunsImmediatelyBeforeTheRegenStepInThePhaseSevenFloor,
     spec::TheFreeMarksStepRunsImmediatelyAfterLibTestsInThePhaseSevenFloor,
-    spec::TheMarkCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor,
-    spec::TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor,
+    spec::TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor,
     spec::TheConformCountsStepRunsImmediatelyAfterTheShapeCountsStepInThePhaseSevenFloor,
 )]
 fn gate(publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
@@ -1628,7 +1617,6 @@ fn gate(publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
         Step::Regen,
         Step::LibTests,
         Step::FreeMarks,
-        Step::MarkCounts,
         Step::ShapeCounts,
         Step::ConformCounts,
     ]
@@ -1665,7 +1653,6 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), PhaseEr
 /// `min_inputs` into the child as `policy::min_inputs_env` answers it, resolved
 /// when they run; every other cargo step carries no variable but its own. The
 /// free-mark step runs the ratchet in-process through `free_marks_step`, the
-/// mark-count step runs its own through `mark_counts_step`, the
 /// shape-counts step runs its own through `shape_counts_step`, and the
 /// conform-counts step runs its own through `conform_counts_step`.
 #[implements(
@@ -1680,7 +1667,6 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), PhaseEr
     spec::TheShapeStepRunsTheShapeReportOverTheProject,
     spec::TheMinInputsSettingIsPassedToStepRegenAndStepLibTests,
     spec::TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember,
-    spec::TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument,
     spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument,
     spec::TheConformStepRunsTheConformanceReportOverTheProject,
     spec::TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument,
@@ -1701,7 +1687,6 @@ fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), P
         Step::Conform => crate::conformance::report(project).map_err(PhaseError::from),
         Step::Runtime => crate::runtime::report(project).map_err(PhaseError::from),
         Step::FreeMarks => free_marks_step(project),
-        Step::MarkCounts => mark_counts_step(project),
         Step::ShapeCounts => shape_counts_step(project),
         Step::ConformCounts => conform_counts_step(project),
         Step::Mutants => mutants::run(&["--diff-base".to_string(), mutation_base(project)?]).map_err(PhaseError::from),
@@ -1757,7 +1742,7 @@ fn extra_step(project: &Project, entry: &[String]) -> Result<(), PhaseError> {
 /// against each other rather than each against a registry that holds no
 /// unreleased sibling — with `--allow-dirty`. A step not run through `args_of`
 /// at all — the library steps, the shape, conformance and runtime passes, the
-/// free-mark, mark-count, shape-finding and conformance-counting ratchets, the
+/// free-mark, shape-finding and conformance-counting ratchets, the
 /// red run, the LLD checks, and an extra step, whose argument list is the
 /// entry's own and invokes whatever the workspace named — answers with
 /// nothing.
@@ -1784,7 +1769,6 @@ pub fn args_of(step: &Step) -> Vec<String> {
         | Step::Conform
         | Step::Runtime
         | Step::FreeMarks
-        | Step::MarkCounts
         | Step::ShapeCounts
         | Step::ConformCounts
         | Step::Mutants
@@ -2072,111 +2056,6 @@ fn free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)], noun: &str
         .flat_map(|(crate_name, rises)| rises.iter().map(move |rise| free_mark_rise_line(crate_name, rise, noun)))
         .collect();
     lines.is_empty().then_some(()).ok_or_else(|| lines.join("\n").into())
-}
-
-/// The mark-counts step's own body: every library member's trace document,
-/// workspace-relative as `policy::library_member_documents` answers it with
-/// `policy::trace_document_path`, zipped against `Project::library_members` in
-/// the order both share; each pair mapped through [`crate_mark_count_rises`];
-/// each crate's own two rise lists sorted by crate name; and rendered as two
-/// refusal blocks joined by a newline — every untraced rise's own line under
-/// the noun `"untraced marks"`, crate by crate, followed by every
-/// untyped-error rise's own line under the noun `"untyped-error marks"`,
-/// crate by crate — answering `Ok` only when both blocks are empty, so a rise
-/// in either count is never named as the other, nor as free marks.
-#[implements(spec::TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument)]
-fn mark_counts_step(project: &Project) -> Result<(), PhaseError> {
-    let documents = policy::library_member_documents(project, policy::trace_document_path)?;
-    let mut rises_by_crate = project
-        .library_members()
-        .into_iter()
-        .zip(documents)
-        .map(|(name, path)| crate_mark_count_rises(project, &path).map(|rises| (name, rises)))
-        .collect::<Result<Vec<_>, PhaseError>>()?;
-    rises_by_crate.sort_by(|(a, _), (b, _)| a.cmp(b));
-    let untraced: Vec<String> = rises_by_crate
-        .iter()
-        .flat_map(|(crate_name, (untraced, _))| untraced.iter().map(move |rise| free_mark_rise_line(crate_name, rise, "untraced marks")))
-        .collect();
-    let untyped_error: Vec<String> = rises_by_crate
-        .iter()
-        .flat_map(|(crate_name, (_, untyped_error))| untyped_error.iter().map(move |rise| free_mark_rise_line(crate_name, rise, "untyped-error marks")))
-        .collect();
-    let lines: Vec<String> = untraced.into_iter().chain(untyped_error).collect();
-    lines.is_empty().then_some(()).ok_or_else(|| lines.join("\n").into())
-}
-
-/// One crate's own mark-count rises: its trace document at `path` as
-/// committed at `HEAD` (`policy::document_at_head`) and as it stands in the
-/// working tree ([`working_document`]), each absent copy read as the empty
-/// document, each side's sections split once by [`slice_sections`] and mapped
-/// through [`untraced_count_in_section`] and [`untyped_error_count_in_section`],
-/// then each of the two counted maps compared by [`free_mark_rises`] — the
-/// untraced rises first, the untyped-error rises second.
-#[implements(spec::TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument)]
-fn crate_mark_count_rises(project: &Project, path: &Path) -> Result<(Vec<FreeMarkRise>, Vec<FreeMarkRise>), PhaseError> {
-    let committed_sections = slice_sections(&policy::document_at_head(project, path)?.unwrap_or_default());
-    let working_sections = slice_sections(&working_document(project, path)?.unwrap_or_default());
-    let committed_untraced: BTreeMap<String, u32> = committed_sections
-        .iter()
-        .map(|(slice, body)| untraced_count_in_section(path, slice, body).map(|count| (slice.clone(), count)))
-        .collect::<Result<_, PhaseError>>()?;
-    let working_untraced: BTreeMap<String, u32> = working_sections
-        .iter()
-        .map(|(slice, body)| untraced_count_in_section(path, slice, body).map(|count| (slice.clone(), count)))
-        .collect::<Result<_, PhaseError>>()?;
-    let committed_untyped_error: BTreeMap<String, u32> = committed_sections
-        .iter()
-        .map(|(slice, body)| untyped_error_count_in_section(path, slice, body).map(|count| (slice.clone(), count)))
-        .collect::<Result<_, PhaseError>>()?;
-    let working_untyped_error: BTreeMap<String, u32> = working_sections
-        .iter()
-        .map(|(slice, body)| untyped_error_count_in_section(path, slice, body).map(|count| (slice.clone(), count)))
-        .collect::<Result<_, PhaseError>>()?;
-    Ok((free_mark_rises(&committed_untraced, &working_untraced), free_mark_rises(&committed_untyped_error, &working_untyped_error)))
-}
-
-/// One section's untraced mark count: the first line of `body` beginning
-/// `Marks: `, split on `", "` into two fields, the first stripped of its
-/// trailing `" untraced"` and parsed as `u32`. Anything that does not invert
-/// `marks_line`'s own shape cleanly — no such line, other than two fields, a
-/// first field not ending `" untraced"`, a count that does not parse — is
-/// refused naming `path` and `slice`, never read as zero.
-#[implements(spec::AWellFormedMarksLineAnswersItsSlicesUntracedCount, spec::AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice)]
-fn untraced_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, PhaseError> {
-    body.lines()
-        .find_map(|line| line.strip_prefix("Marks: "))
-        .and_then(|marks| <[&str; 2]>::try_from(marks.split(", ").collect::<Vec<_>>()).ok())
-        .and_then(|[untraced, _]| untraced.strip_suffix(" untraced")?.parse().ok())
-        .ok_or_else(|| {
-            format!(
-                "{}: section `{slice}` has no well-formed `Marks: <n> untraced, <n> untyped-error.` line to read its untraced count from",
-                path.display()
-            )
-            .into()
-        })
-}
-
-/// One section's untyped-error mark count: the first line of `body` beginning
-/// `Marks: `, split on `", "` into two fields, the second stripped of its
-/// trailing `" untyped-error."` (the sentence's own closing period included)
-/// and parsed as `u32`. Anything that does not invert `marks_line`'s own shape
-/// cleanly — no such line, other than two fields, a second field not ending
-/// `" untyped-error."`, a count that does not parse — is refused naming `path`
-/// and `slice`, never read as zero.
-#[implements(spec::AWellFormedMarksLineAnswersItsSlicesUntypedErrorCount, spec::AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice)]
-fn untyped_error_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, PhaseError> {
-    body.lines()
-        .find_map(|line| line.strip_prefix("Marks: "))
-        .and_then(|marks| <[&str; 2]>::try_from(marks.split(", ").collect::<Vec<_>>()).ok())
-        .and_then(|[_, untyped_error]| untyped_error.strip_suffix(" untyped-error.")?.parse().ok())
-        .ok_or_else(|| {
-            format!(
-                "{}: section `{slice}` has no well-formed `Marks: <n> untraced, <n> untyped-error.` line to read its untyped-error count from",
-                path.display()
-            )
-            .into()
-        })
 }
 
 /// The shape-counts step's own body: every library member's shape document,
@@ -3052,7 +2931,6 @@ mod tests {
             Step::Regen,
             Step::LibTests,
             Step::FreeMarks,
-            Step::MarkCounts,
             Step::ShapeCounts,
             Step::ConformCounts,
             Step::Package(strings(&["a", "b"])),
@@ -3115,7 +2993,6 @@ mod tests {
             Step::Regen,
             Step::LibTests,
             Step::FreeMarks,
-            Step::MarkCounts,
             Step::ShapeCounts,
             Step::ConformCounts,
             Step::SyncCheck,
@@ -3474,42 +3351,8 @@ mod tests {
     }
 
     #[test]
-    #[validates(spec::TheMarkCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor)]
-    fn the_mark_counts_step_runs_immediately_after_the_free_marks_step_in_the_phase_seven_floor() {
-        // The free-marks step's own position test's form: adjacency, never an
-        // ordinal, under both shapes the floor takes — with publishers and
-        // configured steps, and with neither.
-        for seven in [plan(Phase::Seven, &strings(&["a"]), &[strings(&["mdbook", "build", "book"])]), plan(Phase::Seven, &[], &[])] {
-            // One mark-counts step, and only one: a second elsewhere would
-            // satisfy the adjacency below while running the ratchet where the
-            // claim does not put it.
-            let ratchets: Vec<usize> = seven.iter().enumerate().filter(|(_, step)| **step == Step::MarkCounts).map(|(at, _)| at).collect();
-            assert_eq!(ratchets.len(), 1, "one mark-counts step in the phase 7 plan, and only one, at {ratchets:?}: {seven:?}");
-            // Immediately after the free-marks step.
-            let at = ratchets[0];
-            assert_eq!(at.checked_sub(1).and_then(|before| seven.get(before)), Some(&Step::FreeMarks), "the step immediately before the mark-counts step is the free-marks step: {seven:?}");
-            // And ahead of every step that pays for a tarball build, a sync
-            // check, a mutation run or a configured extra — read as a set, by
-            // kind, since the package step's payload and an extra's entry are
-            // no part of what is claimed.
-            let behind: Vec<usize> = seven
-                .iter()
-                .enumerate()
-                .filter(|(_, step)| matches!(step, Step::Package(_) | Step::SyncCheck | Step::Mutants | Step::Extra(_)))
-                .map(|(position, _)| position)
-                .collect();
-            assert!(!behind.is_empty() && behind.iter().all(|&position| position > at), "the package, sync, mutation and extra steps all run behind the mark-counts step at {at}: {behind:?} in {seven:?}");
-        }
-        // No other phase's plan runs the ratchet at all.
-        for phase in [Phase::One, Phase::Two, Phase::Three, Phase::Four, Phase::Five] {
-            let steps = plan(phase, &[], &[]);
-            assert!(!steps.contains(&Step::MarkCounts), "{phase:?}: {steps:?}");
-        }
-    }
-
-    #[test]
-    #[validates(spec::TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor)]
-    fn the_shape_counts_step_runs_immediately_after_the_mark_counts_step_in_the_phase_seven_floor() {
+    #[validates(spec::TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor)]
+    fn the_shape_counts_step_runs_immediately_after_the_free_marks_step_in_the_phase_seven_floor() {
         // The free-marks step's own position test's form: adjacency, never an
         // ordinal, under both shapes the floor takes — with publishers and
         // configured steps, and with neither.
@@ -3519,10 +3362,10 @@ mod tests {
             // claim does not put it.
             let ratchets: Vec<usize> = seven.iter().enumerate().filter(|(_, step)| **step == Step::ShapeCounts).map(|(at, _)| at).collect();
             assert_eq!(ratchets.len(), 1, "one shape-counts step in the phase 7 plan, and only one, at {ratchets:?}: {seven:?}");
-            // Immediately after the mark-counts step, the two ratchets side by
+            // Immediately after the free-marks step, the two ratchets side by
             // side.
             let at = ratchets[0];
-            assert_eq!(at.checked_sub(1).and_then(|before| seven.get(before)), Some(&Step::MarkCounts), "the step immediately before the shape-counts step is the mark-counts step: {seven:?}");
+            assert_eq!(at.checked_sub(1).and_then(|before| seven.get(before)), Some(&Step::FreeMarks), "the step immediately before the shape-counts step is the free-marks step: {seven:?}");
             // And ahead of every step that pays for a tarball build, a sync
             // check, a mutation run or a configured extra, read as a set, by
             // kind.
@@ -3813,197 +3656,6 @@ mod tests {
             lines,
             [free_mark_rise_line("app", &rise("n", 0, 3), "free marks"), free_mark_rise_line("owner", &rise("m", 2, 4), "free marks")],
             "every member's rises, by crate name"
-        );
-    }
-
-    /// A trace document like [`trace_document`] but carrying each section's
-    /// own `Marks: ` line directly below its `Claims: ` line, and the
-    /// crate-wide preamble's own `Marks: ` line — the two lines `marks_line`
-    /// renders, spelled out here rather than rendered through it, so the
-    /// mark-count ratchet's own tests can set both counts independently of
-    /// the free-mark ratchet's own fixture.
-    fn marks_trace_document(name: &str, preamble: (u32, u32), sections: &[(&str, u32, u32)]) -> String {
-        let mut doc = format!(
-            "# Trace — {name}\n\nClaims: 0 controlled, 99 free, 99 total.\nMarks: {} untraced, {} untyped-error.\n",
-            preamble.0, preamble.1
-        );
-        for (slice, untraced, untyped_error) in sections {
-            doc.push_str(&format!("\n## {slice}\n\nClaims: 1 controlled, 1 free, 2 total.\nMarks: {untraced} untraced, {untyped_error} untyped-error.\n"));
-        }
-        doc
-    }
-
-    #[test]
-    #[validates(spec::AWellFormedMarksLineAnswersItsSlicesUntracedCount)]
-    fn a_well_formed_marks_line_answers_its_slices_untraced_count() {
-        let path = Path::new(TRACE);
-        // The line as `marks_line` renders it, directly below a claim ledger
-        // line, as a section body holds it.
-        assert_eq!(
-            untraced_count_in_section(path, "alpha", "Claims: 1 controlled, 2 free, 3 total.\nMarks: 3 untraced, 0 untyped-error.\n").map_err(String::from),
-            Ok(3)
-        );
-        // A count of more than one digit, and zero: the first field alone is
-        // the count, the second field's own suffix untouched.
-        assert_eq!(untraced_count_in_section(path, "alpha", "Marks: 61 untraced, 25 untyped-error.\n").map_err(String::from), Ok(61));
-        assert_eq!(untraced_count_in_section(path, "alpha", "Marks: 0 untraced, 4 untyped-error.\n").map_err(String::from), Ok(0));
-        // The first line beginning `Marks: ` is the one read, not a later one.
-        assert_eq!(
-            untraced_count_in_section(path, "alpha", "Marks: 1 untraced, 2 untyped-error.\nMarks: 9 untraced, 9 untyped-error.\n").map_err(String::from),
-            Ok(1)
-        );
-    }
-
-    #[test]
-    #[validates(spec::AWellFormedMarksLineAnswersItsSlicesUntypedErrorCount)]
-    fn a_well_formed_marks_line_answers_its_slices_untyped_error_count() {
-        let path = Path::new(TRACE);
-        // The line as `marks_line` renders it, directly below a claim ledger
-        // line, as a section body holds it.
-        assert_eq!(
-            untyped_error_count_in_section(path, "alpha", "Claims: 1 controlled, 2 free, 3 total.\nMarks: 3 untraced, 2 untyped-error.\n")
-                .map_err(String::from),
-            Ok(2)
-        );
-        // A count of more than one digit, and zero: the second field alone is
-        // the count, the first field's own suffix untouched.
-        assert_eq!(untyped_error_count_in_section(path, "alpha", "Marks: 61 untraced, 25 untyped-error.\n").map_err(String::from), Ok(25));
-        assert_eq!(untyped_error_count_in_section(path, "alpha", "Marks: 4 untraced, 0 untyped-error.\n").map_err(String::from), Ok(0));
-        // The first line beginning `Marks: ` is the one read, not a later one.
-        assert_eq!(
-            untyped_error_count_in_section(path, "alpha", "Marks: 1 untraced, 2 untyped-error.\nMarks: 9 untraced, 9 untyped-error.\n").map_err(String::from),
-            Ok(2)
-        );
-    }
-
-    #[test]
-    #[validates(spec::AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice)]
-    fn a_missing_or_malformed_marks_line_refuses_naming_the_file_and_slice() {
-        let path = Path::new(TRACE);
-        // Shared: neither extractor can read a count from any of these, since
-        // the line either is not there at all, or does not split into
-        // exactly two `", "`-separated fields.
-        let shared = [
-            ("no `Marks: ` line at all", "\n| Claim | Validated |\n"),
-            ("one field, not two", "Marks: 3 untraced\n"),
-            ("three fields, not two", "Marks: 3 untraced, 2 untyped-error., extra\n"),
-        ];
-        for (case, body) in shared {
-            let untraced = untraced_count_in_section(path, "gamma", body).map_err(String::from);
-            let named_untraced = untraced.as_ref().err().is_some_and(|err| err.contains(TRACE) && err.contains("gamma"));
-            assert!(named_untraced, "{case}: untraced_count_in_section refused naming the file and the slice, never read as a count: {untraced:?}");
-            let untyped_error = untyped_error_count_in_section(path, "gamma", body).map_err(String::from);
-            let named_untyped_error = untyped_error.as_ref().err().is_some_and(|err| err.contains(TRACE) && err.contains("gamma"));
-            assert!(named_untyped_error, "{case}: untyped_error_count_in_section refused naming the file and the slice, never read as a count: {untyped_error:?}");
-        }
-        // Once each extractor is the only one broken by it: its own field
-        // missing its own suffix, and its own field not a number — the other
-        // extractor's own field untouched and still well-formed, so a
-        // negative that broke both fields at once could not show one
-        // extractor answering correctly while the other refuses.
-        let untraced_only = [
-            ("the untraced field missing its own suffix", "Marks: 3 loose, 2 untyped-error.\n"),
-            ("the untraced field not a number", "Marks: x untraced, 2 untyped-error.\n"),
-        ];
-        for (case, body) in untraced_only {
-            let broken = untraced_count_in_section(path, "gamma", body).map_err(String::from);
-            let named = broken.as_ref().err().is_some_and(|err| err.contains(TRACE) && err.contains("gamma"));
-            assert!(named, "{case}: untraced_count_in_section refused naming the file and the slice: {broken:?}");
-            assert_eq!(
-                untyped_error_count_in_section(path, "gamma", body).map_err(String::from),
-                Ok(2),
-                "{case}: the untyped-error field is untouched and still well-formed: {body:?}"
-            );
-        }
-        let untyped_error_only = [
-            ("the untyped-error field missing its own suffix", "Marks: 3 untraced, 2 nope\n"),
-            ("the untyped-error field not a number", "Marks: 3 untraced, y untyped-error.\n"),
-        ];
-        for (case, body) in untyped_error_only {
-            let broken = untyped_error_count_in_section(path, "gamma", body).map_err(String::from);
-            let named = broken.as_ref().err().is_some_and(|err| err.contains(TRACE) && err.contains("gamma"));
-            assert!(named, "{case}: untyped_error_count_in_section refused naming the file and the slice: {broken:?}");
-            assert_eq!(
-                untraced_count_in_section(path, "gamma", body).map_err(String::from),
-                Ok(3),
-                "{case}: the untraced field is untouched and still well-formed: {body:?}"
-            );
-        }
-    }
-
-    #[test]
-    #[validates(spec::TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument)]
-    fn the_mark_counts_step_runs_the_ratchet_over_every_library_members_trace_document() {
-        // `owner` commits a trace document with two untraced marks and one
-        // untyped-error mark in `m`; `app` is left as the fixture leaves it,
-        // with no trace document committed or working. Owner's own committed
-        // baseline is never touched again after this one commit.
-        let (dir, project) = fixture::two_member_workspace("mark-counts-step-runs", "", "");
-        std::fs::create_dir_all(dir.join("owner/docs/intent")).expect("dirs");
-        let committed = marks_trace_document("owner", (0, 0), &[("m", 2, 1)]);
-        std::fs::write(dir.join(TRACE), &committed).expect("owner's trace document");
-        fixture::git(&dir, &["add", "-A"]);
-        fixture::git(&dir, &["commit", "-q", "-m", "owner's trace document"]);
-        assert_eq!(
-            run_step(&project, None, &Step::MarkCounts).map_err(String::from),
-            Ok(()),
-            "as committed: nothing rose, and `app`'s absence is neither a rise nor a refusal"
-        );
-        // A working copy carrying no `## ` section at all — only its own
-        // crate-wide preamble, deliberately given huge, unrelated counts —
-        // answers no rise: `slice_sections` finds zero sections, so there is
-        // no working slice that is not a seed, and the crate-wide line is
-        // never read.
-        std::fs::write(dir.join(TRACE), marks_trace_document("owner", (999, 999), &[])).expect("a section-less working copy");
-        assert_eq!(
-            run_step(&project, None, &Step::MarkCounts).map_err(String::from),
-            Ok(()),
-            "no `## ` sections at all: the crate-wide line is never read"
-        );
-        // Restored to its committed shape before the next case, so no later
-        // case's own counts are disturbed by it.
-        std::fs::write(dir.join(TRACE), &committed).expect("restored to the committed shape");
-        assert_eq!(run_step(&project, None, &Step::MarkCounts).map_err(String::from), Ok(()), "restored: nothing rises");
-        // The untraced count alone rises (2 → 5), the untyped-error count
-        // unmoved (1 → 1) — refused under "untraced marks" alone.
-        std::fs::write(dir.join(TRACE), marks_trace_document("owner", (0, 0), &[("m", 5, 1)])).expect("the untraced count risen alone");
-        let err = String::from(run_step(&project, None, &Step::MarkCounts).expect_err("the untraced count rose alone"));
-        assert_eq!(err, free_mark_rise_line("owner", &rise("m", 2, 5), "untraced marks"), "the untraced rise alone, named under its own noun");
-        // The untyped-error count alone rises (1 → 4), the untraced count
-        // back at its committed value (5 → 2) — refused under
-        // "untyped-error marks" alone.
-        std::fs::write(dir.join(TRACE), marks_trace_document("owner", (0, 0), &[("m", 2, 4)])).expect("the untyped-error count risen alone");
-        let err = String::from(run_step(&project, None, &Step::MarkCounts).expect_err("the untyped-error count rose alone"));
-        assert_eq!(err, free_mark_rise_line("owner", &rise("m", 1, 4), "untyped-error marks"), "the untyped-error rise alone, named under its own noun");
-        // Both counts fall (2 → 1, 1 → 0), and a slice `HEAD` lacks appears
-        // in the working copy at zero (`q`, absent → 0) — both pass, the
-        // second because a seed compared against zero is no rise.
-        std::fs::write(dir.join(TRACE), marks_trace_document("owner", (0, 0), &[("m", 1, 0), ("q", 0, 0)])).expect("both counts fallen, a seed slice at zero");
-        assert_eq!(
-            run_step(&project, None, &Step::MarkCounts).map_err(String::from),
-            Ok(()),
-            "both counts fell, and a slice `HEAD` lacks compares its zero seed against zero: no rise"
-        );
-        // `owner`'s untraced count rises again (2 → 4, its own committed
-        // baseline unchanged throughout the test) and `app` gains its own
-        // first working copy, a slice `HEAD` lacks entirely, with both
-        // counts positive (`n`, 0 → 3 untraced, 0 → 2 untyped-error) — both
-        // crates refuse, the untraced block (`app`, then `owner`, sorted by
-        // crate name) joined by a newline to the untyped-error block (`app`
-        // alone).
-        std::fs::write(dir.join(TRACE), marks_trace_document("owner", (0, 0), &[("m", 4, 1)])).expect("owner's untraced count risen again, untyped-error unchanged");
-        std::fs::create_dir_all(dir.join("app/docs/intent")).expect("dirs");
-        std::fs::write(dir.join("app/docs/intent/trace.md"), marks_trace_document("app", (0, 0), &[("n", 3, 2)])).expect("app's first working copy");
-        let err = String::from(run_step(&project, None, &Step::MarkCounts).expect_err("both crates rose, on both counts and one"));
-        let lines: Vec<&str> = err.lines().collect();
-        assert_eq!(
-            lines,
-            [
-                free_mark_rise_line("app", &rise("n", 0, 3), "untraced marks"),
-                free_mark_rise_line("owner", &rise("m", 2, 4), "untraced marks"),
-                free_mark_rise_line("app", &rise("n", 0, 2), "untyped-error marks"),
-            ],
-            "the untraced block (app, then owner, sorted by crate name) joined by a newline to the untyped-error block (app alone)"
         );
     }
 
@@ -4576,7 +4228,6 @@ mod tests {
             Step::Conform,
             Step::Runtime,
             Step::FreeMarks,
-            Step::MarkCounts,
             Step::ShapeCounts,
             Step::ConformCounts,
             Step::Mutants,

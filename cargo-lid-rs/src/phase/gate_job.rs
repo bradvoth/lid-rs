@@ -736,7 +736,6 @@ fn job_step(project: &Project, slice: &str, key: &JobKey, step: &Step) -> Result
         | Step::Conform
         | Step::Runtime
         | Step::FreeMarks
-        | Step::MarkCounts
         | Step::ShapeCounts
         | Step::ConformCounts
         | Step::Extra(_)

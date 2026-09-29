@@ -11481,6 +11481,357 @@ Unchanged from `lid-rs-macros/src/lld.md`'s own mark-vocabulary Deferred item
 decision Q17 A's own condition, not this change's — this change only ratchets
 the count already rendered; nothing here decides when a mark may be removed.
 
+## Amendment 2026-09-29 (mark counts retired)
+
+### Context
+
+Every library member's own `#[lid(untraced)]` and `#[lid(untyped_error)]`
+count is zero, `cargo-lid-rs` included. Once a mark's own count reaches
+zero, the mark is deleted from the language, not merely tolerated at zero
+forever — five changes, forced into one order by two facts this slice's own
+reader and writer sit on opposite sides of: `Step::MarkCounts` refuses a
+slice section carrying no well-formed `Marks: ` line, never reading its
+absence as a seed (Decisions, "A slice section present but missing its
+`Marks: ` line," "Amendment 2026-09-27 (mark counts)," above), and every
+phase-check hook runs the *installed* `cargo-lid-rs`, never the working
+tree. `Step::MarkCounts` is run entirely inside that installed binary —
+it invokes no cargo. `Step::Regen`, by contrast, is an ordinary cargo step:
+its own `cargo test --lib --locked -- --ignored regen` compiles and runs
+the working tree's own renderer, so the `trace.md` it writes reflects
+whatever the working tree currently renders, current or not with the
+installed binary. So an installed binary that has not been reinstalled
+still runs today's `Step::MarkCounts` against a `trace.md` the working
+tree's own regen has just rewritten — and once a later change stops that
+rendering from writing the `Marks: ` line, a still-installed, unreinstalled
+reader would find every slice section malformed and refuse the gate on a
+tree the writer has already changed underneath it. The reader must be
+retired, and the binary reinstalled, before `lid-rs/src/trace/lld.md`'s own
+rendering stops writing the line, for exactly that reason.
+
+This change is the first of the five. It retires the reader alone —
+`Step::MarkCounts` (`cargo-lid-rs/src/phase/mod.rs`/`spec.rs`) — and the leaf
+functions and tests that exist only to serve it. The `Marks: ` line itself,
+`MARKS`, the mark vocabulary and `#[implements]`'s own handling of
+`#[lid(untraced)]`/`#[lid(untyped_error)]` are untouched (Deferred, below).
+
+### What goes
+
+Every item `cargo-lid-rs/src/phase/mod.rs` and `cargo-lid-rs/src/phase/gate_job.rs`
+hold that exists only because `Step::MarkCounts` does — found by grepping the
+crate's own source (`spec.rs`, `mod.rs`, `gate_job.rs`; no other file names
+`MarkCounts`) and following each occurrence to what it alone serves:
+
+- `Step::MarkCounts` — the enum variant and its own doc comment. Deleted.
+- Its place in `gate()`'s floor literal (`plan`'s own answer for phase 7),
+  immediately after `Step::FreeMarks`. Deleted.
+- Its arm in `run_step`'s match, `Step::MarkCounts => mark_counts_step(project)`.
+  Deleted.
+- Its own name on `args_of`'s no-cargo arm — one name among several sharing
+  that arm, which stays; only this name leaves it. Deleted.
+- Its own name on `gate_job::job_step`'s delegating arm — the same shape: a
+  name leaves a shared arm, the arm stays. Deleted.
+- `mark_counts_step` — the step's own body, called from nowhere but the arm
+  above. Deleted.
+- `crate_mark_count_rises` — called from nowhere but `mark_counts_step`.
+  Deleted.
+- `untraced_count_in_section`, `untyped_error_count_in_section` — the two
+  extractors, called from nowhere but `crate_mark_count_rises` and their own
+  validators. Deleted.
+- Five `#[validates]` test functions, each citing a claim this change retires
+  (Validators, below). Deleted.
+- `marks_trace_document`, the fixture builder called from nowhere but the
+  last of the five. Deleted.
+- One line apiece inside three existing, otherwise-untouched tests
+  (`phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once`,
+  `a_gate_with_nothing_to_package_names_no_package_step`,
+  `every_cargo_step_is_locked`) that names `Step::MarkCounts` inside a larger
+  literal or loop the test keeps. Edited.
+
+`FreeMarkRise`, `free_mark_rises`, `free_mark_rise_line`, `free_marks_refusal`,
+`slice_sections` and `working_document` stay: `Step::FreeMarks`,
+`Step::ShapeCounts` and `Step::ConformCounts` each still call at least one of
+them, so none exists only to serve the retired step, whatever "Amendment
+2026-09-27 (mark counts)" reused them for.
+
+### Why
+
+- Every library member's own untraced and untyped-error count is zero, and a
+  count this language no longer lets rise needs no ratchet to refuse a rise
+  in it.
+- The marks are being deleted from the language (Context, above); a ratchet
+  guarding a count already fixed at zero guards nothing, whether or not the
+  later changes that delete the vocabulary itself have landed yet.
+- The reader must go before the writer: retiring `trace`'s own rendering
+  first, while the installed hook binary still runs this reader, would
+  refuse the gate on every regen, since `Step::MarkCounts` refuses any slice
+  section missing a well-formed `Marks: ` line rather than reading its
+  absence as a seed. Retiring the reader first, and reinstalling the binary
+  before the writer changes, is the only order that never runs a stale
+  reader against a tree the writer has already changed underneath it.
+
+### The floor order afterwards
+
+`Step::FreeMarks` immediately precedes `Step::ShapeCounts`, with nothing
+between them — the floor `gate()` returns immediately before "Amendment
+2026-09-27 (mark counts)" inserted `Step::MarkCounts`.
+
+### Claims
+
+Retired by deletion: "Deleting a spec breaks the build at every site that
+implemented it" (README, Phase 8). Grepping `cargo-lid-rs/src/phase/spec.rs`
+for `MarkCounts` names exactly six structs — the five below, plus the
+ordering claim the next section swaps rather than retires. No other claim in
+the crate names `Step::MarkCounts` or the `Marks: ` line.
+
+```rust,ignore
+/// When [`untraced_count_in_section`](fn@crate::phase::untraced_count_in_section)
+/// is handed a `Path`, a slice and a section body whose first line beginning
+/// `Marks: ` has the shape `Marks: {untraced} untraced, {untyped_error}
+/// untyped-error.` that `marks_line` renders, its answer shall be `Ok`
+/// carrying that line's `{untraced}` count, the first of its two `", "`-
+/// separated fields stripped of `" untraced"` and parsed as `u32`.
+#[derive(Spec)]
+pub struct AWellFormedMarksLineAnswersItsSlicesUntracedCount;
+
+/// When
+/// [`untyped_error_count_in_section`](fn@crate::phase::untyped_error_count_in_section)
+/// is handed a `Path`, a slice and a section body whose first line beginning
+/// `Marks: ` has the shape `Marks: {untraced} untraced, {untyped_error}
+/// untyped-error.` that `marks_line` renders, its answer shall be `Ok`
+/// carrying that line's `{untyped_error}` count, the second of its two `",
+/// "`-separated fields stripped of `" untyped-error."` and parsed as `u32`.
+#[derive(Spec)]
+pub struct AWellFormedMarksLineAnswersItsSlicesUntypedErrorCount;
+
+/// When [`untraced_count_in_section`](fn@crate::phase::untraced_count_in_section)
+/// or
+/// [`untyped_error_count_in_section`](fn@crate::phase::untyped_error_count_in_section)
+/// is handed a `Path`, a slice and a section body with no line beginning
+/// `Marks: `, or whose first such line does not split into two `", "`-
+/// separated fields, or whose relevant field does not end in the suffix that
+/// function reads, or whose count does not parse as `u32`, it shall refuse
+/// naming that path and that slice, never reading the section's count as
+/// zero.
+#[derive(Spec)]
+pub struct AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice;
+
+/// When [`run_step`](fn@crate::phase::run_step) reaches `Step::MarkCounts` for
+/// a [`Project`](crate::project::Project), the step's answer shall be `Ok(())`
+/// exactly when neither the untraced count nor the untyped-error count rose
+/// for any library member's `docs/intent/trace.md`, each compared per slice
+/// against its committed copy at `HEAD` (an absent copy on either side read
+/// as the empty document), and otherwise `Err` joining, by a newline, every
+/// untraced rise's own line under the noun `"untraced marks"` followed by
+/// every untyped-error rise's own line under the noun `"untyped-error
+/// marks"`, each block sorted by crate name — so a rise in either count is
+/// never named as the other, nor as free marks.
+#[derive(Spec)]
+pub struct TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument;
+
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
+/// answers with shall carry `Step::MarkCounts` immediately after
+/// [`Step::FreeMarks`](crate::phase::Step::FreeMarks), ahead of the package,
+/// `sync --check` and mutation steps, so a rise refuses the gate before the
+/// tarball build and the mutation run are paid for.
+#[derive(Spec)]
+pub struct TheMarkCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor;
+```
+
+All five leave with `mark_counts_step`, `crate_mark_count_rises`,
+`untraced_count_in_section` and `untyped_error_count_in_section` — nothing
+survives to cite any of them.
+
+### The ordering claim swaps back
+
+Today, `TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor`
+is the primary struct, and `TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`
+is a `#[deprecated]` type alias pointing at it — the name the claim carried
+before "Amendment 2026-09-27 (mark counts)" inserted `Step::MarkCounts`
+between `Step::FreeMarks` and `Step::ShapeCounts` (Decisions, "The now-false
+adjacency claim `TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`,"
+above). Once that insertion is retired, the plain name is accurate again, and
+the two swap, the identical mechanism that amendment's own row already used
+in the other direction:
+
+```rust,ignore
+/// When [`plan`](fn@crate::phase::plan) is asked for phase 7, the vector it
+/// answers with shall carry `Step::ShapeCounts` immediately after
+/// [`Step::FreeMarks`](crate::phase::Step::FreeMarks), ahead of the package,
+/// `sync --check` and mutation steps, so a rise refuses the gate before the
+/// tarball build and the mutation run are paid for.
+#[derive(Spec)]
+pub struct TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor;
+
+/// The name
+/// [`TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`]
+/// carried while `Step::MarkCounts` sat between `Step::FreeMarks` and
+/// `Step::ShapeCounts`. The alias registers no claim, so the graph sees only
+/// the claim it points at; every citation of this name warns with its
+/// replacement.
+#[deprecated = "replaced by TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor"]
+pub type TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor =
+    TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor;
+```
+
+The existing alias definition under the plain name (`pub type
+TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor =
+TheShapeCountsStepRunsImmediatelyAfterTheMarkCountsStepInThePhaseSevenFloor;`)
+is removed before the rename, not edited in place: a name cannot be both a
+struct and an alias. No alias may point at another alias — a chained
+`#[deprecated]` fails `-D warnings` on its own, before any citation does — so
+the vacated name is re-pointed directly at the renamed struct, never through
+the alias definition it replaces. `plan`'s and `gate`'s own `#[implements]`
+lists repoint their citation of the old primary name to the new one; neither
+list drops a citation, and neither needs a second one added, since the
+sentence they already satisfy is the sentence that moves.
+
+The rejected alternative — a third name, kept as the primary, with both
+`...AfterTheFreeMarksStep...` and `...AfterTheMarkCountsStep...` left as
+`#[deprecated]` aliases pointing at it — would leave the plain, accurate
+sentence permanently reserved for a pointer, never itself the citable claim,
+for no reader's benefit; it would also leave two live aliases pointing at one
+struct nothing in the crate cites by either alias name today, where the
+direct rename keeps exactly one alias, as every other adjacency rename in
+this document already does (Decisions, below).
+
+### Validators
+
+- `a_well_formed_marks_line_answers_its_slices_untraced_count` — deleted,
+  with `AWellFormedMarksLineAnswersItsSlicesUntracedCount`.
+- `a_well_formed_marks_line_answers_its_slices_untyped_error_count` —
+  deleted, with `AWellFormedMarksLineAnswersItsSlicesUntypedErrorCount`.
+- `a_missing_or_malformed_marks_line_refuses_naming_the_file_and_slice` —
+  deleted, with `AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice`.
+- `the_mark_counts_step_runs_the_ratchet_over_every_library_members_trace_document`
+  — deleted, with `TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument`.
+  Its own fixture builder, `marks_trace_document`, is deleted with it —
+  called from nowhere else.
+- `the_mark_counts_step_runs_immediately_after_the_free_marks_step_in_the_phase_seven_floor`
+  — deleted, with `TheMarkCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`.
+- `the_shape_counts_step_runs_immediately_after_the_mark_counts_step_in_the_phase_seven_floor`
+  — edited, not deleted: renamed to
+  `the_shape_counts_step_runs_immediately_after_the_free_marks_step_in_the_phase_seven_floor`,
+  its `#[validates]` repointed to the swapped claim's new name, and its own
+  assertion reworded from "the step immediately before the shape-counts step
+  is the mark-counts step" to "… is the free-marks step," reading
+  `Some(&Step::FreeMarks)` where it read `Some(&Step::MarkCounts)`.
+- `phase_seven_runs_the_gate_in_order_packaging_every_publisher_at_once`,
+  `a_gate_with_nothing_to_package_names_no_package_step` — each edited: the
+  `Step::MarkCounts,` line drops out of the floor literal each asserts, both
+  already citing claims this change leaves untouched.
+- `every_cargo_step_is_locked` — edited: `Step::MarkCounts` drops out of the
+  no-cargo loop's hand-listed set, citing `EveryCargoStepIsLocked`, untouched.
+
+### Phase sequencing
+
+Phase 2 cannot delete a claim its slice's code still cites. Deleting the
+five structs above leaves `mod.rs` naming five paths that no longer resolve,
+which `cargo check --all-targets` — Phase 2's own check — denies regardless
+of lint level, and the citation cleanup itself is no forced edit:
+`admits_forced_edit` admits only a same-position rename (equal raw line
+counts) or the one `pub mod spec;` declaration insertion outside the claims
+file, never a line lost (Forced edits (1) and (2), above). No later phase
+can make up the difference either — the path table refuses `src/spec/**` after Phase
+2 in every phase behind it, since a claim change goes through the LLD
+(Behaviour, above), and "only Phase 2 may delete [a claim] — the same phase
+that cannot move the citations" (Behaviour, "A reworded claim," above) is
+the identical fact this document already states for a rename. So this
+change lands as one hand `cascade:` commit following this amendment, not
+through Phases 2–7's own agents — the same way this document's own
+declaration line, an edit no phase may make either, is "landed by hand,
+between Phase 2 and Phase 3" (Forced edits (1), above). The floor it runs is
+`phase-check 7`'s, the same floor a phase-agent commit would run; nothing
+here goes ungated for lacking an agent to run it. There are no Phase 2–7
+commits.
+
+The swapped ordering claim's own rename could, in principle, land through an
+ordinary Phase 2 commit ahead of the deletions — the old name stays
+resolvable, through the new alias, so a stale citation of it is a
+deprecation warning, not a build failure, and Phase 2's own check denies no
+lint. Folding it into the same hand cascade instead costs nothing a
+separate, earlier commit would save, so it lands there. Its own red run is
+established by hand, inside the cascade, in two runs the commit records.
+First, with `spec.rs` already carrying the rename and the reworded sentence,
+and the renamed test already carrying its reworded assertion
+(`Some(&Step::FreeMarks)`), while `gate()`'s own floor literal still holds
+`Step::MarkCounts`, the renamed test is run and is red — `gate()`'s own
+literal at that point reads `…, FreeMarks, MarkCounts, ShapeCounts, …`,
+`Step::MarkCounts` sitting exactly between the two steps the reworded
+assertion calls adjacent. Then the deletions land, and the same test is run
+again and is green.
+
+The commit carries: `spec.rs` losing the five structs and carrying the
+swapped claim's rename (the old name re-pointed to a fresh alias, the new
+name primary, its sentence corrected); `mod.rs` and `gate_job.rs` losing
+`Step::MarkCounts` — the variant, its floor-literal entry, its three
+match/list arms, the four functions, the five tests, `marks_trace_document`,
+the three collateral tests' own one-line edits — and gaining the renamed
+test's own repoint and reworded assertion and the `#[implements]` repoint on
+`plan`/`gate`. The same commit corrects the code doc comments this change
+makes false, alongside the source they sit on: `Step::ShapeCounts`'s own doc
+comment ("immediately after `MarkCounts`" back to "immediately after
+`FreeMarks`"); `gate()`'s own doc comment (loses "the mark-count ratchet
+immediately after that"); `run_step`'s own doc comment (loses "the
+mark-count step runs its own through `mark_counts_step`,"); `args_of`'s own
+doc comment (loses "mark-count," from its enumerated no-cargo set).
+
+### Shape
+
+No row in `cargo-lid-rs/docs/intent/shape.md` — the document `Step::ShapeCounts`
+itself ratchets — names `Step::MarkCounts`, `mark_counts_step`,
+`crate_mark_count_rises`, `untraced_count_in_section` or
+`untyped_error_count_in_section`: neither extractor was ever flagged under
+any rule there, unlike `free_marks_by_slice`'s own rule-V finding for the
+identical `&str`-parameter shape. No row in this document's own "## Shape"
+catalog (above) names them either — unlike `Step::FreeMarks` and
+`Step::ShapeCounts`, which each have their own row there, the mark-count
+ratchet was never added to it. Nothing is deleted from either document by
+this change: `docs/intent/shape.md`'s own `phase` row falls by four
+functions' and five tests' worth of code this document never flagged, and
+the LLD's own "## Shape" catalog table is left exactly as it stands.
+
+### Decisions
+
+| Decision | Chosen | Rejected alternative | Rationale |
+|---|---|---|---|
+| One step or none | None: `Step::MarkCounts` and everything that serves it are deleted outright | A `Step::MarkCounts => Ok(())` arm, kept as a permanent no-op | The dispatch/work rule already rejects an uncited arm ("Amendment 2026-09-27 (mark counts)," Decisions, "The `Step::FreeMarks` arm's own claim," by the identical reasoning); a permanent `Ok(())` arm would be exactly that arm, forever, plus the four now-pointless functions and five now-pointless tests it would strand. Deleting the step, the functions and the tests together, as README's Phase 8 already prescribes for a retired spec, removes real code instead of freezing dead code in place. |
+| When to retire the step | Now, as the first of the five forced changes, not folded into the change that also retires the `Marks: ` line | Wait, and retire `Step::MarkCounts` in the same change that stops `trace` from rendering the `Marks: ` line | `Step::MarkCounts` refuses any slice section missing a well-formed `Marks: ` line; folding its own retirement into the line's removal would, for one moment inside that later change, run an installed reader that still demands a line the already-landed writer change has stopped writing — refusing the gate on every regen. Retiring the reader alone, first, and reinstalling the binary before the writer changes, is the only order that never runs a stale reader against a tree the writer has already changed underneath it. |
+| The ordering claim: rename in place, or a third name | Rename the existing primary struct back to the plain name `TheShapeCountsStepRunsImmediatelyAfterTheFreeMarksStepInThePhaseSevenFloor`, and re-point the vacated `...AfterTheMarkCountsStep...` name to a fresh `#[deprecated]` alias | A third name, kept as the primary, with both `...AfterTheFreeMarksStep...` and `...AfterTheMarkCountsStep...` left as `#[deprecated]` aliases pointing at it | A third name would leave the plain, accurate sentence permanently reserved for a pointer, never itself the citable claim, for no reader's benefit. The workspace's own naming convention already treats the alias as the temporary form and the plain sentence as the one that returns to being primary once it is true again — the identical row this amendment's own precedent used in the other direction, cited above — rather than minting a fresh name every time a floor position changes hands. Two live aliases pointing at a struct nothing in the crate cites by either alias name today would also be two names to keep straight for one behaviour, where the direct rename keeps exactly one, as every other adjacency rename in this document already does. |
+| How the subtraction lands | One hand `cascade:` commit following this amendment, gated by `phase-check 7`'s own floor, with the swapped claim's own red run taken by hand inside it | Phases 2–7 by their own agents; a forced edit for deletion, built first | Phase 2 cannot delete a claim its slice's code still cites — a `spec.rs`-only deletion fails Phase 2's own `cargo check --all-targets`, and the citation cleanup itself is no forced edit `admits_forced_edit` admits outside the claims file — and no later phase may edit the claims file at all (Phase sequencing, above), so no sequence of phase-agent commits can land this change. A forced edit for deletion would close the same gap for every future claim retired this way, but building one first is a separate change to `admits_forced_edit`'s own policy, not a claim of this change's; using it here would make this change wait on a policy change it does not otherwise need. |
+
+### Landing obligations
+
+README §3.7's own mapping paragraph and §12's own "What is built, and what
+is not" state the floor without `Step::MarkCounts`. The HLD names no row for
+this ratchet by any wording this document could find (`MarkCounts`,
+`mark-count`, `untraced`, `untyped-error` all absent from it). Nothing
+further lands by hand for either document.
+
+The phase LLD's own Behaviour, Shape and Decisions sections (above, before
+the dated amendments) name `Step::MarkCounts` nowhere: grepping this whole
+document for the literal string `MarkCounts` before this amendment's own
+heading finds no occurrence. No edit found to make there either — the "## Shape"
+catalog's own `Step::ShapeCounts` row still reads "immediately after
+`Step::FreeMarks`," a sentence this change makes true again rather than
+false.
+
+### Deferred
+
+1. Phase 2 has no forced edit that deletes a cited claim together with its
+   citations, and no later phase may edit the claims file (Phase
+   sequencing, above). A claim retired by deletion therefore lands as a
+   hand cascade until a forced edit for deletion exists. Every change below
+   that retires a claim by deletion pays this same cost, not only this one.
+2. Reinstalling `cargo-lid-rs` once this change gates.
+3. `trace`'s own `Marks: ` line (`lid-rs/src/trace/lld.md`).
+4. `#[implements]`'s own acceptance of the two marks
+   (`lid-rs-macros/src/lld.md`).
+5. The outcome probe's sentinel tier (`lid-rs/src/validate/lld.md`).
+6. `MARKS` and its vocabulary (`lid-rs/src/registry/lld.md`).
+
+This change decides none of their own shape, only that the reader goes
+first.
+
 ## References
 
 - README [§4.5](https://bradvoth.github.io/lid-rs/spec/gates.html) (the gate this tool runs at Phase 7), [§8](https://bradvoth.github.io/lid-rs/spec/flow.html) (the phases and who owns each), constraint 2 (no source parsing).
