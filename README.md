@@ -2057,9 +2057,13 @@ type or const parameter, and
 the subject assertion `derive(Spec)` emits, the shape pass as a library (`lid-rs-shape`: F1–F6, rules
 A/B/V, `signatures()`), the `tracing` span opened by `#[implements]` and the capturing subscriber in
 `#[validates]`, and the `trace.md` generator, emitted and freshness-gated (check 26). Exists but does
-not yet gate, each waiting on the step named: checks 23–24 (printed at warn); check 25 is
-wired into `phase-check 7`'s own floor as `Step::Runtime`, which keeps `runtime.md` fresh but does not
-fail on a finding, only on the command's own refusals; the vocab LLD's recording surface (`record`,
+not yet gate, each waiting on the step named: checks 23–25 (23 and 24 from `#[validates]`, 25 from `Step::Runtime` over the traces the full
+`--lib` run persists under `runtime.capture`; each crate's own `docs/intent/runtime.md` counts them
+per slice) all print at warn — `Step::Runtime` is wired into `phase-check 7`'s own floor, which keeps
+`runtime.md` fresh but does not fail on a finding, only on the command's own refusals. The run of
+2026-09-29 at 8c61321 counted 232 unreached claims, 432 wrong outcomes (all ubiquitous: 431 free, 1
+held) and 5 unreached flow nodes. Their flip to errors is carried with its own plan, beside the
+`fail`/`refuse` flip; the vocab LLD's recording surface (`record`,
 `RECORDED`, and its standard-library, collection and `tracing` impls), the `#[trace(...)]` policies
 `derive(Traceable)` reads, and the parameter bound on `#[implements]` all exist: every covered parameter's
 `record` is called from its span (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
