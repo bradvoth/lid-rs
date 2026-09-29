@@ -26,12 +26,13 @@ use crate::layout::{self, LayoutError};
 use crate::mapping::EdgeRecord;
 use crate::mutants::{self, Registry, SpecRecord, dump_registry};
 use crate::project::Project;
-use crate::sync;
+use crate::runtime::RuntimeError;
+use crate::shape_report::ShapeReportError;
+use crate::sync::{self, SyncError};
 
 /// The phase slice's message error: the text a failing leaf composed. Every
 /// fn of the phase slice whose error is a composed message carries this
-/// type, apart from `mod.rs`'s gate-floor and red-check fns — from
-/// `execute_with` on — which still return `String`.
+/// type.
 ///
 /// A one-variant enum rather than a bare `String`, because the error bound
 /// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
@@ -86,6 +87,32 @@ impl From<LayoutError> for PhaseError {
 /// crosses into this slice's.
 impl From<CargoLidRsError> for PhaseError {
     fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// `run_step`'s `Step::SyncCheck` arm reaches [`sync::check`]'s door through
+/// `.map_err`, so the sync slice's own error crosses into this slice's.
+impl From<SyncError> for PhaseError {
+    fn from(error: SyncError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// `run_step`'s `Step::Shape` arm reaches
+/// [`crate::shape_report::report`]'s door through `.map_err`, so the
+/// shape-report slice's own error crosses into this slice's.
+impl From<ShapeReportError> for PhaseError {
+    fn from(error: ShapeReportError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// `run_step`'s `Step::Runtime` arm reaches [`crate::runtime::report`]'s
+/// door through `.map_err`, so the runtime slice's own error crosses into
+/// this slice's.
+impl From<RuntimeError> for PhaseError {
+    fn from(error: RuntimeError) -> Self {
         Self::Failed { message: String::from(error) }
     }
 }
@@ -1615,15 +1642,14 @@ fn gate(publishing: &[String], extra: &[Vec<String>]) -> Vec<Step> {
 /// Runs steps in order against the project; the first failure is the
 /// result, naming its step, and no later step runs.
 pub fn execute(project: &Project, slice: Option<&str>, steps: &[Step]) -> Result<(), String> {
-    execute_with(steps, |step| run_step(project, slice, step))
+    Ok(execute_with(steps, |step| run_step(project, slice, step))?)
 }
 
 /// `execute` over any runner: the first failure is the result and no later
 /// step runs.
 #[implements(spec::ACheckStopsAtTheFirstFailingStep)]
-#[lid(untyped_error)]
-fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>) -> Result<(), String> {
-    steps.iter().try_for_each(|step| run(step).map_err(|e| format!("{step:?} failed: {e}")))
+fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), PhaseError>) -> Result<(), PhaseError> {
+    steps.iter().try_for_each(|step| run(step).map_err(|e| format!("{step:?} failed: {}", String::from(e)).into()))
 }
 
 /// Runs one step: one dispatch over the closed set. The red run needs a
@@ -1660,28 +1686,29 @@ fn execute_with(steps: &[Step], mut run: impl FnMut(&Step) -> Result<(), String>
     spec::TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument,
     spec::TheRuntimeStepRunsTheRuntimeReportOverTheProject,
 )]
-#[lid(untyped_error)]
-fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), String> {
+fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), PhaseError> {
     match step {
-        Step::Check | Step::Clippy | Step::DocTests | Step::Package(_) => cargo_step(project, &args_of(step), &[]),
+        Step::Check | Step::Clippy | Step::DocTests | Step::Package(_) => cargo_step(project, &args_of(step), &[]).map_err(PhaseError::from),
         Step::Regen | Step::LibTests => {
             let (key, value) = policy::min_inputs_env(project)?;
-            cargo_step(project, &args_of(step), &[(key, value.as_deref())])
+            cargo_step(project, &args_of(step), &[(key, value.as_deref())]).map_err(PhaseError::from)
         }
-        Step::Doc => cargo_step(project, &args_of(step), &[("RUSTDOCFLAGS", Some("-D rustdoc::broken_intra_doc_links"))]),
-        Step::SyncCheck => sync::check(project).map_err(String::from),
-        Step::Shape => crate::shape_report::report(project).map_err(String::from),
-        Step::Conform => crate::conformance::report(project),
-        Step::Runtime => crate::runtime::report(project).map_err(String::from),
+        Step::Doc => {
+            cargo_step(project, &args_of(step), &[("RUSTDOCFLAGS", Some("-D rustdoc::broken_intra_doc_links"))]).map_err(PhaseError::from)
+        }
+        Step::SyncCheck => sync::check(project).map_err(PhaseError::from),
+        Step::Shape => crate::shape_report::report(project).map_err(PhaseError::from),
+        Step::Conform => crate::conformance::report(project).map_err(PhaseError::from),
+        Step::Runtime => crate::runtime::report(project).map_err(PhaseError::from),
         Step::FreeMarks => free_marks_step(project),
         Step::MarkCounts => mark_counts_step(project),
         Step::ShapeCounts => shape_counts_step(project),
         Step::ConformCounts => conform_counts_step(project),
-        Step::Mutants => mutants::run(&["--diff-base".to_string(), mutation_base(project)?]),
+        Step::Mutants => mutants::run(&["--diff-base".to_string(), mutation_base(project)?]).map_err(PhaseError::from),
         Step::Extra(entry) => extra_step(project, entry),
-        Step::Red => check_red(project, slice.ok_or(NO_SLICE)?),
-        Step::LldChecks => lld_checks(project, slice.ok_or(NO_SLICE)?),
-        Step::ForcedEdits => policy::forced_edits_account_for(project, slice.ok_or(NO_SLICE)?).map_err(String::from),
+        Step::Red => check_red(project, slice.ok_or(NO_SLICE.to_string())?),
+        Step::LldChecks => lld_checks(project, slice.ok_or(NO_SLICE.to_string())?).map_err(PhaseError::from),
+        Step::ForcedEdits => policy::forced_edits_account_for(project, slice.ok_or(NO_SLICE.to_string())?),
     }
 }
 
@@ -1697,14 +1724,13 @@ fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), S
     spec::AnExtraStepRunsItsEntryAsAProgramAtTheWorkspaceRootThroughNoShell,
     spec::AnExtraStepThatExitsNonZeroOrCannotRunFailsTheGateNamingTheEntry,
 )]
-#[lid(untyped_error)]
-fn extra_step(project: &Project, entry: &[String]) -> Result<(), String> {
+fn extra_step(project: &Project, entry: &[String]) -> Result<(), PhaseError> {
     let (program, arguments) = entry.split_first().expect("`policy::gate_extra` refuses an empty entry before any step runs");
     let output = std::process::Command::new(program)
         .args(arguments)
         .current_dir(project.root()?)
         .output()
-        .map_err(|e| format!("running `{}`: {e}", entry.join(" ")))?;
+        .map_err(|e| PhaseError::from(format!("running `{}`: {e}", entry.join(" "))))?;
     output.status.success().then_some(()).ok_or_else(|| {
         format!(
             "`{}` exited with {}:\n{}{}",
@@ -1713,6 +1739,7 @@ fn extra_step(project: &Project, entry: &[String]) -> Result<(), String> {
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         )
+        .into()
     })
 }
 
@@ -1777,8 +1804,7 @@ const NO_SLICE: &str = "needs a slice: the branch is not `lld/<slice>`, and no -
 /// in the crate that holds the claims — its validations each run alone;
 /// fails naming every unvalidated red-set claim and every green test.
 #[implements(spec::AGreenValidationFailsTheRedCheck, spec::ACrateRootSlicesCompanionHeldClaimsFileIsTheCompanionsModuleSpecNotItsOwnCrateRootSpec)]
-#[lid(untyped_error)]
-pub fn check_red(project: &Project, slice: &str) -> Result<(), String> {
+pub fn check_red(project: &Project, slice: &str) -> Result<(), PhaseError> {
     let registries = package_registries(project)?;
     let crates = SliceCrates::resolve(project, slice)?.map_err(|Refusal::Refusal { reason }| reason)?;
     let spec_file = policy::claims_file(project, &crates)?;
@@ -1791,13 +1817,12 @@ pub fn check_red(project: &Project, slice: &str) -> Result<(), String> {
 /// `phase-check`'s arguments: the phase number, then the slice and the job key
 /// its flags name; any other flag is rejected by name.
 #[implements(spec::TheSliceComesFromTheBranchName)]
-#[lid(untyped_error)]
-fn parse_args(args: &[String]) -> Result<(Phase, Option<String>, Option<String>), String> {
-    let (first, rest) = args.split_first().ok_or(PHASE_CHECK_USAGE)?;
+fn parse_args(args: &[String]) -> Result<(Phase, Option<String>, Option<String>), PhaseError> {
+    let (first, rest) = args.split_first().ok_or(PHASE_CHECK_USAGE.to_string())?;
     let phase = first
         .parse::<u8>()
-        .map_err(|_| format!("`{first}` is not a phase number\n{PHASE_CHECK_USAGE}"))
-        .and_then(|n| Phase::try_from(n).map_err(String::from))?;
+        .map_err(|_| PhaseError::from(format!("`{first}` is not a phase number\n{PHASE_CHECK_USAGE}")))
+        .and_then(Phase::try_from)?;
     let (slice, job_key) = slice_flag(rest)?;
     Ok((phase, slice, job_key))
 }
@@ -1809,24 +1834,22 @@ fn parse_args(args: &[String]) -> Result<(Phase, Option<String>, Option<String>)
 /// no key. Anything else is rejected by name, and a flag given without its
 /// value is rejected naming what it wanted.
 #[implements(spec::TheSliceComesFromTheBranchName, spec::AnAbsentJobKeyRunsTheCheckInlineAndAPresentOneRunsTheJob)]
-#[lid(untyped_error)]
-fn slice_flag(rest: &[String]) -> Result<(Option<String>, Option<String>), String> {
+fn slice_flag(rest: &[String]) -> Result<(Option<String>, Option<String>), PhaseError> {
     match rest {
         [] => Ok((None, None)),
         [flag, name] if flag == "--slice" => Ok((Some(name.clone()), None)),
         [flag, hash] if flag == "--job-key" => Ok((None, Some(hash.clone()))),
         [slice, name, job, hash] if slice == "--slice" && job == "--job-key" => Ok((Some(name.clone()), Some(hash.clone()))),
-        [flag] if flag == "--slice" => Err("--slice requires a name".to_string()),
-        [flag] if flag == "--job-key" => Err("--job-key requires a hash".to_string()),
-        [flag, ..] => Err(format!("unknown flag `{flag}` for phase-check; the flags are --slice <name> and --job-key <hash>")),
+        [flag] if flag == "--slice" => Err("--slice requires a name".to_string().into()),
+        [flag] if flag == "--job-key" => Err("--job-key requires a hash".to_string().into()),
+        [flag, ..] => Err(format!("unknown flag `{flag}` for phase-check; the flags are --slice <name> and --job-key <hash>").into()),
     }
 }
 
 /// The slice given, or the current branch's, or none — a detached `HEAD`
 /// is on no branch and so names no slice.
 #[implements(spec::TheSliceComesFromTheBranchName)]
-#[lid(untyped_error)]
-pub fn resolve_slice(project: &Project, given: Option<String>) -> Result<Option<String>, String> {
+pub fn resolve_slice(project: &Project, given: Option<String>) -> Result<Option<String>, PhaseError> {
     Ok(given.or(current_branch(project)?.and_then(|branch| slice_of_branch(&branch))))
 }
 
@@ -1921,15 +1944,14 @@ pub struct FreeMarkRise {
 /// the result sorted by crate name, so more than one risen crate prints in the
 /// same order every run; and handed whole to [`free_marks_refusal`].
 #[implements(spec::TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember)]
-#[lid(untyped_error)]
-fn free_marks_step(project: &Project) -> Result<(), String> {
+fn free_marks_step(project: &Project) -> Result<(), PhaseError> {
     let documents = policy::library_member_documents(project, policy::trace_document_path)?;
     let mut rises_by_crate = project
         .library_members()
         .into_iter()
         .zip(documents)
         .map(|(name, path)| crate_free_mark_rises(project, &path).map(|rises| (name, rises)))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<Result<Vec<_>, PhaseError>>()?;
     rises_by_crate.sort_by(|(a, _), (b, _)| a.cmp(b));
     free_marks_refusal(&rises_by_crate, "free marks")
 }
@@ -1941,8 +1963,7 @@ fn free_marks_step(project: &Project) -> Result<(), String> {
 /// absent at `HEAD`, a file absent from the working tree, and a slice absent
 /// from either are one fact from here on, not three rules.
 #[implements(spec::TheFreeMarksStepRunsTheRatchetOverEveryLibraryMember)]
-#[lid(untyped_error)]
-fn crate_free_mark_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String> {
+fn crate_free_mark_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, PhaseError> {
     let committed = policy::document_at_head(project, path)?.unwrap_or_default();
     let working = working_document(project, path)?.unwrap_or_default();
     Ok(free_mark_rises(&free_marks_by_slice(path, &committed)?, &free_marks_by_slice(path, &working)?))
@@ -1954,8 +1975,7 @@ fn crate_free_mark_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkR
 /// so an absent copy is the empty document, the same answer
 /// `policy::document_at_head` gives a path absent at `HEAD`, never a refusal.
 #[implements(spec::AnAbsentWorkingCopyAnswersNoDocumentTheSameAsAnAbsentCommittedOne)]
-#[lid(untyped_error)]
-fn working_document(project: &Project, path: &Path) -> Result<Option<String>, String> {
+fn working_document(project: &Project, path: &Path) -> Result<Option<String>, PhaseError> {
     Ok(std::fs::read_to_string(project.root()?.join(path)).ok())
 }
 
@@ -1965,8 +1985,7 @@ fn working_document(project: &Project, path: &Path) -> Result<Option<String>, St
 /// answers the empty map from zero iterations, with nothing special-cased. A
 /// `BTreeMap`, so every later comparison and refusal reads slices in one order.
 #[implements(spec::ASectionsFreeCountIsKeyedByItsOwnHeadingNeverThePreamble, spec::ADocumentWithNoSlicesAnswersTheEmptyFreeMarksMap)]
-#[lid(untyped_error)]
-fn free_marks_by_slice(path: &Path, text: &str) -> Result<BTreeMap<String, u32>, String> {
+fn free_marks_by_slice(path: &Path, text: &str) -> Result<BTreeMap<String, u32>, PhaseError> {
     slice_sections(text)
         .into_iter()
         .map(|(slice, body)| free_count_in_section(path, &slice, &body).map(|free| (slice, free)))
@@ -1997,8 +2016,7 @@ fn slice_sections(text: &str) -> Vec<(String, String)> {
 /// not ending `" free"`, a count that does not parse — is refused naming `path`
 /// and `slice`, never read as zero.
 #[implements(spec::AWellFormedClaimsLineAnswersItsSlicesFreeCount, spec::AMissingOrMalformedClaimsLineRefusesNamingTheFileAndSlice)]
-#[lid(untyped_error)]
-fn free_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, String> {
+fn free_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, PhaseError> {
     body.lines()
         .find_map(|line| line.strip_prefix("Claims: "))
         .and_then(|ledger| <[&str; 3]>::try_from(ledger.split(", ").collect::<Vec<_>>()).ok())
@@ -2008,6 +2026,7 @@ fn free_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, St
                 "{}: section `{slice}` has no well-formed `Claims: <n> controlled, <n> free, <n> total.` line to read its free count from",
                 path.display()
             )
+            .into()
         })
 }
 
@@ -2047,13 +2066,12 @@ fn free_mark_rise_line(crate_name: &str, rise: &FreeMarkRise, noun: &str) -> Str
 /// every rise's [`free_mark_rise_line`], crate by crate, each naming what rose
 /// as `noun`.
 #[implements(spec::NoRiseAnywherePassesTheFreeMarksStep, spec::AnyRiseRefusesNamingTheCrateSliceCommittedAndNewCounts)]
-#[lid(untyped_error)]
-fn free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)], noun: &str) -> Result<(), String> {
+fn free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)], noun: &str) -> Result<(), PhaseError> {
     let lines: Vec<String> = rises_by_crate
         .iter()
         .flat_map(|(crate_name, rises)| rises.iter().map(move |rise| free_mark_rise_line(crate_name, rise, noun)))
         .collect();
-    lines.is_empty().then_some(()).ok_or_else(|| lines.join("\n"))
+    lines.is_empty().then_some(()).ok_or_else(|| lines.join("\n").into())
 }
 
 /// The mark-counts step's own body: every library member's trace document,
@@ -2067,15 +2085,14 @@ fn free_marks_refusal(rises_by_crate: &[(String, Vec<FreeMarkRise>)], noun: &str
 /// crate by crate — answering `Ok` only when both blocks are empty, so a rise
 /// in either count is never named as the other, nor as free marks.
 #[implements(spec::TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument)]
-#[lid(untyped_error)]
-fn mark_counts_step(project: &Project) -> Result<(), String> {
+fn mark_counts_step(project: &Project) -> Result<(), PhaseError> {
     let documents = policy::library_member_documents(project, policy::trace_document_path)?;
     let mut rises_by_crate = project
         .library_members()
         .into_iter()
         .zip(documents)
         .map(|(name, path)| crate_mark_count_rises(project, &path).map(|rises| (name, rises)))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<Result<Vec<_>, PhaseError>>()?;
     rises_by_crate.sort_by(|(a, _), (b, _)| a.cmp(b));
     let untraced: Vec<String> = rises_by_crate
         .iter()
@@ -2086,7 +2103,7 @@ fn mark_counts_step(project: &Project) -> Result<(), String> {
         .flat_map(|(crate_name, (_, untyped_error))| untyped_error.iter().map(move |rise| free_mark_rise_line(crate_name, rise, "untyped-error marks")))
         .collect();
     let lines: Vec<String> = untraced.into_iter().chain(untyped_error).collect();
-    lines.is_empty().then_some(()).ok_or_else(|| lines.join("\n"))
+    lines.is_empty().then_some(()).ok_or_else(|| lines.join("\n").into())
 }
 
 /// One crate's own mark-count rises: its trace document at `path` as
@@ -2097,26 +2114,25 @@ fn mark_counts_step(project: &Project) -> Result<(), String> {
 /// then each of the two counted maps compared by [`free_mark_rises`] — the
 /// untraced rises first, the untyped-error rises second.
 #[implements(spec::TheMarkCountsStepRunsTheRatchetOverEveryLibraryMembersTraceDocument)]
-#[lid(untyped_error)]
-fn crate_mark_count_rises(project: &Project, path: &Path) -> Result<(Vec<FreeMarkRise>, Vec<FreeMarkRise>), String> {
+fn crate_mark_count_rises(project: &Project, path: &Path) -> Result<(Vec<FreeMarkRise>, Vec<FreeMarkRise>), PhaseError> {
     let committed_sections = slice_sections(&policy::document_at_head(project, path)?.unwrap_or_default());
     let working_sections = slice_sections(&working_document(project, path)?.unwrap_or_default());
     let committed_untraced: BTreeMap<String, u32> = committed_sections
         .iter()
         .map(|(slice, body)| untraced_count_in_section(path, slice, body).map(|count| (slice.clone(), count)))
-        .collect::<Result<_, String>>()?;
+        .collect::<Result<_, PhaseError>>()?;
     let working_untraced: BTreeMap<String, u32> = working_sections
         .iter()
         .map(|(slice, body)| untraced_count_in_section(path, slice, body).map(|count| (slice.clone(), count)))
-        .collect::<Result<_, String>>()?;
+        .collect::<Result<_, PhaseError>>()?;
     let committed_untyped_error: BTreeMap<String, u32> = committed_sections
         .iter()
         .map(|(slice, body)| untyped_error_count_in_section(path, slice, body).map(|count| (slice.clone(), count)))
-        .collect::<Result<_, String>>()?;
+        .collect::<Result<_, PhaseError>>()?;
     let working_untyped_error: BTreeMap<String, u32> = working_sections
         .iter()
         .map(|(slice, body)| untyped_error_count_in_section(path, slice, body).map(|count| (slice.clone(), count)))
-        .collect::<Result<_, String>>()?;
+        .collect::<Result<_, PhaseError>>()?;
     Ok((free_mark_rises(&committed_untraced, &working_untraced), free_mark_rises(&committed_untyped_error, &working_untyped_error)))
 }
 
@@ -2127,8 +2143,7 @@ fn crate_mark_count_rises(project: &Project, path: &Path) -> Result<(Vec<FreeMar
 /// first field not ending `" untraced"`, a count that does not parse — is
 /// refused naming `path` and `slice`, never read as zero.
 #[implements(spec::AWellFormedMarksLineAnswersItsSlicesUntracedCount, spec::AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice)]
-#[lid(untyped_error)]
-fn untraced_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, String> {
+fn untraced_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, PhaseError> {
     body.lines()
         .find_map(|line| line.strip_prefix("Marks: "))
         .and_then(|marks| <[&str; 2]>::try_from(marks.split(", ").collect::<Vec<_>>()).ok())
@@ -2138,6 +2153,7 @@ fn untraced_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32
                 "{}: section `{slice}` has no well-formed `Marks: <n> untraced, <n> untyped-error.` line to read its untraced count from",
                 path.display()
             )
+            .into()
         })
 }
 
@@ -2149,8 +2165,7 @@ fn untraced_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32
 /// `" untyped-error."`, a count that does not parse — is refused naming `path`
 /// and `slice`, never read as zero.
 #[implements(spec::AWellFormedMarksLineAnswersItsSlicesUntypedErrorCount, spec::AMissingOrMalformedMarksLineRefusesNamingTheFileAndSlice)]
-#[lid(untyped_error)]
-fn untyped_error_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, String> {
+fn untyped_error_count_in_section(path: &Path, slice: &str, body: &str) -> Result<u32, PhaseError> {
     body.lines()
         .find_map(|line| line.strip_prefix("Marks: "))
         .and_then(|marks| <[&str; 2]>::try_from(marks.split(", ").collect::<Vec<_>>()).ok())
@@ -2160,6 +2175,7 @@ fn untyped_error_count_in_section(path: &Path, slice: &str, body: &str) -> Resul
                 "{}: section `{slice}` has no well-formed `Marks: <n> untraced, <n> untyped-error.` line to read its untyped-error count from",
                 path.display()
             )
+            .into()
         })
 }
 
@@ -2171,15 +2187,14 @@ fn untyped_error_count_in_section(path: &Path, slice: &str, body: &str) -> Resul
 /// [`free_marks_refusal`] with the noun `"shape findings"`, so a rise is never
 /// named as free marks.
 #[implements(spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument)]
-#[lid(untyped_error)]
-fn shape_counts_step(project: &Project) -> Result<(), String> {
+fn shape_counts_step(project: &Project) -> Result<(), PhaseError> {
     let documents = policy::library_member_documents(project, crate::shape_report::document_path)?;
     let mut rises_by_crate = project
         .library_members()
         .into_iter()
         .zip(documents)
         .map(|(name, path)| crate_shape_count_rises(project, &path).map(|rises| (name, rises)))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<Result<Vec<_>, PhaseError>>()?;
     rises_by_crate.sort_by(|(a, _), (b, _)| a.cmp(b));
     free_marks_refusal(&rises_by_crate, "shape findings")
 }
@@ -2190,8 +2205,7 @@ fn shape_counts_step(project: &Project) -> Result<(), String> {
 /// document, both parsed by [`shape_counts_by_slice`] and compared by
 /// [`free_mark_rises`].
 #[implements(spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument)]
-#[lid(untyped_error)]
-fn crate_shape_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String> {
+fn crate_shape_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, PhaseError> {
     let committed = policy::document_at_head(project, path)?.unwrap_or_default();
     let working = working_document(project, path)?.unwrap_or_default();
     Ok(free_mark_rises(&shape_counts_by_slice(path, &committed)?, &shape_counts_by_slice(path, &working)?))
@@ -2205,15 +2219,14 @@ fn crate_shape_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeMar
 /// handed whole to [`free_marks_refusal`] with the noun `"conformance
 /// findings"`, so a rise is never named as shape findings or free marks.
 #[implements(spec::TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument)]
-#[lid(untyped_error)]
-fn conform_counts_step(project: &Project) -> Result<(), String> {
+fn conform_counts_step(project: &Project) -> Result<(), PhaseError> {
     let documents = policy::library_member_documents(project, crate::conformance::document_path)?;
     let mut rises_by_crate = project
         .library_members()
         .into_iter()
         .zip(documents)
         .map(|(name, path)| crate_conform_count_rises(project, &path).map(|rises| (name, rises)))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<Result<Vec<_>, PhaseError>>()?;
     rises_by_crate.sort_by(|(a, _), (b, _)| a.cmp(b));
     free_marks_refusal(&rises_by_crate, "conformance findings")
 }
@@ -2224,8 +2237,7 @@ fn conform_counts_step(project: &Project) -> Result<(), String> {
 /// empty document, both parsed by [`shape_counts_by_slice`] and compared by
 /// [`free_mark_rises`].
 #[implements(spec::TheConformCountsStepRunsTheRatchetOverEveryLibraryMembersConformanceDocument)]
-#[lid(untyped_error)]
-fn crate_conform_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, String> {
+fn crate_conform_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeMarkRise>, PhaseError> {
     let committed = policy::document_at_head(project, path)?.unwrap_or_default();
     let working = working_document(project, path)?.unwrap_or_default();
     Ok(free_mark_rises(&shape_counts_by_slice(path, &committed)?, &shape_counts_by_slice(path, &working)?))
@@ -2242,8 +2254,7 @@ fn crate_conform_count_rises(project: &Project, path: &Path) -> Result<Vec<FreeM
     spec::ADocumentWithNoSliceTableAnswersTheEmptyShapeCountsMap,
     spec::TheShapeCountsStepRunsTheRatchetOverEveryLibraryMembersShapeDocument,
 )]
-#[lid(untyped_error)]
-fn shape_counts_by_slice(path: &Path, text: &str) -> Result<BTreeMap<String, u32>, String> {
+fn shape_counts_by_slice(path: &Path, text: &str) -> Result<BTreeMap<String, u32>, PhaseError> {
     shape_slice_rows(text).into_iter().map(|row| shape_finding_count(path, row)).collect()
 }
 
@@ -2276,8 +2287,7 @@ fn shape_slice_rows(text: &str) -> Vec<&str> {
 /// Anything else — other than three cells, or a third that does not parse — is
 /// refused naming `path` and the row's own first cell, never read as zero.
 #[implements(spec::AWellFormedShapeTableRowAnswersItsSlicesFindingsCount, spec::AMalformedShapeTableRowRefusesNamingTheFileAndSlice)]
-#[lid(untyped_error)]
-fn shape_finding_count(path: &Path, row: &str) -> Result<(String, u32), String> {
+fn shape_finding_count(path: &Path, row: &str) -> Result<(String, u32), PhaseError> {
     let cells: Vec<&str> = row.trim().trim_matches('|').split('|').map(str::trim).collect();
     <[&str; 3]>::try_from(cells.as_slice())
         .ok()
@@ -2288,6 +2298,7 @@ fn shape_finding_count(path: &Path, row: &str) -> Result<(String, u32), String> 
                 path.display(),
                 cells[0]
             )
+            .into()
         })
 }
 
@@ -2327,10 +2338,9 @@ pub fn slice_claims(specs: &[SpecRecord], spec_file: &Path) -> Vec<String> {
 /// The claims, or the failure for a slice that registers none, naming the
 /// file the layout says holds them.
 #[implements(spec::ASliceWithNoClaimsFailsTheRedCheck)]
-#[lid(untyped_error)]
-fn require_claims(claims: Vec<String>, slice: &str, spec_file: &Path) -> Result<Vec<String>, String> {
+fn require_claims(claims: Vec<String>, slice: &str, spec_file: &Path) -> Result<Vec<String>, PhaseError> {
     if claims.is_empty() {
-        Err(format!("no claims for slice `{slice}`: nothing registers from {}", spec_file.display()))
+        Err(format!("no claims for slice `{slice}`: nothing registers from {}", spec_file.display()).into())
     } else {
         Ok(claims)
     }
@@ -2340,8 +2350,7 @@ fn require_claims(claims: Vec<String>, slice: &str, spec_file: &Path) -> Result<
 /// a fresh slice; after a gate, the claims the branch added since it, which
 /// must not be empty.
 #[implements(spec::AFreshSliceHasEveryClaimInTheRedSet, spec::TheRedSetIsTheClaimsAddedSinceTheBase)]
-#[lid(untyped_error)]
-pub fn red_set(project: &Project, spec_file: &Path, claims: Vec<String>) -> Result<Vec<String>, String> {
+pub fn red_set(project: &Project, spec_file: &Path, claims: Vec<String>) -> Result<Vec<String>, PhaseError> {
     match gate_base(project)? {
         None => Ok(claims),
         Some(base) => require_red_set(&base, added_since(project, spec_file, &base, &claims)?),
@@ -2353,8 +2362,7 @@ pub fn red_set(project: &Project, spec_file: &Path, claims: Vec<String>) -> Resu
 /// The log is read as `<hash> <subject>` lines and the subject alone is
 /// matched: `--grep` would also match a body line that starts with the tag.
 #[implements(spec::TheBaseIsTheNewestGateCommitReachableFromHead)]
-#[lid(untyped_error)]
-pub fn gate_base(project: &Project) -> Result<Option<String>, String> {
+pub fn gate_base(project: &Project) -> Result<Option<String>, PhaseError> {
     let log = crate::project::capture(project.git()?.args(["log", "--format=%H %s"]))?;
     Ok(log
         .lines()
@@ -2369,8 +2377,7 @@ pub fn gate_base(project: &Project) -> Result<Option<String>, String> {
 /// `main`. Both name what this branch's phases changed since the slice was
 /// last whole; neither is the trunk.
 #[implements(spec::TheGatesMutationStepDiffsAgainstTheGateCommit, spec::WithoutAGateCommitTheMutationBaseIsTheMergeBaseWithMain)]
-#[lid(untyped_error)]
-pub fn mutation_base(project: &Project) -> Result<String, String> {
+pub fn mutation_base(project: &Project) -> Result<String, PhaseError> {
     match gate_base(project)? {
         Some(base) => Ok(base),
         None => merge_base_with_main(project),
@@ -2381,19 +2388,17 @@ pub fn mutation_base(project: &Project) -> Result<String, String> {
 /// or no common ancestor, is a failure naming the ref rather than a base that
 /// would mean something else.
 #[implements(spec::WithoutAGateCommitTheMutationBaseIsTheMergeBaseWithMain, spec::NoMergeBaseWithMainFailsTheMutationStepNamingTheRef)]
-#[lid(untyped_error)]
-pub fn merge_base_with_main(project: &Project) -> Result<String, String> {
+pub fn merge_base_with_main(project: &Project) -> Result<String, PhaseError> {
     crate::project::capture(project.git()?.args(["merge-base", "main", "HEAD"]))
         .map(|hash| hash.trim().to_string())
-        .map_err(|e| format!("no merge base of `main` and HEAD — the base the mutation step falls back to when no gate commit is reachable: {e}"))
+        .map_err(|e| format!("no merge base of `main` and HEAD — the base the mutation step falls back to when no gate commit is reachable: {e}").into())
 }
 
 /// Those of the claims whose `struct <Name>` line is an added line of
 /// `git diff <base>` over the slice's claims file in the slice's crate: the
 /// diff, then the selection over it.
 #[implements(spec::TheRedSetIsTheClaimsAddedSinceTheBase)]
-#[lid(untyped_error)]
-fn added_since(project: &Project, spec_file: &Path, base: &str, claims: &[String]) -> Result<Vec<String>, String> {
+fn added_since(project: &Project, spec_file: &Path, base: &str, claims: &[String]) -> Result<Vec<String>, PhaseError> {
     Ok(added_structs(&spec_diff(project, spec_file, base)?, claims))
 }
 
@@ -2401,9 +2406,8 @@ fn added_since(project: &Project, spec_file: &Path, base: &str, claims: &[String
 /// slice's claims file wherever the layout puts it, which git takes absolute
 /// from the workspace root it runs at.
 #[implements(spec::TheRedSetIsTheClaimsAddedSinceTheBase)]
-#[lid(untyped_error)]
-fn spec_diff(project: &Project, spec_file: &Path, base: &str) -> Result<String, String> {
-    crate::project::capture(project.git()?.args(["diff", base, "--"]).arg(spec_file))
+fn spec_diff(project: &Project, spec_file: &Path, base: &str) -> Result<String, PhaseError> {
+    Ok(crate::project::capture(project.git()?.args(["diff", base, "--"]).arg(spec_file))?)
 }
 
 /// Those of the claims that some added line of the diff — a `+` line, not
@@ -2435,10 +2439,9 @@ pub fn declares_struct(line: &str, name: &str) -> bool {
 /// it: a Phase 8 edit that changes no claim has nothing for phase 5 to be
 /// red about.
 #[implements(spec::AnEmptyRedSetAfterAGateFailsTheRedCheck)]
-#[lid(untyped_error)]
-fn require_red_set(base: &str, red: Vec<String>) -> Result<Vec<String>, String> {
+fn require_red_set(base: &str, red: Vec<String>) -> Result<Vec<String>, PhaseError> {
     if red.is_empty() {
-        Err(format!("no claim added since {base}: nothing for phase 5 to be red about"))
+        Err(format!("no claim added since {base}: nothing for phase 5 to be red about").into())
     } else {
         Ok(red)
     }
@@ -2460,21 +2463,20 @@ fn run_validations(project: &Project, registries: &[PackageRegistry], claims: &[
     registries
         .iter()
         .flat_map(|r| claim_validations(&r.registry.validations, claims).into_iter().map(move |v| (r.package.as_str(), v)))
-        .map(|(package, (claim, test))| run_test(project, package, &test).map(|passed| Outcome { claim, test, passed }))
+        .map(|(package, (claim, test))| run_test(project, package, &test).map(|passed| Outcome { claim, test, passed }).map_err(String::from))
         .collect()
 }
 
 /// Runs one test alone, quietly; true when it passes.
 #[implements(spec::EachValidationRunsAloneByExactName)]
-#[lid(untyped_error)]
-fn run_test(project: &Project, package: &str, test: &str) -> Result<bool, String> {
+fn run_test(project: &Project, package: &str, test: &str) -> Result<bool, PhaseError> {
     let status = project
         .cargo()?
         .args(["test", "-p", package, "--lib", "--", "--exact", test])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
-        .map_err(|e| format!("running cargo test for {test}: {e}"))?;
+        .map_err(|e| PhaseError::from(format!("running cargo test for {test}: {e}")))?;
     Ok(status.success())
 }
 
@@ -2487,14 +2489,13 @@ pub fn unvalidated(claims: &[String], outcomes: &[Outcome]) -> Vec<String> {
 /// The verdict: pass when nothing is unvalidated and nothing is green;
 /// otherwise the failure naming every unvalidated claim and green test.
 #[implements(spec::EveryClaimNeedsAValidationBeforePhaseFivePasses, spec::AGreenValidationFailsTheRedCheck)]
-#[lid(untyped_error)]
-pub fn red_verdict(unvalidated: &[String], outcomes: &[Outcome]) -> Result<(), String> {
+pub fn red_verdict(unvalidated: &[String], outcomes: &[Outcome]) -> Result<(), PhaseError> {
     let problems: Vec<String> = unvalidated
         .iter()
         .map(|c| format!("claim {c} has no #[validates] test"))
         .chain(outcomes.iter().filter(|o| o.passed).map(|o| format!("test {} passes before implementation exists", o.test)))
         .collect();
-    problems.is_empty().then_some(()).ok_or_else(|| format!("phase 5 is not red:\n  {}", problems.join("\n  ")))
+    problems.is_empty().then_some(()).ok_or_else(|| format!("phase 5 is not red:\n  {}", problems.join("\n  ")).into())
 }
 
 #[cfg(test)]
@@ -2891,7 +2892,7 @@ mod tests {
         // The tree really does warn, in both the ways the claim names: the
         // gate's own clippy step, which denies warnings, refuses it for the
         // skeleton's unread parameter and for the citation of the retired name.
-        let lint = run_step(&project, None, &Step::Clippy).expect_err("the gate's clippy denies warnings");
+        let lint = String::from(run_step(&project, None, &Step::Clippy).expect_err("the gate's clippy denies warnings"));
         assert!(lint.contains("unused variable") && lint.contains("deprecated"), "the todo!() skeleton and the retired name: {lint}");
         // Committed before the check is asked, so that the phase's other step
         // judges a tree whose forced edits are accounted for and this test is
@@ -2925,8 +2926,8 @@ mod tests {
     fn the_missing_slice_failure_names_the_convention_and_no_phase() {
         // One message serves both steps that need a slice: `Step::Red` at
         // phase 5 and `Step::ForcedEdits` at phase 2.
-        let red = run_step(&this_project(), None, &Step::Red).expect_err("no slice, no red run");
-        let forced = run_step(&this_project(), None, &Step::ForcedEdits).expect_err("no slice, no forced-edit check");
+        let red = String::from(run_step(&this_project(), None, &Step::Red).expect_err("no slice, no red run"));
+        let forced = String::from(run_step(&this_project(), None, &Step::ForcedEdits).expect_err("no slice, no forced-edit check"));
         assert_eq!(red, forced);
         assert!(red.contains("lld/<slice>") && red.contains("--slice"), "names the convention: {red}");
         assert!(!red.contains("phase 5") && !red.contains("phase 2"), "and no phase in particular: {red}");
@@ -2939,12 +2940,12 @@ mod tests {
         // The arm's answer is `policy::forced_edits_account_for`'s own for the
         // slice the step took — driven into that call, not stopped at the
         // `ok_or` standing in front of it.
-        let stepped = run_step(&project, Some("hello"), &Step::ForcedEdits);
+        let stepped = run_step(&project, Some("hello"), &Step::ForcedEdits).map_err(String::from);
         assert_eq!(stepped, policy::forced_edits_account_for(&project, "hello").map_err(String::from));
         assert_eq!(stepped, Ok(()), "a tree whose every forced edit is accounted for");
         // And the slice is the step's own and not a constant: another name
         // reaches the same call and is refused by it, naming that name.
-        let named = run_step(&project, Some("no-such-slice"), &Step::ForcedEdits).expect_err("the slice the step took reaches the call");
+        let named = String::from(run_step(&project, Some("no-such-slice"), &Step::ForcedEdits).expect_err("the slice the step took reaches the call"));
         assert!(named.contains("no-such-slice"), "{named}");
     }
 
@@ -3072,11 +3073,11 @@ mod tests {
         // which is what makes the failure below the invocation's shape rather
         // than a malformed fixture.
         let project = package_workspace("package-every-publisher-at-once");
-        let alone = run_step(&project, None, &Step::Package(strings(&["lid-rs-red-solo"])));
+        let alone = run_step(&project, None, &Step::Package(strings(&["lid-rs-red-solo"]))).map_err(String::from);
         // The dependent is named first, so the per-package form fails on the
         // first invocation rather than after packaging its sibling.
         let every = strings(&["lid-rs-red-dependent", "lid-rs-red-sibling", "lid-rs-red-solo"]);
-        let at_once = run_step(&project, None, &Step::Package(every.clone()));
+        let at_once = run_step(&project, None, &Step::Package(every.clone())).map_err(String::from);
         // Packaged, not merely exited zero: the tarballs are the work the step
         // exists to do, and an invocation that named no package would leave
         // none of them behind while still succeeding.
@@ -3289,7 +3290,7 @@ mod tests {
         )
         .expect("workspace manifest");
         let refusing = Project::load_at(&dir.join("Cargo.toml")).expect("cargo metadata");
-        let step = run_step(&refusing, None, &Step::Runtime);
+        let step = run_step(&refusing, None, &Step::Runtime).map_err(String::from);
         assert!(step.is_err(), "an unsafe `runtime.capture` setting refuses the step: {step:?}");
         assert_eq!(
             step,
@@ -3343,7 +3344,7 @@ mod tests {
         for member in ["owner", "app"] {
             assert!(!dir.join(member).join("docs/intent/shape.md").exists(), "{member}: no document before the step runs");
         }
-        assert_eq!(run_step(&project, None, &Step::Shape), Ok(()), "warn, by default, and nothing found");
+        assert_eq!(run_step(&project, None, &Step::Shape).map_err(String::from), Ok(()), "warn, by default, and nothing found");
         // Written, and not merely answered for: an arm that answered `Ok(())`
         // without running the pass leaves neither file behind.
         let written: Vec<String> = ["owner", "app"]
@@ -3367,7 +3368,7 @@ mod tests {
         std::fs::write(dir.join("owner/src/hello/lld.md"), "# hello\n").expect("lld");
         std::fs::write(dir.join("owner/src/hello/mod.rs"), "pub fn counted() { let total = left + right; answer(total) }\n").expect("module");
         let denying = Project::load_at(&dir.join("Cargo.toml")).expect("cargo metadata");
-        assert_eq!(run_step(&denying, None, &Step::Shape), Err("shape: 1 finding(s) at level deny, in hello".to_string()));
+        assert_eq!(run_step(&denying, None, &Step::Shape).map_err(String::from), Err("shape: 1 finding(s) at level deny, in hello".to_string()));
     }
 
     /// A conformance document for a library member named `name`, spelled out
@@ -3402,7 +3403,7 @@ mod tests {
         for member in ["owner", "app"] {
             assert!(!dir.join(member).join("docs/intent/conformance.md").exists(), "{member}: no document before the step runs");
         }
-        assert_eq!(run_step(&project, None, &Step::Conform), Ok(()), "warn, by default, and nothing found");
+        assert_eq!(run_step(&project, None, &Step::Conform).map_err(String::from), Ok(()), "warn, by default, and nothing found");
         // Written, and not merely answered for: an arm that answered `Ok(())`
         // without running the pass leaves neither file behind. `owner` holds
         // the fixture's one slice, `m`; `app` holds none, so its table is the
@@ -3431,7 +3432,7 @@ mod tests {
         .expect("workspace manifest");
         let refusing = Project::load_at(&dir.join("Cargo.toml")).expect("cargo metadata");
         assert_eq!(
-            run_step(&refusing, None, &Step::Conform),
+            run_step(&refusing, None, &Step::Conform).map_err(String::from),
             Err("`conformance.level` must be \"warn\" or \"deny\", found \"bogus\"".to_string())
         );
     }
@@ -3605,7 +3606,11 @@ mod tests {
                         ## beta \n\
                         \n\
                         Claims: 3 controlled, 4 free, 7 total.\n";
-        assert_eq!(free_marks_by_slice(Path::new(TRACE), document), Ok(free_counts(&[("alpha", 2), ("beta", 4)])), "each section's own count under its own trimmed heading");
+        assert_eq!(
+            free_marks_by_slice(Path::new(TRACE), document).map_err(String::from),
+            Ok(free_counts(&[("alpha", 2), ("beta", 4)])),
+            "each section's own count under its own trimmed heading"
+        );
         // The split itself: two sections, named by their trimmed headings, the
         // preamble in neither and each carrying its own ledger line alone.
         let sections = slice_sections(document);
@@ -3625,13 +3630,16 @@ mod tests {
         let path = Path::new(TRACE);
         // The line as `ledger_line` renders it, below a blank line and above a
         // table, as a section body holds it.
-        assert_eq!(free_count_in_section(path, "alpha", "\nClaims: 1 controlled, 2 free, 3 total.\n\n| Claim | Validated |\n"), Ok(2));
+        assert_eq!(free_count_in_section(path, "alpha", "\nClaims: 1 controlled, 2 free, 3 total.\n\n| Claim | Validated |\n").map_err(String::from), Ok(2));
         // A count of more than one digit, and zero: the whole middle field is
         // the count.
-        assert_eq!(free_count_in_section(path, "alpha", "Claims: 40 controlled, 263 free, 303 total.\n"), Ok(263));
-        assert_eq!(free_count_in_section(path, "alpha", "Claims: 5 controlled, 0 free, 5 total.\n"), Ok(0));
+        assert_eq!(free_count_in_section(path, "alpha", "Claims: 40 controlled, 263 free, 303 total.\n").map_err(String::from), Ok(263));
+        assert_eq!(free_count_in_section(path, "alpha", "Claims: 5 controlled, 0 free, 5 total.\n").map_err(String::from), Ok(0));
         // The first line beginning `Claims: ` is the one read, not a later one.
-        assert_eq!(free_count_in_section(path, "alpha", "Claims: 1 controlled, 12 free, 13 total.\nClaims: 0 controlled, 5 free, 5 total.\n"), Ok(12));
+        assert_eq!(
+            free_count_in_section(path, "alpha", "Claims: 1 controlled, 12 free, 13 total.\nClaims: 0 controlled, 5 free, 5 total.\n").map_err(String::from),
+            Ok(12)
+        );
     }
 
     #[test]
@@ -3647,7 +3655,7 @@ mod tests {
             ("a count below zero", "Claims: 1 controlled, -1 free, 3 total.\n"),
         ];
         for (case, body) in bodies {
-            let answer = free_count_in_section(path, "gamma", body);
+            let answer = free_count_in_section(path, "gamma", body).map_err(String::from);
             let named = answer.as_ref().err().is_some_and(|err| err.contains(TRACE) && err.contains("gamma"));
             assert!(named, "{case}: refused naming the file and the slice, never read as a count: {answer:?}");
         }
@@ -3659,8 +3667,12 @@ mod tests {
         let path = Path::new(TRACE);
         // The empty string an absent document folds to, and a document holding
         // only the crate-wide ledger line: neither has a section to count.
-        assert_eq!(free_marks_by_slice(path, ""), Ok(BTreeMap::new()), "the empty document");
-        assert_eq!(free_marks_by_slice(path, "# Trace — owner\n\nClaims: 9 controlled, 9 free, 18 total.\n"), Ok(BTreeMap::new()), "a preamble and no `## ` line");
+        assert_eq!(free_marks_by_slice(path, "").map_err(String::from), Ok(BTreeMap::new()), "the empty document");
+        assert_eq!(
+            free_marks_by_slice(path, "# Trace — owner\n\nClaims: 9 controlled, 9 free, 18 total.\n").map_err(String::from),
+            Ok(BTreeMap::new()),
+            "a preamble and no `## ` line"
+        );
     }
 
     #[test]
@@ -3671,12 +3683,16 @@ mod tests {
         let dir = fixture::scratch("free-marks-absent-working-copy");
         let metadata = serde_json::json!({"workspace_root": dir, "target_directory": dir.join("target"), "packages": []});
         let project = Project::from_json(&metadata.to_string()).expect("parses");
-        assert_eq!(working_document(&project, Path::new(TRACE)), Ok(None), "nothing there is no document, never a refusal");
+        assert_eq!(working_document(&project, Path::new(TRACE)).map_err(String::from), Ok(None), "nothing there is no document, never a refusal");
         // The control: the same path, once written, is read — so the `None`
         // above is the absence's answer, not the leaf's only one.
         std::fs::create_dir_all(dir.join("owner/docs/intent")).expect("dirs");
         std::fs::write(dir.join(TRACE), "# Trace — owner\n").expect("document");
-        assert_eq!(working_document(&project, Path::new(TRACE)), Ok(Some("# Trace — owner\n".to_string())), "a present working copy is its text");
+        assert_eq!(
+            working_document(&project, Path::new(TRACE)).map_err(String::from),
+            Ok(Some("# Trace — owner\n".to_string())),
+            "a present working copy is its text"
+        );
     }
 
     #[test]
@@ -3725,7 +3741,7 @@ mod tests {
             ("lid-rs-macros".to_string(), Vec::new()),
             ("owner".to_string(), vec![rise("alpha", 7, 12), rise("gamma", 2, 4)]),
         ];
-        let err = free_marks_refusal(&rises, "free marks").expect_err("any rise refuses");
+        let err = String::from(free_marks_refusal(&rises, "free marks").expect_err("any rise refuses"));
         let lines: Vec<&str> = err.lines().collect();
         let expected = [
             free_mark_rise_line("app", &rise("beta", 0, 1), "free marks"),
@@ -3738,8 +3754,12 @@ mod tests {
     #[test]
     #[validates(spec::NoRiseAnywherePassesTheFreeMarksStep)]
     fn no_rise_anywhere_passes_the_free_marks_step() {
-        assert_eq!(free_marks_refusal(&[], "free marks"), Ok(()), "no crates at all");
-        assert_eq!(free_marks_refusal(&[("owner".to_string(), Vec::new()), ("app".to_string(), Vec::new())], "free marks"), Ok(()), "crates, none risen");
+        assert_eq!(free_marks_refusal(&[], "free marks").map_err(String::from), Ok(()), "no crates at all");
+        assert_eq!(
+            free_marks_refusal(&[("owner".to_string(), Vec::new()), ("app".to_string(), Vec::new())], "free marks").map_err(String::from),
+            Ok(()),
+            "crates, none risen"
+        );
     }
 
     /// A trace document holding one crate-wide ledger line and one section per
@@ -3765,24 +3785,28 @@ mod tests {
         std::fs::write(dir.join(TRACE), trace_document("owner", &[("m", 2)])).expect("owner's trace document");
         fixture::git(&dir, &["add", "-A"]);
         fixture::git(&dir, &["commit", "-q", "-m", "owner's trace document"]);
-        assert_eq!(run_step(&project, None, &Step::FreeMarks), Ok(()), "as committed: nothing rose, and `app`'s absence is neither a rise nor a refusal");
+        assert_eq!(
+            run_step(&project, None, &Step::FreeMarks).map_err(String::from),
+            Ok(()),
+            "as committed: nothing rose, and `app`'s absence is neither a rise nor a refusal"
+        );
         // A rise in the working copy is refused, naming the crate, the slice
         // and both counts.
         std::fs::write(dir.join(TRACE), trace_document("owner", &[("m", 5)])).expect("a risen working copy");
-        let err = run_step(&project, None, &Step::FreeMarks).expect_err("a risen slice refuses the step");
+        let err = String::from(run_step(&project, None, &Step::FreeMarks).expect_err("a risen slice refuses the step"));
         assert_eq!(err, free_mark_rise_line("owner", &rise("m", 2, 5), "free marks"), "the one rise, and nothing else");
         assert!(in_order(&err, &["owner", "m", "2", "5"]), "naming the crate, the slice, and both counts: {err}");
         // A fall is what the burn-down is: it passes, and so does the
         // committed count unchanged.
         std::fs::write(dir.join(TRACE), trace_document("owner", &[("m", 1)])).expect("a lowered working copy");
-        assert_eq!(run_step(&project, None, &Step::FreeMarks), Ok(()), "a lowered count passes");
+        assert_eq!(run_step(&project, None, &Step::FreeMarks).map_err(String::from), Ok(()), "a lowered count passes");
         // Every library member is read, `HEAD`'s absence included: `app`
         // gains a working copy with free marks in a slice `HEAD` never saw,
         // and both crates' rises are refused, sorted by crate name.
         std::fs::write(dir.join(TRACE), trace_document("owner", &[("m", 4)])).expect("owner risen again");
         std::fs::create_dir_all(dir.join("app/docs/intent")).expect("dirs");
         std::fs::write(dir.join("app/docs/intent/trace.md"), trace_document("app", &[("n", 3)])).expect("app's first working copy");
-        let err = run_step(&project, None, &Step::FreeMarks).expect_err("both crates rose");
+        let err = String::from(run_step(&project, None, &Step::FreeMarks).expect_err("both crates rose"));
         let lines: Vec<&str> = err.lines().collect();
         assert_eq!(
             lines,
@@ -3814,13 +3838,19 @@ mod tests {
         let path = Path::new(TRACE);
         // The line as `marks_line` renders it, directly below a claim ledger
         // line, as a section body holds it.
-        assert_eq!(untraced_count_in_section(path, "alpha", "Claims: 1 controlled, 2 free, 3 total.\nMarks: 3 untraced, 0 untyped-error.\n"), Ok(3));
+        assert_eq!(
+            untraced_count_in_section(path, "alpha", "Claims: 1 controlled, 2 free, 3 total.\nMarks: 3 untraced, 0 untyped-error.\n").map_err(String::from),
+            Ok(3)
+        );
         // A count of more than one digit, and zero: the first field alone is
         // the count, the second field's own suffix untouched.
-        assert_eq!(untraced_count_in_section(path, "alpha", "Marks: 61 untraced, 25 untyped-error.\n"), Ok(61));
-        assert_eq!(untraced_count_in_section(path, "alpha", "Marks: 0 untraced, 4 untyped-error.\n"), Ok(0));
+        assert_eq!(untraced_count_in_section(path, "alpha", "Marks: 61 untraced, 25 untyped-error.\n").map_err(String::from), Ok(61));
+        assert_eq!(untraced_count_in_section(path, "alpha", "Marks: 0 untraced, 4 untyped-error.\n").map_err(String::from), Ok(0));
         // The first line beginning `Marks: ` is the one read, not a later one.
-        assert_eq!(untraced_count_in_section(path, "alpha", "Marks: 1 untraced, 2 untyped-error.\nMarks: 9 untraced, 9 untyped-error.\n"), Ok(1));
+        assert_eq!(
+            untraced_count_in_section(path, "alpha", "Marks: 1 untraced, 2 untyped-error.\nMarks: 9 untraced, 9 untyped-error.\n").map_err(String::from),
+            Ok(1)
+        );
     }
 
     #[test]
@@ -3829,13 +3859,20 @@ mod tests {
         let path = Path::new(TRACE);
         // The line as `marks_line` renders it, directly below a claim ledger
         // line, as a section body holds it.
-        assert_eq!(untyped_error_count_in_section(path, "alpha", "Claims: 1 controlled, 2 free, 3 total.\nMarks: 3 untraced, 2 untyped-error.\n"), Ok(2));
+        assert_eq!(
+            untyped_error_count_in_section(path, "alpha", "Claims: 1 controlled, 2 free, 3 total.\nMarks: 3 untraced, 2 untyped-error.\n")
+                .map_err(String::from),
+            Ok(2)
+        );
         // A count of more than one digit, and zero: the second field alone is
         // the count, the first field's own suffix untouched.
-        assert_eq!(untyped_error_count_in_section(path, "alpha", "Marks: 61 untraced, 25 untyped-error.\n"), Ok(25));
-        assert_eq!(untyped_error_count_in_section(path, "alpha", "Marks: 4 untraced, 0 untyped-error.\n"), Ok(0));
+        assert_eq!(untyped_error_count_in_section(path, "alpha", "Marks: 61 untraced, 25 untyped-error.\n").map_err(String::from), Ok(25));
+        assert_eq!(untyped_error_count_in_section(path, "alpha", "Marks: 4 untraced, 0 untyped-error.\n").map_err(String::from), Ok(0));
         // The first line beginning `Marks: ` is the one read, not a later one.
-        assert_eq!(untyped_error_count_in_section(path, "alpha", "Marks: 1 untraced, 2 untyped-error.\nMarks: 9 untraced, 9 untyped-error.\n"), Ok(2));
+        assert_eq!(
+            untyped_error_count_in_section(path, "alpha", "Marks: 1 untraced, 2 untyped-error.\nMarks: 9 untraced, 9 untyped-error.\n").map_err(String::from),
+            Ok(2)
+        );
     }
 
     #[test]
@@ -3851,10 +3888,10 @@ mod tests {
             ("three fields, not two", "Marks: 3 untraced, 2 untyped-error., extra\n"),
         ];
         for (case, body) in shared {
-            let untraced = untraced_count_in_section(path, "gamma", body);
+            let untraced = untraced_count_in_section(path, "gamma", body).map_err(String::from);
             let named_untraced = untraced.as_ref().err().is_some_and(|err| err.contains(TRACE) && err.contains("gamma"));
             assert!(named_untraced, "{case}: untraced_count_in_section refused naming the file and the slice, never read as a count: {untraced:?}");
-            let untyped_error = untyped_error_count_in_section(path, "gamma", body);
+            let untyped_error = untyped_error_count_in_section(path, "gamma", body).map_err(String::from);
             let named_untyped_error = untyped_error.as_ref().err().is_some_and(|err| err.contains(TRACE) && err.contains("gamma"));
             assert!(named_untyped_error, "{case}: untyped_error_count_in_section refused naming the file and the slice, never read as a count: {untyped_error:?}");
         }
@@ -3868,20 +3905,28 @@ mod tests {
             ("the untraced field not a number", "Marks: x untraced, 2 untyped-error.\n"),
         ];
         for (case, body) in untraced_only {
-            let broken = untraced_count_in_section(path, "gamma", body);
+            let broken = untraced_count_in_section(path, "gamma", body).map_err(String::from);
             let named = broken.as_ref().err().is_some_and(|err| err.contains(TRACE) && err.contains("gamma"));
             assert!(named, "{case}: untraced_count_in_section refused naming the file and the slice: {broken:?}");
-            assert_eq!(untyped_error_count_in_section(path, "gamma", body), Ok(2), "{case}: the untyped-error field is untouched and still well-formed: {body:?}");
+            assert_eq!(
+                untyped_error_count_in_section(path, "gamma", body).map_err(String::from),
+                Ok(2),
+                "{case}: the untyped-error field is untouched and still well-formed: {body:?}"
+            );
         }
         let untyped_error_only = [
             ("the untyped-error field missing its own suffix", "Marks: 3 untraced, 2 nope\n"),
             ("the untyped-error field not a number", "Marks: 3 untraced, y untyped-error.\n"),
         ];
         for (case, body) in untyped_error_only {
-            let broken = untyped_error_count_in_section(path, "gamma", body);
+            let broken = untyped_error_count_in_section(path, "gamma", body).map_err(String::from);
             let named = broken.as_ref().err().is_some_and(|err| err.contains(TRACE) && err.contains("gamma"));
             assert!(named, "{case}: untyped_error_count_in_section refused naming the file and the slice: {broken:?}");
-            assert_eq!(untraced_count_in_section(path, "gamma", body), Ok(3), "{case}: the untraced field is untouched and still well-formed: {body:?}");
+            assert_eq!(
+                untraced_count_in_section(path, "gamma", body).map_err(String::from),
+                Ok(3),
+                "{case}: the untraced field is untouched and still well-formed: {body:?}"
+            );
         }
     }
 
@@ -3898,34 +3943,46 @@ mod tests {
         std::fs::write(dir.join(TRACE), &committed).expect("owner's trace document");
         fixture::git(&dir, &["add", "-A"]);
         fixture::git(&dir, &["commit", "-q", "-m", "owner's trace document"]);
-        assert_eq!(run_step(&project, None, &Step::MarkCounts), Ok(()), "as committed: nothing rose, and `app`'s absence is neither a rise nor a refusal");
+        assert_eq!(
+            run_step(&project, None, &Step::MarkCounts).map_err(String::from),
+            Ok(()),
+            "as committed: nothing rose, and `app`'s absence is neither a rise nor a refusal"
+        );
         // A working copy carrying no `## ` section at all — only its own
         // crate-wide preamble, deliberately given huge, unrelated counts —
         // answers no rise: `slice_sections` finds zero sections, so there is
         // no working slice that is not a seed, and the crate-wide line is
         // never read.
         std::fs::write(dir.join(TRACE), marks_trace_document("owner", (999, 999), &[])).expect("a section-less working copy");
-        assert_eq!(run_step(&project, None, &Step::MarkCounts), Ok(()), "no `## ` sections at all: the crate-wide line is never read");
+        assert_eq!(
+            run_step(&project, None, &Step::MarkCounts).map_err(String::from),
+            Ok(()),
+            "no `## ` sections at all: the crate-wide line is never read"
+        );
         // Restored to its committed shape before the next case, so no later
         // case's own counts are disturbed by it.
         std::fs::write(dir.join(TRACE), &committed).expect("restored to the committed shape");
-        assert_eq!(run_step(&project, None, &Step::MarkCounts), Ok(()), "restored: nothing rises");
+        assert_eq!(run_step(&project, None, &Step::MarkCounts).map_err(String::from), Ok(()), "restored: nothing rises");
         // The untraced count alone rises (2 → 5), the untyped-error count
         // unmoved (1 → 1) — refused under "untraced marks" alone.
         std::fs::write(dir.join(TRACE), marks_trace_document("owner", (0, 0), &[("m", 5, 1)])).expect("the untraced count risen alone");
-        let err = run_step(&project, None, &Step::MarkCounts).expect_err("the untraced count rose alone");
+        let err = String::from(run_step(&project, None, &Step::MarkCounts).expect_err("the untraced count rose alone"));
         assert_eq!(err, free_mark_rise_line("owner", &rise("m", 2, 5), "untraced marks"), "the untraced rise alone, named under its own noun");
         // The untyped-error count alone rises (1 → 4), the untraced count
         // back at its committed value (5 → 2) — refused under
         // "untyped-error marks" alone.
         std::fs::write(dir.join(TRACE), marks_trace_document("owner", (0, 0), &[("m", 2, 4)])).expect("the untyped-error count risen alone");
-        let err = run_step(&project, None, &Step::MarkCounts).expect_err("the untyped-error count rose alone");
+        let err = String::from(run_step(&project, None, &Step::MarkCounts).expect_err("the untyped-error count rose alone"));
         assert_eq!(err, free_mark_rise_line("owner", &rise("m", 1, 4), "untyped-error marks"), "the untyped-error rise alone, named under its own noun");
         // Both counts fall (2 → 1, 1 → 0), and a slice `HEAD` lacks appears
         // in the working copy at zero (`q`, absent → 0) — both pass, the
         // second because a seed compared against zero is no rise.
         std::fs::write(dir.join(TRACE), marks_trace_document("owner", (0, 0), &[("m", 1, 0), ("q", 0, 0)])).expect("both counts fallen, a seed slice at zero");
-        assert_eq!(run_step(&project, None, &Step::MarkCounts), Ok(()), "both counts fell, and a slice `HEAD` lacks compares its zero seed against zero: no rise");
+        assert_eq!(
+            run_step(&project, None, &Step::MarkCounts).map_err(String::from),
+            Ok(()),
+            "both counts fell, and a slice `HEAD` lacks compares its zero seed against zero: no rise"
+        );
         // `owner`'s untraced count rises again (2 → 4, its own committed
         // baseline unchanged throughout the test) and `app` gains its own
         // first working copy, a slice `HEAD` lacks entirely, with both
@@ -3936,7 +3993,7 @@ mod tests {
         std::fs::write(dir.join(TRACE), marks_trace_document("owner", (0, 0), &[("m", 4, 1)])).expect("owner's untraced count risen again, untyped-error unchanged");
         std::fs::create_dir_all(dir.join("app/docs/intent")).expect("dirs");
         std::fs::write(dir.join("app/docs/intent/trace.md"), marks_trace_document("app", (0, 0), &[("n", 3, 2)])).expect("app's first working copy");
-        let err = run_step(&project, None, &Step::MarkCounts).expect_err("both crates rose, on both counts and one");
+        let err = String::from(run_step(&project, None, &Step::MarkCounts).expect_err("both crates rose, on both counts and one"));
         let lines: Vec<&str> = err.lines().collect();
         assert_eq!(
             lines,
@@ -4015,7 +4072,11 @@ mod tests {
             "the slice table's own rows, in order, up to its end, and none of the rule table's"
         );
         let expected: BTreeMap<String, u32> = free_counts(&[("alpha", 11), ("beta", 0), ("(no slice)", 3)]);
-        assert_eq!(shape_counts_by_slice(Path::new(SHAPE), document), Ok(expected), "the slice rows' counts alone, `(no slice)` under its own literal name");
+        assert_eq!(
+            shape_counts_by_slice(Path::new(SHAPE), document).map_err(String::from),
+            Ok(expected),
+            "the slice rows' counts alone, `(no slice)` under its own literal name"
+        );
     }
 
     #[test]
@@ -4027,7 +4088,7 @@ mod tests {
         let header_without_separator = "| Slice | Level | Findings |\n| alpha | warn | 4 |\n";
         for (case, text) in [("the empty document", ""), ("the rule table alone", rule_table_only), ("a header without its separator", header_without_separator)] {
             assert_eq!(shape_slice_rows(text), Vec::<&str>::new(), "{case}: no rows");
-            assert_eq!(shape_counts_by_slice(path, text), Ok(BTreeMap::new()), "{case}: the empty map");
+            assert_eq!(shape_counts_by_slice(path, text).map_err(String::from), Ok(BTreeMap::new()), "{case}: the empty map");
         }
     }
 
@@ -4037,9 +4098,9 @@ mod tests {
         let path = Path::new(SHAPE);
         // A multi-digit count, a zero, and the synthetic `(no slice)` row, each
         // as `row_line` renders it.
-        assert_eq!(shape_finding_count(path, "| alpha | warn | 207 |"), Ok(("alpha".to_string(), 207)));
-        assert_eq!(shape_finding_count(path, "| beta | deny | 0 |"), Ok(("beta".to_string(), 0)));
-        assert_eq!(shape_finding_count(path, "| (no slice) | warn | 3 |"), Ok(("(no slice)".to_string(), 3)));
+        assert_eq!(shape_finding_count(path, "| alpha | warn | 207 |").map_err(String::from), Ok(("alpha".to_string(), 207)));
+        assert_eq!(shape_finding_count(path, "| beta | deny | 0 |").map_err(String::from), Ok(("beta".to_string(), 0)));
+        assert_eq!(shape_finding_count(path, "| (no slice) | warn | 3 |").map_err(String::from), Ok(("(no slice)".to_string(), 3)));
     }
 
     #[test]
@@ -4053,7 +4114,7 @@ mod tests {
             ("a count below zero", "| gamma | warn | -1 |"),
         ];
         for (case, row) in rows {
-            let answer = shape_finding_count(path, row);
+            let answer = shape_finding_count(path, row).map_err(String::from);
             let named = answer.as_ref().err().is_some_and(|err| err.contains(SHAPE) && err.contains("gamma"));
             assert!(named, "{case}: refused naming the file and the slice, never read as a count: {answer:?}");
         }
@@ -4070,24 +4131,28 @@ mod tests {
         std::fs::write(dir.join(SHAPE), shape_document("owner", &[("m", 2)])).expect("owner's shape document");
         fixture::git(&dir, &["add", "-A"]);
         fixture::git(&dir, &["commit", "-q", "-m", "owner's shape document"]);
-        assert_eq!(run_step(&project, None, &Step::ShapeCounts), Ok(()), "as committed: nothing rose, and `app`'s absence is neither a rise nor a refusal");
+        assert_eq!(
+            run_step(&project, None, &Step::ShapeCounts).map_err(String::from),
+            Ok(()),
+            "as committed: nothing rose, and `app`'s absence is neither a rise nor a refusal"
+        );
         // A rise in the working copy is refused as shape findings — the exact
         // line, so a step that named the rise as free marks fails here.
         std::fs::write(dir.join(SHAPE), shape_document("owner", &[("m", 5)])).expect("a risen working copy");
-        let err = run_step(&project, None, &Step::ShapeCounts).expect_err("a risen slice refuses the step");
+        let err = String::from(run_step(&project, None, &Step::ShapeCounts).expect_err("a risen slice refuses the step"));
         assert_eq!(err, free_mark_rise_line("owner", &rise("m", 2, 5), "shape findings"), "the one rise, named as shape findings, and nothing else");
         // A fall passes, and so does the committed count unchanged.
         std::fs::write(dir.join(SHAPE), shape_document("owner", &[("m", 1)])).expect("a lowered working copy");
-        assert_eq!(run_step(&project, None, &Step::ShapeCounts), Ok(()), "a lowered count passes");
+        assert_eq!(run_step(&project, None, &Step::ShapeCounts).map_err(String::from), Ok(()), "a lowered count passes");
         std::fs::write(dir.join(SHAPE), shape_document("owner", &[("m", 2)])).expect("the committed count");
-        assert_eq!(run_step(&project, None, &Step::ShapeCounts), Ok(()), "an unchanged count passes");
+        assert_eq!(run_step(&project, None, &Step::ShapeCounts).map_err(String::from), Ok(()), "an unchanged count passes");
         // Every library member is read, `HEAD`'s absence included: `app` gains
         // a working copy with findings in a slice `HEAD` never saw, and both
         // crates' rises are refused, sorted by crate name.
         std::fs::write(dir.join(SHAPE), shape_document("owner", &[("m", 4)])).expect("owner risen again");
         std::fs::create_dir_all(dir.join("app/docs/intent")).expect("dirs");
         std::fs::write(dir.join("app/docs/intent/shape.md"), shape_document("app", &[("n", 3)])).expect("app's first working copy");
-        let err = run_step(&project, None, &Step::ShapeCounts).expect_err("both crates rose");
+        let err = String::from(run_step(&project, None, &Step::ShapeCounts).expect_err("both crates rose"));
         let lines: Vec<&str> = err.lines().collect();
         assert_eq!(
             lines,
@@ -4131,18 +4196,22 @@ mod tests {
         std::fs::write(dir.join(CONFORMANCE), owner_conformance_document(2)).expect("owner's conformance document");
         fixture::git(&dir, &["add", "-A"]);
         fixture::git(&dir, &["commit", "-q", "-m", "owner's conformance document"]);
-        assert_eq!(run_step(&project, None, &Step::ConformCounts), Ok(()), "as committed: nothing rose, and `app`'s absence is neither a rise nor a refusal");
+        assert_eq!(
+            run_step(&project, None, &Step::ConformCounts).map_err(String::from),
+            Ok(()),
+            "as committed: nothing rose, and `app`'s absence is neither a rise nor a refusal"
+        );
         // A rise in the working copy is refused as conformance findings — the
         // exact line, so a step that named the rise as shape findings or free
         // marks fails here.
         std::fs::write(dir.join(CONFORMANCE), owner_conformance_document(5)).expect("a risen working copy");
-        let err = run_step(&project, None, &Step::ConformCounts).expect_err("a risen slice refuses the step");
+        let err = String::from(run_step(&project, None, &Step::ConformCounts).expect_err("a risen slice refuses the step"));
         assert_eq!(err, free_mark_rise_line("owner", &rise("m", 2, 5), "conformance findings"), "the one rise, named as conformance findings, and nothing else");
         // A fall passes, and so does the committed count unchanged.
         std::fs::write(dir.join(CONFORMANCE), owner_conformance_document(1)).expect("a lowered working copy");
-        assert_eq!(run_step(&project, None, &Step::ConformCounts), Ok(()), "a lowered count passes");
+        assert_eq!(run_step(&project, None, &Step::ConformCounts).map_err(String::from), Ok(()), "a lowered count passes");
         std::fs::write(dir.join(CONFORMANCE), owner_conformance_document(2)).expect("the committed count");
-        assert_eq!(run_step(&project, None, &Step::ConformCounts), Ok(()), "an unchanged count passes");
+        assert_eq!(run_step(&project, None, &Step::ConformCounts).map_err(String::from), Ok(()), "an unchanged count passes");
         // Every library member is read, `HEAD`'s absence included: `app` gains
         // a working copy with findings in a slice `HEAD` never saw, and both
         // crates' rises are refused, sorted by crate name — the metadata
@@ -4151,7 +4220,7 @@ mod tests {
         std::fs::write(dir.join(CONFORMANCE), owner_conformance_document(4)).expect("owner risen again");
         std::fs::create_dir_all(dir.join("app/docs/intent")).expect("dirs");
         std::fs::write(dir.join("app/docs/intent/conformance.md"), conformance_document("app", &[("n", 3)])).expect("app's first working copy");
-        let err = run_step(&project, None, &Step::ConformCounts).expect_err("both crates rose");
+        let err = String::from(run_step(&project, None, &Step::ConformCounts).expect_err("both crates rose"));
         let lines: Vec<&str> = err.lines().collect();
         assert_eq!(
             lines,
@@ -4286,7 +4355,7 @@ mod tests {
         fixture::git(&dir, &["commit", "-q", "-m", "a file whose name a shell would rewrite"]);
         let entries = [strings(&["git", "ls-files", "--error-unmatch", "--", "src/hello.rs"]), strings(&["git", "ls-files", "--error-unmatch", "--", "spaced $name.txt"])];
         for entry in entries {
-            assert_eq!(run_step(&project, None, &Step::Extra(entry.clone())), Ok(()), "{entry:?}");
+            assert_eq!(run_step(&project, None, &Step::Extra(entry.clone())).map_err(String::from), Ok(()), "{entry:?}");
         }
     }
 
@@ -4297,12 +4366,12 @@ mod tests {
         // Exits non-zero: the failure names the entry and carries what git
         // said about the ref it could not verify.
         let entry = strings(&["git", "rev-parse", "--verify", "no-such-ref"]);
-        let err = run_step(&project, None, &Step::Extra(entry)).expect_err("a non-zero exit fails the step");
+        let err = String::from(run_step(&project, None, &Step::Extra(entry)).expect_err("a non-zero exit fails the step"));
         assert!(err.contains("rev-parse") && err.contains("no-such-ref"), "names the entry: {err}");
         assert!(err.contains("fatal"), "carries the program's output: {err}");
         // Not on the machine at all: the same answer, naming the entry.
         let entry = strings(&["definitely-not-a-program", "--version"]);
-        let err = run_step(&project, None, &Step::Extra(entry)).expect_err("a program that cannot run fails the step");
+        let err = String::from(run_step(&project, None, &Step::Extra(entry)).expect_err("a program that cannot run fails the step"));
         assert!(err.contains("definitely-not-a-program"), "names the entry: {err}");
     }
 
@@ -4458,9 +4527,9 @@ mod tests {
         // first in each round, as in the gate, so the lib tests read a fresh
         // trace document and fail only on the rule.
         let project = Project::load_graph_at(&dir.join("Cargo.toml")).expect("cargo metadata");
-        let regen = run_step(&project, None, &Step::Regen).expect_err("1 < 16: the regen's ignored test fails");
+        let regen = String::from(run_step(&project, None, &Step::Regen).expect_err("1 < 16: the regen's ignored test fails"));
         assert!(regen.contains("greets_once_under_the_regen") && regen.contains("wrong outcome"), "{regen}");
-        let lib = run_step(&project, None, &Step::LibTests).expect_err("1 < 16: the lib test fails");
+        let lib = String::from(run_step(&project, None, &Step::LibTests).expect_err("1 < 16: the lib test fails"));
         assert!(lib.contains("greets_once_under_the_ubiquitous_rule") && lib.contains("wrong outcome"), "{lib}");
         assert!(!lib.contains("trace_document_is_fresh ... FAILED"), "the rule, not a stale document: {lib}");
         // The same copy, the same source, `min_inputs = 1` configured: the
@@ -4469,8 +4538,8 @@ mod tests {
         std::fs::write(dir.join("Cargo.toml"), format!("{manifest}\n[package.metadata.lid_rs.runtime]\nmin_inputs = 1\n")).expect("manifest");
         let project = Project::load_graph_at(&dir.join("Cargo.toml")).expect("cargo metadata");
         assert_eq!(policy::min_inputs_env(&project).unwrap(), ("LID_RS_MIN_INPUTS", Some("1".to_string())), "the setting the steps carry");
-        assert_eq!(run_step(&project, None, &Step::Regen), Ok(()), "1 >= 1 under the regen");
-        assert_eq!(run_step(&project, None, &Step::LibTests), Ok(()), "1 >= 1 under the lib tests");
+        assert_eq!(run_step(&project, None, &Step::Regen).map_err(String::from), Ok(()), "1 >= 1 under the regen");
+        assert_eq!(run_step(&project, None, &Step::LibTests).map_err(String::from), Ok(()), "1 >= 1 under the lib tests");
     }
 
     /// The seven steps that invoke cargo, the one `cargo package` naming a
@@ -4534,11 +4603,13 @@ mod tests {
     fn a_check_stops_at_the_first_failing_step() {
         let steps = [Step::Check, Step::Clippy, Step::Doc];
         let mut ran = Vec::new();
-        let err = execute_with(&steps, |step| {
-            ran.push(step.clone());
-            if *step == Step::Clippy { Err("lint fired".to_string()) } else { Ok(()) }
-        })
-        .expect_err("the failing step fails the check");
+        let err = String::from(
+            execute_with(&steps, |step| {
+                ran.push(step.clone());
+                if *step == Step::Clippy { Err("lint fired".to_string().into()) } else { Ok(()) }
+            })
+            .expect_err("the failing step fails the check"),
+        );
         assert!(err.contains("Clippy") && err.contains("lint fired"), "{err}");
         assert_eq!(ran, [Step::Check, Step::Clippy], "no step after the failure runs");
         let mut all = Vec::new();
@@ -4638,11 +4709,11 @@ mod tests {
     #[test]
     #[validates(spec::TheSliceComesFromTheBranchName)]
     fn phase_check_rejects_other_flags_by_name() {
-        let err = parse_args(&strings(&["3", "--bogus"])).expect_err("unknown flag");
+        let err = String::from(parse_args(&strings(&["3", "--bogus"])).expect_err("unknown flag"));
         assert!(err.contains("--bogus"), "{err}");
-        let with_value = parse_args(&strings(&["3", "--bogus", "x"])).expect_err("unknown flag with a value");
+        let with_value = String::from(parse_args(&strings(&["3", "--bogus", "x"])).expect_err("unknown flag with a value"));
         assert!(with_value.contains("--bogus"), "{with_value}");
-        let bare = parse_args(&strings(&["5", "--slice"])).expect_err("--slice needs a name");
+        let bare = String::from(parse_args(&strings(&["5", "--slice"])).expect_err("--slice needs a name"));
         assert!(bare.contains("requires a name"), "{bare}");
     }
 
@@ -4697,14 +4768,14 @@ mod tests {
     #[test]
     #[validates(spec::TheSliceComesFromTheBranchName)]
     fn the_red_step_needs_a_slice() {
-        let err = run_step(&this_project(), None, &Step::Red).expect_err("no slice, no red run");
+        let err = String::from(run_step(&this_project(), None, &Step::Red).expect_err("no slice, no red run"));
         assert!(err.contains("lld/<slice>") && err.contains("--slice"), "{err}");
     }
 
     #[test]
     #[validates(spec::ASliceWithNoClaimsFailsTheRedCheck)]
     fn a_slice_with_no_claims_fails_the_red_check() {
-        let err = require_claims(vec![], "login", Path::new("src/login/spec.rs")).expect_err("no claims is a failure");
+        let err = String::from(require_claims(vec![], "login", Path::new("src/login/spec.rs")).expect_err("no claims is a failure"));
         assert!(err.contains("login") && err.contains("no claims"), "{err}");
         assert_eq!(
             require_claims(strings(&["A"]), "login", Path::new("src/login/spec.rs")).expect("claims pass through"),
@@ -4796,15 +4867,15 @@ mod tests {
         fixture::git(&root, &["init", "-q", "-b", "lld/x"]);
         let project = project_in_repo(&root);
         commit_all(&root, "phase 1: LLD for x");
-        let err = merge_base_with_main(&project).expect_err("no main");
+        let err = String::from(merge_base_with_main(&project).expect_err("no main"));
         assert!(err.contains("main"), "{err}");
-        let step = run_step(&project, None, &Step::Mutants).expect_err("the step fails before the engine runs");
+        let step = String::from(run_step(&project, None, &Step::Mutants).expect_err("the step fails before the engine runs"));
         assert!(step.contains("main"), "{step}");
         // A `main` that shares no ancestor with HEAD: an orphan trunk.
         git(&root, &["checkout", "-q", "--orphan", "main"]);
         commit_all(&root, "docs: an unrelated trunk");
         git(&root, &["checkout", "-q", "lld/x"]);
-        let unrelated = mutation_base(&project).expect_err("no common ancestor");
+        let unrelated = String::from(mutation_base(&project).expect_err("no common ancestor"));
         assert!(unrelated.contains("main"), "{unrelated}");
     }
 
@@ -4928,7 +4999,7 @@ diff --git a/src/spec/hello.rs b/src/spec/hello.rs
     #[test]
     #[validates(spec::AnEmptyRedSetAfterAGateFailsTheRedCheck)]
     fn an_empty_red_set_after_a_gate_fails_the_red_check() {
-        let err = require_red_set("3369f6d", vec![]).expect_err("nothing added is a failure");
+        let err = String::from(require_red_set("3369f6d", vec![]).expect_err("nothing added is a failure"));
         assert!(err.contains("3369f6d") && err.contains("no claim added since"), "{err}");
         assert_eq!(require_red_set("3369f6d", strings(&["A"])).expect("a red set passes through"), strings(&["A"]));
     }
@@ -4943,7 +5014,7 @@ diff --git a/src/spec/hello.rs b/src/spec/hello.rs
         // A doc-comment edit that renames nothing adds no `struct` line.
         write_hello_spec(&root, "/// When greeted, it shall say hello.\npub struct Greets;\n");
         commit_all(&root, "phase 2: claims for hello (Phase 8 edit)");
-        let err = red_set(&project, Path::new(HELLO_SPEC), strings(&["Greets"])).expect_err("nothing added since the gate");
+        let err = String::from(red_set(&project, Path::new(HELLO_SPEC), strings(&["Greets"])).expect_err("nothing added since the gate"));
         assert!(err.contains(&base) && err.contains("no claim added since"), "{err}");
     }
 
@@ -4952,7 +5023,7 @@ diff --git a/src/spec/hello.rs b/src/spec/hello.rs
     fn every_claim_needs_a_validation_before_phase_five_passes() {
         let outcomes = [red("A", "t::a")];
         assert_eq!(unvalidated(&strings(&["A", "B"]), &outcomes), strings(&["B"]));
-        let err = red_verdict(&strings(&["B"]), &outcomes).expect_err("an unvalidated claim fails");
+        let err = String::from(red_verdict(&strings(&["B"]), &outcomes).expect_err("an unvalidated claim fails"));
         assert!(err.contains('B'), "{err}");
     }
 
@@ -5041,14 +5112,14 @@ diff --git a/src/spec/hello.rs b/src/spec/hello.rs
         check_red(&project, "hello").expect("a red red set passes, whatever the gated validations do");
         // Implementing the leaf turns the red set's one validation green.
         std::fs::write(dir.join("src/hello.rs"), hello_module(&greet_warmly("\"hello there\""), GREETS_WARMLY_TEST)).expect("module");
-        let err = check_red(&project, "hello").expect_err("a green validation in the red set fails");
+        let err = String::from(check_red(&project, "hello").expect_err("a green validation in the red set fails"));
         assert!(err.contains("hello::tests::greets_warmly passes") && !err.contains("hello::tests::greets passes"), "{err}");
     }
 
     #[test]
     #[validates(spec::AGreenValidationFailsTheRedCheck)]
     fn a_green_validation_fails_the_red_check() {
-        let err = red_verdict(&[], &[red("A", "t::a"), green("B", "t::b")]).expect_err("green fails");
+        let err = String::from(red_verdict(&[], &[red("A", "t::a"), green("B", "t::b")]).expect_err("green fails"));
         assert!(err.contains("t::b") && !err.contains("t::a"), "{err}");
         red_verdict(&[], &[red("A", "t::a"), red("B", "t::b")]).expect("all red passes");
     }

@@ -117,7 +117,7 @@ use crate::lld_review::{
     Failure, GUIDELINE, Lld, LldReviewError, READER, alternatives, decisions_exist, deferred_numbered, guideline_names_every_check, reader_observes_only,
     rendered, shape_rows,
 };
-use crate::phase::resolve_slice;
+use crate::phase::{PhaseError, resolve_slice};
 use crate::project::Project;
 
 /// The coach slice's message error: the text a failing leaf composed. Every
@@ -188,6 +188,14 @@ impl From<HeadlessCanopyAgentError> for CoachError {
 /// error crosses into this slice's.
 impl From<CargoLidRsError> for CoachError {
     fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// [`slice_of`] reaches [`crate::phase::resolve_slice`] through `?`, so the
+/// phase slice's error crosses into this one's.
+impl From<PhaseError> for CoachError {
+    fn from(error: PhaseError) -> Self {
         Self::Failed { message: String::from(error) }
     }
 }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use lid_rs::{Outcome, Traceable, implements};
 
 use crate::layout::{self, LayoutError};
-use crate::phase::resolve_slice;
+use crate::phase::{PhaseError, resolve_slice};
 use crate::project::Project;
 use crate::CargoLidRsError;
 
@@ -66,6 +66,14 @@ impl From<LayoutError> for LldReviewError {
 /// so the crate root's error crosses into this slice's.
 impl From<CargoLidRsError> for LldReviewError {
     fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// [`slice_of`] reaches [`crate::phase::resolve_slice`] through `?`, so the
+/// phase slice's error crosses into this slice's.
+impl From<PhaseError> for LldReviewError {
+    fn from(error: PhaseError) -> Self {
         Self::Failed { message: String::from(error) }
     }
 }

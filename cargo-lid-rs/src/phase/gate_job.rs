@@ -713,7 +713,7 @@ fn run_or_abandon(project: &Project, phase: Phase, slice: &str, key: &JobKey, jo
 )]
 fn run_plan(project: &Project, phase: Phase, slice: &str, key: &JobKey) -> Result<(), PhaseError> {
     let steps = super::plan(phase, &project.publishing_members(), &policy::gate_extra(project)?);
-    let outcome = super::execute_with(&steps, |step| job_step(project, slice, key, step).map_err(String::from));
+    let outcome = super::execute_with(&steps, |step| job_step(project, slice, key, step)).map_err(String::from);
     write_outcome(project, key, &outcome).and(outcome.map_err(PhaseError::from))
 }
 
