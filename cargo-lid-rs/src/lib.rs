@@ -16,7 +16,40 @@ pub mod shape_report;
 pub mod spec;
 pub mod sync;
 
-use lid_rs::{Outcome, implements};
+use lid_rs::{Outcome, Traceable, implements};
+
+/// A borrowed view of a type this crate does not own, so that a cited fn's
+/// parameter can meet the [`Traceable`] bound.
+///
+/// Records by the fixed name `"Foreign"`, following the wrapper convention in
+/// `lid-rs/src/vocab/lld.md` — "a generic impl's `NOUN` is one literal
+/// regardless of `T`" — with the parameter's own name distinguishing one
+/// recording from another.
+///
+/// One per crate that needs it: this is cargo-lid-rs's own, not
+/// lid-rs-shape's. It is crate-private, the least visibility the compiler
+/// accepts, `pub` signatures that name it included.
+pub(crate) struct Foreign<'a, T: ?Sized>(pub(crate) &'a T);
+
+impl<T: ?Sized> Clone for Foreign<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: ?Sized> Copy for Foreign<'_, T> {}
+
+impl<T: ?Sized> core::ops::Deref for Foreign<'_, T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        self.0
+    }
+}
+
+impl<T: ?Sized> Traceable for Foreign<'_, T> {
+    const NOUN: &'static str = "Foreign";
+}
 
 /// Usage shown for missing or unknown subcommands.
 const USAGE: &str = "usage: cargo lid-rs <mutants [--full] [--diff-base <ref>] | init [--lid-rs-path <dir>] | new <name> [--lid-rs-path <dir>] | sync [--check] | phase-check <n> [--slice <name>] | gate-status [--slice <name>] | lld-check [--slice <name>] | canopy [--slice <name>] [--door <url>] [--max-cost <amount>] | coach [--package <name> | --workspace] [--slice <name>] [--door <url>] [--max-cost <amount>] | shape | conform | runtime | hook <pre-tool | post-edit | stop>>";

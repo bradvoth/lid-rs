@@ -8,6 +8,7 @@ use lid_rs::{Outcome, Traceable, implements, leaf};
 use serde_json::Value;
 
 use crate::CargoLidRsError;
+use crate::Foreign;
 use crate::layout;
 use crate::mapping::EdgeRecord;
 use crate::mutants::SpecRecord;
@@ -107,8 +108,8 @@ const CAPTURE_KEY: &str = "capture";
 /// Reads the project's `runtime` configuration through
 /// [`phase::policy::runtime_table_of`] and [`capture_setting`].
 fn config_of(project: &Project) -> Result<Config, String> {
-    let table = phase::policy::runtime_table_of(project.setting_node(RUNTIME_KEY))?;
-    Ok(Config { capture: capture_setting(table.get(CAPTURE_KEY))? })
+    let table = phase::policy::runtime_table_of(project.setting_node(RUNTIME_KEY).as_ref().map(Foreign))?;
+    Ok(Config { capture: capture_setting(table.get(CAPTURE_KEY).map(Foreign))? })
 }
 
 /// The `capture` key: absent defaults to [`DEFAULT_CAPTURE`], a present value
@@ -119,7 +120,7 @@ fn config_of(project: &Project) -> Result<Config, String> {
 /// `dispatch_arms` threshold — the same two-step shape
 /// `conformance::level_of`/`level_spelled` already use for their own setting.
 #[implements(spec::AnAbsentCaptureKeyDefaultsToTargetLidTraces)]
-fn capture_setting(#[lid(untraced)] value: Option<&Value>) -> Result<PathBuf, RuntimeError> {
+fn capture_setting(value: Option<Foreign<'_, Value>>) -> Result<PathBuf, RuntimeError> {
     match value {
         None => Ok(default_capture()),
         Some(spelled) => capture_spelled(spelled),
@@ -129,7 +130,7 @@ fn capture_setting(#[lid(untraced)] value: Option<&Value>) -> Result<PathBuf, Ru
 /// A present `capture` value: a JSON string is read on by [`capture_path`],
 /// anything else refused by [`malformed_capture_value`].
 #[implements(spec::ACaptureValueThatIsNotAStringIsRefusedNamingIt)]
-fn capture_spelled(#[lid(untraced)] spelled: &Value) -> Result<PathBuf, RuntimeError> {
+fn capture_spelled(spelled: Foreign<'_, Value>) -> Result<PathBuf, RuntimeError> {
     match spelled.as_str() {
         Some(written) => capture_path(PathBuf::from(written)),
         None => malformed_capture_value(spelled),
@@ -167,8 +168,8 @@ fn default_capture() -> PathBuf {
 
 /// The refusal of a `capture` value that is not a string, naming it.
 #[implements(spec::ACaptureValueThatIsNotAStringIsRefusedNamingIt)]
-fn malformed_capture_value(#[lid(untraced)] other: &Value) -> Result<PathBuf, RuntimeError> {
-    Err(format!("`runtime.capture` must be a string, found {other}").into())
+fn malformed_capture_value(other: Foreign<'_, Value>) -> Result<PathBuf, RuntimeError> {
+    Err(format!("`runtime.capture` must be a string, found {}", *other).into())
 }
 
 /// The refusal of a `capture` path that is empty, absolute, or holds a
@@ -326,7 +327,7 @@ struct Span {
 
 /// One trace file's own span: its `file` and `name` fields, both required.
 #[implements(spec::ATraceFilesSpansParseTheirFileAndName)]
-fn span_of(#[lid(untraced)] value: &Value) -> Result<Span, RuntimeError> {
+fn span_of(value: Foreign<'_, Value>) -> Result<Span, RuntimeError> {
     let file = value.pointer("/file").and_then(Value::as_str).ok_or_else(|| "span has no /file".to_string())?;
     let name = value.pointer("/name").and_then(Value::as_str).ok_or_else(|| "span has no /name".to_string())?;
     Ok(Span { file: file.to_string(), name: name.to_string() })
@@ -351,6 +352,7 @@ fn trace_file_of(path: &Path) -> Result<TraceFile, RuntimeError> {
         .and_then(Value::as_array)
         .ok_or_else(|| format!("{}: no /spans", path.display()))?
         .iter()
+        .map(Foreign)
         .map(span_of)
         .collect::<Result<Vec<Span>, RuntimeError>>()
         .map_err(|error| format!("{}: {}", path.display(), String::from(error)))?;
@@ -997,7 +999,7 @@ mod tests {
     #[validates(spec::ACaptureValueThatIsNotAStringIsRefusedNamingIt)]
     #[test]
     fn a_capture_value_that_is_not_a_string_is_refused_naming_it() {
-        let err = String::from(capture_setting(Some(&json!(4))).unwrap_err());
+        let err = String::from(capture_setting(Some(Foreign(&json!(4)))).unwrap_err());
         assert!(err.contains("runtime.capture"), "{err}");
         assert!(err.contains('4'), "{err}");
     }
@@ -1015,17 +1017,17 @@ mod tests {
     #[validates(spec::ASafeCapturePathIsCarriedAsWritten)]
     #[test]
     fn a_safe_capture_path_is_carried_as_written() {
-        assert_eq!(capture_setting(Some(&json!("scratch/traces"))).unwrap(), PathBuf::from("scratch/traces"));
+        assert_eq!(capture_setting(Some(Foreign(&json!("scratch/traces")))).unwrap(), PathBuf::from("scratch/traces"));
     }
 
     #[validates(spec::AnUnsafeCaptureValueIsRefusedNamingIt)]
     #[test]
     fn an_unsafe_capture_value_is_refused_naming_it() {
-        let empty = String::from(capture_setting(Some(&json!(""))).unwrap_err());
+        let empty = String::from(capture_setting(Some(Foreign(&json!("")))).unwrap_err());
         assert!(empty.contains("runtime.capture"), "{empty}");
-        let absolute = String::from(capture_setting(Some(&json!("/etc/traces"))).unwrap_err());
+        let absolute = String::from(capture_setting(Some(Foreign(&json!("/etc/traces")))).unwrap_err());
         assert!(absolute.contains("/etc/traces"), "{absolute}");
-        let walked = String::from(capture_setting(Some(&json!("../outside"))).unwrap_err());
+        let walked = String::from(capture_setting(Some(Foreign(&json!("../outside")))).unwrap_err());
         assert!(walked.contains("../outside"), "{walked}");
     }
 
@@ -1114,7 +1116,7 @@ mod tests {
     #[test]
     fn a_trace_files_spans_parse_their_file_and_name() {
         let value = json!({"index": 0, "parent": null, "name": "greet", "file": "app/src/lib.rs", "line": 3, "claims": [], "outcome": "()", "fields": ""});
-        assert_eq!(span_of(&value).unwrap(), Span { file: "app/src/lib.rs".to_string(), name: "greet".to_string() });
+        assert_eq!(span_of(Foreign(&value)).unwrap(), Span { file: "app/src/lib.rs".to_string(), name: "greet".to_string() });
     }
 
     #[validates(spec::AnUnreadableOrMalformedTraceFileIsRefusedNamingThePath)]

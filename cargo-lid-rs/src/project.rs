@@ -8,6 +8,7 @@ use std::process::Command;
 use lid_rs::{Traceable, implements};
 
 use crate::CargoLidRsError;
+use crate::Foreign;
 use crate::spec;
 
 /// How much of the tree to mutate, from configuration or flags.
@@ -116,7 +117,7 @@ impl Project {
     #[implements(spec::MembersWithoutALibraryTargetAreSkipped)]
     pub fn library_members(&self) -> Vec<String> {
         self.packages()
-            .filter(|package| self.is_member(package))
+            .filter(|package| self.is_member(Foreign(*package)))
             .filter(|package| has_library_target(package))
             .filter_map(|package| package.pointer("/name").and_then(serde_json::Value::as_str))
             .map(str::to_string)
@@ -129,7 +130,7 @@ impl Project {
     #[implements(crate::phase::spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish)]
     pub fn publishing_members(&self) -> Vec<String> {
         self.packages()
-            .filter(|package| self.is_member(package))
+            .filter(|package| self.is_member(Foreign(*package)))
             .filter(|package| package.pointer("/publish") != Some(&serde_json::json!([])))
             .filter_map(|package| package.pointer("/name").and_then(serde_json::Value::as_str))
             .map(str::to_string)
@@ -141,7 +142,7 @@ impl Project {
     #[implements(crate::phase::spec::TheSlicesCrateIsTheOneHoldingItsLld)]
     pub fn member_manifest_dirs(&self) -> Vec<PathBuf> {
         self.packages()
-            .filter(|package| self.is_member(package))
+            .filter(|package| self.is_member(Foreign(*package)))
             .filter_map(|package| package.pointer("/manifest_path").and_then(serde_json::Value::as_str))
             .filter_map(|manifest| Path::new(manifest).parent().map(Path::to_path_buf))
             .collect()
@@ -152,7 +153,7 @@ impl Project {
     #[implements(crate::phase::spec::TheCompanionIsTheMemberTheProcMacroCratesMetadataNames)]
     pub fn package_setting_at(&self, dir: &Path, key: &str) -> Option<String> {
         self.packages()
-            .find(|package| self.package_dir_is(package, dir))
+            .find(|package| self.package_dir_is(Foreign(*package), dir))
             .and_then(|package| setting_in(package, key))
     }
 
@@ -161,7 +162,7 @@ impl Project {
     #[implements(crate::phase::spec::ACompanionThatIsNotAWorkspaceMemberRefusesEveryEdit)]
     pub fn member_dir_named(&self, name: &str) -> Option<PathBuf> {
         self.packages()
-            .filter(|package| self.is_member(package))
+            .filter(|package| self.is_member(Foreign(*package)))
             .find(|package| package.pointer("/name").and_then(serde_json::Value::as_str) == Some(name))
             .and_then(|package| package.pointer("/manifest_path").and_then(serde_json::Value::as_str))
             .and_then(|manifest| Path::new(manifest).parent().map(Path::to_path_buf))
@@ -172,7 +173,7 @@ impl Project {
     #[implements(crate::phase::spec::ACompileTimeSliceIsDisclosed)]
     pub fn target_kinds_at(&self, dir: &Path) -> Vec<String> {
         self.packages()
-            .filter(|package| self.package_dir_is(package, dir))
+            .filter(|package| self.package_dir_is(Foreign(*package), dir))
             .flat_map(|package| package.pointer("/targets").and_then(serde_json::Value::as_array).cloned().unwrap_or_default())
             .flat_map(|target| target.pointer("/kind").and_then(serde_json::Value::as_array).cloned().unwrap_or_default())
             .filter_map(|kind| kind.as_str().map(str::to_string))
@@ -181,7 +182,7 @@ impl Project {
 
     /// Whether a package's manifest directory is `dir`, compared canonically.
     #[implements(crate::phase::spec::ACompileTimeSliceIsDisclosed)]
-    fn package_dir_is(&self, #[lid(untraced)] package: &serde_json::Value, dir: &Path) -> bool {
+    fn package_dir_is(&self, package: Foreign<'_, serde_json::Value>, dir: &Path) -> bool {
         let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
         package
             .pointer("/manifest_path")
@@ -195,7 +196,7 @@ impl Project {
     /// which are the workspace's; a document without that list names only
     /// members.
     #[implements(crate::phase::spec::PhaseSevenRunsTheGateInOrderBeginningWithTheLldChecksPackagingEveryPublisherAtOnceWhenAnyPublish, crate::phase::spec::TheSlicesCrateIsTheOneHoldingItsLld)]
-    fn is_member(&self, #[lid(untraced)] package: &serde_json::Value) -> bool {
+    fn is_member(&self, package: Foreign<'_, serde_json::Value>) -> bool {
         self.doc
             .pointer("/workspace_members")
             .and_then(serde_json::Value::as_array)
@@ -264,7 +265,7 @@ impl Project {
     /// `setting_node` above, this implements no claim.
     pub fn dependency_entries_at(&self, dir: &Path) -> Vec<(String, Option<String>)> {
         self.packages()
-            .find(|package| self.package_dir_is(package, dir))
+            .find(|package| self.package_dir_is(Foreign(*package), dir))
             .and_then(|package| package.pointer("/dependencies").and_then(serde_json::Value::as_array))
             .into_iter()
             .flatten()

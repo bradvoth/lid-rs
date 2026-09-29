@@ -292,10 +292,10 @@ fn config_of(project: &Project) -> Result<Config, String>;
 const RUNTIME_KEY: &str = "runtime";
 const CAPTURE_KEY: &str = "capture";
 const DEFAULT_CAPTURE: &str = "target/lid/traces";
-fn capture_setting(value: Option<&Value>) -> Result<PathBuf, RuntimeError>;
-fn capture_spelled(spelled: &Value) -> Result<PathBuf, RuntimeError>; // string, or not
+fn capture_setting(value: Option<Foreign<'_, Value>>) -> Result<PathBuf, RuntimeError>;
+fn capture_spelled(spelled: Foreign<'_, Value>) -> Result<PathBuf, RuntimeError>; // string, or not
 fn default_capture() -> PathBuf;
-fn malformed_capture_value(other: &Value) -> Result<PathBuf, RuntimeError>;
+fn malformed_capture_value(other: Foreign<'_, Value>) -> Result<PathBuf, RuntimeError>;
 fn capture_path(path: PathBuf) -> Result<PathBuf, RuntimeError>; // safe, or not
 fn safe_capture_path(path: &Path) -> bool; // non-empty, relative, every component plain
 fn unsafe_capture_value(path: PathBuf) -> Result<PathBuf, RuntimeError>;
@@ -326,7 +326,7 @@ fn run_collecting_suite(project: &Project, dir: &Path) -> Result<CollectingRun, 
 // recomputed from `spans`.
 struct TraceFile { validator: String, findings: String, spans: Vec<Span> }
 struct Span { file: String, name: String } // the bare identifier; see Facts
-fn span_of(value: &Value) -> Result<Span, RuntimeError>;
+fn span_of(value: Foreign<'_, Value>) -> Result<Span, RuntimeError>;
 fn trace_file_of(path: &Path) -> Result<TraceFile, RuntimeError>;
 
 // Completeness: only a registered validator's own file counts. A stale file,
@@ -461,7 +461,7 @@ each body form is the whole reason for its row:
 | `Config`, `CollectingRun`, `TraceFile`, `Span`, `CitedItem`, `FlowJoin`, `SliceCounts`, `CrateFindings`, `RuntimeCtx`, `LineFinding`, `MinInputsEnv` | — | Plain data and one small enum each; no shape row of their own. |
 | `config_of` | leaf | Composes `runtime_table_of`/`capture_setting`; carries no claim of its own (one claim, one deciding leaf). |
 | `capture_setting` | leaf, 2-arm | Kept at two arms so neither this decision nor `capture_spelled`'s reaches `dispatch_arms = 3` (Decision, below, matching `conformance::level_of`/`level_spelled`). |
-| `capture_spelled` | **flow**, 2-arm | Measured: `&Value` param, `Result<PathBuf, RuntimeError>` return — `Ok` type `PathBuf`, not the denied `String`. |
+| `capture_spelled` | **flow**, 2-arm | Measured: `Foreign<'_, Value>` param, `Result<PathBuf, RuntimeError>` return — `Ok` type `PathBuf`, not the denied `String`. |
 | `default_capture` | **flow** | Single call `PathBuf::from(DEFAULT_CAPTURE)`. Measured: no param, non-`Result` return, exempt from rule V regardless. |
 | `malformed_capture_value` | leaf | Needs `format!`. |
 | `capture_path` | **flow**, 2-arm | Measured: `PathBuf` param, `Result<PathBuf, RuntimeError>` return — neither denied. |

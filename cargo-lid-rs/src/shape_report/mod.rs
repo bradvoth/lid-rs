@@ -13,6 +13,7 @@ use lid_rs_shape::{Finding, Shape};
 use serde_json::{Map, Value};
 
 use crate::CargoLidRsError;
+use crate::Foreign;
 use crate::project::Project;
 
 /// The shape-report slice's message error: the text a failing leaf composed,
@@ -173,13 +174,13 @@ pub struct Counts {
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
 pub fn config_of(project: &Project) -> Result<Config, ShapeReportError> {
-    let table = table_of(project.setting_node("shape"))?;
+    let table = table_of(project.setting_node("shape").as_ref().map(Foreign))?;
     Ok(Config {
-        level: level_of(table.get("level"))?,
-        allow_macros: names_of("allow_macros", table.get("allow_macros"), &DEFAULT_ALLOW_MACROS)?,
-        dispatch_arms: arms_of(table.get("dispatch_arms"))?,
-        wrappers: names_of("wrappers", table.get("wrappers"), &DEFAULT_WRAPPERS)?,
-        slices: slice_levels_of(project, table.get("slices"))?,
+        level: level_of(table.get("level").map(Foreign))?,
+        allow_macros: names_of("allow_macros", table.get("allow_macros").map(Foreign), &DEFAULT_ALLOW_MACROS)?,
+        dispatch_arms: arms_of(table.get("dispatch_arms").map(Foreign))?,
+        wrappers: names_of("wrappers", table.get("wrappers").map(Foreign), &DEFAULT_WRAPPERS)?,
+        slices: slice_levels_of(project, table.get("slices").map(Foreign))?,
     })
 }
 
@@ -198,10 +199,10 @@ pub fn config_of(project: &Project) -> Result<Config, ShapeReportError> {
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
-fn slice_levels_of(project: &Project, #[lid(untraced)] node: Option<&Value>) -> Result<BTreeMap<String, Level>, ShapeReportError> {
-    match node {
+fn slice_levels_of(project: &Project, node: Option<Foreign<'_, Value>>) -> Result<BTreeMap<String, Level>, ShapeReportError> {
+    match node.as_deref() {
         None => Ok(BTreeMap::new()),
-        Some(Value::Object(table)) => levels_in(&workspace_slice_names(project), table),
+        Some(Value::Object(table)) => levels_in(&workspace_slice_names(project), Foreign(table)),
         Some(written) => Err(format!("`shape.slices` must be a table, found {written}").into()),
     }
 }
@@ -215,8 +216,8 @@ fn slice_levels_of(project: &Project, #[lid(untraced)] node: Option<&Value>) -> 
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
-fn levels_in(names: &BTreeSet<String>, #[lid(untraced)] table: &Map<String, Value>) -> Result<BTreeMap<String, Level>, ShapeReportError> {
-    table.iter().map(|(slice, value)| slice_level_of(names, slice, value)).collect()
+fn levels_in(names: &BTreeSet<String>, table: Foreign<'_, Map<String, Value>>) -> Result<BTreeMap<String, Level>, ShapeReportError> {
+    table.iter().map(|(slice, value)| slice_level_of(names, slice, Foreign(value))).collect()
 }
 
 /// One `slices` entry: a key naming no slice of `names` is refused naming it,
@@ -227,7 +228,7 @@ fn levels_in(names: &BTreeSet<String>, #[lid(untraced)] table: &Map<String, Valu
     spec::ASliceNamedByItsOtherSpellingIsRefusedAsUnknown,
     spec::AnUnknownSliceNameIsRefusedBeforeItsValueIsRead
 )]
-fn slice_level_of(names: &BTreeSet<String>, slice: &str, #[lid(untraced)] value: &Value) -> Result<(String, Level), ShapeReportError> {
+fn slice_level_of(names: &BTreeSet<String>, slice: &str, value: Foreign<'_, Value>) -> Result<(String, Level), ShapeReportError> {
     names
         .get(slice)
         .ok_or_else(|| format!("`shape.slices` names `{slice}`, which is no slice of the workspace").into())
@@ -240,11 +241,11 @@ fn slice_level_of(names: &BTreeSet<String>, slice: &str, #[lid(untraced)] value:
     spec::ASlicesEntryIsReadAsTheLevelItSpells,
     spec::AMalformedSliceLevelIsRefusedNamingTheSliceAndItsValue
 )]
-fn level_spelled(slice: &str, #[lid(untraced)] value: &Value) -> Result<Level, ShapeReportError> {
+fn level_spelled(slice: &str, value: Foreign<'_, Value>) -> Result<Level, ShapeReportError> {
     match value.as_str() {
         Some("warn") => Ok(Level::Warn),
         Some("deny") => Ok(Level::Deny),
-        Some(_) | None => Err(format!("`shape.slices.{slice}` must be \"warn\" or \"deny\", found {value}").into()),
+        Some(_) | None => Err(format!("`shape.slices.{slice}` must be \"warn\" or \"deny\", found {}", *value).into()),
     }
 }
 
@@ -260,10 +261,10 @@ const DEFAULT_WRAPPERS: [&str; 7] = ["&", "&mut", "Option", "Result", "Vec", "Bo
 /// The `shape` node as a table: an absent node is the empty table, and any
 /// node that is not a table is refused naming `shape`.
 #[implements(spec::AShapeNodeThatIsNotATableIsRefused, spec::AnAbsentLevelIsWarn)]
-fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, ShapeReportError> {
-    match node {
+fn table_of(node: Option<Foreign<'_, Value>>) -> Result<Map<String, Value>, ShapeReportError> {
+    match node.as_deref() {
         None => Ok(Map::new()),
-        Some(Value::Object(table)) => Ok(table),
+        Some(Value::Object(table)) => Ok(table.clone()),
         Some(written) => Err(format!("`shape` in [workspace.metadata.lid_rs] must be a table, found {written}").into()),
     }
 }
@@ -276,8 +277,8 @@ fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, 
     spec::AnAbsentLevelIsWarn,
     spec::AMalformedLevelIsRefusedNamingItsValue
 )]
-fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, ShapeReportError> {
-    match (value, value.and_then(Value::as_str)) {
+fn level_of(value: Option<Foreign<'_, Value>>) -> Result<Level, ShapeReportError> {
+    match (value.as_deref(), value.as_deref().and_then(Value::as_str)) {
         (None, _) | (_, Some("warn")) => Ok(Level::Warn),
         (_, Some("deny")) => Ok(Level::Deny),
         (Some(written), _) => Err(format!("`shape.level` must be \"warn\" or \"deny\", found {written}").into()),
@@ -291,13 +292,13 @@ fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, ShapeReport
     spec::APresentWellFormedSettingIsCarriedAsWritten,
     spec::AMalformedDispatchArmsIsRefusedNamingItsValue
 )]
-fn arms_of(#[lid(untraced)] value: Option<&Value>) -> Result<usize, ShapeReportError> {
+fn arms_of(value: Option<Foreign<'_, Value>>) -> Result<usize, ShapeReportError> {
     match value {
         None => Ok(DEFAULT_DISPATCH_ARMS),
         Some(written) => written
             .as_u64()
             .and_then(|arms| usize::try_from(arms).ok())
-            .ok_or_else(|| format!("`shape.dispatch_arms` must be a non-negative integer, found {written}").into()),
+            .ok_or_else(|| format!("`shape.dispatch_arms` must be a non-negative integer, found {}", *written).into()),
     }
 }
 
@@ -310,11 +311,11 @@ fn arms_of(#[lid(untraced)] value: Option<&Value>) -> Result<usize, ShapeReportE
     spec::APresentWellFormedSettingIsCarriedAsWritten,
     spec::AListSettingThatIsNotAnArrayOfStringsIsRefusedNamingItsValue
 )]
-fn names_of(key: &str, #[lid(untraced)] value: Option<&Value>, default: &[&str]) -> Result<Vec<String>, ShapeReportError> {
+fn names_of(key: &str, value: Option<Foreign<'_, Value>>, default: &[&str]) -> Result<Vec<String>, ShapeReportError> {
     match value {
         None => Ok(default.iter().map(|name| (*name).to_string()).collect()),
         Some(written) => strings_in(written)
-            .ok_or_else(|| format!("`shape.{key}` must be an array of strings, found {written}").into()),
+            .ok_or_else(|| format!("`shape.{key}` must be an array of strings, found {}", *written).into()),
     }
 }
 
@@ -324,7 +325,7 @@ fn names_of(key: &str, #[lid(untraced)] value: Option<&Value>, default: &[&str])
     spec::APresentWellFormedSettingIsCarriedAsWritten,
     spec::AListSettingThatIsNotAnArrayOfStringsIsRefusedNamingItsValue
 )]
-fn strings_in(#[lid(untraced)] value: &Value) -> Option<Vec<String>> {
+fn strings_in(value: Foreign<'_, Value>) -> Option<Vec<String>> {
     value.as_array()?.iter().map(|element| element.as_str().map(str::to_string)).collect()
 }
 

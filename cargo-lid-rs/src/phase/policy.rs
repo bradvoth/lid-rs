@@ -9,6 +9,7 @@ use lid_rs::{Outcome, Traceable, implements};
 use serde_json::{Map, Value};
 
 use super::{Phase, PhaseError};
+use crate::Foreign;
 use crate::layout;
 use crate::project::Project;
 use super::spec;
@@ -268,7 +269,7 @@ const GATE_EXTRA_KEY: &str = "gate_extra";
 pub fn gate_extra(project: &Project) -> Result<Vec<Vec<String>>, PhaseError> {
     match project.setting_node(GATE_EXTRA_KEY) {
         None => Ok(Vec::new()),
-        Some(Value::Array(entries)) => entries.iter().map(extra_entry).collect(),
+        Some(Value::Array(entries)) => entries.iter().map(Foreign).map(extra_entry).collect(),
         Some(found @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Object(_))) => {
             Err(format!("`{GATE_EXTRA_KEY}` must be a list of steps, each a list of strings; found {found}").into())
         }
@@ -284,12 +285,12 @@ pub fn gate_extra(project: &Project) -> Result<Vec<Vec<String>>, PhaseError> {
     spec::GateExtraIsReadFromTheMetadataCargoReportsNeverFromAManifest,
     spec::AGateExtraEntryThatIsNotANonEmptyListOfStringsFailsTheCheckNamingTheEntry,
 )]
-fn extra_entry(#[lid(untraced)] value: &Value) -> Result<Vec<String>, PhaseError> {
+fn extra_entry(value: Foreign<'_, Value>) -> Result<Vec<String>, PhaseError> {
     value
         .as_array()
         .filter(|words| !words.is_empty())
         .and_then(|words| words.iter().map(|word| word.as_str().map(str::to_string)).collect())
-        .ok_or_else(|| format!("`{GATE_EXTRA_KEY}` holds an entry that is not a non-empty list of strings: {value}").into())
+        .ok_or_else(|| format!("`{GATE_EXTRA_KEY}` holds an entry that is not a non-empty list of strings: {}", *value).into())
 }
 
 /// The `runtime` node `Project::setting_node` answers, as a table: an absent
@@ -299,10 +300,10 @@ fn extra_entry(#[lid(untraced)] value: &Value) -> Result<Vec<String>, PhaseError
 /// the value as written. The same three-way shape `shape_report::table_of`
 /// has for `shape`.
 #[implements(spec::AnAbsentRuntimeTableIsEmpty, spec::AWellFormedRuntimeTableIsCarriedAsWritten, spec::ARuntimeNodeThatIsNotATableIsRefused)]
-pub fn runtime_table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, PhaseError> {
-    match node {
+pub fn runtime_table_of(node: Option<Foreign<'_, Value>>) -> Result<Map<String, Value>, PhaseError> {
+    match node.as_deref() {
         None => Ok(Map::new()),
-        Some(Value::Object(table)) => Ok(table),
+        Some(Value::Object(table)) => Ok(table.clone()),
         Some(written) => Err(format!("`{RUNTIME_KEY}` in [workspace.metadata.lid_rs] must be a table, found {written}").into()),
     }
 }
@@ -322,14 +323,14 @@ const RUNTIME_KEY: &str = "runtime";
     spec::APositiveMinInputsSettingIsCarriedAsItsDecimalString,
     spec::AMinInputsSettingThatIsNotAPositiveIntegerIsRefusedNamingItsValue,
 )]
-pub fn min_inputs_setting(#[lid(untraced)] node: Option<&Value>) -> Result<Option<String>, PhaseError> {
+pub fn min_inputs_setting(node: Option<Foreign<'_, Value>>) -> Result<Option<String>, PhaseError> {
     match node {
         None => Ok(None),
         Some(written) => written
             .as_u64()
             .filter(|floor| *floor >= 1)
             .map(|floor| Some(floor.to_string()))
-            .ok_or_else(|| format!("`{RUNTIME_KEY}.{MIN_INPUTS_KEY}` must be a positive integer, found {written}").into()),
+            .ok_or_else(|| format!("`{RUNTIME_KEY}.{MIN_INPUTS_KEY}` must be a positive integer, found {}", *written).into()),
     }
 }
 
@@ -348,8 +349,8 @@ const MIN_INPUTS_VARIABLE: &str = "LID_RS_MIN_INPUTS";
 /// `Step::LibTests` arm when those steps run, not eagerly from `check`.
 #[implements(spec::AnAbsentMinInputsKeyPairsTheVariableNameWithNoValue, spec::TheMinInputsSettingIsPassedToStepRegenAndStepLibTests)]
 pub fn min_inputs_env(project: &Project) -> Result<(&'static str, Option<String>), PhaseError> {
-    let runtime = runtime_table_of(project.setting_node(RUNTIME_KEY))?;
-    Ok((MIN_INPUTS_VARIABLE, min_inputs_setting(runtime.get(MIN_INPUTS_KEY))?))
+    let runtime = runtime_table_of(project.setting_node(RUNTIME_KEY).as_ref().map(Foreign))?;
+    Ok((MIN_INPUTS_VARIABLE, min_inputs_setting(runtime.get(MIN_INPUTS_KEY).map(Foreign))?))
 }
 
 /// A crate's `src`: the directory a crate-root slice's code is, and the one

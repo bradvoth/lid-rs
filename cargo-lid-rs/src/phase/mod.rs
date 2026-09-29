@@ -2771,6 +2771,7 @@ mod tests {
     use super::*;
     use lid_rs::validates;
 
+    use crate::Foreign;
     use super::fixture;
     use super::policy::{ToolKind, kind_of};
 
@@ -4394,7 +4395,7 @@ mod tests {
         // the bare absent node: both read as the empty table, not a refusal.
         let project = metadata_with_runtime(None);
         assert_eq!(project.setting_node("runtime"), None, "the manifest configures no runtime table");
-        assert_eq!(policy::runtime_table_of(project.setting_node("runtime")).unwrap(), serde_json::Map::new());
+        assert_eq!(policy::runtime_table_of(project.setting_node("runtime").as_ref().map(Foreign)).unwrap(), serde_json::Map::new());
         assert_eq!(policy::runtime_table_of(None).unwrap(), serde_json::Map::new());
     }
 
@@ -4404,13 +4405,13 @@ mod tests {
         // A string, a list, a number, a boolean: each refused, and the refusal
         // names the key and carries the value as written.
         for written in [serde_json::json!("fast"), serde_json::json!(["min_inputs", 4]), serde_json::json!(7), serde_json::json!(true)] {
-            let err = String::from(policy::runtime_table_of(Some(written.clone())).expect_err("a node that is not a table is refused"));
+            let err = String::from(policy::runtime_table_of(Some(Foreign(&written))).expect_err("a node that is not a table is refused"));
             assert!(err.contains("runtime") && err.contains(&written.to_string()), "{written}: {err}");
         }
         // Read through the door, too: the metadata cargo reports carrying a
         // `runtime` that is a string.
         let project = metadata_with_runtime(Some(r#""sixteen""#));
-        let err = String::from(policy::runtime_table_of(project.setting_node("runtime")).expect_err("the door's string is refused"));
+        let err = String::from(policy::runtime_table_of(project.setting_node("runtime").as_ref().map(Foreign)).expect_err("the door's string is refused"));
         assert!(err.contains("runtime") && err.contains("sixteen"), "{err}");
     }
 
@@ -4421,9 +4422,9 @@ mod tests {
         // the one it does.
         let written = serde_json::json!({"min_inputs": 4, "level": "warn", "capture": ["args"]});
         let table = written.as_object().expect("an object").clone();
-        assert_eq!(policy::runtime_table_of(Some(written)).unwrap(), table.clone());
+        assert_eq!(policy::runtime_table_of(Some(Foreign(&written))).unwrap(), table.clone());
         let project = metadata_with_runtime(Some(r#"{"min_inputs": 4, "level": "warn", "capture": ["args"]}"#));
-        assert_eq!(policy::runtime_table_of(project.setting_node("runtime")).unwrap(), table);
+        assert_eq!(policy::runtime_table_of(project.setting_node("runtime").as_ref().map(Foreign)).unwrap(), table);
     }
 
     #[test]
@@ -4432,14 +4433,14 @@ mod tests {
         // No key is no configured value — not a default of this crate's own.
         assert_eq!(policy::min_inputs_setting(None).unwrap(), None);
         let table = serde_json::json!({"level": "warn"});
-        assert_eq!(policy::min_inputs_setting(table.get("min_inputs")).unwrap(), None, "a table naming other keys only");
+        assert_eq!(policy::min_inputs_setting(table.get("min_inputs").map(Foreign)).unwrap(), None, "a table naming other keys only");
     }
 
     #[test]
     #[validates(spec::APositiveMinInputsSettingIsCarriedAsItsDecimalString)]
     fn a_positive_min_inputs_setting_is_carried_as_its_decimal_string() {
         for (written, decimal) in [(serde_json::json!(1), "1"), (serde_json::json!(16), "16"), (serde_json::json!(250), "250")] {
-            assert_eq!(policy::min_inputs_setting(Some(&written)).unwrap(), Some(decimal.to_string()), "{written}");
+            assert_eq!(policy::min_inputs_setting(Some(Foreign(&written))).unwrap(), Some(decimal.to_string()), "{written}");
         }
     }
 
@@ -4457,7 +4458,7 @@ mod tests {
             serde_json::json!([16]),
         ];
         for written in refused {
-            let err = String::from(policy::min_inputs_setting(Some(&written)).expect_err("not a positive integer"));
+            let err = String::from(policy::min_inputs_setting(Some(Foreign(&written))).expect_err("not a positive integer"));
             assert!(err.contains("runtime.min_inputs") && err.contains(&written.to_string()), "{written}: {err}");
         }
     }
