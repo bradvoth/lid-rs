@@ -29,8 +29,8 @@ use crate::project::Project;
 use crate::sync;
 
 /// The phase slice's message error: the text a failing leaf composed. Every
-/// fn of `policy.rs`, `ending.rs`, `integrity.rs` and `tally.rs` whose error
-/// is a composed message carries this type.
+/// fn of `policy.rs`, `ending.rs`, `integrity.rs`, `tally.rs` and
+/// `gate_job.rs` whose error is a composed message carries this type.
 ///
 /// A one-variant enum rather than a bare `String`, because the error bound
 /// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
@@ -293,7 +293,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let slice = resolve_slice(&project, given)?;
     match job_key {
         None => check(&project, phase, slice.as_deref()),
-        Some(hash) => gate_job::run_job(&project, phase, &slice.ok_or(NO_SLICE)?, &hash),
+        Some(hash) => Ok(gate_job::run_job(&project, phase, &slice.ok_or(NO_SLICE)?, &hash)?),
     }
 }
 
