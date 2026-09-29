@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use lid_rs::{Traceable, implements};
 
 use super::Phase;
+use super::PhaseError;
 use super::Replaced;
 use super::policy::ToolKind;
 use crate::project::Project;
@@ -92,13 +93,12 @@ pub fn load(project: &Project, agent_id: &str) -> Result<Tally, String> {
 
 /// Counts one event under the agent's id.
 #[implements(spec::EveryToolCallIsTallied)]
-#[lid(untyped_error)]
-pub fn record(project: &Project, agent_id: &str, event: Event) -> Result<(), String> {
+pub fn record(project: &Project, agent_id: &str, event: Event) -> Result<(), PhaseError> {
     let updated = apply(load(project, agent_id)?, event);
     let file = path(project, agent_id)?;
     let parent = file.parent().ok_or_else(|| format!("{} has no parent", file.display()))?;
     std::fs::create_dir_all(parent).map_err(|e| format!("creating {}: {e}", parent.display()))?;
-    std::fs::write(&file, to_json(&updated)).map_err(|e| format!("writing {}: {e}", file.display()))
+    std::fs::write(&file, to_json(&updated)).map_err(|e| format!("writing {}: {e}", file.display()).into())
 }
 
 /// One event applied to a tally.
@@ -145,8 +145,7 @@ pub fn trailers(tally: &Tally, phase: Phase, agents: &[String], reworks: u32) ->
 /// that is not a number among them, is a failure naming that line and never
 /// a zero: the replaced commit's work is not filed under counts nobody kept.
 #[implements(spec::ATrailerLineTheRendererCouldNotHaveWrittenFailsNamingTheLine)]
-#[lid(untyped_error)]
-pub fn from_trailers(body: &str) -> Result<Tally, String> {
+pub fn from_trailers(body: &str) -> Result<Tally, PhaseError> {
     required_trailer(body, "Lid-Rs-Agent")?;
     let tools = required_trailer(body, "Lid-Rs-Tools")?;
     let checks = required_trailer(body, "Lid-Rs-Checks")?;
@@ -344,11 +343,11 @@ mod tests {
         assert_eq!(from_trailers(&format!("A phase's body.\n\n{block}")).expect("the counts"), fixture::TIP_TALLY, "whatever body precedes the block");
         for missing in ["Lid-Rs-Agent", "Lid-Rs-Tools", "Lid-Rs-Checks", "Lid-Rs-Refusals"] {
             let without: String = block.lines().filter(|line| !line.starts_with(missing)).map(|line| format!("{line}\n")).collect();
-            let err = from_trailers(&without).expect_err("a line the renderer could not have left out");
+            let err = String::from(from_trailers(&without).expect_err("a line the renderer could not have left out"));
             assert!(err.contains(missing), "names the line it could not read: {err}");
         }
         let not_a_number = block.replace("5 edits", "many edits");
-        let err = from_trailers(&not_a_number).expect_err("a count that is not a number");
+        let err = String::from(from_trailers(&not_a_number).expect_err("a count that is not a number"));
         assert!(err.contains("Lid-Rs-Tools"), "names the line, and never reads it as zero: {err}");
     }
 }

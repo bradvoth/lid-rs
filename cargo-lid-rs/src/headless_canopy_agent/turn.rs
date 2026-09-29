@@ -17,6 +17,7 @@ use super::HeadlessCanopyAgentError;
 use super::door::{Door, Offered, Record, Settings, Started, ToolDecl};
 use super::tools::{REQUESTEE, ToolResult};
 use crate::phase::Phase;
+use crate::phase::PhaseError;
 use crate::phase::tally::{self, Event};
 use crate::project::Project;
 use super::spec;
@@ -272,6 +273,15 @@ pub enum Halt {
 /// [`Halt::Refused`], carrying the door's own sentence unchanged.
 impl From<super::HeadlessCanopyAgentError> for Halt {
     fn from(error: super::HeadlessCanopyAgentError) -> Self {
+        Halt::Refused(String::from(error))
+    }
+}
+
+/// [`counted`]'s `tally::record(...)?` crosses the phase slice's own
+/// [`PhaseError`] into [`Halt::Refused`], carrying the tally's own sentence
+/// unchanged.
+impl From<PhaseError> for Halt {
+    fn from(error: PhaseError) -> Self {
         Halt::Refused(String::from(error))
     }
 }
@@ -563,7 +573,7 @@ fn denied(project: &Project, session: &Session) -> Result<Progress, Halt> {
 /// ([`crate::phase::tally::record`]), under `canopy:<session>`.
 #[implements(spec::ADenialIsCountedAsARefusal)]
 fn counted(project: &Project, session: &Session) -> Result<Progress, Halt> {
-    tally::record(project, &session.agent_id(), Event::PolicyRefusal).map_err(Halt::Refused)?;
+    tally::record(project, &session.agent_id(), Event::PolicyRefusal).map_err(Halt::from)?;
     Ok(Progress::Continue)
 }
 

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use lid_rs::implements;
 
-use super::Phase;
+use super::{Phase, PhaseError};
 use super::policy::SliceCrates;
 use crate::project::Project;
 use super::spec;
@@ -14,9 +14,10 @@ use crate::sync;
 
 /// The synced artifacts match the dependency's, as a refusal reason.
 #[implements(spec::SyncedArtifactsMustMatchAtTheStop)]
-#[lid(untyped_error)]
-pub fn synced_artifacts_match(project: &Project) -> Result<(), String> {
-    sync::check(project).map_err(|e| format!("the synced artifacts changed since the phase started — code the check ran may have written them: {}", String::from(e)))
+pub fn synced_artifacts_match(project: &Project) -> Result<(), PhaseError> {
+    sync::check(project).map_err(|e| {
+        format!("the synced artifacts changed since the phase started — code the check ran may have written them: {}", String::from(e)).into()
+    })
 }
 
 /// Nothing outside the phase's staged set — `policy::staged_paths`: both
@@ -40,8 +41,7 @@ pub fn synced_artifacts_match(project: &Project) -> Result<(), String> {
     spec::AChangedConformanceDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop,
     spec::AChangedRuntimeDocumentOutsideItsStagedPhaseDoesNotRefuseTheStop,
 )]
-#[lid(untyped_error)]
-pub fn outside_policy_clean(project: &Project, phase: Phase, crates: &SliceCrates) -> Result<(), String> {
+pub fn outside_policy_clean(project: &Project, phase: Phase, crates: &SliceCrates) -> Result<(), PhaseError> {
     let admitted: Vec<PathBuf> = super::policy::staged_paths(project, phase, crates)?
         .into_iter()
         .chain(super::policy::tolerated_document_paths(project)?)
@@ -50,7 +50,7 @@ pub fn outside_policy_clean(project: &Project, phase: Phase, crates: &SliceCrate
     outside
         .is_empty()
         .then_some(())
-        .ok_or_else(|| format!("changed outside the phase's staged set — code the check ran may have written them: {}", outside.join(", ")))
+        .ok_or_else(|| format!("changed outside the phase's staged set — code the check ran may have written them: {}", outside.join(", ")).into())
 }
 
 /// Each of the files the hook itself wrote — `version_files`, the root
@@ -58,8 +58,7 @@ pub fn outside_policy_clean(project: &Project, phase: Phase, crates: &SliceCrate
 /// that content byte for byte; otherwise the refusal naming the file that
 /// differs. Nothing to hold at any other phase, which passes.
 #[implements(spec::TheBumpedRootFilesMustStillEqualWhatTheBumpWrote)]
-#[lid(untyped_error)]
-pub fn bumped_files_untouched(project: &Project, version_files: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
+pub fn bumped_files_untouched(project: &Project, version_files: &[(PathBuf, Vec<u8>)]) -> Result<(), PhaseError> {
     let root = project.root()?;
     let moved: Vec<String> = version_files
         .iter()
@@ -69,19 +68,18 @@ pub fn bumped_files_untouched(project: &Project, version_files: &[(PathBuf, Vec<
     moved
         .is_empty()
         .then_some(())
-        .ok_or_else(|| format!("changed since the bump wrote it — code the check ran may have rewritten it: {}", moved.join(", ")))
+        .ok_or_else(|| format!("changed since the bump wrote it — code the check ran may have rewritten it: {}", moved.join(", ")).into())
 }
 
 /// The workspace-relative `paths` with each one's bytes as it is now — what
 /// the bump wrote, read back right after it for `bumped_files_untouched` to
 /// hold the tree to after the check.
 #[implements(spec::TheBumpedRootFilesMustStillEqualWhatTheBumpWrote)]
-#[lid(untyped_error)]
-pub fn contents_of(project: &Project, paths: &[PathBuf]) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+pub fn contents_of(project: &Project, paths: &[PathBuf]) -> Result<Vec<(PathBuf, Vec<u8>)>, PhaseError> {
     let root = project.root()?;
     paths
         .iter()
-        .map(|path| std::fs::read(root.join(path)).map(|bytes| (path.clone(), bytes)).map_err(|e| format!("reading {}: {e}", path.display())))
+        .map(|path| std::fs::read(root.join(path)).map(|bytes| (path.clone(), bytes)).map_err(|e| format!("reading {}: {e}", path.display()).into()))
         .collect()
 }
 
@@ -94,15 +92,13 @@ pub fn contents_of(project: &Project, paths: &[PathBuf]) -> Result<Vec<(PathBuf,
 /// narrowing the refusal to the phases that still make it left this leaf
 /// unchanged.
 #[implements(spec::NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven, spec::TheStopStagesExactlyTheStagedSet)]
-#[lid(untyped_error)]
-pub fn changed_within(project: &Project, set: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+pub fn changed_within(project: &Project, set: &[PathBuf]) -> Result<Vec<PathBuf>, PhaseError> {
     Ok(changed_paths(project)?.into_iter().filter(|path| under_any(path, set)).collect())
 }
 
 #[implements(spec::ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged)]
-#[lid(untyped_error)]
 /// Whether `changed_entries` answers no entry at all.
-pub fn checkout_is_clean(project: &Project) -> Result<bool, String> {
+pub fn checkout_is_clean(project: &Project) -> Result<bool, PhaseError> {
     Ok(changed_entries(project)?.is_empty())
 }
 
@@ -175,7 +171,7 @@ mod tests {
         let (dir, project) = fixture::copy("integrity-synced");
         synced_artifacts_match(&project).expect("a fresh fixture is synced");
         std::fs::write(dir.join(".claude/agents/extra.md"), "x").expect("write");
-        let err = synced_artifacts_match(&project).expect_err("an extra agent file is a difference");
+        let err = String::from(synced_artifacts_match(&project).expect_err("an extra agent file is a difference"));
         assert!(err.contains("extra.md"), "{err}");
     }
 
@@ -191,12 +187,12 @@ mod tests {
         outside_policy_clean(&project, Phase::Seven, &crates).expect("a change inside the staged set is fine");
         std::fs::write(dir.join("src/stray.rs"), "").expect("write");
         std::fs::write(dir.join("Cargo.toml"), "broken").expect("write");
-        let err = outside_policy_clean(&project, Phase::Seven, &crates).expect_err("outside changes are refused");
+        let err = String::from(outside_policy_clean(&project, Phase::Seven, &crates).expect_err("outside changes are refused"));
         // The root manifest is in Phase 7's staged set: `bumped_files_untouched`
         // holds it to what the bump wrote, and this check does not name it.
         assert!(err.contains("src/stray.rs") && !err.contains("hello.rs") && !err.contains("Cargo.toml"), "{err}");
         // At any other phase the root files are outside the staged set, and named like anything else.
-        let at_three = outside_policy_clean(&project, Phase::Three, &crates).expect_err("outside changes are refused");
+        let at_three = String::from(outside_policy_clean(&project, Phase::Three, &crates).expect_err("outside changes are refused"));
         assert!(at_three.contains("Cargo.toml") && at_three.contains("src/stray.rs"), "{at_three}");
     }
 
@@ -214,7 +210,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("owner/tests/ui")).expect("dir");
         std::fs::write(dir.join("owner/tests/ui/fail.rs"), "").expect("write");
         std::fs::write(dir.join("app/src/lib.rs"), "// changed\n").expect("write");
-        let err = outside_policy_clean(&project, Phase::Five, &crates).expect_err("outside either table is named");
+        let err = String::from(outside_policy_clean(&project, Phase::Five, &crates).expect_err("outside either table is named"));
         let named = err.contains("owner/tests/ui/fail.rs") && err.contains("app/src/lib.rs");
         assert!(named && !err.contains("owner/src/m.rs") && !err.contains("app/tests/ui/fail.rs"), "{err}");
         // At Phase 7 the staged set of both crates carries the two files the
@@ -222,7 +218,7 @@ mod tests {
         // is not named there, while a member's is, beside the two above.
         std::fs::write(dir.join("Cargo.toml"), "[workspace]\nresolver = \"2\"\nmembers = [\"owner\", \"app\"]\n# bumped\n").expect("write");
         std::fs::write(dir.join("owner/Cargo.toml"), "[package]\nname = \"owner\"\nversion = \"0.1.0\"\nedition = \"2021\"\n# bumped\n").expect("write");
-        let at_seven = outside_policy_clean(&project, Phase::Seven, &crates).expect_err("outside either table is named");
+        let at_seven = String::from(outside_policy_clean(&project, Phase::Seven, &crates).expect_err("outside either table is named"));
         let only_the_members_manifest = at_seven.contains("owner/Cargo.toml") && !at_seven.replace("owner/Cargo.toml", "").contains("Cargo.toml");
         assert!(only_the_members_manifest && at_seven.contains("owner/tests/ui/fail.rs") && at_seven.contains("app/src/lib.rs"), "{at_seven}");
     }
@@ -249,16 +245,12 @@ mod tests {
             std::fs::write(dir.join(member).join("docs/intent/trace.md"), "# the trace, regenerated\n").expect("write");
             std::fs::write(dir.join(member).join("docs/intent/shape.md"), "# Shape findings, regenerated\n").expect("write");
         }
-        assert_eq!(
-            outside_policy_clean(&project, Phase::Five, &crates),
-            Ok(()),
-            "a regenerated document changed at a phase that does not stage it refuses nothing"
-        );
+        outside_policy_clean(&project, Phase::Five, &crates).expect("a regenerated document changed at a phase that does not stage it refuses nothing");
         // The tolerance is those documents and nothing else: a change beside
         // them, outside the staged set, is still refused naming it — and the
         // documents are not named with it.
         std::fs::write(dir.join("app/src/stray.rs"), "").expect("write");
-        let err = outside_policy_clean(&project, Phase::Five, &crates).expect_err("a change outside the staged set is still refused");
+        let err = String::from(outside_policy_clean(&project, Phase::Five, &crates).expect_err("a change outside the staged set is still refused"));
         assert!(err.contains("app/src/stray.rs") && !err.contains("docs/intent"), "{err}");
     }
 
@@ -284,11 +276,7 @@ mod tests {
         for member in ["owner", "app"] {
             std::fs::write(dir.join(member).join("docs/intent/conformance.md"), "# Conformance findings, regenerated\n").expect("write");
         }
-        assert_eq!(
-            outside_policy_clean(&project, Phase::Five, &crates),
-            Ok(()),
-            "a conformance document changed at a phase that does not stage it refuses nothing"
-        );
+        outside_policy_clean(&project, Phase::Five, &crates).expect("a conformance document changed at a phase that does not stage it refuses nothing");
         // The tolerance is those documents and nothing else: a change beside
         // them, outside the staged set, is still refused naming it — and the
         // documents are not named with it. One of those changes is the
@@ -298,7 +286,7 @@ mod tests {
         std::fs::write(dir.join("app/src/stray.rs"), "").expect("write");
         assert!(dir.join("owner/docs/intent/m/lld.md").is_file(), "the fixture tracks the slice's LLD");
         std::fs::write(dir.join("owner/docs/intent/m/lld.md"), "# m\n\nThe m slice, rewritten.\n").expect("write");
-        let err = outside_policy_clean(&project, Phase::Five, &crates).expect_err("a change outside the staged set is still refused");
+        let err = String::from(outside_policy_clean(&project, Phase::Five, &crates).expect_err("a change outside the staged set is still refused"));
         assert!(err.contains("app/src/stray.rs") && err.contains("owner/docs/intent/m/lld.md") && !err.contains("conformance.md"), "{err}");
     }
 
@@ -324,11 +312,7 @@ mod tests {
         for member in ["owner", "app"] {
             std::fs::write(dir.join(member).join("docs/intent/runtime.md"), "# Runtime findings, regenerated\n").expect("write");
         }
-        assert_eq!(
-            outside_policy_clean(&project, Phase::Five, &crates),
-            Ok(()),
-            "a runtime document changed at a phase that does not stage it refuses nothing"
-        );
+        outside_policy_clean(&project, Phase::Five, &crates).expect("a runtime document changed at a phase that does not stage it refuses nothing");
         // The tolerance is those documents and nothing else: a change beside
         // them, outside the staged set, is still refused naming it — and the
         // documents are not named with it. One of those changes is the
@@ -338,7 +322,7 @@ mod tests {
         std::fs::write(dir.join("app/src/stray.rs"), "").expect("write");
         assert!(dir.join("owner/docs/intent/m/lld.md").is_file(), "the fixture tracks the slice's LLD");
         std::fs::write(dir.join("owner/docs/intent/m/lld.md"), "# m\n\nThe m slice, rewritten.\n").expect("write");
-        let err = outside_policy_clean(&project, Phase::Five, &crates).expect_err("a change outside the staged set is still refused");
+        let err = String::from(outside_policy_clean(&project, Phase::Five, &crates).expect_err("a change outside the staged set is still refused"));
         assert!(err.contains("app/src/stray.rs") && err.contains("owner/docs/intent/m/lld.md") && !err.contains("runtime.md"), "{err}");
     }
 
@@ -391,7 +375,7 @@ mod tests {
         bumped_files_untouched(&project, &written).expect("still as the bump wrote them");
         // Something the check ran rewrote the manifest: refused naming that file, and not the lock beside it.
         std::fs::write(dir.join("Cargo.toml"), "broken").expect("write");
-        let err = bumped_files_untouched(&project, &written).expect_err("Cargo.toml moved since the bump");
+        let err = String::from(bumped_files_untouched(&project, &written).expect_err("Cargo.toml moved since the bump"));
         assert!(err.contains("Cargo.toml") && !err.contains("Cargo.lock"), "{err}");
         // At any other phase the hook wrote nothing, so there is nothing to hold.
         bumped_files_untouched(&project, &[]).expect("nothing to hold");

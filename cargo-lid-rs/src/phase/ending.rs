@@ -5,7 +5,7 @@ use std::path::Path;
 
 use lid_rs::implements;
 
-use super::Phase;
+use super::{Phase, PhaseError};
 use super::policy::{SliceCrates, workspace_paths};
 use crate::project::Project;
 use super::spec;
@@ -40,8 +40,7 @@ pub enum Check {
 
 /// The message's ending, or the format when it has none or both.
 #[implements(spec::AFinalMessageCarriesExactlyOneEnding)]
-#[lid(untyped_error)]
-pub fn ending_of(message: &str) -> Result<Ending, String> {
+pub fn ending_of(message: &str) -> Result<Ending, PhaseError> {
     let commits = fenced_blocks(message, "commit");
     let stops = fenced_blocks(message, "stop");
     match (commits.as_slice(), stops.as_slice()) {
@@ -50,7 +49,8 @@ pub fn ending_of(message: &str) -> Result<Ending, String> {
         ([], []) | ([_, ..], [_, ..]) | ([_, _, ..], []) | ([], [_, _, ..]) => Err(
             "the final message must end the phase with exactly one fenced block: ```commit (the commit message, subject \
              `phase N: …`) or ```stop (the numbered decisions that block the phase)"
-                .to_string(),
+                .to_string()
+                .into(),
         ),
     }
 }
@@ -78,15 +78,15 @@ fn fenced_blocks<'a>(message: &'a str, lang: &str) -> Vec<&'a str> {
 
 /// The commit message's subject must carry this phase's tag.
 #[implements(spec::ACommitSubjectMustCarryThisPhasesTag)]
-#[lid(untyped_error)]
-pub fn subject_matches(phase: Phase, message: &str) -> Result<(), String> {
+pub fn subject_matches(phase: Phase, message: &str) -> Result<(), PhaseError> {
     let expected = super::policy::number_of(phase);
     match super::tag_of(subject_of(message)) {
         super::Tag::Checked(tagged) if tagged == phase => Ok(()),
         super::Tag::Checked(_) | super::Tag::Untagged | super::Tag::Unchecked(_) => Err(format!(
             "the commit subject must begin `phase {expected}:` — this agent runs Phase {expected}; it began `{}`",
             subject_of(message)
-        )),
+        )
+        .into()),
     }
 }
 
@@ -96,17 +96,18 @@ pub fn subject_matches(phase: Phase, message: &str) -> Result<(), String> {
 /// version, or none, is refused naming both versions — a separate rule from
 /// the tag's, asked ahead of the poll and so ahead of the bump itself.
 #[implements(spec::APhaseSevenSubjectIsHeldToTheVersionTheBumpWillWriteBeforeThePoll)]
-#[lid(untyped_error)]
-pub fn subject_carries_version(message: &str, version: &str) -> Result<(), String> {
+pub fn subject_carries_version(message: &str, version: &str) -> Result<(), PhaseError> {
     let subject = subject_of(message);
     match super::subject_version(subject) {
         Some(carried) if carried == version => Ok(()),
         Some(other) => Err(format!(
             "the commit subject names version {other}, but the bump produced {version}: a Phase 7 subject is `phase 7: {version}: <what and why>`; it began `{subject}`"
-        )),
+        )
+        .into()),
         None => Err(format!(
             "the commit subject names no version, and the bump produced {version}: a Phase 7 subject is `phase 7: {version}: <what and why>`; it began `{subject}`"
-        )),
+        )
+        .into()),
     }
 }
 
@@ -213,8 +214,7 @@ fn permitted_moves(project: &Project, phase: Phase, crates: &SliceCrates) -> Res
 /// hook computes them — and commits `message` with `trailers`; the new
 /// commit's hash.
 #[implements(spec::TheStopStagesExactlyTheStagedSet)]
-#[lid(untyped_error)]
-pub fn stage_and_commit(project: &Project, paths: &[&Path], message: &str, trailers: &str) -> Result<String, String> {
+pub fn stage_and_commit(project: &Project, paths: &[&Path], message: &str, trailers: &str) -> Result<String, PhaseError> {
     let root = project.root()?;
     let stageable: Vec<&Path> = paths.iter().copied().filter(|p| root.join(p).exists() || tracked(project, p)).collect();
     let mut add = project.git()?;
@@ -266,7 +266,7 @@ mod tests {
     fn no_block_or_more_than_one_is_refused_with_the_format() {
         let cases = ["I finished the phase.", "```commit\na\n```\n```stop\nb\n```", "```commit\na\n```\n```commit\nb\n```", "```stop\na\n```\n```stop\nb\n```"];
         for message in cases {
-            let err = ending_of(message).expect_err(message);
+            let err = String::from(ending_of(message).expect_err(message));
             assert!(err.contains("```commit") && err.contains("```stop"), "{err}");
         }
     }
@@ -276,7 +276,7 @@ mod tests {
     fn a_commit_subject_must_carry_this_phases_tag() {
         subject_matches(Phase::Three, "phase 3: skeleton for x\n\nbody").expect("matches");
         subject_matches(Phase::Seven, "\nphase 7: 0.3.0: the thing\n").expect("matches after a blank line");
-        let err = subject_matches(Phase::Three, "phase 2: claims").expect_err("another phase's tag");
+        let err = String::from(subject_matches(Phase::Three, "phase 2: claims").expect_err("another phase's tag"));
         assert!(err.contains("phase 3:"), "{err}");
         assert!(subject_matches(Phase::Three, "skeleton").is_err(), "no tag");
         assert!(subject_matches(Phase::Three, "phase 6: leaves").is_err(), "a phase with no check");
@@ -362,9 +362,9 @@ mod tests {
         assert_eq!(crate::phase::subject_version("phase 7: 0.3.0: the thing"), Some("0.3.0".to_string()));
         assert_eq!(crate::phase::subject_version("phase 7: the thing"), None, "no version field");
         subject_carries_version("phase 7: 0.3.0: the thing\n\nbody", "0.3.0").expect("the bump's version");
-        let other = subject_carries_version("\nphase 7: 0.2.9: the thing\n", "0.3.0").expect_err("another version");
+        let other = String::from(subject_carries_version("\nphase 7: 0.2.9: the thing\n", "0.3.0").expect_err("another version"));
         assert!(other.contains("0.2.9") && other.contains("0.3.0"), "both versions: {other}");
-        let none = subject_carries_version("phase 7: the thing", "0.3.0").expect_err("no version");
+        let none = String::from(subject_carries_version("phase 7: the thing", "0.3.0").expect_err("no version"));
         assert!(none.contains("0.3.0") && none.contains("no version"), "{none}");
         // A separate rule from the tag's: the right version under another phase's tag is refused for the tag.
         subject_matches(Phase::Seven, "phase 7: 0.3.0: the thing").expect("the tag");

@@ -16,16 +16,78 @@ use ending::{Ending, ending_of, refusal_for, stage_and_commit, subject_carries_v
 use gate_job::{GatePoll, GateStatus, JobKey};
 use integrity::{bumped_files_untouched, changed_within, outside_policy_clean, synced_artifacts_match};
 use policy::{
-    ACCEPTANCE_FILE, ExecutionClass, SliceCode, SliceCrates, ToolKind, Verdict, allowed, compile_time_accepted, execution_class, kind_of, refusal_reason,
-    staged_paths, workspace_paths,
+    ACCEPTANCE_FILE, ExecutionClass, Refusal, SliceCode, SliceCrates, ToolKind, Verdict, allowed, compile_time_accepted, execution_class, kind_of,
+    refusal_reason, staged_paths, workspace_paths,
 };
 use tally::Event;
 
-use crate::layout;
+use crate::CargoLidRsError;
+use crate::layout::{self, LayoutError};
 use crate::mapping::EdgeRecord;
 use crate::mutants::{self, Registry, SpecRecord, dump_registry};
 use crate::project::Project;
 use crate::sync;
+
+/// The phase slice's message error: the text a failing leaf composed. Every
+/// fn of `policy.rs`, `ending.rs`, `integrity.rs` and `tally.rs` whose error
+/// is a composed message carries this type.
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`lid_rs::Outcome`] unless the fn carries
+/// `#[lid(untyped_error)]`. `From` both ways keeps each `String` producer and
+/// consumer of the error unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+///
+/// Derived as `lid_rs::Outcome` rather than imported bare: this module
+/// already declares its own [`Outcome`], the phase 5 red run's per-claim
+/// record, and the two names would collide.
+#[derive(Debug, lid_rs::Outcome)]
+pub enum PhaseError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for PhaseError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<PhaseError> for String {
+    fn from(error: PhaseError) -> Self {
+        match error {
+            PhaseError::Failed { message } => message,
+        }
+    }
+}
+
+/// Fns of this slice reach [`crate::layout`]'s doors through `?`, so
+/// `layout`'s own error crosses into this slice's.
+impl From<LayoutError> for PhaseError {
+    fn from(error: LayoutError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// Fns of this slice reach [`crate::project::Project::root`],
+/// [`crate::project::Project::target_directory`] and
+/// [`crate::project::Project::git`] through `?`, so the crate root's error
+/// crosses into this slice's.
+impl From<CargoLidRsError> for PhaseError {
+    fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
 
 /// The phases that have a check, as the messages name them.
 const CHECKED_PHASES: &str = "1, 2, 3, 4, 5, 7";
@@ -246,7 +308,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 pub fn gate_status(args: &[String]) -> Result<(), String> {
     let project = Project::load()?;
     let slice = resolve_slice(&project, status_flag(args)?)?.ok_or(NO_SLICE_FOR_STATUS)?;
-    let crates = SliceCrates::resolve(&project, &slice)?.map_err(|refusal| refusal.reason)?;
+    let crates = SliceCrates::resolve(&project, &slice)?.map_err(|Refusal::Refusal { reason }| reason)?;
     report_status(&gate_job::status(&project, Phase::Seven, &slice, &crates)?)
 }
 
@@ -487,7 +549,7 @@ fn edit_verdict(project: &Project, phase: Phase, input: &HookInput) -> Result<Ho
 fn edit_verdict_for(project: &Project, phase: Phase, slice: &str, input: &HookInput) -> Result<HookVerdict, String> {
     let target = input.tool_path.as_deref().ok_or("an edit without a file path")?;
     match SliceCrates::resolve(project, slice)? {
-        Err(refusal) => refuse_edit(project, phase, &[], target, &refusal.reason, &input.agent_id),
+        Err(Refusal::Refusal { reason }) => refuse_edit(project, phase, &[], target, &reason, &input.agent_id),
         Ok(crates) => crate_verdict(project, phase, &crates, target, &input.agent_id),
     }
 }
@@ -602,7 +664,7 @@ pub fn hook_post_edit(project: &Project, input: &HookInput) -> Result<HookVerdic
 #[lid(untyped_error)]
 pub fn hook_stop(project: &Project, phase: Phase, input: &HookInput) -> Result<HookVerdict, String> {
     match ending_of(&input.last_message) {
-        Err(format) => refuse_stop(project, input, format),
+        Err(format) => refuse_stop(project, input, format.into()),
         Ok(Ending::Stop(_)) => Ok(HookVerdict::Allow),
         Ok(Ending::Commit(message)) => commit_phase(project, phase, input, &message),
     }
@@ -633,7 +695,7 @@ impl CommitPlan {
     /// failure, since nothing of such a slice can be staged.
     fn new(project: &Project, phase: Phase) -> Result<Self, String> {
         let slice = resolve_slice(project, None)?.ok_or(NO_SLICE)?;
-        let crates = SliceCrates::resolve(project, &slice)?.map_err(|refusal| refusal.reason)?;
+        let crates = SliceCrates::resolve(project, &slice)?.map_err(|Refusal::Refusal { reason }| reason)?;
         let editing = workspace_paths(project, phase, &crates)?;
         Ok(Self { crates, editing })
     }
@@ -816,7 +878,7 @@ fn nothing_to_commit(phase: Phase, edited: &[PathBuf]) -> Result<(), String> {
 #[lid(untyped_error)]
 fn subject_version_matches(project: &Project, phase: Phase, message: &str) -> Result<(), String> {
     match phase {
-        Phase::Seven => subject_carries_version(message, &version_the_bump_will_write(project)?),
+        Phase::Seven => subject_carries_version(message, &version_the_bump_will_write(project)?).map_err(String::from),
         Phase::One | Phase::Two | Phase::Three | Phase::Four | Phase::Five => Ok(()),
     }
 }
@@ -954,7 +1016,7 @@ fn after_undo(project: &Project, phase: Phase, input: &HookInput, _message: &str
     synced_artifacts_match(project)?;
     outside_policy_clean(project, phase, &plan.crates)?;
     bumped_files_untouched(project, &written)?;
-    changed_within(project, &staged_paths(project, phase, &plan.crates)?)
+    Ok(changed_within(project, &staged_paths(project, phase, &plan.crates)?)?)
 }
 
 /// What the hook wrote before the check that settled this stop, as one
@@ -1447,7 +1509,7 @@ fn commit_now(project: &Project, phase: Phase, input: &HookInput, message: &str,
     let merged = tally::merged(replaced, &tally::load(project, &input.agent_id)?, &input.agent_id);
     let trailers = tally::trailers(&merged, phase, &tally::agents(replaced, &input.agent_id), Replaced::next_reworks(replaced));
     let paths: Vec<&Path> = changed.iter().map(PathBuf::as_path).collect();
-    stage_and_commit(project, &paths, message, &trailers)
+    stage_and_commit(project, &paths, message, &trailers).map_err(String::from)
 }
 
 /// Clippy over the workspace, captured: the output, or "clean".
@@ -1659,7 +1721,7 @@ fn run_step(project: &Project, slice: Option<&str>, step: &Step) -> Result<(), S
         Step::Extra(entry) => extra_step(project, entry),
         Step::Red => check_red(project, slice.ok_or(NO_SLICE)?),
         Step::LldChecks => lld_checks(project, slice.ok_or(NO_SLICE)?),
-        Step::ForcedEdits => policy::forced_edits_account_for(project, slice.ok_or(NO_SLICE)?),
+        Step::ForcedEdits => policy::forced_edits_account_for(project, slice.ok_or(NO_SLICE)?).map_err(String::from),
     }
 }
 
@@ -1758,7 +1820,7 @@ const NO_SLICE: &str = "needs a slice: the branch is not `lld/<slice>`, and no -
 #[lid(untyped_error)]
 pub fn check_red(project: &Project, slice: &str) -> Result<(), String> {
     let registries = package_registries(project)?;
-    let crates = SliceCrates::resolve(project, slice)?.map_err(|refusal| refusal.reason)?;
+    let crates = SliceCrates::resolve(project, slice)?.map_err(|Refusal::Refusal { reason }| reason)?;
     let spec_file = policy::claims_file(project, &crates)?;
     let claims = require_claims(all_slice_claims(&registries, &spec_file), slice, &spec_file)?;
     let red = red_set(project, &spec_file, claims)?;
@@ -2918,7 +2980,7 @@ mod tests {
         // slice the step took — driven into that call, not stopped at the
         // `ok_or` standing in front of it.
         let stepped = run_step(&project, Some("hello"), &Step::ForcedEdits);
-        assert_eq!(stepped, policy::forced_edits_account_for(&project, "hello"));
+        assert_eq!(stepped, policy::forced_edits_account_for(&project, "hello").map_err(String::from));
         assert_eq!(stepped, Ok(()), "a tree whose every forced edit is accounted for");
         // And the slice is the step's own and not a constant: another name
         // reaches the same call and is refused by it, naming that name.
@@ -4190,7 +4252,7 @@ mod tests {
         // back to when the workspace table names no such key — the fallback
         // observed on a real tree, as `cargo metadata` reports it.
         let (_, project) = fixture::with_gate_extra("gate-extra-package-form", r#"[["git", "status"], ["mdbook", "build", "book"]]"#);
-        assert_eq!(policy::gate_extra(&project), Ok(vec![strings(&["git", "status"]), strings(&["mdbook", "build", "book"])]));
+        assert_eq!(policy::gate_extra(&project).unwrap(), vec![strings(&["git", "status"]), strings(&["mdbook", "build", "book"])]);
         // The workspace form, and its precedence: a document with no manifest
         // behind it, so the answer can only be the document's. When both
         // tables name the key the workspace's is read, as `mutation_scope`'s
@@ -4198,8 +4260,8 @@ mod tests {
         let both = metadata_naming(Some(r#"[["from", "workspace"]]"#), Some(r#"[["from", "package"]]"#));
         let package_only = metadata_naming(None, Some(r#"[["from", "package"]]"#));
         assert_eq!(
-            (policy::gate_extra(&both), policy::gate_extra(&package_only)),
-            (Ok(vec![strings(&["from", "workspace"])]), Ok(vec![strings(&["from", "package"])]))
+            (policy::gate_extra(&both).unwrap(), policy::gate_extra(&package_only).unwrap()),
+            (vec![strings(&["from", "workspace"])], vec![strings(&["from", "package"])])
         );
     }
 
@@ -4303,8 +4365,8 @@ mod tests {
         // the bare absent node: both read as the empty table, not a refusal.
         let project = metadata_with_runtime(None);
         assert_eq!(project.setting_node("runtime"), None, "the manifest configures no runtime table");
-        assert_eq!(policy::runtime_table_of(project.setting_node("runtime")), Ok(serde_json::Map::new()));
-        assert_eq!(policy::runtime_table_of(None), Ok(serde_json::Map::new()));
+        assert_eq!(policy::runtime_table_of(project.setting_node("runtime")).unwrap(), serde_json::Map::new());
+        assert_eq!(policy::runtime_table_of(None).unwrap(), serde_json::Map::new());
     }
 
     #[test]
@@ -4313,13 +4375,13 @@ mod tests {
         // A string, a list, a number, a boolean: each refused, and the refusal
         // names the key and carries the value as written.
         for written in [serde_json::json!("fast"), serde_json::json!(["min_inputs", 4]), serde_json::json!(7), serde_json::json!(true)] {
-            let err = policy::runtime_table_of(Some(written.clone())).expect_err("a node that is not a table is refused");
+            let err = String::from(policy::runtime_table_of(Some(written.clone())).expect_err("a node that is not a table is refused"));
             assert!(err.contains("runtime") && err.contains(&written.to_string()), "{written}: {err}");
         }
         // Read through the door, too: the metadata cargo reports carrying a
         // `runtime` that is a string.
         let project = metadata_with_runtime(Some(r#""sixteen""#));
-        let err = policy::runtime_table_of(project.setting_node("runtime")).expect_err("the door's string is refused");
+        let err = String::from(policy::runtime_table_of(project.setting_node("runtime")).expect_err("the door's string is refused"));
         assert!(err.contains("runtime") && err.contains("sixteen"), "{err}");
     }
 
@@ -4330,25 +4392,25 @@ mod tests {
         // the one it does.
         let written = serde_json::json!({"min_inputs": 4, "level": "warn", "capture": ["args"]});
         let table = written.as_object().expect("an object").clone();
-        assert_eq!(policy::runtime_table_of(Some(written)), Ok(table.clone()));
+        assert_eq!(policy::runtime_table_of(Some(written)).unwrap(), table.clone());
         let project = metadata_with_runtime(Some(r#"{"min_inputs": 4, "level": "warn", "capture": ["args"]}"#));
-        assert_eq!(policy::runtime_table_of(project.setting_node("runtime")), Ok(table));
+        assert_eq!(policy::runtime_table_of(project.setting_node("runtime")).unwrap(), table);
     }
 
     #[test]
     #[validates(spec::AnAbsentMinInputsKeyAnswersNoConfiguredValue)]
     fn an_absent_min_inputs_key_answers_no_configured_value() {
         // No key is no configured value — not a default of this crate's own.
-        assert_eq!(policy::min_inputs_setting(None), Ok(None));
+        assert_eq!(policy::min_inputs_setting(None).unwrap(), None);
         let table = serde_json::json!({"level": "warn"});
-        assert_eq!(policy::min_inputs_setting(table.get("min_inputs")), Ok(None), "a table naming other keys only");
+        assert_eq!(policy::min_inputs_setting(table.get("min_inputs")).unwrap(), None, "a table naming other keys only");
     }
 
     #[test]
     #[validates(spec::APositiveMinInputsSettingIsCarriedAsItsDecimalString)]
     fn a_positive_min_inputs_setting_is_carried_as_its_decimal_string() {
         for (written, decimal) in [(serde_json::json!(1), "1"), (serde_json::json!(16), "16"), (serde_json::json!(250), "250")] {
-            assert_eq!(policy::min_inputs_setting(Some(&written)), Ok(Some(decimal.to_string())), "{written}");
+            assert_eq!(policy::min_inputs_setting(Some(&written)).unwrap(), Some(decimal.to_string()), "{written}");
         }
     }
 
@@ -4366,7 +4428,7 @@ mod tests {
             serde_json::json!([16]),
         ];
         for written in refused {
-            let err = policy::min_inputs_setting(Some(&written)).expect_err("not a positive integer");
+            let err = String::from(policy::min_inputs_setting(Some(&written)).expect_err("not a positive integer"));
             assert!(err.contains("runtime.min_inputs") && err.contains(&written.to_string()), "{written}: {err}");
         }
     }
@@ -4377,7 +4439,7 @@ mod tests {
         // `init`'s scaffold configures no `runtime` table at all.
         let (_, project) = fixture::copy("min-inputs-absent");
         assert_eq!(project.setting_node("runtime"), None, "the fixture's manifest carries no runtime table");
-        assert_eq!(policy::min_inputs_env(&project), Ok(("LID_RS_MIN_INPUTS", None)));
+        assert_eq!(policy::min_inputs_env(&project).unwrap(), ("LID_RS_MIN_INPUTS", None));
     }
 
     #[test]
@@ -4446,7 +4508,7 @@ mod tests {
         let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).expect("manifest");
         std::fs::write(dir.join("Cargo.toml"), format!("{manifest}\n[package.metadata.lid_rs.runtime]\nmin_inputs = 1\n")).expect("manifest");
         let project = Project::load_graph_at(&dir.join("Cargo.toml")).expect("cargo metadata");
-        assert_eq!(policy::min_inputs_env(&project), Ok(("LID_RS_MIN_INPUTS", Some("1".to_string()))), "the setting the steps carry");
+        assert_eq!(policy::min_inputs_env(&project).unwrap(), ("LID_RS_MIN_INPUTS", Some("1".to_string())), "the setting the steps carry");
         assert_eq!(run_step(&project, None, &Step::Regen), Ok(()), "1 >= 1 under the regen");
         assert_eq!(run_step(&project, None, &Step::LibTests), Ok(()), "1 >= 1 under the lib tests");
     }
@@ -4878,16 +4940,16 @@ diff --git a/src/spec/hello.rs b/src/spec/hello.rs
         let own_only = SliceCrates { slice: "owner".to_string(), own: root.join("owner"), companion: None };
         let with_companion = SliceCrates { companion: Some(root.join("app")), ..own_only.clone() };
         assert_eq!(
-            policy::claims_file(&project, &own_only),
-            Ok(PathBuf::from("owner/src/spec.rs")),
+            policy::claims_file(&project, &own_only).unwrap(),
+            PathBuf::from("owner/src/spec.rs"),
             "no companion: the slice holds its own claims"
         );
         assert_eq!(
-            policy::claims_file(&project, &with_companion),
-            Ok(PathBuf::from("app/src/owner/spec.rs")),
+            policy::claims_file(&project, &with_companion).unwrap(),
+            PathBuf::from("app/src/owner/spec.rs"),
             "a companion: its module directory's spec, never the own crate's crate-root form placed under it"
         );
-        assert_ne!(policy::claims_file(&project, &own_only), policy::claims_file(&project, &with_companion));
+        assert_ne!(policy::claims_file(&project, &own_only).unwrap(), policy::claims_file(&project, &with_companion).unwrap());
     }
 
     #[test]

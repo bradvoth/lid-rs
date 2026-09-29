@@ -19,7 +19,7 @@ use review::{Review, review};
 use crate::CargoLidRsError;
 use crate::layout;
 use crate::phase::policy::{ExecutionClass, execution_class, slice_crate};
-use crate::phase::{Phase, Tag};
+use crate::phase::{Phase, PhaseError, Tag};
 use crate::project::Project;
 
 /// The headless canopy agent slice's message error: the text a failing leaf
@@ -70,6 +70,14 @@ impl From<HeadlessCanopyAgentError> for String {
 /// `?`, so the crate root's error crosses into this slice's.
 impl From<CargoLidRsError> for HeadlessCanopyAgentError {
     fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// `ending::ended` reaches [`crate::phase::ending::ending_of`] through `?`,
+/// so the phase slice's own error crosses into this slice's.
+impl From<PhaseError> for HeadlessCanopyAgentError {
+    fn from(error: PhaseError) -> Self {
         Self::Failed { message: String::from(error) }
     }
 }
@@ -241,7 +249,7 @@ pub fn precondition(project: &Project, slice: Option<&str>) -> Result<Preconditi
     let subjects = log_subjects(project).map_err(|error| at_precondition(String::from(error)))?;
     phase_one_present(&subjects)?;
     clean_tree(&dirty_paths(project).map_err(at_precondition)?)?;
-    let crate_root = slice_crate(project, &slice).map_err(at_precondition)?;
+    let crate_root = slice_crate(project, &slice).map_err(|error| at_precondition(String::from(error)))?;
     acceptance(project, &crate_root, &slice)?;
     Ok(Precondition { slice, branch, crate_root, committed: committed_phases(&subjects) })
 }
@@ -387,7 +395,7 @@ pub fn committed_phases(subjects: &[String]) -> Vec<Phase> {
 /// workspace and asks.
 #[implements(spec::ACompileTimeSliceStopsAtThePreconditionWithoutAcceptance)]
 pub fn acceptance(project: &Project, crate_root: &Path, slice: &str) -> Result<(), Stop> {
-    match execution_class(project, crate_root).map_err(at_precondition)? {
+    match execution_class(project, crate_root).map_err(|error| at_precondition(String::from(error)))? {
         ExecutionClass::Ordinary => Ok(()),
         ExecutionClass::CompileTime(_) => accepted(project, slice),
     }

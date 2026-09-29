@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use lid_rs::{Traceable, implements};
 use sha2::{Digest, Sha256};
 
-use super::policy::SliceCrates;
+use super::policy::{Refusal, SliceCrates};
 use super::spec;
 use super::{Phase, Step, bump_workspace_version, integrity, mutation_base, policy};
 use crate::mutants;
@@ -700,7 +700,7 @@ pub fn foreign_status(other: &JobKey, pid: u32) -> Result<GateStatus, String> {
 #[implements(spec::TheJobRunsUnderAKeyItRecomputedAndHeldToTheFlagsHash)]
 #[lid(untyped_error)]
 pub fn run_job(project: &Project, phase: Phase, slice: &str, job_key: &str) -> Result<(), String> {
-    let crates = SliceCrates::resolve(project, slice)?.map_err(|refusal| refusal.reason)?;
+    let crates = SliceCrates::resolve(project, slice)?.map_err(|Refusal::Refusal { reason }| reason)?;
     let recomputed = key(project, phase, slice, &crates)?;
     run_or_abandon(project, phase, slice, &recomputed, job_key)
 }
