@@ -366,27 +366,32 @@ otherwise; the `conformance` node present but not a table is refused naming
 `conformance`. Read as a **flow dispatcher pair**, not `shape_report`'s
 private `level_of`/`table_of` copied verbatim — copying them would import
 their own existing Rule A findings (`shape.md:98-104` again) into a
-zero-baseline slice. Each match arm below passes only a value the match
-already bound (never a fresh call), so every arm is admitted and the
-functions are flow:
+zero-baseline slice. `serde_json::Value` is foreign to this crate, so a
+parameter of it cannot itself carry `Traceable`; `Foreign<'a, T:
+?Sized>(&'a T)`, `cargo-lid-rs/src/lib.rs`'s crate-private borrowed wrapper,
+carries it instead (`cargo-lid-rs/src/lld.md`'s own Shape row for `Foreign`).
+Each arm either passes a value the match already bound or, where the arm
+needs the map underneath an already-confirmed shape, reads it off a
+zero-argument accessor chain rooted at that bound value — never a fresh
+construction — so every arm is admitted and the functions are flow:
 
 ```rust,ignore
-fn table_of(node: Option<Value>) -> Result<Map<String, Value>, ConformanceError> {
-    match node {
+fn table_of(node: Option<Foreign<'_, Value>>) -> Result<Map<String, Value>, ConformanceError> {
+    match node.as_deref() {
         None => empty_table(),
-        Some(Value::Object(table)) => Ok(table),
-        Some(other) => malformed_conformance_node(&other),
+        Some(Value::Object(table)) => Ok(table.clone()),
+        Some(other) => malformed_conformance_node(other.into()),
     }
 }
 
-fn level_of(value: Option<&Value>) -> Result<Level, ConformanceError> {
+fn level_of(value: Option<Foreign<'_, Value>>) -> Result<Level, ConformanceError> {
     match value {
         None => Ok(Level::Warn),
         Some(spelled) => level_spelled(spelled),
     }
 }
 
-fn level_spelled(spelled: &Value) -> Result<Level, ConformanceError> {
+fn level_spelled(spelled: Foreign<'_, Value>) -> Result<Level, ConformanceError> {
     match spelled.as_str() {
         Some("warn") => Ok(Level::Warn),
         Some("deny") => Ok(Level::Deny),
@@ -395,12 +400,20 @@ fn level_spelled(spelled: &Value) -> Result<Level, ConformanceError> {
 }
 ```
 
-`level_spelled`'s match patterns are string *literals* (`"warn"`, `"deny"`)
-— patterns are `syn::Pat`, never visited by F5's literal scan (which walks
-only `Expr` nodes reachable from a call's own arguments), so they cost the
-function nothing. `spelled: &Value` (not `&str`) is what keeps both
-functions rule-V-clean once they are flow: `Value` unwraps to nothing
-`DENIED` names. `empty_table`, `malformed_conformance_node` and
+`table_of` matches `node.as_deref()` (`Option<&Value>`, `Option::as_deref`
+through `Foreign`'s own `Deref`) rather than `node` itself, binding
+`Value::Object`'s own payload directly in the positive arm —
+`Some(Value::Object(table)) => Ok(table.clone())` — and passing the refused
+arm's bound `other: &Value` on as `other.into()` (`Foreign<'a, T>`'s own
+`From<&'a T>`, Behaviour, "Configuration," this section, above). `level_spelled`'s
+match patterns are string *literals* (`"warn"`, `"deny"`) — patterns are
+`syn::Pat`, never visited by F5's literal scan (which walks only `Expr` nodes
+reachable from a call's own arguments), so they cost the function nothing.
+`Foreign<'_, Value>` (not `&str`) is what keeps both functions rule-V-clean
+once they are flow: `Foreign` is not itself one of `shape`'s configured
+wrappers (the root manifest's `[workspace.metadata.lid_rs.shape] wrappers`), so `tested_name` stops unwrapping at `Option`'s
+own layer and reads no further — `Foreign<'_, Value>` names nothing `DENIED`
+holds either way. `empty_table`, `malformed_conformance_node` and
 `malformed_level` are ordinary private leaves (each needs a fresh call or a
 `format!` inside, so each fails some rule and is a leaf) with no
 decision of their own — arity 0, safe regardless.
@@ -1592,7 +1605,7 @@ fn template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> 
     let actual = returns.unwrap_or("()");
     let parsed_template = syn::parse_str::<syn::Type>(normalized).ok();
     let parsed_actual = syn::parse_str::<syn::Type>(actual).ok();
-    parsed_verdict(parsed_template, parsed_actual)
+    parsed_verdict(parsed_template.as_ref().map(Foreign), parsed_actual.as_ref().map(Foreign))
 }
 ```
 
@@ -1684,9 +1697,12 @@ enum TemplateVerdict {
     Match,
 }
 
-fn parsed_verdict(parsed_template: Option<syn::Type>, parsed_actual: Option<syn::Type>) -> TemplateVerdict {
+fn parsed_verdict(
+    parsed_template: Option<Foreign<'_, syn::Type>>,
+    parsed_actual: Option<Foreign<'_, syn::Type>>,
+) -> TemplateVerdict {
     match (parsed_template, parsed_actual) {
-        (Some(t), Some(a)) if type_matches(&t, &a) => matching_verdict(),
+        (Some(t), Some(a)) if type_matches(t, a) => matching_verdict(),
         (Some(_), Some(_)) => nomatch_verdict(),
         _ => unmatchable_verdict(),
     }
@@ -1708,9 +1724,14 @@ only by a runtime predicate over already-bound values" — the alternative, an
 not a single call), forcing three explicit match arms in its place for no
 reason but to dodge a guard; nothing about *this* shape was picked because a
 guard happens to be invisible to the checker, the same standard "No
-classifier-steering" already holds `join_outcome`/`type_matches` to.
-`Option<syn::Type>`, unwrapped, is `syn::Type` — absent from `DENIED`; the
-bare `TemplateVerdict` return is unchecked (never `Result`). `TemplateVerdict`
+classifier-steering" already holds `join_outcome`/`type_matches` to. `syn`'s
+own types are as foreign to this crate as `serde_json`'s (Behaviour,
+"Configuration," above): `Foreign<'a, T: ?Sized>(&'a T)` carries every one a
+cited fn here takes, `syn::Type` included. `Option<Foreign<'_, syn::Type>>`
+unwraps once, to `Foreign<'_, syn::Type>` — `Foreign` is not itself one of
+`shape`'s configured wrappers, so unwrapping stops there, and the name is
+absent from `DENIED` either way; the bare `TemplateVerdict` return is
+unchecked (never `Result`). `TemplateVerdict`
 derives `Traceable` (R-S1-8): `s1_lines_for_signature`'s own `verdict:
 TemplateVerdict` parameter position (below) is a claim's subject wherever
 one is stated on a specific arm, the same reason `ActorJoin`/`Join` already
@@ -1740,22 +1761,37 @@ fixture happened to land.
 
 **The structural matcher (PO ruling 5, "matching"; finding 2, in full).**
 
+A `syn::Type` payload cannot itself be handed on as `Foreign<'_, syn::Path…>`
+— a pattern binds a raw reference, not a wrapper — but `Foreign<'a, T:
+?Sized>` implements `From<&'a T>` (Behaviour, "Configuration," above; `lib.rs`
+Shape, this workspace's own), and a trait method call on a bound path is
+exactly the accessor-chain form `is_admitted_argument` already accepts (a
+zero-argument `MethodCall`, recursive on its own receiver): `templated.into()`
+is admitted the same way `template.elems.iter()` already is, while
+`Foreign(templated)` — a tuple-struct constructor call, not a method call —
+is not. Each arm of
+`type_matches` therefore binds the inner node in its own pattern, exactly as
+`syn::Type`'s own variants let it, and passes `.into()`:
+
 ```rust,ignore
-fn type_matches(template: &syn::Type, actual: &syn::Type) -> bool {
-    match (template, actual) {
+fn type_matches(template: Foreign<'_, syn::Type>, actual: Foreign<'_, syn::Type>) -> bool {
+    match (&*template, &*actual) {
         (syn::Type::Infer(_), _) => always_matches(),
-        (syn::Type::Path(templated), syn::Type::Path(written)) => path_matches(templated, written),
-        (syn::Type::Tuple(templated), syn::Type::Tuple(written)) => tuple_matches(templated, written),
-        (syn::Type::Reference(templated), syn::Type::Reference(written)) => reference_matches(templated, written),
+        (syn::Type::Path(templated), syn::Type::Path(written)) => path_matches(templated.into(), written.into()),
+        (syn::Type::Tuple(templated), syn::Type::Tuple(written)) => tuple_matches(templated.into(), written.into()),
+        (syn::Type::Reference(templated), syn::Type::Reference(written)) => reference_matches(templated.into(), written.into()),
         _ => token_equal(template, actual),
     }
 }
 ```
 
 Five arms — `_` matching anything (own claim), a path, a tuple, a reference,
-and the fallback — each a single call on values the match already bound:
-**flow**, rule-A-exempt regardless of its own five-arm arity (verified,
-Shape, below). `always_matches() -> bool { true }` is the domain-typed-
+and the fallback — each a single call: **flow**, rule-A-exempt regardless of
+its own five-arm arity (verified, Shape, below). The scrutinee reads through
+`Deref` (`&*template`), a transient borrow that costs nothing here because no
+arm returns a reference into it (unlike `angle_bracketed_types`, below, whose
+own borrow must outlive the call — Behaviour, "The `PathArguments`
+dispatch," below). `always_matches() -> bool { true }` is the domain-typed-
 wrapper fix (`many_join`'s own trap) applied to a function that would
 otherwise need no parameter at all — it takes none, so nothing is at risk;
 it exists so the `Infer` arm's own body is a call, not a bare `true` literal,
@@ -1768,10 +1804,11 @@ fn last_path_segment(path: &syn::Path) -> &syn::PathSegment {
     path.segments.last().unwrap()
 }
 
-fn path_matches(templated: &syn::TypePath, written: &syn::TypePath) -> bool {
+fn path_matches(templated: Foreign<'_, syn::TypePath>, written: Foreign<'_, syn::TypePath>) -> bool {
     let template_segment = last_path_segment(&templated.path);
     let written_segment = last_path_segment(&written.path);
-    template_segment.ident == written_segment.ident && arguments_match(&template_segment.arguments, &written_segment.arguments)
+    template_segment.ident == written_segment.ident
+        && arguments_match(Foreign(&template_segment.arguments), Foreign(&written_segment.arguments))
 }
 ```
 
@@ -1789,25 +1826,42 @@ above; S1 does not read it either — Deferred, below).
 **The `PathArguments` dispatch and the generic-argument extraction (finding
 2's own two named gaps, given their own item and claim each):**
 
+`angle_bracketed_types` and `generic_arguments` both return a borrow into
+their own parameter (`Vec<&syn::Type>`), so the field the returned references
+come from must be read at the wrapper's own lifetime, not `Deref`'s: calling
+`Deref::deref(&self)` ties its output to the borrow of `&self`, not to the
+`'a` `Foreign` itself carries — measured through `Deref` as E0515, clean
+through the field (`lid-rs-shape/src/lld.md`, Decisions, on its own
+`Foreign`). `angle_bracketed_types`
+reads `angle.0`, the wrapper's own field, in place of the bare `angle` a
+caller elsewhere would `Deref` through. `generic_arguments` matches on
+`arguments.0` directly, the same field, at the same `'a`; match ergonomics
+bind `AngleBracketed`'s own inner node in the pattern at that lifetime, so
+`angle.into()` (`Foreign<'a, T>`'s own `From<&'a T>`, Behaviour, "Configuration,"
+above) carries `'a` on to `angle_bracketed_types` rather than the transient
+borrow a `Deref` read would have given it — the identical bound-path-then-
+`.into()` form `type_matches` uses, above.
+
 ```rust,ignore
-fn angle_bracketed_types(angle: &syn::AngleBracketedGenericArguments) -> Vec<&syn::Type> {
-    angle.args.iter().filter_map(|argument| {
+fn angle_bracketed_types(angle: Foreign<'_, syn::AngleBracketedGenericArguments>) -> Vec<&syn::Type> {
+    angle.0.args.iter().filter_map(|argument| {
         if let syn::GenericArgument::Type(inner) = argument { Some(inner) } else { None }
     }).collect()
 }
 
-fn generic_arguments(arguments: &syn::PathArguments) -> Vec<&syn::Type> {
-    match arguments {
+fn generic_arguments(arguments: Foreign<'_, syn::PathArguments>) -> Vec<&syn::Type> {
+    match arguments.0 {
         syn::PathArguments::None => Vec::new(),
-        syn::PathArguments::AngleBracketed(angle) => angle_bracketed_types(angle),
+        syn::PathArguments::AngleBracketed(angle) => angle_bracketed_types(angle.into()),
         syn::PathArguments::Parenthesized(_) => Vec::new(),
     }
 }
 
-fn arguments_match(template: &syn::PathArguments, written: &syn::PathArguments) -> bool {
+fn arguments_match(template: Foreign<'_, syn::PathArguments>, written: Foreign<'_, syn::PathArguments>) -> bool {
     let template_types = generic_arguments(template);
     let written_types = generic_arguments(written);
-    template_types.len() == written_types.len() && template_types.iter().zip(written_types.iter()).all(|(t, w)| type_matches(t, w))
+    template_types.len() == written_types.len()
+        && template_types.iter().zip(written_types.iter()).all(|(t, w)| type_matches(Foreign(*t), Foreign(*w)))
 }
 ```
 
@@ -1815,7 +1869,8 @@ fn arguments_match(template: &syn::PathArguments, written: &syn::PathArguments) 
 named as missing an item: `None` and `Parenthesized` (the `Fn(..) -> ..`
 bound syntax, never valid in a return-type position outside a `dyn`/`impl`
 context this crate's own paths do not reach through a bare `Type::Path`) both
-answer no type arguments; `AngleBracketed` delegates. `Vec::new()`, called
+answer no type arguments; `AngleBracketed` delegates, through `.into()`, the
+same admission `type_matches`'s own arms use. `Vec::new()`, called
 with no arguments at all, is admitted regardless (nothing to check); all
 three arms single calls, **flow**, rule-A-exempt at three arms (verified,
 Shape, below). `angle_bracketed_types` is the generic-argument extraction:
@@ -1827,11 +1882,16 @@ nothing. `arguments_match` is the count rule finding 2 named as unclaimed:
 equal counts first (`io::Result<()>`, one argument, against `Result<(), _>`,
 two, fails here, before any pairwise comparison is even attempted — README's
 own named case, `:865`), then pairwise `type_matches` — a bare `&&`, no F1
-tail, leaf regardless.
+tail, leaf regardless; each `Vec<&syn::Type>` element is read twice through
+before `Foreign` wraps it (`.iter()` over a `Vec<&syn::Type>` yields
+`&&syn::Type`, one more indirection than `Foreign` takes), the same single
+extra deref `tuple_matches`'s own closure does not need, its own `Vec` never
+being one of references-to-references.
 
 ```rust,ignore
-fn tuple_matches(template: &syn::TypeTuple, written: &syn::TypeTuple) -> bool {
-    template.elems.len() == written.elems.len() && template.elems.iter().zip(written.elems.iter()).all(|(t, w)| type_matches(t, w))
+fn tuple_matches(template: Foreign<'_, syn::TypeTuple>, written: Foreign<'_, syn::TypeTuple>) -> bool {
+    template.elems.len() == written.elems.len()
+        && template.elems.iter().zip(written.elems.iter()).all(|(t, w)| type_matches(Foreign(t), Foreign(w)))
 }
 ```
 
@@ -1845,22 +1905,26 @@ tuple shape (`Result<(), _>`, `-> ()`).
 **The reference fix (finding 7's own "`&mut` is ignored silently"):**
 
 ```rust,ignore
-fn reference_matches(template: &syn::TypeReference, written: &syn::TypeReference) -> bool {
-    template.mutability.is_some() == written.mutability.is_some() && type_matches(&template.elem, &written.elem)
+fn reference_matches(template: Foreign<'_, syn::TypeReference>, written: Foreign<'_, syn::TypeReference>) -> bool {
+    template.mutability.is_some() == written.mutability.is_some()
+        && type_matches(Foreign(&*template.elem), Foreign(&*written.elem))
 }
 ```
 
 Mutability is compared *before* peeling to the inner type, not after and not
 at all — the parked draft's own gap: a template `&T` would have silently
 matched a written `&mut T`, or the reverse, since peeling straight to
-`type_matches(&template.elem, &written.elem)` never asked. Two own claims,
+`type_matches(&template.elem, &written.elem)` never asked. `elem`'s own field
+type is `Box<syn::Type>`, so peeling wraps `&*template.elem` (the `Box`'s own
+inner reference), not `&template.elem`, which would wrap the box itself. Two
+own claims,
 one per half of the `&&`: mismatched mutability never matches, whatever the
 inner types; matching mutability defers to `type_matches` on the inner types,
 peeled.
 
 ```rust,ignore
-fn token_equal(template: &syn::Type, actual: &syn::Type) -> bool {
-    template == actual
+fn token_equal(template: Foreign<'_, syn::Type>, actual: Foreign<'_, syn::Type>) -> bool {
+    *template == *actual
 }
 ```
 
@@ -1871,7 +1935,9 @@ variants — a template written as a path can never equal an actual tuple
 under `syn::Type`'s own derived `PartialEq`, so this arm also silently
 covers the honest "different shapes never match" case without a sixth
 explicit arm). `token_equal`'s own `&&`-free body is a single `==`
-comparison, no admitted F1 tail, leaf; `syn`'s own derived `PartialEq` —
+comparison over the two `Deref`-read `syn::Type`s (`*template == *actual`,
+`PartialEq::eq` taking each by its own re-borrow), no admitted F1 tail, leaf;
+`syn`'s own derived `PartialEq` —
 not a `quote`-rendered token string — is the comparison route (R-S1-10;
 Decision below, "`syn`'s `extra-traits` feature is enabled"), now that
 extra-traits is taken for its Debug/PartialEq benefit workspace-wide
@@ -3090,9 +3156,10 @@ each in isolation.
 | Decision | Chosen | Alternatives Considered | Rationale |
 |---|---|---|---|
 | SPLIT: S1 is a second change | This slice ships `run`, config, dump/parse, the crate-scope filter, the join, S2, `conform_status` — no `syn` dependency **at the time this row was written**; S1 (the `syn::Type` matcher) is `lld/conformance--s1`, its design kept compacted in Deferred item 1 | One slice for both checks, as originally drafted | A third review counted ~42 claims across the original draft — roughly twice a typical slice's size — and found the risk concentrated in one place: Phase 5's red run and check 12's mutant plan both scale with the claim count, and the recursive `syn` structural matcher is the riskiest part of the whole document to get right the first time. Splitting it out leaves this slice at ~30 claims, close to a typical slice's size, with S1's own change free to be reviewed and gated on its own. **Discharged, step 6b, above:** this same document later absorbs S1 as an amendment rather than a separate slice (the SPLIT was about sequencing risk during the three-role migration, not a permanent crate boundary), and `syn` gains its `extra-traits` feature in `cargo-lid-rs/Cargo.toml` there (Decision, "`syn`'s `extra-traits` feature," below) — `quote` is **not** added (R-S1-10; stale "`syn`/`quote` are added" corrected here, A-9, second predictive review) — so "no `syn` dependency" is a fact about this row's own moment, not about the conformance slice as this document leaves it. |
-| Every 3+-way decision is a flow dispatcher, not a copied `shape_report` leaf | Each such function's arms pass only bound values (paths/references), making it flow and rule-A-exempt | Mirror `shape_report::level_of`/`table_of` verbatim | `cargo-lid-rs/docs/intent/shape.md:98-104` already lists both as Rule A findings today — copying their shape imports a pre-existing defect into a slice whose baseline is 0. |
+| Every 3+-way decision is a flow dispatcher, not a copied `shape_report` leaf | Each such function's arms pass only a value the match already bound, or that binding's own `.into()` (`Foreign<'a, T>`'s own `From<&'a T>`, Behaviour, above, for `type_matches`/`generic_arguments`, the two dispatchers over a foreign type's own variants) — never a fresh `Foreign(x)` construction — making it flow and rule-A-exempt | Mirror `shape_report::level_of`/`table_of` verbatim; two private narrowing traits (`TypeShape`/`PathArgumentsShape`) that match the same variant a second time and `.unwrap()` the answer — a second narrowing hides the branch from F2/F3 rather than satisfying it | `cargo-lid-rs/docs/intent/shape.md:98-104` already lists both as Rule A findings today — copying their shape imports a pre-existing defect into a slice whose baseline is 0. `.into()` on a bound path is a zero-argument method call; a fresh `Foreign(x)` constructor call is not. |
+| How a dispatching arm hands a bound foreign value on, 2026-09-29 | The arm binds the inner node in its own pattern and passes `inner.into()`, through `Foreign`'s `From<&'a T>`. | A match guard that re-narrows with `.as_object().unwrap()`; per-type narrowing methods that re-match the variant the arm already matched, with the arm `.unwrap()`ing their answer. | A zero-argument method call on a path is an admitted F3 argument, and a constructor call such as `Foreign(inner)` is not. A guard hides a branch from F2 and F3. A narrowing method duplicates the arm's own decision and adds a panic path the arm has already ruled out. |
 | `run`'s body binds the intermediate `project` first | `no_arguments(args)?; let project = Project::load()?; report(&project)` | `shape_report::run`'s own `no_arguments(args)?; report(&Project::load()?)` | The latter's argument is a reference to a call, not a path — `is_admitted_argument` rejects it, F3 fails, and it is *already* an unmarked Rule B finding in HEAD's `shape.md:304`. This is the crux this document resolves with evidence, not assumption. |
-| Config readers take domain types (`&Value`), not `&str` | `level_spelled(spelled: &Value)`, `table_of(node: Option<Value>)` | Extract `&str`/pattern-matched primitives before calling | Making these flow (to escape rule A's arity check) makes rule V apply to them; `&str` is denied, `&Value` is not — the fix is the parameter type, not the control flow. |
+| Config readers take domain types (`Foreign<'_, Value>`), not `&str` | `level_spelled(spelled: Foreign<'_, Value>)`, `table_of(node: Option<Foreign<'_, Value>>)` | Extract `&str`/pattern-matched primitives before calling | Making these flow (to escape rule A's arity check) makes rule V apply to them; `&str` is denied, `Foreign<'_, Value>` is not — the fix is the parameter type, not the control flow. |
 | The join key | `(file, function)`, rebased against the **workspace** root | Fold in `Signature.owner`; parse `Edge.item`'s module path; rebase against a manifest directory | `Edge.item` carries no `impl` qualifier at all (`expand.rs:475-478`); `Edge.file` (`file!()`) is workspace-root-relative, confirmed by `shape_report::report`'s own rebasing and its `"app/src/lib.rs"` fixtures. |
 | Zero/multiple join matches | Reported in a separate `unjoinable` list, no finding, no guess | Skip silently; pick the first match | Silence hides an unverifiable citation; guessing among several signatures is the "parse Rust source to resolve a name" constraint 2 forbids. |
 | S2 scope and meaning | Per claim; satisfied by an implementer's own function name equalling the trigger, or the noun in a parameter | Per implementer, matching S1's own scope (README's literal text); noun-only | **Superseded 2026-09-24 (step 5, change B)** — see "S2-op and S2-noun scope and meaning," below; kept for the record. The worked example checks the trigger once per claim (`:1541-1544`) — README's own scope. The function-name disjunct is added because this workspace's own claims name function triggers (`lid-rs-shape/src/spec.rs:144`), a divergence for tenet 1 (Deferred). |
@@ -4975,12 +5042,12 @@ count and return the row states are unaffected by the omission.
 | `Config` | — | `level: Level`. |
 | `Value` | — | `serde_json::Value`, a private `use`, not re-exported; read directly rather than pre-extracted to `&str` (Decision, "Config readers take domain types"). |
 | `config_of(project: &Project) -> Result<Config, String>` | leaf (struct-literal tail) | Composes `table_of`/`level_of`, citing neither's claim again (Decision, "One claim, one deciding leaf"); arity 0. |
-| `table_of(node: Option<Value>) -> Result<Map<String, Value>, ConformanceError>` | **flow**, 3-arm dispatcher | Every arm a single call on a bound value (Behaviour, "Configuration"). Params/Ok-type audited: `Option<Value>` and `Map<String,Value>`, neither denied. |
+| `table_of(node: Option<Foreign<'_, Value>>) -> Result<Map<String, Value>, ConformanceError>` | **flow**, 3-arm dispatcher | Every arm a single call: the positive arm on `table`, bound directly in the `Value::Object(table)` pattern; the refused arm on `other.into()`, `Foreign<'a, T>`'s own `From<&'a T>` (Behaviour, "Configuration"). Params/Ok-type audited: `Option<Foreign<'_, Value>>` and `Map<String,Value>`, neither denied. |
 | `empty_table() -> Result<Map<String, Value>, ConformanceError>` | leaf | `Ok(Map::new())` — nested call, forced leaf; arity 0. |
-| `malformed_conformance_node(other: &Value) -> Result<Map<String, Value>, ConformanceError>` | leaf | Needs `format!`; arity 0. |
-| `level_of(value: Option<&Value>) -> Result<Level, ConformanceError>` | **flow**, 2-arm | Audited: `Option<&Value>` unwraps to `&Value`, not denied; Ok-type `Level`, not denied. |
-| `level_spelled(spelled: &Value) -> Result<Level, ConformanceError>` | **flow**, 3-arm dispatcher over string-literal *patterns* (invisible to F5) | Audited: `&Value` param, `Level` Ok-type, neither denied. |
-| `malformed_level(spelled: &Value) -> Result<Level, ConformanceError>` | leaf | Needs `format!`; arity 0. |
+| `malformed_conformance_node(other: Foreign<'_, Value>) -> Result<Map<String, Value>, ConformanceError>` | leaf | Needs `format!`; arity 0. |
+| `level_of(value: Option<Foreign<'_, Value>>) -> Result<Level, ConformanceError>` | **flow**, 2-arm | Audited: `Option<Foreign<'_, Value>>` unwraps to `Foreign<'_, Value>`, not denied; Ok-type `Level`, not denied. |
+| `level_spelled(spelled: Foreign<'_, Value>) -> Result<Level, ConformanceError>` | **flow**, 3-arm dispatcher over string-literal *patterns* (invisible to F5) | Audited: `Foreign<'_, Value>` param, `Level` Ok-type, neither denied. |
+| `malformed_level(spelled: Foreign<'_, Value>) -> Result<Level, ConformanceError>` | leaf | Needs `format!`; arity 0. |
 | `ClaimRow` | — | `name`, `actor`, `subject`, `object`, `owner`: `String`; `negated`: `bool`; `templates`: `Vec<String>` (**amended 2026-09-24, step 6b** — was `name`, `actor`, `subject` alone; PO ruling 1). **Untouched by counts-doc (B2′, replacing B2 and its round-2 `file` field — review round 3, N1):** attribution reads the module segment already present in `name`, never a new field. `verb` is still not stored — nothing in either check reads it (S1 dispatches on the verb's own *templates*, already resolved by the derive, never re-reading the verb string itself). |
 | `ImplEdge` | — | `spec`, `item`, `file`: `String` — owned here, not `mapping::EdgeRecord`. |
 | `dump(project: &Project, package: &str) -> Result<String, String>` | leaf (literal argument array) | The one subprocess call; carries no claim, exempted from check 12 (Decision, "Measuring the subprocess composition"). |
@@ -5068,20 +5135,20 @@ separator pair; a second one would itself read as two headerless rows.)
 | `self_substituted(returns: &str, owner: &str) -> String` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `.split_inclusive(..).map(..).collect()`, no admitted F1 tail | **Own claims, both directions (R-S1-9 the negative; R-S1-14 adds the positive, direct):** `AWholeIdentifierSelfIsReplacedByTheOwner` (a whole-token `Self` IS replaced) and `OnlyTheWholeIdentifierSelfIsReplaced` (a `Self`-containing-but-longer identifier is not) — whole-identifier boundary splitting, the same discipline `contains_noun`'s own word-splitting already is, never a bare `.replace("Self", ..)`. Arity 0. |
 | `owner_matched_returns(signature: &Signature) -> Option<String>` | leaf, F3 (verified: `dispatch_arity: 2`, `first_failed: Some(3)`) — both arms are single calls (`Some(self_substituted(..))`/`returns.clone()`), so F2 passes; F3 catches `Some(..)`'s own nested-call argument, the same shape `bound_field`/`s1_lines_for_edge` already are | **Own claims (R-S1-9):** `ASelfReturnSubstitutesTheSignaturesOwner` (the `Some`/`Some` arm)/`AnOwnerlessSignaturesReturnIsUnchanged` (the fallback arm). Arity ≤2. |
 | `template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> TemplateVerdict` | leaf, F3 (verified: `dispatch_arity: 0`, `first_failed: Some(3)`) — `syn::parse_str::<syn::Type>(..).ok()`'s own generic-call argument shape | **Own claims (Amendment 2026-09-25, arrow-whitespace, adds the second):** `ANoWrittenReturnIsReadAsUnit` (the inline `returns.unwrap_or("()")`) and `AnArrowWithNoFollowingSpaceAnswersTheSameVerdictAsOneWithASpace` (the arrow strip). Its own `returns` argument is `owner_matched_returns(signature).as_deref()` at the one call site, `s1_verdict` (below) — unaffected in its own shape. Arity 0. |
-| `parsed_verdict(parsed_template: Option<syn::Type>, parsed_actual: Option<syn::Type>) -> TemplateVerdict` | **flow**, 3-arm dispatcher with a guard (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 3`) | Every arm one zero-argument call; the guard costs nothing (Behaviour, "Bound templates," above — not classifier-steering, Decisions). Audited: `Option<syn::Type>` unwraps to `syn::Type`, not denied; bare `TemplateVerdict` return unchecked. Own claims: `AParseFailureOnEitherSideIsUnmatchable`, `AParsedPairIsMatchedStructurally`, `AParsedPairThatDoesNotStructurallyMatchIsNoMatch`. |
+| `parsed_verdict(parsed_template: Option<Foreign<'_, syn::Type>>, parsed_actual: Option<Foreign<'_, syn::Type>>) -> TemplateVerdict` | **flow**, 3-arm dispatcher with a guard (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 3`) | Every arm one zero-argument call; the guard costs nothing (Behaviour, "Bound templates," above — not classifier-steering, Decisions). Audited: `Option<Foreign<'_, syn::Type>>` unwraps to `Foreign<'_, syn::Type>`, not denied; bare `TemplateVerdict` return unchecked. Own claims: `AParseFailureOnEitherSideIsUnmatchable`, `AParsedPairIsMatchedStructurally`, `AParsedPairThatDoesNotStructurallyMatchIsNoMatch`. |
 | `matching_verdict() -> TemplateVerdict` | leaf (unit-variant tail) | Arity 0. |
 | `nomatch_verdict() -> TemplateVerdict` | leaf (unit-variant tail) | Arity 0. |
 | `unmatchable_verdict() -> TemplateVerdict` | leaf (unit-variant tail) | Arity 0. |
 | `always_matches() -> bool` | leaf (bare `true`, no admitted F1 tail; verified: `flow: false`, `first_failed: Some(1)`) | The domain-typed-wrapper fix applied to a zero-parameter function — exists only so `type_matches`'s own `Infer` arm is a call. Arity 0. |
 | `last_path_segment(path: &syn::Path) -> &syn::PathSegment` | **flow** (verified: `flow: true`, `first_failed: None`) — `.last().unwrap()`, a zero-argument tail chain | `&syn::Path` param, `&syn::PathSegment` return, neither denied. Arity 0. |
-| `angle_bracketed_types(angle: &syn::AngleBracketedGenericArguments) -> Vec<&syn::Type>` | **flow** (verified: `flow: true`, `first_failed: None`) — `.iter().filter_map(..).collect()`, the closure invisible (not the chain's final call) | Own claim, `AngleBracketedArgumentsExtractOnlyTypeArguments` (finding 2). `&syn::AngleBracketedGenericArguments` param, `Vec<&syn::Type>` return, neither denied. Arity 0. |
-| `generic_arguments(arguments: &syn::PathArguments) -> Vec<&syn::Type>` | **flow**, 3-arm dispatcher (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 3`) | Own claim, `TheGenericArgumentPositionDispatchesOnPathArguments` (finding 2). Two arms are zero-argument `Vec::new()` calls, admitted regardless; the third delegates. `&syn::PathArguments` param, neither denied. |
-| `type_matches(template: &syn::Type, actual: &syn::Type) -> bool` | **flow**, 5-arm dispatcher (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 5`) | Own claims, `AnInferredTemplateMatchesAnyActualType` (the `Infer` arm, `true`) and `DifferingTypeShapesNeverMatch` (R-S1-14, a `false`-direction claim direct on this function, the fallback arm for a differing-variant pair). **Also actor for two more (R-S1-14a):** `MatchingPathsCompareTheirLastSegmentAndArguments` (the `Path` arm) and `UnhandledTypeShapesCompareByDerivedEquality` (the fallback arm) — each names `type_matches` as its own first `fn@` link, since that is the function whose match arm the sentence actually describes, and each is *also* cited on its own callee (`path_matches`/`token_equal`, R-S1-14b) so a mutant inside either callee's own body has a killing validator too. The tuple/reference arms' own claims (`MatchingTuplesCompareTheirElementsPairwiseIncludingUnit`, `AReferenceMatchesOnlyWithTheSameMutability`/`MatchingReferencesPeelToTheirInnerTypes`) sit on their own callees alone — their sentences are truthfully about `tuple_matches`/`reference_matches`'s own comparison, not about `type_matches`'s own dispatch. `&syn::Type` params ×2, neither denied. |
-| `path_matches(templated: &syn::TypePath, written: &syn::TypePath) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `&&` no F1 tail | **Re-cited (R-S1-14b) from `type_matches`, above: `MatchingPathsCompareTheirLastSegmentAndArguments`.** Own claim (R-S1-5a adds the false direction): `DifferingLastSegmentIdentifiersNeverMatch`. Arity 0. |
-| `arguments_match(template: &syn::PathArguments, written: &syn::PathArguments) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `&&` no F1 tail | Own claims (finding 2's count rule): `UnequalGenericArgumentCountsNeverMatch`, `EqualCountGenericArgumentsMatchPairwise`. Arity 0. |
-| `tuple_matches(template: &syn::TypeTuple, written: &syn::TypeTuple) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `&&` no F1 tail | **Own claims (R-S1-5a add the false direction):** `MatchingTuplesCompareTheirElementsPairwiseIncludingUnit`/`MismatchedTupleArityNeverMatches`. Arity 0. |
-| `reference_matches(template: &syn::TypeReference, written: &syn::TypeReference) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `&&` no F1 tail | Own claims (finding 7): `AReferenceMatchesOnlyWithTheSameMutability`, `MatchingReferencesPeelToTheirInnerTypes`. Arity 0. |
-| `token_equal(template: &syn::Type, actual: &syn::Type) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `==` no F1 tail | **Re-cited (R-S1-14b) from `type_matches`, above: `UnhandledTypeShapesCompareByDerivedEquality`;** route is `syn::Type`'s own derived `PartialEq` (Decision, "`syn`'s `extra-traits` feature is enabled," R-S1-10 — the same derive taken for Debug/`assert_eq!` benefit workspace-wide is reused here, so no `quote` dependency is added at all). Arity 0. |
+| `angle_bracketed_types(angle: Foreign<'_, syn::AngleBracketedGenericArguments>) -> Vec<&syn::Type>` | **flow** (verified: `flow: true`, `first_failed: None`) — `angle.0.args.iter().filter_map(..).collect()`, the closure invisible (not the chain's final call); `.0` reads the wrapper's own field, not `Deref`, so the returned borrow carries `Foreign`'s own lifetime (Behaviour, "The `PathArguments` dispatch," above) | Own claim, `AngleBracketedArgumentsExtractOnlyTypeArguments` (finding 2). `Foreign<'_, syn::AngleBracketedGenericArguments>` param, `Vec<&syn::Type>` return, neither denied. Arity 0. |
+| `generic_arguments(arguments: Foreign<'_, syn::PathArguments>) -> Vec<&syn::Type>` | **flow**, 3-arm dispatcher (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 3`) | Own claim, `TheGenericArgumentPositionDispatchesOnPathArguments` (finding 2). Two arms are zero-argument `Vec::new()` calls, admitted regardless; the third binds `AngleBracketed`'s own payload directly in the pattern (matching on `arguments.0`, the field, so the binding carries `'a`) and delegates on `angle.into()`. `Foreign<'_, syn::PathArguments>` param, neither denied. |
+| `type_matches(template: Foreign<'_, syn::Type>, actual: Foreign<'_, syn::Type>) -> bool` | **flow**, 5-arm dispatcher (verified: `flow: true`, `first_failed: None`, `dispatch_arity: 5`) | Own claims, `AnInferredTemplateMatchesAnyActualType` (the `Infer` arm, `true`) and `DifferingTypeShapesNeverMatch` (R-S1-14, a `false`-direction claim direct on this function, the fallback arm for a differing-variant pair). **Also actor for two more (R-S1-14a):** `MatchingPathsCompareTheirLastSegmentAndArguments` (the `Path` arm) and `UnhandledTypeShapesCompareByDerivedEquality` (the fallback arm) — each names `type_matches` as its own first `fn@` link, since that is the function whose match arm the sentence actually describes, and each is *also* cited on its own callee (`path_matches`/`token_equal`, R-S1-14b) so a mutant inside either callee's own body has a killing validator too. The tuple/reference arms' own claims (`MatchingTuplesCompareTheirElementsPairwiseIncludingUnit`, `AReferenceMatchesOnlyWithTheSameMutability`/`MatchingReferencesPeelToTheirInnerTypes`) sit on their own callees alone — their sentences are truthfully about `tuple_matches`/`reference_matches`'s own comparison, not about `type_matches`'s own dispatch. `Foreign<'_, syn::Type>` params ×2, neither denied; each `Path`/`Tuple`/`Reference` arm binds its own payload directly in the pattern and passes `.into()` (`Foreign<'a, T>`'s own `From<&'a T>`), in place of a fresh `Foreign` at the call. |
+| `path_matches(templated: Foreign<'_, syn::TypePath>, written: Foreign<'_, syn::TypePath>) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `&&` no F1 tail | **Re-cited (R-S1-14b) from `type_matches`, above: `MatchingPathsCompareTheirLastSegmentAndArguments`.** Own claim (R-S1-5a adds the false direction): `DifferingLastSegmentIdentifiersNeverMatch`. Arity 0. |
+| `arguments_match(template: Foreign<'_, syn::PathArguments>, written: Foreign<'_, syn::PathArguments>) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `&&` no F1 tail | Own claims (finding 2's count rule): `UnequalGenericArgumentCountsNeverMatch`, `EqualCountGenericArgumentsMatchPairwise`. Arity 0. |
+| `tuple_matches(template: Foreign<'_, syn::TypeTuple>, written: Foreign<'_, syn::TypeTuple>) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `&&` no F1 tail | **Own claims (R-S1-5a add the false direction):** `MatchingTuplesCompareTheirElementsPairwiseIncludingUnit`/`MismatchedTupleArityNeverMatches`. Arity 0. |
+| `reference_matches(template: Foreign<'_, syn::TypeReference>, written: Foreign<'_, syn::TypeReference>) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `&&` no F1 tail | Own claims (finding 7): `AReferenceMatchesOnlyWithTheSameMutability`, `MatchingReferencesPeelToTheirInnerTypes`. Arity 0. |
+| `token_equal(template: Foreign<'_, syn::Type>, actual: Foreign<'_, syn::Type>) -> bool` | leaf, F1 (verified: `dispatch_arity: 0`, `first_failed: Some(1)`) — `==` no F1 tail | **Re-cited (R-S1-14b) from `type_matches`, above: `UnhandledTypeShapesCompareByDerivedEquality`;** route is `syn::Type`'s own derived `PartialEq` (Decision, "`syn`'s `extra-traits` feature is enabled," R-S1-10 — the same derive taken for Debug/`assert_eq!` benefit workspace-wide is reused here, so no `quote` dependency is added at all). Arity 0. |
 | `s1_verdict(claim: &ClaimRow, signature: &Signature) -> TemplateVerdict` | **flow** (verified: `flow: true`, `first_failed: None`) — `.max().unwrap_or(...)` tail | Own claim, `AMatchOutranksAnUnmatchableTemplateWhichOutranksNoMatch` (finding 4). `&ClaimRow`/`&Signature` domain, neither denied. Calls `owner_matched_returns(signature).as_deref()` in place of `signature.returns.as_deref()` (R-S1-9) — no shape change. Arity 0. |
 | `s1_finding_text(claim: &ClaimRow, edge: &ImplEdge) -> String` | leaf, F6 (verified: `dispatch_arity: 0`, `first_failed: Some(6)`) — `format!` | Own claim, `AnS1FindingNamesTheClaimAndImplementerVerbatim`. Arity 0. |
 | `s1_unmatchable_text(claim: &ClaimRow, edge: &ImplEdge) -> String` | leaf, F6 (verified: `dispatch_arity: 0`, `first_failed: Some(6)`) — `format!` | Own claim, `AnS1UnmatchableLineNamesTheClaimAndImplementerVerbatim`. Arity 0. |

@@ -12,6 +12,7 @@ use lid_rs::{Outcome as LidOutcome, Traceable, implements, leaf};
 use lid_rs_shape::Signature;
 use serde_json::{Map, Value};
 
+use crate::Foreign;
 use crate::layout;
 use crate::project::{Project, capture};
 use crate::shape_report;
@@ -217,8 +218,8 @@ struct Outcome {
 /// Reads the project's `conformance` configuration through
 /// [`table_of`] and [`level_of`].
 fn config_of(project: &Project) -> Result<Config, String> {
-    let table = table_of(project.setting_node("conformance"))?;
-    Ok(Config { level: level_of(table.get("level"))? })
+    let table = table_of(project.setting_node("conformance").as_ref().map(Foreign))?;
+    Ok(Config { level: level_of(table.get("level").map(Foreign))? })
 }
 
 /// The `conformance` node as a table: absent is empty, an object is carried,
@@ -228,11 +229,11 @@ fn config_of(project: &Project) -> Result<Config, String> {
     spec::APresentConformanceObjectIsCarriedUnchanged,
     spec::AConformanceNodeThatIsNotATableIsRefusedNamingIt
 )]
-fn table_of(#[lid(untraced)] node: Option<Value>) -> Result<Map<String, Value>, ConformanceError> {
-    match node {
+fn table_of(node: Option<Foreign<'_, Value>>) -> Result<Map<String, Value>, ConformanceError> {
+    match node.as_deref() {
         None => empty_table(),
-        Some(Value::Object(table)) => Ok(table),
-        Some(other) => malformed_conformance_node(&other),
+        Some(Value::Object(table)) => Ok(table.clone()),
+        Some(other) => malformed_conformance_node(other.into()),
     }
 }
 
@@ -244,14 +245,14 @@ fn empty_table() -> Result<Map<String, Value>, ConformanceError> {
 
 /// The refusal of a `conformance` node that is not a table, naming it.
 #[implements(spec::AConformanceNodeThatIsNotATableIsRefusedNamingIt)]
-fn malformed_conformance_node(#[lid(untraced)] other: &Value) -> Result<Map<String, Value>, ConformanceError> {
-    Err(format!("`conformance` in [workspace.metadata.lid_rs] must be a table, found {other}").into())
+fn malformed_conformance_node(other: Foreign<'_, Value>) -> Result<Map<String, Value>, ConformanceError> {
+    Err(format!("`conformance` in [workspace.metadata.lid_rs] must be a table, found {}", *other).into())
 }
 
 /// The `level` key: absent is warn, a present value is read by
 /// [`level_spelled`].
 #[implements(spec::AnAbsentLevelIsWarn)]
-fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, ConformanceError> {
+fn level_of(value: Option<Foreign<'_, Value>>) -> Result<Level, ConformanceError> {
     match value {
         None => Ok(Level::Warn),
         Some(spelled) => level_spelled(spelled),
@@ -264,7 +265,7 @@ fn level_of(#[lid(untraced)] value: Option<&Value>) -> Result<Level, Conformance
     spec::TheStringDenyIsReadAsDeny,
     spec::AnyOtherLevelIsRefusedNamingIt
 )]
-fn level_spelled(#[lid(untraced)] spelled: &Value) -> Result<Level, ConformanceError> {
+fn level_spelled(spelled: Foreign<'_, Value>) -> Result<Level, ConformanceError> {
     match spelled.as_str() {
         Some("warn") => Ok(Level::Warn),
         Some("deny") => Ok(Level::Deny),
@@ -275,8 +276,8 @@ fn level_spelled(#[lid(untraced)] spelled: &Value) -> Result<Level, ConformanceE
 /// The refusal of a `level` value that is neither `"warn"` nor `"deny"`,
 /// naming it as written.
 #[implements(spec::AnyOtherLevelIsRefusedNamingIt)]
-fn malformed_level(#[lid(untraced)] spelled: &Value) -> Result<Level, ConformanceError> {
-    Err(format!("`conformance.level` must be \"warn\" or \"deny\", found {spelled}").into())
+fn malformed_level(spelled: Foreign<'_, Value>) -> Result<Level, ConformanceError> {
+    Err(format!("`conformance.level` must be \"warn\" or \"deny\", found {}", *spelled).into())
 }
 
 /// The one registry-dump run for `package`, captured whole.
@@ -912,7 +913,7 @@ fn template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> 
     let actual = returns.unwrap_or("()");
     let parsed_template = syn::parse_str::<syn::Type>(normalized).ok();
     let parsed_actual = syn::parse_str::<syn::Type>(actual).ok();
-    parsed_verdict(parsed_template, parsed_actual)
+    parsed_verdict(parsed_template.as_ref().map(Foreign), parsed_actual.as_ref().map(Foreign))
 }
 
 /// The verdict on a template and a return type as parsed: unmatchable where
@@ -924,11 +925,11 @@ fn template_matches(template: &str, claim: &ClaimRow, returns: Option<&str>) -> 
     spec::AParsedPairThatDoesNotStructurallyMatchIsNoMatch
 )]
 fn parsed_verdict(
-    #[lid(untraced)] parsed_template: Option<syn::Type>,
-    #[lid(untraced)] parsed_actual: Option<syn::Type>,
+    parsed_template: Option<Foreign<'_, syn::Type>>,
+    parsed_actual: Option<Foreign<'_, syn::Type>>,
 ) -> TemplateVerdict {
     match (parsed_template, parsed_actual) {
-        (Some(template), Some(actual)) if type_matches(&template, &actual) => matching_verdict(),
+        (Some(template), Some(actual)) if type_matches(template, actual) => matching_verdict(),
         (Some(_), Some(_)) => nomatch_verdict(),
         _ => unmatchable_verdict(),
     }
@@ -959,12 +960,12 @@ fn unmatchable_verdict() -> TemplateVerdict {
     spec::MatchingPathsCompareTheirLastSegmentAndArguments,
     spec::UnhandledTypeShapesCompareByDerivedEquality
 )]
-fn type_matches(#[lid(untraced)] template: &syn::Type, #[lid(untraced)] actual: &syn::Type) -> bool {
-    match (template, actual) {
+fn type_matches(template: Foreign<'_, syn::Type>, actual: Foreign<'_, syn::Type>) -> bool {
+    match (&*template, &*actual) {
         (syn::Type::Infer(_), _) => always_matches(),
-        (syn::Type::Path(templated), syn::Type::Path(written)) => path_matches(templated, written),
-        (syn::Type::Tuple(templated), syn::Type::Tuple(written)) => tuple_matches(templated, written),
-        (syn::Type::Reference(templated), syn::Type::Reference(written)) => reference_matches(templated, written),
+        (syn::Type::Path(templated), syn::Type::Path(written)) => path_matches(templated.into(), written.into()),
+        (syn::Type::Tuple(templated), syn::Type::Tuple(written)) => tuple_matches(templated.into(), written.into()),
+        (syn::Type::Reference(templated), syn::Type::Reference(written)) => reference_matches(templated.into(), written.into()),
         _ => token_equal(template, actual),
     }
 }
@@ -982,17 +983,19 @@ fn last_path_segment(path: &syn::Path) -> &syn::PathSegment {
 /// Whether two paths' last segments have the same identifier and generic
 /// arguments [`arguments_match`] accepts.
 #[implements(spec::MatchingPathsCompareTheirLastSegmentAndArguments, spec::DifferingLastSegmentIdentifiersNeverMatch)]
-fn path_matches(#[lid(untraced)] templated: &syn::TypePath, #[lid(untraced)] written: &syn::TypePath) -> bool {
+fn path_matches(templated: Foreign<'_, syn::TypePath>, written: Foreign<'_, syn::TypePath>) -> bool {
     let template_segment = last_path_segment(&templated.path);
     let written_segment = last_path_segment(&written.path);
-    template_segment.ident == written_segment.ident && arguments_match(&template_segment.arguments, &written_segment.arguments)
+    template_segment.ident == written_segment.ident
+        && arguments_match(Foreign(&template_segment.arguments), Foreign(&written_segment.arguments))
 }
 
 /// The type arguments among angle-bracketed generic arguments, in order, with
 /// every lifetime and const argument dropped.
 #[implements(spec::AngleBracketedArgumentsExtractOnlyTypeArguments)]
-fn angle_bracketed_types(#[lid(untraced)] angle: &syn::AngleBracketedGenericArguments) -> Vec<&syn::Type> {
+fn angle_bracketed_types(angle: Foreign<'_, syn::AngleBracketedGenericArguments>) -> Vec<&syn::Type> {
     angle
+        .0
         .args
         .iter()
         .filter_map(|argument| if let syn::GenericArgument::Type(inner) = argument { Some(inner) } else { None })
@@ -1003,10 +1006,10 @@ fn angle_bracketed_types(#[lid(untraced)] angle: &syn::AngleBracketedGenericArgu
 /// for parenthesized ones, and [`angle_bracketed_types`]'s answer for
 /// angle-bracketed ones.
 #[implements(spec::TheGenericArgumentPositionDispatchesOnPathArguments)]
-fn generic_arguments(#[lid(untraced)] arguments: &syn::PathArguments) -> Vec<&syn::Type> {
-    match arguments {
+fn generic_arguments(arguments: Foreign<'_, syn::PathArguments>) -> Vec<&syn::Type> {
+    match arguments.0 {
         syn::PathArguments::None => Vec::new(),
-        syn::PathArguments::AngleBracketed(angle) => angle_bracketed_types(angle),
+        syn::PathArguments::AngleBracketed(angle) => angle_bracketed_types(angle.into()),
         syn::PathArguments::Parenthesized(_) => Vec::new(),
     }
 }
@@ -1014,33 +1017,41 @@ fn generic_arguments(#[lid(untraced)] arguments: &syn::PathArguments) -> Vec<&sy
 /// Whether two path segments' type arguments are equal in count and
 /// [`type_matches`] accepts every pair, in order.
 #[implements(spec::UnequalGenericArgumentCountsNeverMatch, spec::EqualCountGenericArgumentsMatchPairwise)]
-fn arguments_match(#[lid(untraced)] template: &syn::PathArguments, #[lid(untraced)] written: &syn::PathArguments) -> bool {
+fn arguments_match(template: Foreign<'_, syn::PathArguments>, written: Foreign<'_, syn::PathArguments>) -> bool {
     let template_types = generic_arguments(template);
     let written_types = generic_arguments(written);
     template_types.len() == written_types.len()
-        && template_types.iter().zip(written_types.iter()).all(|(templated, actual)| type_matches(templated, actual))
+        && template_types
+            .iter()
+            .zip(written_types.iter())
+            .all(|(templated, actual)| type_matches(Foreign(*templated), Foreign(*actual)))
 }
 
 /// Whether two tuples hold as many elements and [`type_matches`] accepts every
 /// pair, in order; `()` is the tuple of none.
 #[implements(spec::MatchingTuplesCompareTheirElementsPairwiseIncludingUnit, spec::MismatchedTupleArityNeverMatches)]
-fn tuple_matches(#[lid(untraced)] template: &syn::TypeTuple, #[lid(untraced)] written: &syn::TypeTuple) -> bool {
+fn tuple_matches(template: Foreign<'_, syn::TypeTuple>, written: Foreign<'_, syn::TypeTuple>) -> bool {
     template.elems.len() == written.elems.len()
-        && template.elems.iter().zip(written.elems.iter()).all(|(templated, actual)| type_matches(templated, actual))
+        && template
+            .elems
+            .iter()
+            .zip(written.elems.iter())
+            .all(|(templated, actual)| type_matches(Foreign(templated), Foreign(actual)))
 }
 
 /// Whether two references agree in mutability and [`type_matches`] accepts
 /// their inner types.
 #[implements(spec::AReferenceMatchesOnlyWithTheSameMutability, spec::MatchingReferencesPeelToTheirInnerTypes)]
-fn reference_matches(#[lid(untraced)] template: &syn::TypeReference, #[lid(untraced)] written: &syn::TypeReference) -> bool {
-    template.mutability.is_some() == written.mutability.is_some() && type_matches(&template.elem, &written.elem)
+fn reference_matches(template: Foreign<'_, syn::TypeReference>, written: Foreign<'_, syn::TypeReference>) -> bool {
+    template.mutability.is_some() == written.mutability.is_some()
+        && type_matches(Foreign(&*template.elem), Foreign(&*written.elem))
 }
 
 /// Whether two types are equal by `syn`'s derived structural equality: the
 /// comparison of every pair of shapes [`type_matches`] does not name.
 #[implements(spec::UnhandledTypeShapesCompareByDerivedEquality)]
-fn token_equal(#[lid(untraced)] template: &syn::Type, #[lid(untraced)] actual: &syn::Type) -> bool {
-    template == actual
+fn token_equal(template: Foreign<'_, syn::Type>, actual: Foreign<'_, syn::Type>) -> bool {
+    *template == *actual
 }
 
 /// One signature's verdict for a claim: the greatest of its templates' verdicts
@@ -1791,15 +1802,15 @@ mod tests {
     fn a_present_conformance_object_is_carried_unchanged() {
         let written = json!({"level": "deny", "aliases": {"Account": "Customer"}});
         let unknown = json!({"unknown": 7});
-        assert_eq!(table_of(Some(written.clone())).unwrap(), object(&written));
-        assert_eq!(table_of(Some(unknown.clone())).unwrap(), object(&unknown));
+        assert_eq!(table_of(Some(Foreign(&written))).unwrap(), object(&written));
+        assert_eq!(table_of(Some(Foreign(&unknown))).unwrap(), object(&unknown));
     }
 
     #[test]
     #[validates(spec::AConformanceNodeThatIsNotATableIsRefusedNamingIt)]
     fn a_conformance_node_that_is_not_a_table_is_refused_naming_it() {
         for node in [json!("strict"), json!([1, 2]), json!(7), json!(true)] {
-            let refused = String::from(table_of(Some(node.clone())).expect_err("a node that is not a table is refused"));
+            let refused = String::from(table_of(Some(Foreign(&node))).expect_err("a node that is not a table is refused"));
             assert!(refused.contains("conformance"), "{node}: {refused}");
         }
     }
@@ -1810,26 +1821,26 @@ mod tests {
     #[validates(spec::AnAbsentLevelIsWarn)]
     fn an_absent_level_is_warn() {
         assert_eq!(level_of(None).unwrap(), Level::Warn);
-        assert_eq!(level_of(Some(&json!("deny"))).unwrap(), Level::Deny, "a present value is read, not defaulted");
+        assert_eq!(level_of(Some(Foreign(&json!("deny")))).unwrap(), Level::Deny, "a present value is read, not defaulted");
     }
 
     #[test]
     #[validates(spec::TheStringWarnIsReadAsWarn)]
     fn the_string_warn_is_read_as_warn() {
-        assert_eq!(level_spelled(&json!("warn")).unwrap(), Level::Warn);
+        assert_eq!(level_spelled(Foreign(&json!("warn"))).unwrap(), Level::Warn);
     }
 
     #[test]
     #[validates(spec::TheStringDenyIsReadAsDeny)]
     fn the_string_deny_is_read_as_deny() {
-        assert_eq!(level_spelled(&json!("deny")).unwrap(), Level::Deny);
+        assert_eq!(level_spelled(Foreign(&json!("deny"))).unwrap(), Level::Deny);
     }
 
     #[test]
     #[validates(spec::AnyOtherLevelIsRefusedNamingIt)]
     fn any_other_level_is_refused_naming_it() {
         for (value, written) in [(json!("denny"), "denny"), (json!("Deny"), "Deny"), (json!(42), "42"), (json!(false), "false")] {
-            let refused = String::from(level_spelled(&value).expect_err("any other level is refused"));
+            let refused = String::from(level_spelled(Foreign(&value)).expect_err("any other level is refused"));
             assert!(refused.contains(written), "{value}: {refused}");
         }
     }
@@ -2968,9 +2979,9 @@ mod tests {
         let unparseable = syn::parse_str::<syn::Type>("not(valid").ok();
         assert_eq!(
             [
-                parsed_verdict(unparseable.clone(), Some(parsed("String"))),
-                parsed_verdict(Some(parsed("String")), unparseable.clone()),
-                parsed_verdict(unparseable, syn::parse_str::<syn::Type>("Option<").ok()),
+                parsed_verdict(unparseable.as_ref().map(Foreign), Some(Foreign(&parsed("String")))),
+                parsed_verdict(Some(Foreign(&parsed("String"))), unparseable.as_ref().map(Foreign)),
+                parsed_verdict(unparseable.as_ref().map(Foreign), syn::parse_str::<syn::Type>("Option<").ok().as_ref().map(Foreign)),
             ],
             [TemplateVerdict::Unmatchable, TemplateVerdict::Unmatchable, TemplateVerdict::Unmatchable],
         );
@@ -2982,8 +2993,8 @@ mod tests {
         // The second pair is not equal: `_` matches `Error` only structurally.
         assert_eq!(
             [
-                parsed_verdict(Some(parsed("String")), Some(parsed("String"))),
-                parsed_verdict(Some(parsed("Result<Session, _>")), Some(parsed("Result<Session, Error>"))),
+                parsed_verdict(Some(Foreign(&parsed("String"))), Some(Foreign(&parsed("String")))),
+                parsed_verdict(Some(Foreign(&parsed("Result<Session, _>"))), Some(Foreign(&parsed("Result<Session, Error>")))),
             ],
             [TemplateVerdict::Match, TemplateVerdict::Match],
         );
@@ -2994,8 +3005,8 @@ mod tests {
     fn a_parsed_pair_that_does_not_structurally_match_is_no_match() {
         assert_eq!(
             [
-                parsed_verdict(Some(parsed("String")), Some(parsed("usize"))),
-                parsed_verdict(Some(parsed("Result<(), _>")), Some(parsed("io::Result<()>"))),
+                parsed_verdict(Some(Foreign(&parsed("String"))), Some(Foreign(&parsed("usize")))),
+                parsed_verdict(Some(Foreign(&parsed("Result<(), _>"))), Some(Foreign(&parsed("io::Result<()>")))),
             ],
             [TemplateVerdict::NoMatch, TemplateVerdict::NoMatch],
         );
@@ -3007,12 +3018,12 @@ mod tests {
         let inferred: syn::Type = parsed("_");
         assert_eq!(
             [
-                type_matches(&inferred, &parsed("String")),
-                type_matches(&inferred, &parsed("()")),
-                type_matches(&inferred, &parsed("&mut Session")),
-                type_matches(&inferred, &parsed("Option<Session>")),
-                type_matches(&inferred, &parsed("[u8; 4]")),
-                type_matches(&inferred, &parsed("_")),
+                type_matches(Foreign(&inferred), Foreign(&parsed("String"))),
+                type_matches(Foreign(&inferred), Foreign(&parsed("()"))),
+                type_matches(Foreign(&inferred), Foreign(&parsed("&mut Session"))),
+                type_matches(Foreign(&inferred), Foreign(&parsed("Option<Session>"))),
+                type_matches(Foreign(&inferred), Foreign(&parsed("[u8; 4]"))),
+                type_matches(Foreign(&inferred), Foreign(&parsed("_"))),
             ],
             [true, true, true, true, true, true],
         );
@@ -3023,11 +3034,11 @@ mod tests {
     fn differing_type_shapes_never_match() {
         assert_eq!(
             [
-                type_matches(&parsed("Session"), &parsed("()")),
-                type_matches(&parsed("()"), &parsed("Session")),
-                type_matches(&parsed("&Session"), &parsed("Session")),
-                type_matches(&parsed("Session"), &parsed("&Session")),
-                type_matches(&parsed("Vec<u8>"), &parsed("[u8]")),
+                type_matches(Foreign(&parsed("Session")), Foreign(&parsed("()"))),
+                type_matches(Foreign(&parsed("()")), Foreign(&parsed("Session"))),
+                type_matches(Foreign(&parsed("&Session")), Foreign(&parsed("Session"))),
+                type_matches(Foreign(&parsed("Session")), Foreign(&parsed("&Session"))),
+                type_matches(Foreign(&parsed("Vec<u8>")), Foreign(&parsed("[u8]"))),
             ],
             [false, false, false, false, false],
         );
@@ -3042,15 +3053,15 @@ mod tests {
         // `auth::Session` nest a tuple and a reference holding `_` in their arguments.
         assert_eq!(
             [
-                type_matches(&parsed("Result<Session, _>"), &parsed("Result<Session, Error>")),
-                type_matches(&parsed("Result<Session, _>"), &parsed("std::result::Result<Session, io::Error>")),
-                type_matches(&parsed("Result<Session, _>"), &parsed("Result<Account, Error>")),
-                type_matches(&parsed("Result<(), _>"), &parsed("io::Result<()>")),
-                type_matches(&parsed("Session"), &parsed("auth::Session")),
-                type_matches(&parsed("Result<(Session, _), _>"), &parsed("Result<(Session, Error), Error>")),
-                type_matches(&parsed("Option<&_>"), &parsed("Option<&Session>")),
-                path_matches(&parsed("Result<Session, _>"), &parsed("Result<Session, Error>")),
-                path_matches(&parsed("Result<(), _>"), &parsed("io::Result<()>")),
+                type_matches(Foreign(&parsed("Result<Session, _>")), Foreign(&parsed("Result<Session, Error>"))),
+                type_matches(Foreign(&parsed("Result<Session, _>")), Foreign(&parsed("std::result::Result<Session, io::Error>"))),
+                type_matches(Foreign(&parsed("Result<Session, _>")), Foreign(&parsed("Result<Account, Error>"))),
+                type_matches(Foreign(&parsed("Result<(), _>")), Foreign(&parsed("io::Result<()>"))),
+                type_matches(Foreign(&parsed("Session")), Foreign(&parsed("auth::Session"))),
+                type_matches(Foreign(&parsed("Result<(Session, _), _>")), Foreign(&parsed("Result<(Session, Error), Error>"))),
+                type_matches(Foreign(&parsed("Option<&_>")), Foreign(&parsed("Option<&Session>"))),
+                path_matches(Foreign(&parsed("Result<Session, _>")), Foreign(&parsed("Result<Session, Error>"))),
+                path_matches(Foreign(&parsed("Result<(), _>")), Foreign(&parsed("io::Result<()>"))),
             ],
             [true, true, false, false, true, true, true, true, false],
         );
@@ -3062,11 +3073,11 @@ mod tests {
         // The last two agree on their generic arguments or their first segment.
         assert_eq!(
             [
-                path_matches(&parsed("Session"), &parsed("Account")),
-                path_matches(&parsed("Result<Session, _>"), &parsed("Option<Session>")),
-                path_matches(&parsed("Session"), &parsed("Session::Account")),
-                path_matches(&parsed("Vec<u8>"), &parsed("Box<u8>")),
-                path_matches(&parsed("auth::Session"), &parsed("auth::Account")),
+                path_matches(Foreign(&parsed("Session")), Foreign(&parsed("Account"))),
+                path_matches(Foreign(&parsed("Result<Session, _>")), Foreign(&parsed("Option<Session>"))),
+                path_matches(Foreign(&parsed("Session")), Foreign(&parsed("Session::Account"))),
+                path_matches(Foreign(&parsed("Vec<u8>")), Foreign(&parsed("Box<u8>"))),
+                path_matches(Foreign(&parsed("auth::Session")), Foreign(&parsed("auth::Account"))),
             ],
             [false, false, false, false, false],
         );
@@ -3080,7 +3091,11 @@ mod tests {
         let angle = angled("<'a, Session, Account>");
         let (session, account): (syn::Type, syn::Type) = (parsed("Session"), parsed("Account"));
         assert_eq!(
-            [generic_arguments(&syn::PathArguments::None), generic_arguments(&parenthesized), generic_arguments(&angle)],
+            [
+                generic_arguments(Foreign(&syn::PathArguments::None)),
+                generic_arguments(Foreign(&parenthesized)),
+                generic_arguments(Foreign(&angle)),
+            ],
             [Vec::new(), Vec::new(), vec![&session, &account]],
         );
     }
@@ -3093,7 +3108,11 @@ mod tests {
         let reordered: syn::AngleBracketedGenericArguments = parsed("<Account, { N }, Session>");
         let (session, account): (syn::Type, syn::Type) = (parsed("Session"), parsed("Account"));
         assert_eq!(
-            [angle_bracketed_types(&mixed), angle_bracketed_types(&lifetimes), angle_bracketed_types(&reordered)],
+            [
+                angle_bracketed_types(Foreign(&mixed)),
+                angle_bracketed_types(Foreign(&lifetimes)),
+                angle_bracketed_types(Foreign(&reordered)),
+            ],
             [vec![&session, &account], Vec::new(), vec![&account, &session]],
         );
     }
@@ -3105,10 +3124,10 @@ mod tests {
         // them apart. The first is `Result<(), _>` against `io::Result<()>`.
         assert_eq!(
             [
-                arguments_match(&angled("<(), _>"), &angled("<()>")),
-                arguments_match(&angled("<Session, _>"), &angled("<Session, Error, u32>")),
-                arguments_match(&syn::PathArguments::None, &angled("<Session>")),
-                arguments_match(&angled("<_>"), &syn::PathArguments::None),
+                arguments_match(Foreign(&angled("<(), _>")), Foreign(&angled("<()>"))),
+                arguments_match(Foreign(&angled("<Session, _>")), Foreign(&angled("<Session, Error, u32>"))),
+                arguments_match(Foreign(&syn::PathArguments::None), Foreign(&angled("<Session>"))),
+                arguments_match(Foreign(&angled("<_>")), Foreign(&syn::PathArguments::None)),
             ],
             [false, false, false, false],
         );
@@ -3120,11 +3139,11 @@ mod tests {
         // The lifetime is no type argument, so the last pair is one type each.
         assert_eq!(
             [
-                arguments_match(&angled("<Session, _>"), &angled("<Session, Error>")),
-                arguments_match(&angled("<Session, Error>"), &angled("<Error, Session>")),
-                arguments_match(&angled("<_, Session>"), &angled("<Error, Account>")),
-                arguments_match(&syn::PathArguments::None, &syn::PathArguments::None),
-                arguments_match(&angled("<'a, Session>"), &angled("<Session>")),
+                arguments_match(Foreign(&angled("<Session, _>")), Foreign(&angled("<Session, Error>"))),
+                arguments_match(Foreign(&angled("<Session, Error>")), Foreign(&angled("<Error, Session>"))),
+                arguments_match(Foreign(&angled("<_, Session>")), Foreign(&angled("<Error, Account>"))),
+                arguments_match(Foreign(&syn::PathArguments::None), Foreign(&syn::PathArguments::None)),
+                arguments_match(Foreign(&angled("<'a, Session>")), Foreign(&angled("<Session>"))),
             ],
             [true, false, false, true, true],
         );
@@ -3135,10 +3154,10 @@ mod tests {
     fn matching_tuples_compare_their_elements_pairwise_including_unit() {
         assert_eq!(
             [
-                tuple_matches(&parsed("()"), &parsed("()")),
-                tuple_matches(&parsed("(Session, _)"), &parsed("(Session, Error)")),
-                tuple_matches(&parsed("(Session, Error)"), &parsed("(Session, Account)")),
-                tuple_matches(&parsed("(_, Session)"), &parsed("(Error, Account)")),
+                tuple_matches(Foreign(&parsed("()")), Foreign(&parsed("()"))),
+                tuple_matches(Foreign(&parsed("(Session, _)")), Foreign(&parsed("(Session, Error)"))),
+                tuple_matches(Foreign(&parsed("(Session, Error)")), Foreign(&parsed("(Session, Account)"))),
+                tuple_matches(Foreign(&parsed("(_, Session)")), Foreign(&parsed("(Error, Account)"))),
             ],
             [true, true, false, false],
         );
@@ -3150,9 +3169,9 @@ mod tests {
         // The second pair agrees on every element both tuples hold.
         assert_eq!(
             [
-                tuple_matches(&parsed("()"), &parsed("(u32, bool)")),
-                tuple_matches(&parsed("(Session, _)"), &parsed("(Session, Error, u32)")),
-                tuple_matches(&parsed("(u32, bool)"), &parsed("()")),
+                tuple_matches(Foreign(&parsed("()")), Foreign(&parsed("(u32, bool)"))),
+                tuple_matches(Foreign(&parsed("(Session, _)")), Foreign(&parsed("(Session, Error, u32)"))),
+                tuple_matches(Foreign(&parsed("(u32, bool)")), Foreign(&parsed("()"))),
             ],
             [false, false, false],
         );
@@ -3164,10 +3183,10 @@ mod tests {
         // Every pair's inner types match: only the mutability tells them apart.
         assert_eq!(
             [
-                reference_matches(&parsed("&Foo"), &parsed("&mut Foo")),
-                reference_matches(&parsed("&mut Foo"), &parsed("&Foo")),
-                reference_matches(&parsed("&mut _"), &parsed("&Foo")),
-                reference_matches(&parsed("&_"), &parsed("&mut Foo")),
+                reference_matches(Foreign(&parsed("&Foo")), Foreign(&parsed("&mut Foo"))),
+                reference_matches(Foreign(&parsed("&mut Foo")), Foreign(&parsed("&Foo"))),
+                reference_matches(Foreign(&parsed("&mut _")), Foreign(&parsed("&Foo"))),
+                reference_matches(Foreign(&parsed("&_")), Foreign(&parsed("&mut Foo"))),
             ],
             [false, false, false, false],
         );
@@ -3179,11 +3198,11 @@ mod tests {
         // A lifetime is not the inner type, and `_` inside is read structurally.
         assert_eq!(
             [
-                reference_matches(&parsed("&Foo"), &parsed("&Foo")),
-                reference_matches(&parsed("&mut _"), &parsed("&mut Foo")),
-                reference_matches(&parsed("&Foo"), &parsed("&Bar")),
-                reference_matches(&parsed("&'a Session"), &parsed("&Session")),
-                reference_matches(&parsed("&Result<Session, _>"), &parsed("&Result<Session, Error>")),
+                reference_matches(Foreign(&parsed("&Foo")), Foreign(&parsed("&Foo"))),
+                reference_matches(Foreign(&parsed("&mut _")), Foreign(&parsed("&mut Foo"))),
+                reference_matches(Foreign(&parsed("&Foo")), Foreign(&parsed("&Bar"))),
+                reference_matches(Foreign(&parsed("&'a Session")), Foreign(&parsed("&Session"))),
+                reference_matches(Foreign(&parsed("&Result<Session, _>")), Foreign(&parsed("&Result<Session, Error>"))),
             ],
             [true, true, false, true, true],
         );
@@ -3196,13 +3215,13 @@ mod tests {
         // reads it, and it does not read inside a slice.
         assert_eq!(
             [
-                type_matches(&parsed("[u8; 4]"), &parsed("[u8; 4]")),
-                type_matches(&parsed("[u8; 4]"), &parsed("[u8; 8]")),
-                type_matches(&parsed("[_]"), &parsed("[u8]")),
-                type_matches(&parsed("!"), &parsed("!")),
-                type_matches(&parsed("*const u8"), &parsed("*mut u8")),
-                token_equal(&parsed("[u8; 4]"), &parsed("[u8; 4]")),
-                token_equal(&parsed("[u8]"), &parsed("[u16]")),
+                type_matches(Foreign(&parsed("[u8; 4]")), Foreign(&parsed("[u8; 4]"))),
+                type_matches(Foreign(&parsed("[u8; 4]")), Foreign(&parsed("[u8; 8]"))),
+                type_matches(Foreign(&parsed("[_]")), Foreign(&parsed("[u8]"))),
+                type_matches(Foreign(&parsed("!")), Foreign(&parsed("!"))),
+                type_matches(Foreign(&parsed("*const u8")), Foreign(&parsed("*mut u8"))),
+                token_equal(Foreign(&parsed("[u8; 4]")), Foreign(&parsed("[u8; 4]"))),
+                token_equal(Foreign(&parsed("[u8]")), Foreign(&parsed("[u16]"))),
             ],
             [true, false, false, true, false, true, false],
         );

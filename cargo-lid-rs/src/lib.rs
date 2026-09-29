@@ -51,6 +51,14 @@ impl<T: ?Sized> Traceable for Foreign<'_, T> {
     const NOUN: &'static str = "Foreign";
 }
 
+/// Wraps a reference, so a caller can pass `borrowed.into()` where a
+/// `Foreign` is expected.
+impl<'a, T: ?Sized> From<&'a T> for Foreign<'a, T> {
+    fn from(borrowed: &'a T) -> Self {
+        Self(borrowed)
+    }
+}
+
 /// Usage shown for missing or unknown subcommands.
 const USAGE: &str = "usage: cargo lid-rs <mutants [--full] [--diff-base <ref>] | init [--lid-rs-path <dir>] | new <name> [--lid-rs-path <dir>] | sync [--check] | phase-check <n> [--slice <name>] | gate-status [--slice <name>] | lld-check [--slice <name>] | canopy [--slice <name>] [--door <url>] [--max-cost <amount>] | coach [--package <name> | --workspace] [--slice <name>] [--door <url>] [--max-cost <amount>] | shape | conform | runtime | hook <pre-tool | post-edit | stop>>";
 
