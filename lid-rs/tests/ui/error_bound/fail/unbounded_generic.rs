@@ -8,6 +8,8 @@ mod spec {
 }
 
 #[lid_rs::implements(spec::FixtureClaim)]
-fn traced(#[lid(untraced)] _value: &u32) {}
+fn traced<E>() -> Result<u8, E> {
+    unreachable!()
+}
 
 fn main() {}

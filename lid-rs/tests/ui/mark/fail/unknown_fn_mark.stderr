@@ -1,5 +1,0 @@
-error: lid-rs: `#[lid(...)]` here takes only `untyped_error`, found `bogus`
-  --> tests/ui/mark/fail/unknown_fn_mark.rs:11:1
-   |
-11 | #[lid(bogus)]
-   | ^^^^^^^^^^^^^

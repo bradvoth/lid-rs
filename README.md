@@ -1181,17 +1181,14 @@ fails to compile. `#[trace(redact)]` records `[redacted]`, `#[trace(skip)]` sets
 `false`, and with no `trace` attribute a type records its name. A redacted noun's constructor takes
 its input already wrapped, or is not a traced boundary. The trait bound on traced parameters
 enforces the policy at compile time: an untraceable noun at a traced boundary does not compile. A
-parameter marked `#[lid(untraced)]`, or one whose type is a closure or fn-value, is exempt from
-the bound: a counted, never-rising mark for the first, a structural exemption for the second. Any
+parameter whose type is a closure or fn-value is exempt from the bound, structurally. Any
 other argument-position `impl Trait` parameter meets the bound only when its own written bound names
-`Traceable` directly; otherwise, like any other non-`Traceable` type, it takes a mark
-(`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)" and "Amendment 2026-09-27 (the
-parameter bound)"). The same compile-time bound reaches a traced boundary's error type: an
-`#[implements]`-cited fn whose resolved return type is `Result<_, E>` binds `E: Outcome`, exempt only
-through a counted, never-rising `#[lid(untyped_error)]` mark, stale-checked the same way. The bound
+`Traceable` directly; otherwise, like any other non-`Traceable` type, it fails to compile. The same
+compile-time bound reaches a traced boundary's error type, unconditionally: an
+`#[implements]`-cited fn whose resolved return type is `Result<_, E>` binds `E: Outcome`. The bound
 does not reach a fn whose written return type names `impl` or `!`, nor one whose resolved return type
 is a bare generic parameter, which is not provably a `Result` (`lid-rs-macros/src/lld.md`, "Amendment
-2026-09-28 (the error bound)").
+2026-09-29 (marks deleted)").
 
 ### 6.6 The observed call graph
 
@@ -2061,9 +2058,8 @@ held) and 5 unreached flow nodes. Their flip to errors is carried with its own p
 `RECORDED`, and its standard-library, collection and `tracing` impls), the `#[trace(...)]` policies
 `derive(Traceable)` reads, and the parameter bound on `#[implements]` all exist: every covered parameter's
 `record` is called from its span (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
-bound)"); `#[implements]` consumes and registers both marks and stale-checks both, and bounds a cited
-fn's resolved `Result` error type on `Outcome` unless the fn carries `#[lid(untyped_error)]`
-(`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)"); `MARKS` holds the canary mark
+bound)"); `#[implements]` bounds a cited fn's resolved `Result` error type on `Outcome`
+(`lid-rs-macros/src/lld.md`, "Amendment 2026-09-29 (marks deleted)"); `MARKS` holds the canary mark
 and every mark the workspace writes; `lid.outcome` recording a real `Ok`/`Err` value through a three-tier autoref probe —
 `Ok`'s type name, reduced to its last segment when it is a path, its whole qualified
 text otherwise; `Err`'s variant once its type is known at the fn to implement

@@ -31,8 +31,8 @@ expand them.
 | Macro | Kind | On | Emits |
 |---|---|---|---|
 | `Spec` | derive | unit struct | `impl lid_rs::Spec` with `NAME = concat!(module_path!(), "::", ident)`; a `SPECS` registration in a `const _` block |
-| `implements(path, …)` | attribute | fn (incl. methods), struct, enum, impl-free items generally | per cited spec: a doc line `Implements [\`path\`].` appended to the item's docs, and an `IMPLEMENTATIONS` edge; on a fn, also consumes `#[lid(untyped_error)]` below it and `#[lid(untraced)]` on its parameters, registering each into `MARKS` (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)") |
-| `validates(path, …)` | attribute | `#[cfg(test)]` unit test fns | same shape, doc line `Validates [\`path\`].`, edge into `VALIDATIONS`; on a fn, refuses a `#[lid(...)]` mark anywhere on it or its parameters (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)") |
+| `implements(path, …)` | attribute | fn (incl. methods), struct, enum, impl-free items generally | per cited spec: a doc line `Implements [\`path\`].` appended to the item's docs, and an `IMPLEMENTATIONS` edge |
+| `validates(path, …)` | attribute | `#[cfg(test)]` unit test fns | same shape, doc line `Validates [\`path\`].`, edge into `VALIDATIONS` |
 | `implements_module!(path, …)` | function-like | invoked inside a module | `IMPLEMENTATIONS` edges whose `item` is the enclosing `module_path!()` — module-level tracing by containment |
 | `spec("FOREIGN-ID")` | attribute | spec struct | re-emits the struct with `#[doc(alias = "FOREIGN-ID")]` |
 | `Outcome` | derive | enum | `impl lid_rs::Outcome`, and an `OUTCOMES` registration per variant (`lid-rs/src/outcome/lld.md`) |
@@ -5934,3 +5934,732 @@ marks, the canary excluded;". Replace the stale-checks clause:
 ```text
 `#[implements]` consumes and registers both marks and stale-checks both, and bounds a cited fn's resolved `Result` error type on `Outcome` unless the fn carries `#[lid(untyped_error)]` (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)");
 ```
+
+## Amendment 2026-09-29 (marks deleted)
+
+### Context
+
+`cargo-lid-rs/src/phase/lld.md`, "Amendment 2026-09-29 (mark counts retired)"
+retired the reader that ratcheted a `Marks:` line; `lid-rs/src/trace/lld.md`,
+"Amendment 2026-09-29 (marks line retired)" retired the line itself. Both
+land ahead of this document because the installed `cargo-lid-rs` runs the
+gate, and a still-installed reader would refuse a gate over a `trace.md`
+that no longer carries the line it reads. With both gone, nothing left in
+the toolchain reads a mark count, and this document can stop `#[implements]`
+accepting either mark without leaving any reader stranded.
+
+This document is the third of five that delete `#[lid(untraced)]` and
+`#[lid(untyped_error)]` from the language: the marks are deleted from the
+language because every crate's count of each is 0. It covers `lid-rs-macros`'s crate root
+(`expand.rs`), its companion (`lid-rs/src/lib.rs`'s hand edges), its module
+directory (`lid-rs/src/lid_rs_macros/spec.rs`, `mod.rs`), and every trybuild
+fixture under `lid-rs/tests/ui` that writes either mark. The design the two
+marks were built by is "Amendment 2026-09-26 (mark vocabulary)", "Amendment
+2026-09-27 (the parameter bound)" and "Amendment 2026-09-28 (the error
+bound)", all above, left as written; this document does not restate them.
+
+### What goes
+
+Defined as everything in `lid-rs-macros/src/expand.rs` whose only reason to
+exist is to parse, strip, refuse, register, or stale-check `#[lid(untraced)]`
+or `#[lid(untyped_error)]`:
+
+**Deleted whole** — one struct and twenty-eight fns, none reachable once the
+mark grammar itself is gone:
+
+`Marks` (the struct); `mark_statements`, `refuse_validates_marks`,
+`find_validates_mark`, `param_lid_mark`, `refuse_mark_under_validates`,
+`marks_for_implements`, `take_marks`, `lid_mark`, `mark_word`,
+`unknown_mark`, `take_fn_mark`, `finish_fn_mark`, `take_param_marks`,
+`take_one_param_mark`, `take_receiver_mark`, `refuse_receiver_mark`,
+`take_one_typed_param_mark`, `finish_param_mark`, `param_identifier`,
+`refuse_non_identifier_pattern`, `mark_registration`, `mark_registrations`,
+`param_mark_registrations`, `stale_check_blocks`, `stale_check_block`,
+`refuse_unreachable_untyped_error`, `stale_check_block_for_fn_mark`,
+`fn_carries_untyped_error`.
+
+This is every emitted registration static (`mark_registration`'s own `const
+_` block, registering into `::lid_rs::MARKS`, both `MarkKind` variants) and
+the `#[validates]`-side refusal of a mark (`refuse_validates_marks`,
+`find_validates_mark`, `param_lid_mark`, `refuse_mark_under_validates`): a
+mark is refused there today because `#[validates]` cites a test, not a
+traced boundary, and a written mark survives its expansion unconsumed
+(README, "Never"); once `#[implements]` no longer consumes a mark either,
+refusing it under `#[validates]` specifically adds nothing rustc's own
+resolution failure does not already say, for the identical reason stated
+below (Decisions, "What a written mark does once nothing consumes it").
+
+**Edited, not deleted** — three fns:
+
+- `recordable_param` loses its one early-return line, `if
+  lid_mark(&pat_type.attrs).is_some() { return None; }`. Its closure/fn-value
+  exemption (`is_closure_or_fn_value`, called next) is untouched:
+
+  ```rust,ignore
+  fn recordable_param(pat_type: &syn::PatType, generics: &syn::Generics) -> Option<syn::Result<(Ident, syn::Type)>> {
+      if is_closure_or_fn_value(&pat_type.ty, generics) {
+          return None;
+      }
+      Some(recordable_param_identifier(&pat_type.pat).map(|ident| (ident, (*pat_type.ty).clone())))
+  }
+  ```
+
+- `error_bound_check_tokens` loses its early return and, with it, the one
+  parameter that fed it (`attrs`): the check it builds is now unconditional,
+  every time it is called.
+
+  ```rust,ignore
+  fn error_bound_check_tokens(span: proc_macro2::Span) -> TokenStream {
+      let call = quote_spanned! {span=>
+          (&&::lid_rs::__private::ErrorBoundProbe(&__lid_value)).error_bound_kind().require()
+      };
+      quote! {
+          {
+              use ::lid_rs::__private::ErrorBoundOtherKind as _;
+              use ::lid_rs::__private::ErrorBoundResultKind as _;
+              #call;
+          }
+      }
+  }
+  ```
+
+  Dropping `error_bound_check_tokens`'s `attrs` parameter empties every
+  caller's only reason to carry `attrs` down to it, so the parameter is
+  dropped along the whole chain that exists solely to reach this one call —
+  each of these five fns keeps every other parameter unchanged:
+
+  | Fn | Before | After |
+  |---|---|---|
+  | `span_around_recorded` | `(sig, attrs, paths, body)` | `(sig, paths, body)`; drops `let error_bound_check = error_bound_check_tokens(sig.ident.span(), attrs);` for `error_bound_check_tokens(sig.ident.span())` |
+  | `async_span_around_recorded` | `(sig, attrs, paths, body)` | `(sig, paths, body)`; same call-site edit, after the `.await` |
+  | `span_around` | `(sig, attrs, paths, body)` | `(sig, paths, body)`; its recorded arm calls `span_around_recorded(sig, paths, body)` |
+  | `async_span_around` | `(sig, attrs, paths, body)` | `(sig, paths, body)`; its recorded arm calls `async_span_around_recorded(sig, paths, body)` |
+  | `observed` | calls `async_span_around(&f.sig, &f.attrs, paths, &f.block)` / `span_around(&f.sig, &f.attrs, paths, &f.block)` | calls `async_span_around(&f.sig, paths, &f.block)` / `span_around(&f.sig, paths, &f.block)`; `observed`'s own signature is unchanged (it still reads `f.sig` and `f.block`) |
+
+  `cite_fn`'s own call to `observed` is untouched by this: it never passed `attrs` to `observed` directly (`observed` reads `f.attrs` itself).
+
+- `cite_fn` loses its own two mark-consuming statements: `let marks =
+  mark_statements(&mut f, verb, &item_expr)?;`, and the loop that splices
+  `marks` into the block. `mut f` stays (`f.block` is reassigned above the
+  removed line); `item_expr` stays (`edge_registration` reads it in the
+  surviving loop); everything else is unchanged:
+
+  ```rust,ignore
+  fn cite_fn(mut f: ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<TokenStream> {
+      refuse_async(&f.sig, verb)?;
+      let item_expr = item_path_expr(&f.sig.ident);
+      f.block = Box::new(observed(&f, paths, verb)?);
+      let marks = mark_statements(&mut f, verb, &item_expr)?;
+      for path in paths {
+          let registration = edge_registration(verb, path, &item_expr);
+          f.block.stmts.insert(0, parse_quote!(#registration));
+      }
+      for statement in marks {
+          f.block.stmts.insert(0, parse_quote!(#statement));
+      }
+      f.attrs.extend(doc_attrs(&f.sig.ident, verb, paths));
+      Ok(f.into_token_stream())
+  }
+  ```
+
+  becomes
+
+  ```rust,ignore
+  fn cite_fn(mut f: ItemFn, paths: &[Path], verb: &Verb) -> syn::Result<TokenStream> {
+      refuse_async(&f.sig, verb)?;
+      let item_expr = item_path_expr(&f.sig.ident);
+      f.block = Box::new(observed(&f, paths, verb)?);
+      for path in paths {
+          let registration = edge_registration(verb, path, &item_expr);
+          f.block.stmts.insert(0, parse_quote!(#registration));
+      }
+      f.attrs.extend(doc_attrs(&f.sig.ident, verb, paths));
+      Ok(f.into_token_stream())
+  }
+  ```
+
+  (Decisions, "How `cite_fn` stops consuming marks").
+
+**What stays, and why.** The parameter bound's closure/fn-value exemption
+(`is_closure_or_fn_value` and everything it calls) is a structural reader of
+a parameter's declared type, not a mark — it stays exactly as it is. The
+error bound's own enforcement (`error_bound_check_tokens`'s surviving call,
+above) stays and becomes the only rule: every `#[implements]`-cited fn's
+resolved `Result` error type must implement `Outcome`, with no exemption
+written anywhere.
+
+### What a written mark does afterwards
+
+`#[implements]` and `#[validates]` stop consuming `#[lid(...)]` on a
+fn, a parameter, or a receiver. A written mark is then an attribute nothing
+in this crate consumes, and rustc reports it as unresolved — the same
+generic failure a mark already reached at every site before the mark
+vocabulary existed ("Amendment 2026-09-26 (mark vocabulary)", Facts, above),
+and the same failure a second `#[lid(...)]` on one item already reaches
+today (`lid_mark` locates only the first).
+
+A plain fn that writes `#[lid(untraced)]` on a parameter, and a second
+plain fn that writes `#[lid(untyped_error)]` on itself, with `lid_rs` in
+scope, fail to compile:
+
+```rust,ignore
+fn plain(#[lid(untraced)] x: u32) -> u32 { x }
+
+#[lid(untyped_error)]
+fn plain_fn_mark() -> Result<u32, String> { Ok(1) }
+```
+
+`cargo build`, exit 101, two errors:
+
+```text
+error: cannot find attribute `lid` in this scope
+  --> src/main.rs:16:12
+   |
+16 | fn plain(#[lid(untraced)] x: u32) -> u32 {
+   |            ^^^
+   |
+   = note: `lid` is an attribute that can be used by the derive macro `Spec`, you might be missing a `derive` attribute
+
+error: cannot find attribute `lid` in this scope
+  --> src/main.rs:21:3
+   |
+21 | #[lid(untyped_error)]
+   |   ^^^
+   |
+help: `lid` is an attribute that can be used by the derive macro `Spec`, you might be missing a `derive` attribute
+```
+
+`Spec`'s own helper-attribute registration does not leak past the item it
+derives: a parameter of an unrelated, unmarked fn sees `#[lid(...)]` as
+unresolved exactly as an ordinary crate with no such derive would
+(Decisions, "What a written mark does once nothing consumes it").
+
+### Claims
+
+Every claim in `lid-rs/src/lid_rs_macros/spec.rs` whose sentence names either
+mark, `MARKS`, or a stale check of one:
+
+**Deleted — fourteen, each false the moment its own leaf goes and false
+forever after (no code can make any of them true again):**
+
+> When `implements` is written under warnings denied on a fn whose only mark
+> is `#[lid(untraced)]` on a non-receiver parameter bound to one identifier
+> of a type that is not `Traceable`, compilation shall not fail.
+
+(`AMarkedParameterCompilesUnderNoWarnings`)
+
+> When `implements` is written under warnings denied on a fn whose only mark
+> is `#[lid(untyped_error)]` below it, compilation shall not fail.
+
+(`AMarkedFnCompilesUnderNoWarnings`)
+
+> When `implements` consumes a parameter's `#[lid(untraced)]`, `MARKS` shall
+> carry one `Untraced` `Mark` naming the citing item and the parameter.
+
+(`AnUntracedMarkRegistersItsItemAndParameter`)
+
+> When `implements` consumes a fn's `#[lid(untyped_error)]`, `MARKS` shall
+> carry one `UntypedError` `Mark` naming the citing item alone.
+
+(`AnUntypedErrorMarkRegistersItsItemAlone`)
+
+> When `implements` is written on a fn whose parameter carries
+> `#[lid(untraced)]` on a type whose tokens hold neither `impl` nor `!` and
+> that is `Traceable`, compilation shall fail naming
+> `RemoveTheUntracedMarkThisParameterIsTraceable`.
+
+(`AStaleMarkOnATraceableParameterFailsToCompile`)
+
+> When `implements` is given a `#[lid(...)]` mark on a fn or a non-receiver
+> parameter whose one word is not the word its position accepts, compilation
+> shall fail with one diagnostic spanned on that mark, naming `takes only`.
+
+(`AMarkWordItsPositionDoesNotAcceptFailsToCompile`)
+
+> When `implements` is given `#[lid(untraced)]` on a parameter whose pattern
+> is not an identifier pattern without a subpattern, compilation shall fail
+> with one diagnostic spanned on that pattern, naming `plain parameter
+> identifier`.
+
+(`AMarkOnANonIdentifierParameterFailsToCompile`)
+
+> When `implements` consumes `#[lid(untraced)]` on a parameter whose type is
+> argument-position `impl Trait`, the stale-mark probe shall not run.
+
+(`AnArgumentPositionImplTraitParameterSkipsTheStaleProbe`)
+
+> When `validates` is given `#[lid(...)]` on a fn or a parameter, compilation
+> shall fail with one diagnostic spanned on that mark, naming `traced
+> boundary`.
+
+(`AMarkOnAValidatesCitationFailsToCompile`)
+
+> When `implements` is given `#[lid(...)]` on a receiver, compilation shall
+> fail with one diagnostic spanned on that mark, naming `cannot mark`.
+
+(`AMarkOnAReceiverFailsToCompile`)
+
+> When a parameter carries `#[lid(untraced)]`, the `tracing::Span`
+> `implements` opens shall carry no `lid.param` field for it: the parameter
+> bound treats it the same way it treats a receiver.
+
+(`AMarkedParameterCarriesNoParamField`)
+
+> When `implements` is given `#[lid(untyped_error)]` on a fn whose resolved
+> return type is `Result<_, E>` with `E` provably `Outcome`, compilation
+> shall fail naming `RemoveTheUntypedErrorMarkThisErrorIsAnOutcome`.
+
+(`AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile`)
+
+> When `implements` is given `#[lid(untyped_error)]` on a fn whose resolved
+> return type is not a `Result`, compilation shall fail naming
+> `RemoveTheUntypedErrorMarkThisFnReturnsNoResult`.
+
+(`AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile`)
+
+> When `implements` is given `#[lid(untyped_error)]` on a fn whose written
+> return type names `impl` or `!`, compilation shall fail with one
+> diagnostic spanned on the mark.
+
+(`AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile`)
+
+The first ten are the whole mark-vocabulary amendment's own claim set
+("Amendment 2026-09-26 (mark vocabulary)", "Phase 2: exact text", above);
+none of the rule above (Decisions, "What a written mark does once nothing
+consumes it") survives to make any of them true, since the very
+grammar each one is stated over — a mark `#[implements]`/`#[validates]`
+consumes, strips, registers, or stale-checks — no longer exists. The
+eleventh is the parameter bound's own mark-exemption claim
+("Amendment 2026-09-27 (the parameter bound)"), false the same way. The
+last three are the error bound's own stale-mark claims ("Amendment
+2026-09-28 (the error bound)"): a stale `#[lid(untyped_error)]` can no
+longer be written at all, so none of the three forms it names can ever be
+reached again.
+
+**Reworded — three, each losing only the clause that named a mark; every
+other word unchanged:**
+
+`ARecordableParametersFieldIsCarriedOnTheSpan` —
+
+> When `implements` is written on a fn, sync or async, the `tracing::Span`
+> it opens shall carry a `lid.param.<name>` field, left `Empty`, for every
+> parameter that is neither a receiver nor a closure or fn-value type.
+
+(dropped: ", nor marked `#[lid(untraced)]`"). Not observable: the removed
+clause's own antecedent — a parameter marked `#[lid(untraced)]` — can no
+longer be written at all; every fn that could have exercised the dropped
+half of the disjunction now fails to compile for an unrelated reason
+(Decisions, "What a written mark does once nothing consumes it") before
+`#[implements]` ever decides which parameters are recordable. No
+fixture proved this clause on its own even before this change: it was
+implemented by `recordable_param`'s own filtering data, held only to its
+`pass/` fixtures rather than a red/green toggle ("Amendment 2026-09-27 (the
+parameter bound)", Decisions, above) — and the fixture that carried the mark
+half of that proof, `param_bound/pass/marked_param.rs`, is deleted below, not
+kept. No red run: nothing was red for this clause alone to begin with, and
+nothing is now.
+
+`AClosureOrFnValueParameterCarriesNoParamField` —
+
+> When a parameter's declared type is a closure or fn-value type, the
+> `tracing::Span` `implements` opens shall carry no `lid.param` field for
+> it.
+
+(dropped: ", the same way a marked parameter's does not"). Not observable:
+the dropped clause was a comparison to `AMarkedParameterCarriesNoParamField`,
+never a second assertion of its own — the claim's own subject (a
+closure/fn-value parameter) and its own promise (no field) are unchanged.
+No red run.
+
+`AnErrorTypeThatIsNotOutcomeFailsToCompile` —
+
+> When `implements` is written on a fn, sync or async, whose resolved
+> return type is `Result<_, E>` with `E` not implementing `Outcome`,
+> compilation shall fail naming `Outcome`.
+
+(dropped: " unless the fn carries `#[lid(untyped_error)]`"). Observable: the
+bound was conditional and is now unconditional. Before this change, a fn
+marked `#[lid(untyped_error)]` whose error type did not implement `Outcome`
+compiled; after, the identical fn fails to compile, `E0277` naming
+`Outcome`, the same diagnostic every unmarked case already gets
+(`fail/unmarked_untyped_error.rs`'s own pin, "Amendment 2026-09-28 (the
+error bound)", Facts, above). The cascade takes this red by hand, in the
+same commit, before rewriting the fixtures that depended on the exemption
+(Decisions, "Fixture coverage that used a mark to compile, but whose
+assertion still validates a surviving claim", below): with
+`fn_carries_untyped_error` and `error_bound_check_tokens`'s
+early return gone but `pass/marked_untyped_error.rs` and
+`pass/marked_unbounded_generic.rs` not yet edited, both newly fail to
+compile — confirming the bound is genuinely enforced, not merely
+unreachable — before those two fixtures are deleted and
+`outcome_value.rs`'s `crate_root_ok`/`fn_pointer_ok`/`generic_bounded` and
+`question_mark.rs`'s `coerces_via_question_mark` are rewritten to satisfy
+the now-unconditional bound without a mark.
+
+No claim in any other `spec.rs` in this workspace names either mark, `MARKS`,
+or a stale check of one, apart from `lid-rs/src/validate/spec.rs`'s
+`AnUnprovenErrCarriesTheSentinel` (Decisions, "`AnUnprovenErrCarriesTheSentinel`,
+left cited but unexercised", below; it names the sentinel `?`, not
+either mark's own vocabulary, and is deferred to change 4) and
+`lid-rs/src/registry/spec.rs`'s canary-mark claim (deferred to change 5).
+Every other occurrence of the word "mark" in those files names a different
+mark this workspace's language also uses — the free/controlled-language
+mark, the shape pass's `#[flow]`/`#[leaf]` mark, a claim subject's `trait@`/
+`static@` mark, or a `kind@` prefix on an actor — none of them
+`#[lid(untraced)]` or `#[lid(untyped_error)]`.
+
+### Shape
+
+Two items whose shape changes without being deleted (`error_bound_check_tokens`,
+`recordable_param`); four whose signature narrows to stop carrying `attrs`
+they no longer read (`span_around`, `async_span_around`,
+`span_around_recorded`, `async_span_around_recorded`); and two whose own
+signature is unchanged but whose body loses content — `observed` (each
+arm's one call now passes one fewer argument) and `cite_fn` (loses two whole
+statements) — every other item this change touches is deleted outright, and
+carries no row:
+
+| Item | Role |
+|---|---|
+| `recordable_param` | Flow: one decision — closure/fn-value, answering `None` — where "Amendment 2026-09-27 (the parameter bound)" read two in sequence; delegates the covered case to `recordable_param_identifier` unchanged. |
+| `error_bound_check_tokens` | Leaf: pure construction — the unconditional check's own tokens — where "Amendment 2026-09-28 (the error bound)" read one decision (the early return). |
+| `observed` | Flow: unchanged shape (`verb` × asyncness); each arm's one call now passes one fewer argument. |
+| `span_around`, `async_span_around` | Flow: unchanged shape (one decision over `unrecorded_return`, routing to an unrecorded or a recorded leaf arm); the recorded arm now takes one fewer argument. |
+| `span_around_recorded`, `async_span_around_recorded` | Leaf: pure construction, unchanged; each calls `error_bound_check_tokens` with one fewer argument. |
+| `cite_fn` | Flow: unchanged shape; loses the `mark_statements` call and the loop that splices its output, otherwise the same sequence. |
+
+The struct and twenty-eight fns retired above carry no entry in
+`lid-rs-macros/docs/intent/shape.md` at all: neither the deleted registration
+statics nor the deleted refusal/stale-check machinery was ever a claim actor
+or a rule-A/B/V/P finding. The fourteen retired claims each carry exactly one
+entry, in `lid-rs/docs/intent/conformance.md` alone (verified claim by claim
+with `grep -c`, against `lid-rs/docs/intent/conformance.md` and both
+`shape.md` files: one hit apiece, in `conformance.md`, zero in either
+`shape.md`), and it is the same compile-fail finding in every case —
+`AMarkedParameterCarriesNoParamField` included, despite its own claim text
+naming a span field rather than a compile failure: "S2-op: the actor
+`crate::implements`/`crate::validates` cannot be joined against any in-crate
+implementer" — the standing every other macro-actor compile-fail claim in
+this slice already has. None of the eight items in this section's own table
+appears in `lid-rs-macros/docs/intent/shape.md` by name: all eight are, and
+remain, shape-clean. The cascade regenerates `lid-rs-macros/docs/intent/shape.md`,
+`lid-rs/docs/intent/shape.md` and `lid-rs/docs/intent/conformance.md` as part
+of its own gate; no row in any of them needs a hand edit, only fewer rows
+once the gate re-measures.
+
+### Validators and fixtures
+
+Every doc comment or comment in the files this change edits that links to or
+names a deleted item or claim is reworded so it no longer names it, stating
+the same surviving fact instead; a count of claims given inside such a
+comment follows the deletion.
+
+**`lid-rs/src/lid_rs_macros/mod.rs`**:
+
+- Deleted whole: the `#[test]` `a_stale_mark_on_a_traceable_parameter_fails_to_compile`
+  and its own doc comment (the ten mark-vocabulary claims' whole proof); the
+  `#[test]` `a_marked_parameter_compiles_under_no_warnings` and its own doc
+  comment (the two "compiles under no warnings" claims' own "no warnings"
+  half); `mark_fixture_dir`; `write_mark_fixture`.
+- `a_receiver_is_never_recorded`'s own `#[validates(...)]` list drops
+  `crate::lid_rs_macros::spec::AMarkedParameterCarriesNoParamField`; its own
+  doc comment's parenthetical, "(`AReceiverIsNeverRecorded`,
+  `AMarkedParameterCarriesNoParamField`, `AClosureOrFnValueParameterCarriesNoParamField`)",
+  drops the middle name.
+- `an_error_type_that_is_not_outcome_fails_to_compile`'s own `#[validates(...)]`
+  list narrows to `crate::lid_rs_macros::spec::AnErrorTypeThatIsNotOutcomeFailsToCompile`
+  alone; its body drops `t.pass("tests/ui/error_bound/pass/*.rs");` (the
+  directory carries no fixture once the two below are deleted); its own doc
+  comment drops every clause naming a marked or stale case, keeping only the
+  unmarked-fails-to-compile one.
+- `PARAM_BOUND_FIXTURE_LIB`'s own `marked_param_shape` fn and its doc comment
+  are deleted (unreachable from any surviving test in that fixture's own
+  `#[cfg(test)] mod tests`, and a mark it could no longer compile with).
+  `NotTraceable` becomes a unit struct, `pub struct NotTraceable;`:
+  `marked_param_shape`'s `value.0` was the only read of its field, so the
+  field would fail the fixture's own `-D warnings` build as never read once
+  that fn is gone. Its doc comment becomes "Not `Traceable`: the receiver
+  shape's own type." A unit struct serves `receiver_shape`'s receiver
+  identically (Decisions, "How `NotTraceable` loses its only reader").
+- `workspace_lints_table`, `cargo_in_fixture`, `Ran`, `fixture_cargo`,
+  `doclink_fixture_dir`, `write_doclink_fixture`, and everything else the
+  doc-link and parameter-bound validators use are untouched — shared with
+  surviving tests.
+- `malformed_citations_fail_to_compile`'s own doc comment drops the clause
+  "so does the mark vocabulary's own compile-time and registration claims,
+  over `tests/ui/mark/{pass,fail}/` (...)" — that directory is gone.
+- `param_bound_fixture_dir`'s own doc comment drops the intra-doc link to
+  `mark_fixture_dir` (deleted; an unresolved link there would fail the doc
+  gate).
+
+**`lid-rs/tests/ui/mark/`** — the whole directory, 23 files (5 `pass/`, 9
+`fail/` plus their 9 `.stderr`), deleted: every fixture in it exists only to
+prove one of the ten deleted claims.
+
+**`lid-rs/tests/ui/param_bound/pass/marked_param.rs`** — deleted: its own
+module doc names its sole purpose, "Guards `AMarkedParameterCarriesNoParamField`."
+
+**`lid-rs/tests/ui/error_bound/`**:
+
+- Deleted: `fail/stale_non_result.rs`, `fail/stale_outcome_error.rs`,
+  `fail/stale_unreachable.rs` (each with its own `.stderr`) — the three
+  stale-mark claims' own fixtures; `pass/marked_unbounded_generic.rs`,
+  `pass/marked_untyped_error.rs` — the exemption's own fixtures, leaving
+  `error_bound/pass/` empty (no replacement pass fixture is needed: a
+  `Result<_, Outcome-type>` fn compiling unmarked is already exercised
+  pervasively elsewhere, `tests/ui/async/pass/outcome_value.rs` among them,
+  and this directory's own claim is stated as a failure alone).
+- Renamed, losing the `unmarked_` prefix, content otherwise byte-identical
+  (none of these three ever wrote a mark; "unmarked" only ever named a
+  contrast to the `marked_*` fixtures just deleted): `fail/unmarked_alias.rs`
+  → `fail/alias.rs`; `fail/unmarked_async.rs` → `fail/async.rs`;
+  `fail/unmarked_untyped_error.rs` → `fail/untyped_error.rs` — each with its
+  own `.stderr` renamed alongside it, its embedded `-->` path line updated to
+  match (trybuild's own pin embeds the fixture's path, so a rename alone
+  changes the pin's own text even where the source does not). `trybuild`
+  1.0.120 (the version `Cargo.lock` pins), `src/expand.rs`'s own
+  `ExpandedTestSet::insert`, names each compiled test's `[[bin]]` entry
+  `format!("trybuild{:03}", index)` — an index-generated name, never the
+  fixture's file stem; `src/run.rs`'s manifest builder pairs that generated
+  `name` with a `path` of the fixture's real location (`Bin { name:
+  expanded.name.clone(), path: source_dir.join(&expanded.test.path) }`), so
+  the rename changes the path a diagnostic quotes, never the name `rustc`
+  compiles under. The file stem `async` therefore never reaches `rustc
+  --crate-name`, and no keyword restriction on crate names is in play for
+  this rename.
+- Renamed and rewritten: `fail/unmarked_unbounded_generic.rs` →
+  `fail/unbounded_generic.rs` (Decisions, "`fail/unbounded_generic.rs`'s own
+  parameter", below, drops its own parameter along with the prefix):
+
+  ```rust,ignore
+  mod spec {
+      use lid_rs::Spec;
+
+      /// When probed, the fixture shall compile.
+      #[derive(Spec)]
+      #[lid(free)]
+      pub struct FixtureClaim;
+  }
+
+  #[lid_rs::implements(spec::FixtureClaim)]
+  fn traced<E>() -> Result<u8, E> {
+      unreachable!()
+  }
+
+  fn main() {}
+  ```
+
+  Its own `.stderr` is regenerated by the cascade (`TRYBUILD=overwrite`), not
+  authored here: the claim under proof, its span (the fn's own identifier,
+  unmoved by dropping the parameter list's contents), and the diagnostic's
+  shape are all unchanged from today's pin — only the quoted source line and,
+  possibly, the suggestion span trybuild renders alongside it.
+
+**`lid-rs/tests/ui/async/pass/outcome_value.rs`** (Decisions, below:
+"Fixture coverage that used a mark to compile, but whose assertion still
+validates a surviving claim", "`AnUnprovenErrCarriesTheSentinel`, left cited
+but unexercised", and "`outcome_value.rs`'s `generic_bounded`"):
+
+- Deleted, fn and claim and assertion and call: `untyped_err`
+  (`spec::UntypedErrClaim`, the assertion `assert_eq!(outcome_of("untyped_err")
+  ..., Some("Err(?)"))`, the call `let _ = untyped_err();`) and
+  `generic_unbounded` (`spec::GenericUnboundedClaim`, its own `Err(?)`
+  assertion, its own call) — each fn's only purpose is the sentinel
+  `AnUnprovenErrCarriesTheSentinel` promises, and neither can compile without
+  the mark it carries (Decisions, "Fixture coverage that used a mark to
+  compile, but whose assertion still validates a surviving claim"). Deleted
+  alongside them: the `Untyped` struct, once nothing marked references it
+  (below) — unused and `pub`, it would otherwise raise `dead_code` under
+  `-D warnings`.
+- Rewritten, mark dropped, `Untyped` replaced by the already-`Outcome`
+  `Typed` — this fixture's own convention is `Typed`, already derived and
+  already the `Ok` payload one row below (Decisions, "Fixture coverage that
+  used a mark to compile, but whose assertion still validates a surviving
+  claim"):
+
+  ```rust,ignore
+  #[lid_rs::implements(spec::CrateRootOkClaim)]
+  fn crate_root_ok() -> Result<Typed, Typed> {
+      Ok(Typed::Refused)
+  }
+  ```
+
+  ```rust,ignore
+  #[lid_rs::implements(spec::FnPointerOkClaim)]
+  fn fn_pointer_ok() -> Result<fn() -> Typed, Typed> {
+      Ok(returns_typed)
+  }
+  ```
+
+  Neither assertion changes: both read only the `Ok` side (`outcome_of(..)
+  == Some("Ok(Typed)")` / the `fn() -> …::Typed` prefix/suffix check), and
+  the `Err` variant these rows never construct is free to name any `Outcome`
+  type.
+- Rewritten (Decisions, "`outcome_value.rs`'s `generic_bounded`", below):
+  `generic_bounded`'s parameter loses its
+  `#[lid(untraced)]` mark, and `E`'s own bound widens to also require
+  `Traceable`:
+
+  ```rust,ignore
+  #[lid_rs::implements(spec::GenericBoundedClaim)]
+  fn generic_bounded<E: Outcome + Traceable>(e: E) -> Result<u32, E> {
+      Err(e)
+  }
+  ```
+
+  `Typed` gains `#[derive(Traceable)]` alongside its existing `Debug,
+  Outcome` (an established combination elsewhere in this workspace —
+  `cargo-lid-rs/src/coach/mod.rs`'s `CoachError`, `#[derive(Debug, Traceable,
+  Outcome)]`), so `E: Traceable` is provable from `generic_bounded`'s own
+  local bound at the call site `generic_bounded(Typed::Refused)`, the same
+  autoref-specialisation reasoning the parameter bound's own Decisions row
+  already establishes for a bounded-versus-unbound generic ("Amendment
+  2026-09-26 (mark vocabulary)", Decisions, above, over `Traceable`, applying
+  identically here since `Outcome`'s own compile-time bound is proved the
+  same way over a local where-clause). The call's own assertion
+  (`outcome_of("generic_bounded") == Some("Err(Refused)")`) is unchanged.
+
+**`lid-rs/tests/ui/async/pass/question_mark.rs`** (Decisions, "Fixture
+coverage that used a mark to compile, but whose assertion still validates a
+surviving claim"): `coerces_via_question_mark`
+loses its `#[lid(untyped_error)]` mark; `MyError` gains a hand `Outcome`
+impl, the same convention `derive(Outcome)` itself would emit for a
+one-variant enum, kept a struct here since every other trait on it
+(`Display`, `Error`, `From<std::io::Error>`) already is one and
+`derive(Outcome)` itself applies to enums only ("Amendment 2026-09-26 (mark
+vocabulary)", `derive_outcome`/`plain_enum`, unchanged):
+
+```rust,ignore
+impl lid_rs::Outcome for MyError {
+    const NAME: &'static str = concat!(module_path!(), "::", stringify!(MyError));
+
+    fn variant(&self) -> &'static str {
+        "MyError"
+    }
+}
+```
+
+```rust,ignore
+#[lid_rs::implements(spec::FixtureClaim)]
+async fn coerces_via_question_mark(fail: bool) -> Result<u8, MyError> {
+    let value = io_step(fail)?;
+    Ok(value)
+}
+```
+
+Both `main`'s own assertions are unchanged.
+
+**`lid-rs/src/lib.rs`** (the companion's hand edges):
+
+- The doc attribute's own link list (currently ending
+  `... [\`crate::validate::spec::AnUnrecordableReturnTypeKeepsTodaysUnitOutcome\`]."]`)
+  drops the ten mark-vocabulary links (`AMarkedParameterCompilesUnderNoWarnings`
+  through `AMarkOnAReceiverFailsToCompile`), `AMarkedParameterCarriesNoParamField`,
+  and the three stale-untyped-error links
+  (`AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile` through
+  `AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile`) — fourteen
+  lines, none of the nine surviving links around them reordered.
+- The `const _` block drops: the comment naming the mark vocabulary's own
+  twenty-four keepers (`mark_statements` through `stale_check_block`) and the
+  ten `macro_edge!` lines beneath it; the single `macro_edge!` line for
+  `AMarkedParameterCarriesNoParamField` (the parameter-bound comment above it
+  names no single claim, so it is untouched, and its six surviving
+  `macro_edge!` lines keep it); the three `macro_edge!` lines for the
+  stale-untyped-error claims. The error bound's own comment, "kept by
+  `error_bound_check_tokens`, `finish_fn_mark`, `stale_check_block_for_fn_mark`
+  and `refuse_unreachable_untyped_error`", narrows to name `error_bound_check_tokens`
+  alone — the sole surviving keeper of the sole surviving claim in that
+  block, `AnErrorTypeThatIsNotOutcomeFailsToCompile`.
+
+**`lid-rs/src/lid_rs_macros/spec.rs`**'s own module doc: the "keepers"
+paragraph's list — currently "`refuse_async`, `async_span_around`,
+`fake_return_edge`, `unascribable`, `passthrough_pin`,
+`refuse_mark_under_validates`, `refuse_receiver_mark`,
+`refuse_non_identifier_pattern`, `unknown_mark`, `mark_registration` and
+`stale_check_block`" — drops the six deleted names, leaving "`refuse_async`,
+`async_span_around`, `fake_return_edge`, `unascribable` and
+`passthrough_pin`" (the async amendment's own five, unchanged in kind and
+count). The whole following paragraph, "The ten claims after the fifteen
+above are the mark vocabulary … none folds into another's own sentence
+without either narrowing that claim's trigger past what it already covers
+or widening it past one decision," is deleted: every claim it describes is
+deleted above. The sentence naming "twenty-five claims … the nineteen
+claims above (`AsyncCitationsFailToCompile` through
+`AMarkOnAReceiverFailsToCompile`)" renames its own end boundary to
+`AppendedDocLinesStayCheckedForBrokenLinks` (the last surviving claim before
+the deleted block) and its own two counts from twenty-five/nineteen to
+fifteen/nine — the fifteen claims this sentence and its neighbour describe
+are exactly the fifteen `AppendedDocLinesStayCheckedForBrokenLinks` and
+everything above it already names, unaffected by anything this change
+deletes.
+
+### Landing
+
+One hand `cascade:` commit follows this amendment, gated by `phase-check
+7`'s floor: `cargo-lid-rs/src/phase/lld.md`, "Amendment 2026-09-29 (mark
+counts retired)", Deferred item 1 — Phase 2 has no forced edit that deletes
+a cited claim together with its citations, and no later phase may edit the
+claims file, so a claim retired by deletion lands as a hand cascade until a
+forced edit for deletion exists. It carries:
+
+- `lid-rs-macros/src/expand.rs`: the whole deleted set and the three edited
+  fns, above, plus the five-fn `attrs`-narrowing cascade, and every comment
+  of its own that names a deleted item ("Validators and fixtures", above).
+- `lid-rs/src/lid_rs_macros/spec.rs`: the fourteen claims deleted, the three
+  reworded, and the module-doc edits above.
+- `lid-rs/src/lid_rs_macros/mod.rs`: every test, helper, and doc-comment edit
+  above, including every comment of its own that names a deleted item
+  ("Validators and fixtures", above).
+- `lid-rs/src/lib.rs`: the doc-attribute list and `macro_edge!` edits above.
+- Every fixture listed above: deleted, renamed, or rewritten, `.stderr` pins
+  included — a rename alone still rewrites its own `.stderr`'s embedded path
+  line, and `fail/unbounded_generic.rs`'s pin is regenerated fresh
+  (`TRYBUILD=overwrite`) against its rewritten source.
+- The red run `AnErrorTypeThatIsNotOutcomeFailsToCompile`'s reword names,
+  above: taken by hand, inside the same commit, before the exemption's own
+  fixtures are edited.
+- `docs/intent/shape.md`, `conformance.md` and `trace.md`, each library
+  member's own copy: gate-written, not hand-edited; the gate that lands this
+  commit regenerates all three, narrower than before ("Shape", above).
+
+No Shape row narrows by hand in this commit: `lld-check`'s `ShapeAgrees`
+compares only an argument list written in a row's first cell against the
+source it names, and no row in this document's own Shape table, above,
+writes one for any item this change narrows.
+
+### Decisions
+
+| Decision | Chosen | Rejected alternatives | Rationale |
+|---|---|---|---|
+| What a written mark does once nothing consumes it | No tombstone: `#[implements]`/`#[validates]` simply stop reading `#[lid(...)]`, and rustc's own unresolved-attribute failure is the whole diagnostic | A parser kept only to refuse a removed word with a custom message; a new claim pinning rustc's own unknown-attribute diagnostic | The first is code for a feature that no longer exists. The second would assert rustc's own behaviour, not this crate's — and rustc's message is stated in full ("What a written mark does afterwards", above): `error: cannot find attribute \`lid\` in this scope`, spanned on the word `lid`, with a note (a parameter) or a `#[derive(Spec)]` suggestion (a fn) naming `Spec` as the only macro that could have made it resolve. |
+| The error bound's own exemption | Unconditional: `error_bound_check_tokens` loses its early return and `fn_carries_untyped_error` goes with it; the closure/fn-value exemption in `recordable_param` stays, only its mark-based line goes | Keeping either exemption reachable by some other route | The error bound and the parameter bound are two different rules over two different things (a fn's resolved return type; a parameter's declared type); only the error bound's own exemption was ever mark-based, so only its own mark-checking line goes — the parameter bound's structural exemption for a closure/fn-value parameter has nothing to do with either mark and is untouched. |
+| How `cite_fn` stops consuming marks | Its two mark statements are deleted, and the rest of `cite_fn` is unchanged | A stub `mark_statements` returning `Vec::new()`, kept so `cite_fn` needs no edit | The stub is code for a removed feature, and it would leave an `#[implements]` expansion calling a fn that does nothing. |
+| How `NotTraceable` loses its only reader | The unit struct | An artificial reader of the field; `#[allow(dead_code)]` | A reader added only to satisfy a lint bends the fixture, and suppression is forbidden. |
+| Fixture coverage that used a mark to compile, but whose assertion still validates a surviving claim | Rewritten, not deleted: `outcome_value.rs`'s `crate_root_ok`/`fn_pointer_ok` (error type changed from `Untyped` to the already-`Outcome` `Typed`) and `question_mark.rs`'s `coerces_via_question_mark` (a hand `Outcome` impl added to `MyError`) | Deleting all four alongside `untyped_err`/`generic_unbounded` | The two deleted fns' only purpose was the `Err(?)` sentinel, unreachable without the mark and covered nowhere else; the three rewritten fns' own assertions (an `Ok` value's recorded type; a coercion through `?`) validate claims this change does not touch, and deleting them would lose that coverage for no reason connected to what changed. |
+| `AnUnprovenErrCarriesTheSentinel`, left cited but unexercised | Between this change and change 4, its only fixtures (`untyped_err`, `generic_unbounded`) are deleted because neither can compile without the mark; the claim itself, its tier in `OutcomeDescribe`, and `err_sentinel` in `lid-rs/src/lib.rs` are all named in "Deferred", below, as change 4's own work | Landing change 4 first; landing both changes as one | Landing change 4 first would let a marked fn's `Err` fall through the removed sentinel tier and record `()`, a silently wrong value, while the mark was still writable. One landing across two slices would violate each slice's own ownership of its claims, and the rule that main gets one commit per slice. |
+| Renaming the `unmarked_` fixtures | `fail/unmarked_*.rs` loses its own prefix (`alias.rs`, `async.rs`, `untyped_error.rs`, `unbounded_generic.rs`); the docstring in `mod.rs` that documents the `fail/unmarked_*`/`pass/marked_*` convention is reworded to match | Keeping the old names | A name that describes a contrast the language no longer has (marked vs. unmarked) is a name for an option that no longer exists. |
+| `fail/unbounded_generic.rs`'s own parameter | Dropped outright, not re-exempted some other way | Giving `e` a local `Traceable` bound instead of dropping it | The parameter existed only to carry a value of the unbound generic `E` past the parameter bound while the fixture's own point — an unbound `E` fails the *error* bound — stayed isolated from it; no mark can do that anymore, and the fixture's own `main` never calls `traced`, so no value, and no parameter, is needed at all. Adding a `Traceable` bound instead would still compile, but would leave the fixture proving two bounds' interaction where it once proved, and still means to prove, one. |
+| `outcome_value.rs`'s `generic_bounded` | `E`'s own bound widens to `Outcome + Traceable`, and the mark on its parameter goes, rather than the parameter being dropped as `fail/unbounded_generic.rs`'s is | Dropping the parameter, the same fix as the row above, "`fail/unbounded_generic.rs`'s own parameter" | This fixture's own `main` does call `generic_bounded`, with a real `Typed::Refused` value, and asserts its recorded `Err(Refused)` outcome — the parameter is load-bearing here, unlike `fail/unbounded_generic.rs`'s. A local `Traceable` bound is provable the same way an `Outcome` bound already is (Decisions, "Amendment 2026-09-26 (mark vocabulary)", above), and `Typed` already derives `Traceable` alongside `Outcome` elsewhere in this workspace, so no new machinery is needed to satisfy it. |
+
+### Deferred
+
+1. **Change 4** (`lid-rs/src/validate/lld.md`): the outcome probe's `?`
+   sentinel tier and `AnUnprovenErrCarriesTheSentinel` — cited but
+   unexercised from this change onward (Decisions, "`AnUnprovenErrCarriesTheSentinel`,
+   left cited but unexercised", above) — are retired.
+2. **Change 5** (`lid-rs/src/registry/lld.md`): `MARKS`, `Mark`, `MarkKind`,
+   and the hand-registered canary mark are retired. After this change,
+   nothing emits into `MARKS` except that canary — every emitting site this
+   document names goes here, in change 3.
+3. **A further hand cascade, landed right after this change**, drops the
+   clause "unless the fn carries `#[lid(untyped_error)]`" from every doc
+   comment, across the other slices, that justifies a one-variant error or
+   outcome enum with it (and, in `cargo-lid-rs/src/headless_canopy_agent/mod.rs`,
+   its `Stopped` run-outcome enum as well) — the paragraph that reads "the
+   error bound (README §6.5) requires the `Result` error type of every
+   `#[implements]`-cited fn to implement `Outcome` unless the fn carries
+   `#[lid(untyped_error)]`", or its `Stopped`-specific variant ending
+   "... to implement the trait unless the fn carries
+   `#[lid(untyped_error)]`". Sixteen occurrences, in fifteen files (measured
+   by joining each doc comment's own line-wrapped words before matching,
+   over the working tree).

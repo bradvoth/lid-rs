@@ -32,12 +32,19 @@ impl From<std::io::Error> for MyError {
     }
 }
 
+impl lid_rs::Outcome for MyError {
+    const NAME: &'static str = concat!(module_path!(), "::", stringify!(MyError));
+
+    fn variant(&self) -> &'static str {
+        "MyError"
+    }
+}
+
 fn io_step(fail: bool) -> std::io::Result<u8> {
     if fail { Err(std::io::Error::other("boom")) } else { Ok(9) }
 }
 
 #[lid_rs::implements(spec::FixtureClaim)]
-#[lid(untyped_error)]
 async fn coerces_via_question_mark(fail: bool) -> Result<u8, MyError> {
     let value = io_step(fail)?;
     Ok(value)

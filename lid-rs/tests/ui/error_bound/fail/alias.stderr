@@ -1,5 +1,5 @@
 error[E0277]: the trait bound `String: Outcome` is not satisfied
-  --> tests/ui/error_bound/fail/unmarked_alias.rs:13:4
+  --> tests/ui/error_bound/fail/alias.rs:13:4
    |
 13 | fn traced() -> R {
    |    ^^^^^^ the trait `Outcome` is not implemented for `String`

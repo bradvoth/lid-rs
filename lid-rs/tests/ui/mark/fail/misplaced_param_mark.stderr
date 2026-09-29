@@ -1,5 +1,0 @@
-error: lid-rs: `#[lid(...)]` here takes only `untraced`, found `untyped_error`
-  --> tests/ui/mark/fail/misplaced_param_mark.rs:15:11
-   |
-15 | fn traced(#[lid(untyped_error)] _value: &NotTraceable) {}
-   |           ^^^^^^^^^^^^^^^^^^^^^

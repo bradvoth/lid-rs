@@ -22,11 +22,6 @@ mod spec {
     /// When probed, the fixture shall compile.
     #[derive(Spec)]
     #[lid(free)]
-    pub struct UntypedErrClaim;
-
-    /// When probed, the fixture shall compile.
-    #[derive(Spec)]
-    #[lid(free)]
     pub struct NotAResultClaim;
 
     /// When probed, the fixture shall compile.
@@ -82,11 +77,6 @@ mod spec {
     /// When probed, the fixture shall compile.
     #[derive(Spec)]
     #[lid(free)]
-    pub struct GenericUnboundedClaim;
-
-    /// When probed, the fixture shall compile.
-    #[derive(Spec)]
-    #[lid(free)]
     pub struct AsyncOkClaim;
 
     /// When probed, the fixture shall compile.
@@ -105,19 +95,15 @@ mod spec {
     pub struct AsyncMutElidedClaim;
 }
 
-use lid_rs::Outcome;
+use lid_rs::{Outcome, Traceable};
 
 /// The outcome enum every typed-`Err` row below names, reused as an `Ok`
 /// payload for the crate-root-type row.
-#[derive(Debug, Outcome)]
+#[derive(Debug, Traceable, Outcome)]
 pub enum Typed {
     /// The one variant every typed-`Err` row below names.
     Refused,
 }
-
-/// An error type with no `Outcome` implementation.
-#[derive(Debug)]
-pub struct Untyped;
 
 /// A type whose name is not ASCII.
 #[derive(Debug)]
@@ -142,12 +128,6 @@ fn typed_err() -> Result<u32, Typed> {
     Err(Typed::Refused)
 }
 
-#[lid_rs::implements(spec::UntypedErrClaim)]
-#[lid(untyped_error)]
-fn untyped_err() -> Result<u32, Untyped> {
-    Err(Untyped)
-}
-
 #[lid_rs::implements(spec::NotAResultClaim)]
 fn not_a_result() -> u8 {
     9
@@ -169,8 +149,7 @@ fn tuple_ok() -> Result<(u8, String), Typed> {
 }
 
 #[lid_rs::implements(spec::CrateRootOkClaim)]
-#[lid(untyped_error)]
-fn crate_root_ok() -> Result<Typed, Untyped> {
+fn crate_root_ok() -> Result<Typed, Typed> {
     Ok(Typed::Refused)
 }
 
@@ -180,8 +159,7 @@ fn returns_typed() -> Typed {
 }
 
 #[lid_rs::implements(spec::FnPointerOkClaim)]
-#[lid(untyped_error)]
-fn fn_pointer_ok() -> Result<fn() -> Typed, Untyped> {
+fn fn_pointer_ok() -> Result<fn() -> Typed, Typed> {
     Ok(returns_typed)
 }
 
@@ -196,13 +174,7 @@ fn non_ascii_ok() -> Result<Größe, Typed> {
 }
 
 #[lid_rs::implements(spec::GenericBoundedClaim)]
-fn generic_bounded<E: Outcome>(#[lid(untraced)] e: E) -> Result<u32, E> {
-    Err(e)
-}
-
-#[lid_rs::implements(spec::GenericUnboundedClaim)]
-#[lid(untyped_error)]
-fn generic_unbounded<E>(#[lid(untraced)] e: E) -> Result<u32, E> {
+fn generic_bounded<E: Outcome + Traceable>(e: E) -> Result<u32, E> {
     Err(e)
 }
 
@@ -267,7 +239,6 @@ fn main() {
     let (trace, done) = lid_rs::validate::captured(|| {
         let _ = typed_ok();
         let _ = typed_err();
-        let _ = untyped_err();
         let _ = not_a_result();
         let _ = unascribable_return();
         let _ = generic_path();
@@ -277,7 +248,6 @@ fn main() {
         let _ = vec_deque_ok();
         let _ = non_ascii_ok();
         let _ = generic_bounded(Typed::Refused);
-        let _ = generic_unbounded(Typed::Refused);
         let _ = holder.mut_elided();
         let _ = holder.mut_ref();
         let _ = block_on(async_ok());
@@ -292,7 +262,6 @@ fn main() {
 
     assert_eq!(outcome_of("typed_ok").as_deref(), Some("Ok(u32)"));
     assert_eq!(outcome_of("typed_err").as_deref(), Some("Err(Refused)"));
-    assert_eq!(outcome_of("untyped_err").as_deref(), Some("Err(?)"));
     assert_eq!(outcome_of("not_a_result").as_deref(), Some("()"));
     assert_eq!(outcome_of("unascribable_return").as_deref(), Some("()"));
     assert_eq!(outcome_of("generic_path").as_deref(), Some("Ok(Vec)"));
@@ -306,7 +275,6 @@ fn main() {
     assert_eq!(outcome_of("vec_deque_ok").as_deref(), Some("Ok(VecDeque)"));
     assert_eq!(outcome_of("non_ascii_ok").as_deref(), Some("Ok(Größe)"));
     assert_eq!(outcome_of("generic_bounded").as_deref(), Some("Err(Refused)"));
-    assert_eq!(outcome_of("generic_unbounded").as_deref(), Some("Err(?)"));
     assert_eq!(outcome_of("mut_elided").as_deref(), Some("Ok(Guard)"));
     assert_eq!(outcome_of("mut_ref").as_deref(), Some("Ok(&mut u8)"));
     assert_eq!(outcome_of("async_ok").as_deref(), Some("Ok(u32)"));

@@ -81,19 +81,8 @@ pub use ::lid_rs_macros::{flow, leaf};
 [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesAnOutcomeWhenItsFutureReturns`], \
 [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanCarriesNoOutcomeWhenItsFuturePanics`], \
 [`crate::lid_rs_macros::spec::AppendedDocLinesStayCheckedForBrokenLinks`], \
-[`crate::lid_rs_macros::spec::AMarkedParameterCompilesUnderNoWarnings`], \
-[`crate::lid_rs_macros::spec::AMarkedFnCompilesUnderNoWarnings`], \
-[`crate::lid_rs_macros::spec::AnUntracedMarkRegistersItsItemAndParameter`], \
-[`crate::lid_rs_macros::spec::AnUntypedErrorMarkRegistersItsItemAlone`], \
-[`crate::lid_rs_macros::spec::AStaleMarkOnATraceableParameterFailsToCompile`], \
-[`crate::lid_rs_macros::spec::AMarkWordItsPositionDoesNotAcceptFailsToCompile`], \
-[`crate::lid_rs_macros::spec::AMarkOnANonIdentifierParameterFailsToCompile`], \
-[`crate::lid_rs_macros::spec::AnArgumentPositionImplTraitParameterSkipsTheStaleProbe`], \
-[`crate::lid_rs_macros::spec::AMarkOnAValidatesCitationFailsToCompile`], \
-[`crate::lid_rs_macros::spec::AMarkOnAReceiverFailsToCompile`], \
 [`crate::lid_rs_macros::spec::ARecordableParametersFieldIsCarriedOnTheSpan`], \
 [`crate::lid_rs_macros::spec::AReceiverIsNeverRecorded`], \
-[`crate::lid_rs_macros::spec::AMarkedParameterCarriesNoParamField`], \
 [`crate::lid_rs_macros::spec::AClosureOrFnValueParameterCarriesNoParamField`], \
 [`crate::lid_rs_macros::spec::ANonIdentifierPatternCoveredParameterFailsToCompile`], \
 [`crate::lid_rs_macros::spec::ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded`], \
@@ -101,9 +90,6 @@ pub use ::lid_rs_macros::{flow, leaf};
 [`crate::lid_rs_macros::spec::ACoveredParameterThatIsNotTraceableFailsToCompile`], \
 [`crate::lid_rs_macros::spec::AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll`], \
 [`crate::lid_rs_macros::spec::AnErrorTypeThatIsNotOutcomeFailsToCompile`], \
-[`crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile`], \
-[`crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile`], \
-[`crate::lid_rs_macros::spec::AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile`], \
 [`crate::validate::spec::AnOkReturnCarriesTheReturnedTypesLastSegment`], \
 [`crate::validate::spec::AnErrWithAnOutcomeImplementationCarriesItsVariant`], \
 [`crate::validate::spec::AnUnprovenErrCarriesTheSentinel`], \
@@ -152,27 +138,6 @@ const _: () = {
     // rows above (`lid-rs-macros/src/lld.md`, "What Phase 3 writes in the
     // companion").
     macro_edge!(crate::lid_rs_macros::spec::AppendedDocLinesStayCheckedForBrokenLinks, "lid_rs_macros::expand");
-    // The mark vocabulary: kept by `mark_statements`, `refuse_validates_marks`,
-    // `find_validates_mark`, `param_lid_mark`, `refuse_mark_under_validates`,
-    // `marks_for_implements`, `take_marks`, `lid_mark`, `mark_word`,
-    // `take_fn_mark`, `finish_fn_mark`, `take_param_marks`, `take_one_param_mark`,
-    // `take_receiver_mark`, `refuse_receiver_mark`, `take_one_typed_param_mark`,
-    // `finish_param_mark`, `param_identifier`, `refuse_non_identifier_pattern`,
-    // `mark_registration`, `mark_registrations`, `param_mark_registrations`,
-    // `stale_check_blocks` and `stale_check_block` in `lid_rs_macros::expand`,
-    // the module these edges name — the same hand-edge granularity as the
-    // rows above (`lid-rs-macros/src/lld.md`, "What Phase 3 writes in the
-    // companion").
-    macro_edge!(crate::lid_rs_macros::spec::AMarkedParameterCompilesUnderNoWarnings, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AMarkedFnCompilesUnderNoWarnings, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AnUntracedMarkRegistersItsItemAndParameter, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AnUntypedErrorMarkRegistersItsItemAlone, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AStaleMarkOnATraceableParameterFailsToCompile, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AMarkWordItsPositionDoesNotAcceptFailsToCompile, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AMarkOnANonIdentifierParameterFailsToCompile, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AnArgumentPositionImplTraitParameterSkipsTheStaleProbe, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AMarkOnAValidatesCitationFailsToCompile, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AMarkOnAReceiverFailsToCompile, "lid_rs_macros::expand");
     // The parameter bound: kept by `recordable_params`,
     // `recordable_param`, `recordable_param_identifier`,
     // `refuse_non_identifier_covered_param`, `is_closure_or_fn_value`,
@@ -184,7 +149,6 @@ const _: () = {
     // parameter bound)").
     macro_edge!(crate::lid_rs_macros::spec::ARecordableParametersFieldIsCarriedOnTheSpan, "lid_rs_macros::expand");
     macro_edge!(crate::lid_rs_macros::spec::AReceiverIsNeverRecorded, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AMarkedParameterCarriesNoParamField, "lid_rs_macros::expand");
     macro_edge!(crate::lid_rs_macros::spec::AClosureOrFnValueParameterCarriesNoParamField, "lid_rs_macros::expand");
     macro_edge!(crate::lid_rs_macros::spec::ANonIdentifierPatternCoveredParameterFailsToCompile, "lid_rs_macros::expand");
     macro_edge!(crate::lid_rs_macros::spec::ACoveredParameterThatIsNotTraceableFailsToCompile, "lid_rs_macros::expand");
@@ -199,15 +163,11 @@ const _: () = {
     macro_edge!(crate::lid_rs_macros::spec::ACoveredParametersValueIsRecordedWhenItsTypeIsRecorded, "lid_rs::__private::record_param");
     macro_edge!(crate::lid_rs_macros::spec::ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded, "lid_rs::__private::record_param");
 
-    // The error bound: kept by `error_bound_check_tokens`, `finish_fn_mark`,
-    // `stale_check_block_for_fn_mark` and `refuse_unreachable_untyped_error`
-    // in `lid_rs_macros::expand`, the module these edges name — the same
+    // The error bound: kept by `error_bound_check_tokens` in
+    // `lid_rs_macros::expand`, the module this edge names — the same
     // hand-edge granularity as the rows above (`lid-rs-macros/src/lld.md`,
     // "Amendment 2026-09-28 (the error bound)").
     macro_edge!(crate::lid_rs_macros::spec::AnErrorTypeThatIsNotOutcomeFailsToCompile, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile, "lid_rs_macros::expand");
-    macro_edge!(crate::lid_rs_macros::spec::AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile, "lid_rs_macros::expand");
 
     // The outcome value: the tiered probe's four recordable forms and the
     // one form the capture excludes, kept by `span_around`,

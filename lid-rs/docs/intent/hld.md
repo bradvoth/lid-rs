@@ -178,7 +178,7 @@ so the gate always exercises the working tree's tool.
 | # | Slice (user-visible operation) | Delivers |
 |---|---|---|
 | 1 | "A claim, an implementation, and a validation are enumerable at link time" | Workspace scaffolding + Tier 0 lint config (tenet 2), `lid-rs` core, hand-expanded canary triple; a new distributed slice, `MARKS`, and its hand-expanded canary mark, for the mark vocabulary (owner decision Q17 A; `lid-rs/src/registry/lld.md`, "Amendment 2026-09-26"). |
-| 2 | "A citation is written as an attribute and resolved by the compiler" | `lid-rs-macros`; canary converts to macro form; expansion-equivalence test; the mark vocabulary — `#[lid(untraced)]`/`#[lid(untyped_error)]` consumed by `#[implements]` and registered into `MARKS`, both stale-checked by autoref specialisation (owner decision Q17 A; `lid-rs-macros/src/lld.md`, "Amendment 2026-09-26 (mark vocabulary)" and "Amendment 2026-09-28 (the error bound)") |
+| 2 | "A citation is written as an attribute and resolved by the compiler" | `lid-rs-macros`; canary converts to macro form; expansion-equivalence test |
 | 3 | "An uncited or unvalidated spec fails the build" | `graph.rs` checks and the `intent_graph!()` emitter; tracing spread through `lid-rs` itself; gate-failure fixtures |
 | 4 | "A vacuous test fails the build" | `xtask` mutation scoping via registry; `[profile.test] opt-level = 0` |
 | 5 | "An agent operates the methodology" | `.claude/skills/lid-rs/` skill, validated by producing a slice under it |

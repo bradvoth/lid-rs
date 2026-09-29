@@ -1,5 +1,0 @@
-error: lid-rs: `#[lid(...)]` cannot mark `self`
-  --> tests/ui/mark/fail/receiver_mark.rs:14:15
-   |
-14 |     fn traced(#[lid(untraced)] &self) {}
-   |               ^^^^^^^^^^^^^^^^

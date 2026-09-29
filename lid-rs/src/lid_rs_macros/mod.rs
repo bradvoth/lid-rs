@@ -114,10 +114,7 @@ mod tests {
     /// (`pass/pins.rs`, run as well as compiled). The `#[implements]` async
     /// citation and its runtime behaviour have their own directory and
     /// their own harness, beside this one (`lid-rs-macros/src/lld.md`,
-    /// "Amendment 2026-09-25 (async)"); so does the mark vocabulary's own
-    /// compile-time and registration claims, over
-    /// `tests/ui/mark/{pass,fail}/` (`lid-rs-macros/src/lld.md`,
-    /// "Amendment 2026-09-26 (mark vocabulary)"). A second harness over
+    /// "Amendment 2026-09-25 (async)"). A second harness over
     /// this module's own two directories would compile every fixture
     /// twice and prove nothing this one does not
     /// (`lid-rs-macros/src/lld.md`, "What lands by hand").
@@ -165,76 +162,6 @@ mod tests {
         t.pass("tests/ui/async/pass/*.rs");
     }
 
-    /// One `TestCases` over `tests/ui/mark/{pass,fail}/` is the whole proof
-    /// for eight of the ten mark-vocabulary claims, plus the "compiles at
-    /// all" half of the remaining two: a marked parameter and a marked fn
-    /// each compile, run, and register one `Untraced`/`UntypedError` `Mark`
-    /// into `lid_rs::MARKS` naming the citing item (`pass/marked_param.rs`,
-    /// `pass/marked_fn.rs`); a `mut`-bound parameter records its bare
-    /// identifier (`pass/mut_param.rs`); an unbounded generic parameter's
-    /// mark passes unnoticed (`pass/unbounded_generic.rs`); an
-    /// argument-position `impl Trait` parameter's mark skips the stale
-    /// probe but still registers (`pass/impl_trait_param.rs`). A stale mark
-    /// on an already-`Traceable` parameter, an unrecognized mark word at
-    /// each position, a known word at the wrong position, a non-identifier
-    /// parameter pattern, a mark left under `#[validates]` on the fn and on
-    /// a parameter, and a mark on a receiver each fail to compile
-    /// (`fail/`). The "no warnings" half of the two compiling claims needs
-    /// a real, standalone build under the workspace's own lint table, which
-    /// this harness cannot check (`rustc`'s own exit code says nothing
-    /// about `-D warnings`), and gets its own validator,
-    /// `a_marked_parameter_compiles_under_no_warnings`, below.
-    #[test]
-    #[validates(
-        crate::lid_rs_macros::spec::AMarkedParameterCompilesUnderNoWarnings,
-        crate::lid_rs_macros::spec::AMarkedFnCompilesUnderNoWarnings,
-        crate::lid_rs_macros::spec::AnUntracedMarkRegistersItsItemAndParameter,
-        crate::lid_rs_macros::spec::AnUntypedErrorMarkRegistersItsItemAlone,
-        crate::lid_rs_macros::spec::AStaleMarkOnATraceableParameterFailsToCompile,
-        crate::lid_rs_macros::spec::AMarkWordItsPositionDoesNotAcceptFailsToCompile,
-        crate::lid_rs_macros::spec::AMarkOnANonIdentifierParameterFailsToCompile,
-        crate::lid_rs_macros::spec::AnArgumentPositionImplTraitParameterSkipsTheStaleProbe,
-        crate::lid_rs_macros::spec::AMarkOnAValidatesCitationFailsToCompile,
-        crate::lid_rs_macros::spec::AMarkOnAReceiverFailsToCompile,
-    )]
-    fn a_stale_mark_on_a_traceable_parameter_fails_to_compile() {
-        let t = trybuild::TestCases::new();
-        t.pass("tests/ui/mark/pass/*.rs");
-        t.compile_fail("tests/ui/mark/fail/*.rs");
-    }
-
-    #[test]
-    #[validates(
-        crate::lid_rs_macros::spec::AMarkedParameterCompilesUnderNoWarnings,
-        crate::lid_rs_macros::spec::AMarkedFnCompilesUnderNoWarnings,
-    )]
-    fn a_marked_parameter_compiles_under_no_warnings() {
-        let dir = mark_fixture_dir();
-        write_mark_fixture(&dir);
-
-        let build = cargo_in_fixture(&dir, &["build"], &[]);
-        assert!(build.ok, "mark fixture failed to build:\n{}", build.output);
-
-        let clippy = cargo_in_fixture(&dir, &["clippy"], &[]);
-        assert!(
-            clippy.ok,
-            "mark fixture's own generated code is not clean under the workspace's own \
-             lint table plus `warnings = \"deny\"` (no `-- -D warnings` needed, and none can be \
-             passed: `cargo_in_fixture` appends `--offline` after its own args, which would land \
-             after a `--` separator and break cargo's own flag parsing):\n{}",
-            clippy.output
-        );
-    }
-
-    /// A scratch directory only this test uses — never `doclink_fixture_dir()`,
-    /// which the doc-link test removes concurrently.
-    fn mark_fixture_dir() -> PathBuf {
-        let dir = std::env::temp_dir().join("lid-rs-macros-mark-fixture");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("src")).expect("scratch dir");
-        dir
-    }
-
     /// The real workspace root's `[workspace.lints]` table, read from
     /// `Cargo.toml` at test time and re-emitted as the fixture package's own
     /// `[lints]` table (a bare `[lints] workspace = true` would resolve against
@@ -263,75 +190,6 @@ mod tests {
         after[..end]
             .replacen("[workspace.lints.", "[lints.", usize::MAX)
             .replacen("[workspace.lints]", "[lints]", 1)
-    }
-
-    /// Writes the mark fixture package: its own `[workspace]` table (so this
-    /// checkout does not adopt it, and so the workspace root's own
-    /// `[workspace.lints]` table does not shadow the copy below), a path
-    /// dependency on this checkout's `lid-rs`, the real root manifest's own
-    /// `[workspace.lints]` table copied in as `[lints]` with one added line,
-    /// `warnings = "deny"`, spliced immediately after `[lints.rust]` — cargo
-    /// accepts the built-in `warnings` lint group in a `[lints.*]` table
-    /// (measured, "Facts", above) — and a `src/lib.rs` carrying one marked
-    /// parameter per pass-fixture shape (concrete, unbounded generic,
-    /// argument-position `impl Trait`, `mut`-bound) and a marked fn, each
-    /// parameter's own type not `Traceable`, each item `pub` with its own doc
-    /// comment so `missing_docs` (`[lints.rust]`, denied) has nothing to find
-    /// (PO ruling 2026-09-27 (mark vocabulary Phase 5 vacuity review) W1).
-    fn write_mark_fixture(dir: &Path) {
-        let lid_rs = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let lints = workspace_lints_table().replacen("[lints.rust]\n", "[lints.rust]\nwarnings = \"deny\"\n", 1);
-        let manifest = format!(
-            "[workspace]\n\n[package]\nname = \"lid-rs-mark-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
-             [dependencies]\nlid-rs = {{ path = \"{}\" }}\n\n{}\n",
-            lid_rs.display(),
-            lints
-        );
-        std::fs::write(dir.join("Cargo.toml"), manifest).expect("fixture manifest writes");
-
-        let lib_rs = "//! Mark-vocabulary clippy fixture: four parameter shapes and a\n\
-             //! marked fn, each on a type that is not `Traceable`, built under the\n\
-             //! workspace's own `[lints]` table.\n\
-             \n\
-             /// This fixture's own claim.\n\
-             mod spec {\n    \
-                 use lid_rs::Spec;\n\n    \
-                 /// When probed, the fixture shall compile.\n    \
-                 #[derive(Spec)]\n    \
-                 #[lid(free)]\n    \
-                 pub struct FixtureClaim;\n\
-             }\n\n\
-             /// Not `Traceable`, with a field the `mut`-bound shape mutates.\n\
-             pub struct NotTraceable(u32);\n\n\
-             /// A parameter marked `#[lid(untraced)]` on a concrete type that is\n\
-             /// not `Traceable`.\n\
-             #[lid_rs::implements(spec::FixtureClaim)]\n\
-             pub fn marked_param(#[lid(untraced)] _value: &NotTraceable) {}\n\n\
-             /// A parameter marked `#[lid(untraced)]` on an unbounded generic\n\
-             /// parameter.\n\
-             #[lid_rs::implements(spec::FixtureClaim)]\n\
-             pub fn unbounded_generic<T>(#[lid(untraced)] _value: T) {}\n\n\
-             /// A parameter marked `#[lid(untraced)]` on an argument-position\n\
-             /// `impl Trait`, which skips the stale probe.\n\
-             #[lid_rs::implements(spec::FixtureClaim)]\n\
-             pub fn impl_trait_param(#[lid(untraced)] value: impl std::fmt::Display) {\n    \
-                 let _ = value.to_string();\n\
-             }\n\n\
-             /// A parameter marked `#[lid(untraced)]` on a `mut`-bound identifier,\n\
-             /// genuinely mutated so `unused_mut` cannot fire from the fixture's\n\
-             /// own code.\n\
-             #[lid_rs::implements(spec::FixtureClaim)]\n\
-             pub fn mut_param(#[lid(untraced)] mut value: NotTraceable) -> u32 {\n    \
-                 value.0 += 1;\n    \
-                 value.0\n\
-             }\n\n\
-             /// A fn marked `#[lid(untyped_error)]`.\n\
-             #[lid_rs::implements(spec::FixtureClaim)]\n\
-             #[lid(untyped_error)]\n\
-             pub fn marked_fn() -> Result<(), String> {\n    \
-                 Ok(())\n\
-             }\n";
-        std::fs::write(dir.join("src/lib.rs"), lib_rs).expect("fixture lib.rs writes");
     }
 
     // ---- Doc-line spans -----------------------------------------------------
@@ -522,9 +380,9 @@ mod tests {
     /// proof for six of this document's own nine claims. `observed` is still
     /// today's, so neither `fail/` fixture is refused: `compile_fail` reports
     /// both as unexpected passes and the one shared test is red for that
-    /// reason alone — which is also why the three claims implemented by
+    /// reason alone — which is also why the two claims implemented by
     /// `recordable_param`'s own filtering data
-    /// (`AReceiverIsNeverRecorded`, `AMarkedParameterCarriesNoParamField`,
+    /// (`AReceiverIsNeverRecorded`,
     /// `AClosureOrFnValueParameterCarriesNoParamField`) and the trybuild half
     /// of `ACoveredParametersFieldIsEmptyWhenItsTypeIsNotRecorded` are red
     /// only through this same neighbour, never on their own `pass/` fixture
@@ -538,7 +396,6 @@ mod tests {
     #[test]
     #[validates(
         crate::lid_rs_macros::spec::AReceiverIsNeverRecorded,
-        crate::lid_rs_macros::spec::AMarkedParameterCarriesNoParamField,
         crate::lid_rs_macros::spec::AClosureOrFnValueParameterCarriesNoParamField,
         crate::lid_rs_macros::spec::ANonIdentifierPatternCoveredParameterFailsToCompile,
         crate::lid_rs_macros::spec::ACoveredParameterThatIsNotTraceableFailsToCompile,
@@ -553,8 +410,7 @@ mod tests {
     // ---- The parameter bound: the widened clippy scratch-crate validator ----
 
     /// A scratch directory only this test uses — distinct from
-    /// [`mark_fixture_dir`] and [`doclink_fixture_dir`], which other tests
-    /// use concurrently.
+    /// [`doclink_fixture_dir`], which other tests use concurrently.
     fn param_bound_fixture_dir() -> PathBuf {
         let dir = std::env::temp_dir().join("lid-rs-macros-param-bound-fixture");
         let _ = std::fs::remove_dir_all(&dir);
@@ -592,8 +448,8 @@ mod spec {
     pub struct FixtureClaim;
 }
 
-/// Not `Traceable`: the receiver and marked-parameter shapes' own type.
-pub struct NotTraceable(u32);
+/// Not `Traceable`: the receiver shape's own type.
+pub struct NotTraceable;
 
 impl NotTraceable {
     /// A method whose receiver's own type is not `Traceable`, plus one
@@ -602,13 +458,6 @@ impl NotTraceable {
     pub fn receiver_shape(&self, value: u32) -> u32 {
         value
     }
-}
-
-/// A parameter marked `#[lid(untraced)]` on a type that is not `Traceable`
-/// — the marked-parameter shape.
-#[lid_rs::implements(spec::FixtureClaim)]
-pub fn marked_param_shape(#[lid(untraced)] value: NotTraceable) -> u32 {
-    value.0
 }
 
 /// `handler: impl FnMut(&str)` — the `impl Fn` closure shape.
@@ -845,8 +694,7 @@ mod tests {
     /// Writes the parameter-bound clippy fixture package: its own
     /// `[workspace]` table, a path dependency on this checkout's `lid-rs`,
     /// the real root manifest's own `[lints]` table with `warnings = "deny"`
-    /// spliced in — the same manifest shape [`write_mark_fixture`] builds —
-    /// and [`PARAM_BOUND_FIXTURE_LIB`] as `src/lib.rs`.
+    /// spliced in, and [`PARAM_BOUND_FIXTURE_LIB`] as `src/lib.rs`.
     fn write_param_bound_fixture(dir: &Path) {
         let lid_rs = Path::new(env!("CARGO_MANIFEST_DIR"));
         let lints = workspace_lints_table().replacen("[lints.rust]\n", "[lints.rust]\nwarnings = \"deny\"\n", 1);
@@ -907,27 +755,15 @@ mod tests {
 
     // ---- Amendment 2026-09-28 (the error bound) ---------------------------
 
-    /// One `TestCases` over `tests/ui/error_bound/{pass,fail}/` is the whole
-    /// proof for the error bound and its stale rule: an unmarked fn whose
-    /// resolved return type is `Result<_, E>` with `E` not provably
-    /// `Outcome` fails to compile, whether `E` is a plain non-`Outcome`
-    /// type, an unbounded generic, reached through a type alias, or on an
-    /// `async fn` (`fail/unmarked_*.rs`); a fn marked `#[lid(untyped_error)]`
-    /// is exempt, whether its error type is concrete or an unbounded
-    /// generic (`pass/marked_*.rs`); and a stale `#[lid(untyped_error)]`
-    /// mark fails to compile in each of its three forms — an `E` already
-    /// provably `Outcome`, a return type that is not a `Result` at all, and
-    /// a written return type naming `impl` (`fail/stale_*.rs`).
+    /// One `TestCases` over `tests/ui/error_bound/fail/` is the whole proof
+    /// for the error bound: a fn whose resolved return type is `Result<_,
+    /// E>` with `E` not provably `Outcome` fails to compile, whether `E` is
+    /// a plain non-`Outcome` type, an unbounded generic, reached through a
+    /// type alias, or on an `async fn` (`fail/*.rs`).
     #[test]
-    #[validates(
-        crate::lid_rs_macros::spec::AnErrorTypeThatIsNotOutcomeFailsToCompile,
-        crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnAnOutcomeErrorFailsToCompile,
-        crate::lid_rs_macros::spec::AStaleUntypedErrorMarkOnANonResultReturnFailsToCompile,
-        crate::lid_rs_macros::spec::AnUntypedErrorMarkOnAnUnreachableReturnTypeFailsToCompile,
-    )]
+    #[validates(crate::lid_rs_macros::spec::AnErrorTypeThatIsNotOutcomeFailsToCompile)]
     fn an_error_type_that_is_not_outcome_fails_to_compile() {
         let t = trybuild::TestCases::new();
-        t.pass("tests/ui/error_bound/pass/*.rs");
         t.compile_fail("tests/ui/error_bound/fail/*.rs");
     }
 }
