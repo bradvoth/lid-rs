@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use super::HeadlessCanopyAgentError;
 use super::door::{Door, Offered, Record, Settings, Started, ToolDecl};
 use super::tools::{REQUESTEE, ToolResult};
+use crate::Foreign;
 use crate::phase::Phase;
 use crate::phase::PhaseError;
 use crate::phase::tally::{self, Event};
@@ -175,8 +176,8 @@ impl Responded {
     /// string — and the `op` of each of `response.tool_uses`. A body with
     /// neither is the error.
     #[implements(spec::ATurnSettlesOnAResponseWithoutToolUses, spec::AProviderTerminalIsRetriedOnceThenStopsTheRun)]
-    pub fn of(#[lid(untraced)] body: &Value) -> Result<Responded, HeadlessCanopyAgentError> {
-        let landed: RespondedBody = serde_json::from_value(body.clone()).map_err(|e| format!("an inference.responded body: {e}"))?;
+    pub fn of(body: Foreign<'_, Value>) -> Result<Responded, HeadlessCanopyAgentError> {
+        let landed: RespondedBody = serde_json::from_value((*body).clone()).map_err(|e| format!("an inference.responded body: {e}"))?;
         match (landed.terminal, landed.response) {
             (Some(sentence), Some(_) | None) => Ok(Responded { text: None, tool_uses: Vec::new(), terminal: Some(sentence) }),
             (None, Some(answer)) => {
@@ -590,7 +591,7 @@ fn counted(project: &Project, session: &Session) -> Result<Progress, Halt> {
     spec::ASettlingResponsesTextIsNotNarrated,
 )]
 fn responded(session: &mut Session, narrator: &mut dyn FnMut(&str), turn: &mut Turn, record: &Record) -> Result<Progress, Halt> {
-    let body = Responded::of(&record.body).map_err(|why| undecodable(record, &String::from(why)))?;
+    let body = Responded::of((&record.body).into()).map_err(|why| undecodable(record, &String::from(why)))?;
     match (body.terminal, body.tool_uses.is_empty(), turn.retry) {
         (Some(_), _, Retry::Untried) => retried(session, turn),
         (Some(sentence), _, Retry::Retried) => Err(Halt::Terminal(sentence)),
@@ -655,7 +656,7 @@ pub fn pair(held: &[Held], forward: &Forward) -> Option<Pairing> {
     let ours = |waiting: &&Held| forward.to == REQUESTEE && waiting.payload.to == REQUESTEE;
     held.iter()
         .enumerate()
-        .find(|(_, waiting)| ours(waiting) && payload_digest(&waiting.payload.to, &waiting.payload.args) == forward.payload_digest)
+        .find(|(_, waiting)| ours(waiting) && payload_digest(&waiting.payload.to, Foreign(&waiting.payload.args)) == forward.payload_digest)
         .map(|(index, waiting)| Pairing {
             index,
             producer: waiting.producer.clone(),
@@ -667,8 +668,8 @@ pub fn pair(held: &[Held], forward: &Forward) -> Option<Pairing> {
 /// `sha256` of the canonical JSON of `{"to", "args"}`, hex; reproduces
 /// canopy's published vector.
 #[implements(spec::ThePayloadDigestReproducesCanopysVector)]
-pub fn payload_digest(to: &str, #[lid(untraced)] args: &Value) -> String {
-    let canonical = format!(r#"{{"to":{},"args":{}}}"#, canonical_json(&Value::String(to.to_string())), canonical_json(args));
+pub fn payload_digest(to: &str, args: Foreign<'_, Value>) -> String {
+    let canonical = format!(r#"{{"to":{},"args":{}}}"#, canonical_json(Foreign(&Value::String(to.to_string()))), canonical_json(args));
     Sha256::digest(canonical.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -676,16 +677,17 @@ pub fn payload_digest(to: &str, #[lid(untraced)] args: &Value) -> String {
 /// numbers as [`canonical_number`] renders them, strings and the rest as
 /// JSON writes them, no whitespace.
 #[implements(spec::CanonicalJsonOrdersKeysByByteAndRendersNumbersAsF64)]
-pub fn canonical_json(#[lid(untraced)] value: &Value) -> String {
-    match value {
+pub fn canonical_json(value: Foreign<'_, Value>) -> String {
+    match &*value {
         Value::Object(fields) => {
             let mut keys: Vec<&String> = fields.keys().collect();
             keys.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
-            let pairs: Vec<String> = keys.iter().map(|key| format!("{}:{}", Value::String((*key).clone()), canonical_json(&fields[*key]))).collect();
+            let pairs: Vec<String> =
+                keys.iter().map(|key| format!("{}:{}", Value::String((*key).clone()), canonical_json(Foreign(&fields[*key])))).collect();
             format!("{{{}}}", pairs.join(","))
         }
-        Value::Array(items) => format!("[{}]", items.iter().map(canonical_json).collect::<Vec<String>>().join(",")),
-        Value::Number(number) => canonical_number(number),
+        Value::Array(items) => format!("[{}]", items.iter().map(Foreign).map(canonical_json).collect::<Vec<String>>().join(",")),
+        Value::Number(number) => canonical_number(number.into()),
         Value::String(_) | Value::Bool(_) | Value::Null => value.to_string(),
     }
 }
@@ -700,7 +702,7 @@ pub fn canonical_json(#[lid(untraced)] value: &Value) -> String {
 /// `1.7563392001234568e18`. The one decision here is whether the rendering
 /// carries such an exponent.
 #[implements(spec::CanonicalJsonOrdersKeysByByteAndRendersNumbersAsF64)]
-pub fn canonical_number(#[lid(untraced)] number: &serde_json::Number) -> String {
+pub fn canonical_number(number: Foreign<'_, serde_json::Number>) -> String {
     let shortest = Value::from(number.as_f64().unwrap_or(f64::NAN)).to_string();
     let whole = shortest.strip_suffix(".0").unwrap_or(&shortest);
     match whole.split_once('e').and_then(|(mantissa, exponent)| exponent.parse::<u32>().ok().map(|power| (mantissa, power))) {
@@ -845,18 +847,19 @@ mod tests {
     #[validates(spec::ThePayloadDigestReproducesCanopysVector)]
     fn the_payload_digest_reproduces_canopys_vector() {
         let args = json!({ "b": 1.0, "a": 2, "é": [3.0, "x"], "A": {}, "tie": 75_251_554_695_404.12_f64, "at": 1_756_339_200_123_456_789_i64 });
-        assert_eq!(payload_digest("executor", &args), "0d0f02537b19d987f967216664c91f7a92dc22364cd4c840d825fbaac5448f10");
-        assert_eq!(payload_digest(REQUESTEE, &json!({ "path": "src/hello.rs" })), sha256(READ_HELLO));
+        assert_eq!(payload_digest("executor", Foreign(&args)), "0d0f02537b19d987f967216664c91f7a92dc22364cd4c840d825fbaac5448f10");
+        assert_eq!(payload_digest(REQUESTEE, Foreign(&json!({ "path": "src/hello.rs" }))), sha256(READ_HELLO));
     }
 
     #[test]
     #[validates(spec::CanonicalJsonOrdersKeysByByteAndRendersNumbersAsF64)]
     fn canonical_json_orders_keys_by_byte_at_every_depth_and_renders_numbers_as_f64() {
         let value = json!({ "b": 1.0, "a": 2, "é": [3.0, "x", { "z": null, "y": true }], "A": {}, "tie": 75_251_554_695_404.12_f64, "at": 1_756_339_200_123_456_789_i64 });
-        assert_eq!(canonical_json(&value), r#"{"A":{},"a":2,"at":1756339200123456800,"b":1,"tie":75251554695404.12,"é":[3,"x",{"y":true,"z":null}]}"#);
-        let numbers: Vec<String> = [json!(1.0), json!(2), json!(-0.5), json!(1_756_339_200_123_456_789_i64), json!(10.0)].iter().map(canonical_json).collect();
+        assert_eq!(canonical_json(Foreign(&value)), r#"{"A":{},"a":2,"at":1756339200123456800,"b":1,"tie":75251554695404.12,"é":[3,"x",{"y":true,"z":null}]}"#);
+        let numbers: Vec<String> =
+            [json!(1.0), json!(2), json!(-0.5), json!(1_756_339_200_123_456_789_i64), json!(10.0)].iter().map(Foreign).map(canonical_json).collect();
         assert_eq!(numbers, strings(&["1", "2", "-0.5", "1756339200123456800", "10"]));
-        assert_eq!(canonical_number(&serde_json::Number::from_f64(0.1).expect("finite")), "0.1");
+        assert_eq!(canonical_number(Foreign(&serde_json::Number::from_f64(0.1).expect("finite"))), "0.1");
     }
 
     #[test]
@@ -917,7 +920,7 @@ mod tests {
         let one_tool = declarations(&[Tool::Read]);
         let dial = Settings { system: "A host with one tool of its own.".to_string(), policy: policy_for(&one_tool), params: json!({}), max_cost: 1.0 };
         let args = json!({ "path": "src/hello.rs", "old_string": "\"hello\"", "new_string": "\"hi\"" });
-        let script = SessionScript::new("s-declared").page(replay::tool_call_page("edit", args.clone(), &payload_digest(REQUESTEE, &args))).page(replay::settling_page("done"));
+        let script = SessionScript::new("s-declared").page(replay::tool_call_page("edit", args.clone(), &payload_digest(REQUESTEE, Foreign(&args)))).page(replay::settling_page("done"));
         let replay = Replay::serve(vec![script]);
         let mut session = Session::open(&replay.door("k"), &dial, Some(Phase::Three), one_tool.clone()).expect("opened");
         let declares: Vec<bool> = ["read", "edit", "write"].iter().map(|op| session.declares(op)).collect();
@@ -951,7 +954,7 @@ mod tests {
     fn the_pre_call_text_of_a_tool_asking_response_goes_to_the_narrator() {
         let (_dir, project) = fixture::copy("canopy-turn-executor");
         let args = json!({ "path": "src/hello.rs" });
-        let digest = payload_digest(REQUESTEE, &args);
+        let digest = payload_digest(REQUESTEE, Foreign(&args));
         let script = SessionScript::new("s-narrated")
             .page(replay::tool_call_page("read", args.clone(), &digest))
             .page(replay::settling_page("the settled answer"));
@@ -989,7 +992,7 @@ mod tests {
     fn a_paired_forward_runs_through_the_executor_the_turn_was_handed() {
         let (_dir, project) = fixture::copy("canopy-turn-executor");
         let args = json!({ "path": "src/hello.rs" });
-        let digest = payload_digest(REQUESTEE, &args);
+        let digest = payload_digest(REQUESTEE, Foreign(&args));
         let asks_for_read = || SessionScript::new("s").page(replay::tool_call_page("read", args.clone(), &digest)).page(replay::settling_page("ok"));
         let scripts = vec![SessionScript { id: "s-executor".to_string(), ..asks_for_read() }, SessionScript { id: "s-executor-error".to_string(), ..asks_for_read() }];
         let replay = Replay::serve(scripts);
@@ -1019,7 +1022,7 @@ mod tests {
         mentions(&execute(&project, &host, "read", &json!({ "path": "src/hello.rs" })).expect("the observation does its work"), &["The hello slice"]);
         let after_read = tally::load(&project, "canopy:s-untallied").expect("tally");
         let args = json!({ "command": "rm -rf /" });
-        let page = vec![replay::responded_with_tools("Trying bash.", &[("bash", args.clone())]), replay::payload(args.clone()), replay::denied(&payload_digest(REQUESTEE, &args))];
+        let page = vec![replay::responded_with_tools("Trying bash.", &[("bash", args.clone())]), replay::payload(args.clone()), replay::denied(&payload_digest(REQUESTEE, Foreign(&args)))];
         let replay = Replay::serve(vec![SessionScript::new("s-untallied-denied").page(page).page(replay::settling_page("fine"))]);
         let dial = Settings { system: "A host that runs no phase.".to_string(), policy: policy_for(&declarations(&WORKER_TOOLS)), params: json!({}), max_cost: 1.0 };
         let mut phaseless = Session::open(&replay.door("k"), &dial, None, declarations(&WORKER_TOOLS)).expect("opened");
@@ -1073,11 +1076,11 @@ mod tests {
     #[validates(spec::ATurnSettlesOnAResponseWithoutToolUses)]
     fn a_response_is_shaped_from_its_text_and_tool_uses() {
         let asked = replay::responded_with_tools("Let me look.", &[("read", json!({ "path": "a" })), ("grep", json!({ "pattern": "b" }))]);
-        let with_tools = Responded::of(&asked["body"]).expect("shaped");
+        let with_tools = Responded::of(Foreign(&asked["body"])).expect("shaped");
         assert_eq!(with_tools, Responded { text: Some("Let me look.".to_string()), tool_uses: strings(&["read", "grep"]), terminal: None });
-        let settled = Responded::of(&replay::responded("Done.")["body"]).expect("shaped");
+        let settled = Responded::of(Foreign(&replay::responded("Done.")["body"])).expect("shaped");
         assert_eq!(settled, Responded { text: Some("Done.".to_string()), tool_uses: vec![], terminal: None });
-        assert!(Responded::of(&json!({ "echo": {}, "raw": {} })).is_err(), "neither response nor terminal");
+        assert!(Responded::of(Foreign(&json!({ "echo": {}, "raw": {} }))).is_err(), "neither response nor terminal");
     }
 
     #[test]
@@ -1097,7 +1100,7 @@ mod tests {
     #[validates(spec::AProviderTerminalIsRetriedOnceThenStopsTheRun)]
     fn a_provider_terminal_lands_the_message_once_more() {
         let (_dir, project) = fixture::copy("canopy-turn-terminal-once");
-        let shaped = Responded::of(&replay::terminal(replay::TERMINAL_SENTENCE)["body"]).expect("shaped");
+        let shaped = Responded::of(Foreign(&replay::terminal(replay::TERMINAL_SENTENCE)["body"])).expect("shaped");
         assert_eq!(shaped, Responded { text: None, tool_uses: vec![], terminal: Some(replay::TERMINAL_SENTENCE.to_string()) });
         let first = vec![replay::requested(1), replay::attempted(), replay::terminal(replay::TERMINAL_SENTENCE)];
         let replay = Replay::serve(vec![SessionScript::new("s-terminal").page(first).page(replay::settling_page("second time lucky"))]);

@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use super::HeadlessCanopyAgentError;
 use super::door::ToolDecl;
 use super::turn::Session;
+use crate::Foreign;
 use crate::phase::{HookInput, HookVerdict, Phase, hook_post_edit, hook_pre_tool};
 use crate::project::Project;
 use super::spec;
@@ -273,11 +274,11 @@ pub fn within(root: &Path, resolved: &Path) -> Result<(), HeadlessCanopyAgentErr
 pub fn execute(project: &Project, session: &Session, op: &str, args: &Value) -> ToolResult {
     let root = project.root()?;
     match declared(session, op)? {
-        Tool::Read => read_call(project, session, &root, args),
-        Tool::Grep => grep_call(project, session, &root, args),
-        Tool::Glob => glob_call(project, session, &root, args),
-        Tool::Edit => edit_call(project, session, &root, args),
-        Tool::Write => write_call(project, session, &root, args),
+        Tool::Read => read_call(project, session, &root, args.into()),
+        Tool::Grep => grep_call(project, session, &root, args.into()),
+        Tool::Glob => glob_call(project, session, &root, args.into()),
+        Tool::Edit => edit_call(project, session, &root, args.into()),
+        Tool::Write => write_call(project, session, &root, args.into()),
     }
 }
 
@@ -380,8 +381,8 @@ pub fn post_edit(project: &Project, session: &Session, tool: Tool, path: &Path) 
 /// `read` as forwarded: its arguments, the path confined, the verdict as
 /// `Read`, then the work.
 #[implements(spec::ObservationsAreTalliedThroughThePreToolVerdict)]
-fn read_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
-    let args: ReadArgs = arguments(args)?;
+fn read_call(project: &Project, session: &Session, root: &Path, args: Foreign<'_, Value>) -> ToolResult {
+    let args: ReadArgs = arguments(args.0)?;
     let path = confine(root, Path::new(&args.path))?;
     verdict(project, session, Tool::Read, None)?;
     read_tool(&path, &args)
@@ -390,8 +391,8 @@ fn read_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)]
 /// `grep` as forwarded: its arguments, the directory it searches
 /// ([`search_dir`]) confined, the verdict as `Grep`, then the work.
 #[implements(spec::ObservationsAreTalliedThroughThePreToolVerdict)]
-fn grep_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
-    let args: GrepArgs = arguments(args)?;
+fn grep_call(project: &Project, session: &Session, root: &Path, args: Foreign<'_, Value>) -> ToolResult {
+    let args: GrepArgs = arguments(args.0)?;
     let under = confine(root, search_dir(args.path.as_deref()))?;
     verdict(project, session, Tool::Grep, None)?;
     grep_tool(root, &under, &args)
@@ -415,8 +416,8 @@ pub fn search_dir(path: Option<&str>) -> &Path {
     spec::AGlobPatternIsConfinedAndItsMatchesStayUnderTheRoot,
     spec::ObservationsAreTalliedThroughThePreToolVerdict,
 )]
-fn glob_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
-    let args: GlobArgs = arguments(args)?;
+fn glob_call(project: &Project, session: &Session, root: &Path, args: Foreign<'_, Value>) -> ToolResult {
+    let args: GlobArgs = arguments(args.0)?;
     pattern_components_ok(&args.pattern)?;
     confine(root, literal_prefix(&args.pattern))?;
     verdict(project, session, Tool::Glob, None)?;
@@ -449,8 +450,8 @@ pub fn literal_prefix(pattern: &str) -> &Path {
 /// `Edit` on that path — a refusal returns before the file is touched —
 /// then the work, and the post-edit verdict's text as the result.
 #[implements(spec::ARefusedEditIsTheToolsErrorAndTheFileIsUntouched, spec::AnAllowedEditReturnsThePostEditVerdictsText)]
-fn edit_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
-    let args: EditArgs = arguments(args)?;
+fn edit_call(project: &Project, session: &Session, root: &Path, args: Foreign<'_, Value>) -> ToolResult {
+    let args: EditArgs = arguments(args.0)?;
     let path = confine(root, Path::new(&args.path))?;
     verdict(project, session, Tool::Edit, Some(&path))?;
     edit_tool(&path, &args)?;
@@ -461,8 +462,8 @@ fn edit_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)]
 /// `Write` on that path — a refusal returns before the file is touched —
 /// then the work, and the post-edit verdict's text as the result.
 #[implements(spec::ARefusedEditIsTheToolsErrorAndTheFileIsUntouched, spec::AnAllowedEditReturnsThePostEditVerdictsText)]
-fn write_call(project: &Project, session: &Session, root: &Path, #[lid(untraced)] args: &Value) -> ToolResult {
-    let args: WriteArgs = arguments(args)?;
+fn write_call(project: &Project, session: &Session, root: &Path, args: Foreign<'_, Value>) -> ToolResult {
+    let args: WriteArgs = arguments(args.0)?;
     let path = confine(root, Path::new(&args.path))?;
     verdict(project, session, Tool::Write, Some(&path))?;
     write_tool(&path, &args)?;
@@ -510,14 +511,14 @@ pub const GREP_CAP: usize = 200;
 #[implements(spec::GrepIsALiteralSubstringSearchCappedAtTwoHundredLines)]
 pub fn grep_tool(root: &Path, under: &Path, args: &GrepArgs) -> ToolResult {
     let files = narrowed(root, files_under(under)?, args.glob.as_deref())?;
-    let lines = capped(files.iter().flat_map(|file| matches_in(root, file, &args.pattern)));
-    Ok(lines.join("\n"))
+    Ok(capped(root, &files, &args.pattern).join("\n"))
 }
 
-/// The first [`GREP_CAP`] of the matches, in their order; a search past the
-/// cap is not read further.
+/// The first [`GREP_CAP`] of `files`' matches, searched in file order through
+/// [`matches_in`]; a search past the cap is not read further.
 #[implements(spec::GrepIsALiteralSubstringSearchCappedAtTwoHundredLines)]
-pub fn capped(#[lid(untraced)] matches: impl Iterator<Item = String>) -> Vec<String> {
+pub fn capped(root: &Path, files: &[PathBuf], pattern: &str) -> Vec<String> {
+    let matches = files.iter().flat_map(|file| matches_in(root, file, pattern));
     matches.take(GREP_CAP).collect()
 }
 
@@ -903,7 +904,14 @@ mod tests {
         file(&root, "many.txt", &"TODO\n".repeat(350));
         let out = grep_tool(&root, &root, &grep_args("TODO", None, None)).expect("grep");
         assert_eq!((GREP_CAP, out.lines().count()), (200, 200));
-        assert_eq!(capped((0..5).map(|i| i.to_string())), strings(&["0", "1", "2", "3", "4"]));
+        let under_cap = scratch("grep-cap-under");
+        file(&under_cap, "one.txt", "TODO first\nTODO second\n");
+        file(&under_cap, "two.txt", "TODO third\n");
+        let files = vec![under_cap.join("one.txt"), under_cap.join("two.txt")];
+        assert_eq!(
+            capped(&under_cap, &files, "TODO"),
+            strings(&["one.txt:1: TODO first", "one.txt:2: TODO second", "two.txt:1: TODO third"]),
+        );
         assert_eq!(matches_in(&root, &root.join("many.txt"), "TODO").len(), 350, "the file's every match; the cap is the search's");
     }
 

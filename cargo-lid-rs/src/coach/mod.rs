@@ -105,6 +105,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::CargoLidRsError;
+use crate::Foreign;
 use crate::headless_canopy_agent::door::{Door, Settings, ToolDecl, policy_for};
 use crate::headless_canopy_agent::ending::{halt_reason, numbered, without_frontmatter};
 use crate::headless_canopy_agent::tools::{
@@ -971,7 +972,7 @@ pub fn converse(project: &Project, coach: &mut Coach, opening: &str) -> Result<O
         verdict = landed.holds.or(verdict);
         let mut noted = Noted::default();
         let settled = {
-            let mut executor = |running: &Project, _: &Session, op: &str, args: &Value| executed(running, &path, &mut noted, op, args);
+            let mut executor = |running: &Project, _: &Session, op: &str, args: &Value| executed(running, &path, &mut noted, op, Foreign(args));
             drive(project, &mut coach.session, &mut executor, &mut narrate, &landed.text)?
         };
         println!("{}", settled.text);
@@ -1249,7 +1250,7 @@ pub struct AskArgs {
 /// announcing nor the dispatch is the other's condition — a call whose line
 /// says nothing is still routed, and a call that fails was still announced.
 #[implements(spec::EveryToolCallIsAnnouncedBeforeItIsRouted)]
-pub fn executed(project: &Project, path: &Path, noted: &mut Noted, op: &str, #[lid(untraced)] args: &Value) -> ToolResult {
+pub fn executed(project: &Project, path: &Path, noted: &mut Noted, op: &str, args: Foreign<'_, Value>) -> ToolResult {
     announce(path, op, args);
     execute(project, path, noted, op, args)
 }
@@ -1271,7 +1272,7 @@ pub fn executed(project: &Project, path: &Path, noted: &mut Noted, op: &str, #[l
     spec::AskAnnouncesNothing,
     spec::ACallWhoseArgumentsLackItsSubjectAnnouncesNothing,
 )]
-pub fn announce(path: &Path, op: &str, #[lid(untraced)] args: &Value) {
+pub fn announce(path: &Path, op: &str, args: Foreign<'_, Value>) {
     if let Some(line) = announced(path, op, args) {
         println!("{line}");
     }
@@ -1303,7 +1304,7 @@ pub fn announce(path: &Path, op: &str, #[lid(untraced)] args: &Value) {
     spec::AskAnnouncesNothing,
     spec::ACallWhoseArgumentsLackItsSubjectAnnouncesNothing,
 )]
-pub fn announced(path: &Path, op: &str, #[lid(untraced)] args: &Value) -> Option<String> {
+pub fn announced(path: &Path, op: &str, args: Foreign<'_, Value>) -> Option<String> {
     match op {
         "read" => announcing(op, argument_named(args, "path")),
         "grep" | "glob" => announcing(op, argument_named(args, "pattern")),
@@ -1332,7 +1333,7 @@ pub fn announcing(op: &str, subject: Option<String>) -> Option<String> {
 /// or carry something that is not a string — which is the whole of how a call
 /// whose arguments lack its subject comes to be announced with nothing.
 #[implements(spec::ACallWhoseArgumentsLackItsSubjectAnnouncesNothing)]
-pub fn argument_named(#[lid(untraced)] args: &Value, key: &str) -> Option<String> {
+pub fn argument_named(args: Foreign<'_, Value>, key: &str) -> Option<String> {
     args.get(key).and_then(Value::as_str).map(str::to_string)
 }
 
@@ -1368,12 +1369,12 @@ pub fn narrate(text: &str) {
     spec::AGrepIsRoutedToTheCanopyClientsGrepOverItsConfinement,
     spec::DraftWritesTheSlicesLldAndNoOtherPath,
 )]
-pub fn execute(project: &Project, path: &Path, noted: &mut Noted, op: &str, #[lid(untraced)] args: &Value) -> ToolResult {
+pub fn execute(project: &Project, path: &Path, noted: &mut Noted, op: &str, args: Foreign<'_, Value>) -> ToolResult {
     match declared(op)? {
         Tool::Read => read_call(project, args),
         Tool::Grep => grep_call(project, args),
         Tool::Draft => draft_call(path, noted, args),
-        Tool::Ask => ask_call(noted, args),
+        Tool::Ask => ask_call(noted, args.0),
     }
 }
 
@@ -1386,8 +1387,8 @@ pub fn execute(project: &Project, path: &Path, noted: &mut Noted, op: &str, #[li
 /// it, so a search reaches the coach exactly as it reaches a phase worker. No
 /// verdict is asked: a coaching session carries no phase.
 #[implements(spec::AGrepIsRoutedToTheCanopyClientsGrepOverItsConfinement)]
-pub fn grep_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult {
-    let args: GrepArgs = arguments(args)?;
+pub fn grep_call(project: &Project, args: Foreign<'_, Value>) -> ToolResult {
+    let args: GrepArgs = arguments(args.0)?;
     let root = project.root()?;
     let under = confine(&root, search_dir(args.path.as_deref()))?;
     grep_tool(&root, &under, &args)
@@ -1402,8 +1403,8 @@ pub fn grep_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult
 /// no reason for two answers to one question. No verdict is asked: a coaching
 /// session carries no phase.
 #[implements(spec::AReadIsRoutedToTheCanopyClientsReadOverItsConfinement)]
-pub fn read_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult {
-    let args: ReadArgs = arguments(args)?;
+pub fn read_call(project: &Project, args: Foreign<'_, Value>) -> ToolResult {
+    let args: ReadArgs = arguments(args.0)?;
     let path = confine(&project.root()?, Path::new(&args.path))?;
     read_tool(&path, &args)
 }
@@ -1421,8 +1422,8 @@ pub fn read_call(project: &Project, #[lid(untraced)] args: &Value) -> ToolResult
     spec::DraftWritesTheSlicesLldAndNoOtherPath,
     spec::DraftAnswersWithThePathAndTheBytesWrittenNotAVerdict,
 )]
-pub fn draft_call(path: &Path, noted: &mut Noted, #[lid(untraced)] args: &Value) -> ToolResult {
-    let args: DraftArgs = arguments(args)?;
+pub fn draft_call(path: &Path, noted: &mut Noted, args: Foreign<'_, Value>) -> ToolResult {
+    let args: DraftArgs = arguments(args.0)?;
     noted.drafted = true;
     let bytes = draft(path, &args.content)?;
     noted.wrote = true;
@@ -1853,7 +1854,7 @@ pub fn reader_findings(project: &Project, coach: &Coach) -> Result<Vec<String>, 
     let settings = reader_settings(project, coach.max_cost)?;
     let mut session = Session::open(&coach.door, &settings, None, settings.policy.tools.clone())?;
     let mut executor = |running: &Project, reading: &Session, op: &str, args: &Value| {
-        announce(&coach.path, op, args);
+        announce(&coach.path, op, Foreign(args));
         canopy_execute(running, reading, op, args)
     };
     let read = drive(project, &mut session, &mut executor, &mut silent(), &reader_prompt(&coach.path)).map_err(halt_reason);
@@ -2104,7 +2105,7 @@ mod tests {
     fn globbing_reader(id: &str, pattern: &str) -> SessionScript {
         let args = json!({ "pattern": pattern });
         SessionScript::new(id)
-            .page(replay::tool_call_page("glob", args.clone(), &payload_digest(REQUESTEE, &args)))
+            .page(replay::tool_call_page("glob", args.clone(), &payload_digest(REQUESTEE, Foreign(&args))))
             .page(replay::settling_page(READER_ANSWER))
     }
 
@@ -2118,8 +2119,8 @@ mod tests {
     fn observing_reader(id: &str, relative: &str) -> SessionScript {
         let (read, write) = (json!({ "path": relative }), json!({ "content": "the reader cannot draft" }));
         SessionScript::new(id)
-            .page(replay::tool_call_page("read", read.clone(), &payload_digest(REQUESTEE, &read)))
-            .page(replay::tool_call_page("draft", write.clone(), &payload_digest(REQUESTEE, &write)))
+            .page(replay::tool_call_page("read", read.clone(), &payload_digest(REQUESTEE, Foreign(&read))))
+            .page(replay::tool_call_page("draft", write.clone(), &payload_digest(REQUESTEE, Foreign(&write))))
             .page(replay::settling_page(READER_ANSWER))
     }
 
@@ -2130,7 +2131,7 @@ mod tests {
     fn drafting_then_halted(id: &str, content: &str) -> SessionScript {
         let args = json!({ "content": content });
         SessionScript::new(id)
-            .page(replay::tool_call_page("draft", args.clone(), &payload_digest(REQUESTEE, &args)))
+            .page(replay::tool_call_page("draft", args.clone(), &payload_digest(REQUESTEE, Foreign(&args))))
             .page(replay::settling_page(FIRST_ANSWER))
             .page(vec![replay::halted(HALTED)])
     }
@@ -2729,10 +2730,10 @@ mod tests {
         let path = root.join("docs/intent/hello/lld.md");
         write_at(&root.join("src/lib.rs"), "//! the module\n");
         let mut drafting = Noted::default();
-        execute(&project, &path, &mut drafting, "draft", &json!({ "content": HOLDS })).expect("the document is written");
+        execute(&project, &path, &mut drafting, "draft", Foreign(&json!({ "content": HOLDS }))).expect("the document is written");
         assert_eq!(drafting, Noted { drafted: true, wrote: true, ended: false }, "the executor ran the tool, and recorded that it did");
         let mut reading = Noted::default();
-        execute(&project, &path, &mut reading, "read", &json!({ "path": "src/lib.rs" })).expect("the read");
+        execute(&project, &path, &mut reading, "read", Foreign(&json!({ "path": "src/lib.rs" }))).expect("the read");
         assert_eq!(reading, Noted::default(), "a turn that only read drafted nothing");
         assert_eq!(next_after(reading, Answering::TheHuman), Next::Human, "and what the model said about it is never read");
     }
@@ -2759,7 +2760,7 @@ mod tests {
         write_at(&root.join("src/hello.rs"), "//! a file, and not a directory\n");
         let mut noted = Noted::default();
         let under_a_file = root.join("src/hello.rs/lld.md");
-        draft_call(&under_a_file, &mut noted, &json!({ "content": HOLDS })).expect_err("no directory can be made under a file");
+        draft_call(&under_a_file, &mut noted, Foreign(&json!({ "content": HOLDS }))).expect_err("no directory can be made under a file");
         assert_eq!(noted, Noted { drafted: true, wrote: false, ended: false }, "called, and recorded as not having written");
         assert_eq!(next_after(noted, Answering::TheHuman), Next::Human, "so the judges do not run for it");
     }
@@ -2827,10 +2828,10 @@ mod tests {
         write_at(&module, "//! the module\n");
         let (read, outside) = (json!({ "path": "src/lib.rs" }), json!({ "path": "../elsewhere" }));
         let mut noted = Noted::default();
-        let ran = executed(&project, &path, &mut noted, "read", &read);
-        assert_eq!(ran.expect("read"), execute(&project, &path, &mut Noted::default(), "read", &read).expect("read"), "announced, then routed, and the routing is the answer");
-        let failed = executed(&project, &path, &mut noted, "read", &outside);
-        let announcing_both = (announced(&path, "read", &read).is_some(), announced(&path, "read", &outside).is_some());
+        let ran = executed(&project, &path, &mut noted, "read", Foreign(&read));
+        assert_eq!(ran.expect("read"), execute(&project, &path, &mut Noted::default(), "read", Foreign(&read)).expect("read"), "announced, then routed, and the routing is the answer");
+        let failed = executed(&project, &path, &mut noted, "read", Foreign(&outside));
+        let announcing_both = (announced(&path, "read", Foreign(&read)).is_some(), announced(&path, "read", Foreign(&outside)).is_some());
         assert_eq!((failed.is_err(), announcing_both), (true, (true, true)), "a call whose line says nothing is still routed, and one that fails was still announced");
         assert_eq!(noted, Noted::default(), "and announcing a read is neither a draft nor an ending");
     }
@@ -2840,7 +2841,7 @@ mod tests {
     fn a_read_is_announced_by_the_path_it_names() {
         let path = Path::new("/w/app/docs/intent/hello/lld.md");
         let read = json!({ "path": "src/coach.rs", "offset": 40, "limit": 20 });
-        let line = announced(path, "read", &read).expect("a read names a path");
+        let line = announced(path, "read", Foreign(&read)).expect("a read names a path");
         assert_eq!(Some(line.clone()), announcing("read", Some("src/coach.rs".to_string())), "the `op` and the subject its arguments named");
         mentions(&line, &["read", "src/coach.rs"]);
     }
@@ -2849,8 +2850,8 @@ mod tests {
     #[validates(spec::AGrepOrGlobIsAnnouncedByThePatternItNames)]
     fn a_grep_or_glob_is_announced_by_the_pattern_it_names() {
         let path = Path::new("/w/app/docs/intent/hello/lld.md");
-        let grep = announced(path, "grep", &json!({ "pattern": "confine", "path": "under" })).expect("a grep names a pattern");
-        let glob = announced(path, "glob", &json!({ "pattern": "**/lld.md" })).expect("a reader session's glob names one too");
+        let grep = announced(path, "grep", Foreign(&json!({ "pattern": "confine", "path": "under" }))).expect("a grep names a pattern");
+        let glob = announced(path, "glob", Foreign(&json!({ "pattern": "**/lld.md" }))).expect("a reader session's glob names one too");
         assert_eq!((Some(grep.clone()), Some(glob.clone())), (announcing("grep", Some("confine".to_string())), announcing("glob", Some("**/lld.md".to_string()))));
         mentions(&grep, &["grep", "confine"]);
         mentions(&glob, &["glob", "**/lld.md"]);
@@ -2861,7 +2862,7 @@ mod tests {
     #[validates(spec::ADraftIsAnnouncedByTheDocumentItReplaces)]
     fn a_draft_is_announced_by_the_document_it_replaces() {
         let path = Path::new("/w/app/docs/intent/hello/lld.md");
-        let line = announced(path, "draft", &json!({ "content": HOLDS })).expect("a draft names the document it replaces");
+        let line = announced(path, "draft", Foreign(&json!({ "content": HOLDS }))).expect("a draft names the document it replaces");
         assert_eq!(Some(line.clone()), announcing("draft", Some(path.display().to_string())), "the coach's own path rather than an argument of the call");
         mentions(&line, &["draft", "/w/app/docs/intent/hello/lld.md"]);
         assert!(!line.contains("## Shape"), "the document it replaces, not the document it is about to write: {line}");
@@ -2872,20 +2873,20 @@ mod tests {
     fn ask_announces_nothing() {
         let path = Path::new("/w/app/docs/intent/hello/lld.md");
         let question = json!({ "question": "Which package holds this slice?", "options": ["app", "tool"] });
-        let asked_for = (announced(path, "ask", &question), announced(path, "ask", &json!({})));
+        let asked_for = (announced(path, "ask", Foreign(&question)), announced(path, "ask", Foreign(&json!({}))));
         assert_eq!(asked_for, (None, None), "the question it prints is its own announcement, and a line above it would push that question up the screen");
-        announce(path, "ask", &question);
+        announce(path, "ask", Foreign(&question));
     }
 
     #[test]
     #[validates(spec::ACallWhoseArgumentsLackItsSubjectAnnouncesNothing)]
     fn a_call_whose_arguments_lack_its_subject_announces_nothing() {
         let path = Path::new("/w/app/docs/intent/hello/lld.md");
-        let carried = (argument_named(&json!({ "path": "src/coach.rs" }), "path"), argument_named(&json!({ "path": 7 }), "path"), argument_named(&json!({}), "path"));
+        let carried = (argument_named(Foreign(&json!({ "path": "src/coach.rs" })), "path"), argument_named(Foreign(&json!({ "path": 7 })), "path"), argument_named(Foreign(&json!({})), "path"));
         assert_eq!(carried, (Some("src/coach.rs".to_string()), None, None), "one string argument of the call, or none");
-        let missing = (announcing("read", None), announced(path, "read", &json!({})), announced(path, "grep", &json!({ "path": "src" })));
+        let missing = (announcing("read", None), announced(path, "read", Foreign(&json!({}))), announced(path, "grep", Foreign(&json!({ "path": "src" }))));
         assert_eq!(missing, (None, None, None), "a line guessing at what it meant would be a second, worse account of one fault");
-        announce(path, "read", &json!({}));
+        announce(path, "read", Foreign(&json!({})));
     }
 
     #[test]
@@ -2897,7 +2898,7 @@ mod tests {
         let pattern = "docs/intent/**/lld.md";
         let replay = Replay::serve(vec![globbing_reader("s-reader", pattern)]);
         let findings = reader_findings(&project, &judging_coach(&replay, &path)).expect("the reader answered");
-        let glob = announced(&path, "glob", &json!({ "pattern": pattern })).expect("announced by the same function, over the `op` as a string");
+        let glob = announced(&path, "glob", Foreign(&json!({ "pattern": pattern }))).expect("announced by the same function, over the `op` as a string");
         assert_eq!((findings, glob.contains(pattern)), (strings(&[FINDING]), true), "the judging is the other place a run goes quiet for minutes");
     }
 
@@ -2929,7 +2930,7 @@ mod tests {
         let path = root.join("docs/intent/hello/lld.md");
         let mut noted = Noted::default();
         let args = json!({ "path": "src/lib.rs", "old_string": "a", "new_string": "b" });
-        mentions(&String::from(execute(&project, &path, &mut noted, "edit", &args).expect_err("the coach declares no `edit`")), &["edit"]);
+        mentions(&String::from(execute(&project, &path, &mut noted, "edit", Foreign(&args)).expect_err("the coach declares no `edit`")), &["edit"]);
         mentions(&String::from(declared("edit").expect_err("outside the set")), &["edit"]);
         assert_eq!((noted, path.exists()), (Noted::default(), false), "a call outside the set runs nothing and writes nothing");
     }
@@ -2941,11 +2942,11 @@ mod tests {
         let (path, module) = (root.join("docs/intent/hello/lld.md"), root.join("src/lib.rs"));
         write_at(&module, "//! the module\n");
         let mut noted = Noted::default();
-        let answer = execute(&project, &path, &mut noted, "read", &json!({ "path": "src/lib.rs" })).expect("the read");
+        let answer = execute(&project, &path, &mut noted, "read", Foreign(&json!({ "path": "src/lib.rs" }))).expect("the read");
         let clients = ReadArgs { path: "src/lib.rs".to_string(), offset: None, limit: None };
         assert_eq!(answer, read_tool(&module, &clients).expect("the canopy client's own read"), "the answer a phase worker gets");
         assert_eq!(answer, "1\t//! the module");
-        let climbing = execute(&project, &path, &mut noted, "read", &json!({ "path": "../elsewhere" })).expect_err("confined");
+        let climbing = execute(&project, &path, &mut noted, "read", Foreign(&json!({ "path": "../elsewhere" }))).expect_err("confined");
         mentions(&String::from(climbing), &["outside the workspace"]);
         assert_eq!(noted, Noted::default(), "a read is neither a draft nor an ending");
     }
@@ -2958,13 +2959,13 @@ mod tests {
         write_at(&root.join("src/lib.rs"), &format!("//! the module\n// {NEEDLE}\n"));
         write_at(&root.join("src/coach.rs"), "//! the coach, holding no needle\n");
         let mut noted = Noted::default();
-        let answer = execute(&project, &path, &mut noted, "grep", &json!({ "pattern": NEEDLE })).expect("the grep");
+        let answer = execute(&project, &path, &mut noted, "grep", Foreign(&json!({ "pattern": NEEDLE }))).expect("the grep");
         let clients = GrepArgs { pattern: NEEDLE.to_string(), path: None, glob: None };
         let under = confine(&root, search_dir(None)).expect("the root, confined as any other path");
         let same = grep_tool(&root, &under, &clients).expect("the canopy client's own grep");
         assert_eq!((answer.clone(), answer.lines().count()), (same, 1), "the answer a phase worker gets, over the same confinement");
         mentions(&answer, &["src/lib.rs", NEEDLE]);
-        let climbing = execute(&project, &path, &mut noted, "grep", &json!({ "pattern": NEEDLE, "path": "../elsewhere" })).expect_err("confined");
+        let climbing = execute(&project, &path, &mut noted, "grep", Foreign(&json!({ "pattern": NEEDLE, "path": "../elsewhere" }))).expect_err("confined");
         mentions(&String::from(climbing), &["outside the workspace"]);
         assert_eq!(noted, Noted::default(), "a grep is neither a draft nor an ending");
     }
@@ -2990,7 +2991,7 @@ mod tests {
         write_at(&module, "//! the module\n");
         let mut noted = Noted::default();
         let args = json!({ "content": HOLDS, "path": "src/lib.rs" });
-        execute(&project, &path, &mut noted, "draft", &args).expect("the run's one document");
+        execute(&project, &path, &mut noted, "draft", Foreign(&args)).expect("the run's one document");
         let written = (std::fs::read_to_string(&path).expect("the document"), std::fs::read_to_string(&module).expect("the module"));
         assert_eq!(written, (HOLDS.to_string(), "//! the module\n".to_string()), "the run's one path; no call of it reaches the module");
         let schema = Tool::Draft.schema();
@@ -3003,7 +3004,7 @@ mod tests {
         let root = fixture::scratch("coach-draft-answer");
         let path = root.join("docs/intent/hello/lld.md");
         let mut noted = Noted::default();
-        let answer = draft_call(&path, &mut noted, &json!({ "content": FAILS })).expect("written");
+        let answer = draft_call(&path, &mut noted, Foreign(&json!({ "content": FAILS }))).expect("written");
         assert_eq!(answer, wrote_line(&path, FAILS.len()));
         mentions(&answer, &[&path.display().to_string(), &FAILS.len().to_string()]);
         let verdicts = [EVERY_CHECK_HELD, CHECKS_HOLD, CHECKS_DO_NOT_HOLD, "DecisionsExist"];

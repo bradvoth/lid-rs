@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use super::HeadlessCanopyAgentError;
 use super::spec;
+use crate::Foreign;
 
 /// The client over one door: its URL and the API key, which is presented on
 /// the dial and the refresh and nowhere else. Stateless: every method is one
@@ -51,7 +52,7 @@ impl Door {
         method: &str,
         path: &str,
         bearer: &str,
-        #[lid(untraced)] body: Option<&Value>,
+        body: Option<Foreign<'_, Value>>,
         idem: Option<&str>,
     ) -> Result<Value, HeadlessCanopyAgentError> {
         let (status, text) = self.sent(method, path, bearer, body, idem)?;
@@ -78,14 +79,14 @@ impl Door {
         method: &str,
         path: &str,
         bearer: &str,
-        #[lid(untraced)] body: Option<&Value>,
+        body: Option<Foreign<'_, Value>>,
         idem: Option<&str>,
     ) -> Result<(u16, String), HeadlessCanopyAgentError> {
-        let (mut status, mut header, mut text) = self.exchange(method, path, bearer, body, idem)?;
+        let (mut status, mut header, mut text) = self.exchange(method, path, bearer, body.as_deref(), idem)?;
         for attempt in 0..SHED_ATTEMPTS {
             let Some(pause) = shed(status, header.as_deref(), attempt) else { break };
             std::thread::sleep(Duration::from_secs(pause));
-            (status, header, text) = self.exchange(method, path, bearer, body, idem)?;
+            (status, header, text) = self.exchange(method, path, bearer, body.as_deref(), idem)?;
         }
         Ok((status, text))
     }
@@ -127,7 +128,7 @@ impl Door {
         spec::TheClientCallsOnlyTheConverseExecuteAndStopFaces,
     )]
     pub fn start(&self, settings: &Settings) -> Result<Started, HeadlessCanopyAgentError> {
-        decoded("the dial", self.request("POST", "/sessions", &self.key, Some(&json!({ "settings": settings })), None)?).map_err(HeadlessCanopyAgentError::from)
+        decoded("the dial", self.request("POST", "/sessions", &self.key, Some(Foreign(&json!({ "settings": settings }))), None)?).map_err(HeadlessCanopyAgentError::from)
     }
 
     /// `POST /sessions/{id}/events`: lands what the client offers — `kind`
@@ -138,7 +139,7 @@ impl Door {
     #[implements(spec::NoPolicyRecordIsLandedAfterTheDial, spec::TheClientCallsOnlyTheConverseExecuteAndStopFaces)]
     pub fn send(&self, credential: &Started, offered: &Offered, idem: Option<&str>) -> Result<u64, HeadlessCanopyAgentError> {
         let path = format!("/sessions/{}/events", credential.session);
-        cursor_of(&self.request("POST", &path, &credential.token, Some(&json!(offered)), idem)?).map_err(HeadlessCanopyAgentError::from)
+        cursor_of(&self.request("POST", &path, &credential.token, Some(Foreign(&json!(offered))), idem)?).map_err(HeadlessCanopyAgentError::from)
     }
 
     /// `GET /sessions/{id}/tail?after=&wait=&envelope=true`: the records

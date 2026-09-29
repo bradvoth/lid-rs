@@ -481,7 +481,7 @@ fn cargo_output(project: &Project, args: &[String], env: &[(String, String)]) ->
     spec::AnUnbuiltCommandRefusesWithTheCatalogsReason,
     spec::ARunThatReachesNoAnswerIsTheToolingStatus,
 )]
-pub fn run_with(command: &str, root: &Path, publishing: &[String], gates: &str, #[lid(untraced)] runner: &mut impl Runner) -> Report {
+pub fn run_with(command: &str, root: &Path, publishing: &[String], gates: &str, runner: &mut impl FnMut(&Invocation) -> Result<ToolOutput, String>) -> Report {
     match table(publishing).into_iter().find(|entry| entry.name == command) {
         None => refused(command, format!("`{command}` is no command this catalog holds an entry for")),
         Some(Command { name, invocation: Invocation::Unbuilt(reason) }) => {
@@ -501,7 +501,7 @@ pub fn run_with(command: &str, root: &Path, publishing: &[String], gates: &str, 
 /// listed by it. An `Ok` is an output to be read the way the entry's provenance
 /// names, whose findings are then what the run amounts to.
 #[implements(spec::ACommandRunsTheFixedInvocationItsEntryNames, spec::ARunThatReachesNoAnswerIsTheToolingStatus)]
-fn run_entry(entry: &Command, gates: &str, #[lid(untraced)] runner: &mut impl Runner) -> Report {
+fn run_entry(entry: &Command, gates: &str, runner: &mut impl FnMut(&Invocation) -> Result<ToolOutput, String>) -> Report {
     match runner.run(&entry.invocation) {
         Err(why) => refused(entry.name, why),
         Ok(output) => report_of(entry.name, findings_of(&entry.invocation, &output, gates, entry.name)),
