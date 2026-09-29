@@ -100,10 +100,11 @@
 
 use std::path::{Path, PathBuf};
 
-use lid_rs::{Traceable, implements};
+use lid_rs::{Outcome, Traceable, implements};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::CargoLidRsError;
 use crate::headless_canopy_agent::door::{Door, Settings, ToolDecl, policy_for};
 use crate::headless_canopy_agent::ending::{halt_reason, numbered, without_frontmatter};
 use crate::headless_canopy_agent::tools::{
@@ -111,12 +112,96 @@ use crate::headless_canopy_agent::tools::{
     grep_tool, read_tool, schema_of, search_dir,
 };
 use crate::headless_canopy_agent::turn::{Halt, Session, drive, silent};
-use crate::headless_canopy_agent::{DEFAULT_MAX_COST, KEY_VARIABLE, PRODUCTION_DOOR, Stop, api_key};
+use crate::headless_canopy_agent::{DEFAULT_MAX_COST, HeadlessCanopyAgentError, KEY_VARIABLE, PRODUCTION_DOOR, Stop, api_key};
 use crate::lld_review::{
-    Failure, GUIDELINE, Lld, READER, alternatives, decisions_exist, deferred_numbered, guideline_names_every_check, reader_observes_only, rendered, shape_rows,
+    Failure, GUIDELINE, Lld, LldReviewError, READER, alternatives, decisions_exist, deferred_numbered, guideline_names_every_check, reader_observes_only,
+    rendered, shape_rows,
 };
 use crate::phase::resolve_slice;
 use crate::project::Project;
+
+/// The coach slice's message error: the text a failing leaf composed. Every
+/// fn of `coach` whose error is a composed message carries this type, apart
+/// from the tool fns, whose [`ToolResult`] error is the canopy client's own
+/// [`HeadlessCanopyAgentError`].
+///
+/// A one-variant enum rather than a bare `String`, because the error bound
+/// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
+/// fn to implement [`Outcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
+///
+/// The variant's field is named, not positional, and that is chosen for the
+/// shape pass: `From<String>`'s body is then a struct literal, which is not a
+/// call form F1 admits, so the conversion is a leaf. A tuple constructor reads
+/// as a call, since telling it from one would mean resolving the name; the
+/// conversion would then be flow, and rule V would deny its `String`
+/// parameter, which the trait fixes.
+///
+/// It derives `Traceable` because fns of this slice take a
+/// `&Result<_, CoachError>` as a traced parameter, and `Result<T, E>:
+/// Traceable` needs `E: Traceable`. With no `trace` attribute the enum
+/// records its name, never its message, the policy
+/// [`HeadlessCanopyAgentError`] takes too.
+#[derive(Debug, Traceable, Outcome)]
+pub enum CoachError {
+    /// The one way this error occurs: a message a failing leaf composed.
+    Failed {
+        /// The message text, unchanged from what the failing leaf composed.
+        message: String,
+    },
+}
+
+impl From<String> for CoachError {
+    fn from(message: String) -> Self {
+        Self::Failed { message }
+    }
+}
+
+impl From<CoachError> for String {
+    fn from(error: CoachError) -> Self {
+        match error {
+            CoachError::Failed { message } => message,
+        }
+    }
+}
+
+/// [`setup`] reaches [`crate::lld_review::guideline_names_every_check`] and
+/// [`crate::lld_review::reader_observes_only`] through `?`, so the lld-review
+/// slice's error crosses into this one's.
+impl From<LldReviewError> for CoachError {
+    fn from(error: LldReviewError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// [`coached`] and [`reader_findings`] reach [`Session::open`] through `?`, so
+/// the canopy client's error crosses into this slice's.
+impl From<HeadlessCanopyAgentError> for CoachError {
+    fn from(error: HeadlessCanopyAgentError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// [`package_dir`]'s `--workspace` arm reaches
+/// [`crate::project::Project::root`] through `.map_err`, so the crate root's
+/// error crosses into this slice's.
+impl From<CargoLidRsError> for CoachError {
+    fn from(error: CargoLidRsError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
+/// [`execute`]'s dispatch reaches [`declared`] and [`draft_call`] reaches
+/// [`draft`] through `?`, so this slice's error crosses into the canopy
+/// client's [`ToolResult`]. Written here, beside `CoachError`, rather than in
+/// `headless_canopy_agent::mod`: the coach is built on the canopy client, and
+/// the client must not name the coach.
+impl From<CoachError> for HeadlessCanopyAgentError {
+    fn from(error: CoachError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
 
 /// What `coach` prints beside a rejected argument.
 pub const COACH_USAGE: &str = "usage: cargo lid-rs coach [--package <name> | --workspace] [--slice <name>] [--door <url>] [--max-cost <amount>]";
@@ -132,7 +217,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let flags = parse_args(args)?;
     let key = api_key(std::env::var(KEY_VARIABLE).ok()).map_err(|Stop::Stop { decisions, .. }| decisions.join("\n"))?;
     let project = Project::load()?;
-    coached(&project, &Door::new(&flags.door, &key), &flags)
+    coached(&project, &Door::new(&flags.door, &key), &flags).map_err(String::from)
 }
 
 /// One coaching run, from the flags to what the human owes, on the door it is
@@ -160,8 +245,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     spec::AHaltReachingTheLoopEndsTheConversationWithItsSentence,
     spec::TheEndingPrintsThePathAndWhetherTheChecksHold,
 )]
-#[lid(untyped_error)]
-pub fn coached(project: &Project, door: &Door, flags: &Flags) -> Result<(), String> {
+pub fn coached(project: &Project, door: &Door, flags: &Flags) -> Result<(), CoachError> {
     setup(project)?.iter().for_each(|warning| println!("{warning}"));
     let slice = slice_of(project, flags.slice.clone())?;
     let path = document_path(&package_dir(project, flags.target.as_ref())?, &slice);
@@ -284,8 +368,7 @@ impl Flag {
     spec::PackageAndWorkspaceRefuseEachOther,
     spec::NeitherFlagSettlesOnNoTarget,
 )]
-#[lid(untyped_error)]
-pub fn parse_args(args: &[String]) -> Result<Flags, String> {
+pub fn parse_args(args: &[String]) -> Result<Flags, CoachError> {
     one_target(args)?;
     pairs(args)?.into_iter().try_fold(Flags::default(), applied)
 }
@@ -295,8 +378,7 @@ pub fn parse_args(args: &[String]) -> Result<Flags, String> {
 /// one place. Asked of the arguments rather than of the settled flags, because
 /// one target settled from two flags cannot say it came from two.
 #[implements(spec::PackageAndWorkspaceRefuseEachOther)]
-#[lid(untyped_error)]
-pub fn one_target(args: &[String]) -> Result<(), String> {
+pub fn one_target(args: &[String]) -> Result<(), CoachError> {
     let named = |flag: Flag| args.iter().any(|argument| argument == flag.spelling());
     let both = named(Flag::Package) && named(Flag::Workspace);
     (!both).then_some(()).ok_or_else(|| {
@@ -305,6 +387,7 @@ pub fn one_target(args: &[String]) -> Result<(), String> {
             Flag::Package.spelling(),
             Flag::Workspace.spelling()
         )
+        .into()
     })
 }
 
@@ -316,8 +399,7 @@ pub fn one_target(args: &[String]) -> Result<(), String> {
 /// no value, which is [`applied`]'s to refuse rather than this walk's: what a
 /// missing value costs depends on the flag.
 #[implements(spec::AnyOtherArgumentToCoachIsRejectedByName)]
-#[lid(untyped_error)]
-pub fn pairs(args: &[String]) -> Result<Vec<(Flag, Option<String>)>, String> {
+pub fn pairs(args: &[String]) -> Result<Vec<(Flag, Option<String>)>, CoachError> {
     let mut named = Vec::new();
     let mut rest = args;
     while let Some((argument, after)) = rest.split_first() {
@@ -337,8 +419,7 @@ pub fn pairs(args: &[String]) -> Result<Vec<(Flag, Option<String>)>, String> {
 /// is absent: what an absent `--door` or `--max-cost` settles on is
 /// [`Flags::default`]'s, and that it is left standing is [`parse_args`]'s.
 #[implements(spec::TheCoachsSliceIsTheFlagsValueOrTheBranchName)]
-#[lid(untyped_error)]
-pub fn applied(flags: Flags, pair: (Flag, Option<String>)) -> Result<Flags, String> {
+pub fn applied(flags: Flags, pair: (Flag, Option<String>)) -> Result<Flags, CoachError> {
     let (flag, value) = pair;
     match flag {
         Flag::Package => Ok(Flags { target: Some(Where::Package(named(flag, value)?)), ..flags }),
@@ -367,9 +448,8 @@ pub fn amount(value: &str) -> Result<f64, String> {
 /// subcommand. A run on no `lld/<slice>` branch and no flag names no slice,
 /// and so has no document to write.
 #[implements(spec::TheCoachsSliceIsTheFlagsValueOrTheBranchName)]
-#[lid(untyped_error)]
-pub fn slice_of(project: &Project, given: Option<String>) -> Result<String, String> {
-    resolve_slice(project, given)?.ok_or_else(|| format!("no slice: the branch is not named `lld/<slice>`\n{COACH_USAGE}"))
+pub fn slice_of(project: &Project, given: Option<String>) -> Result<String, CoachError> {
+    resolve_slice(project, given)?.ok_or_else(|| format!("no slice: the branch is not named `lld/<slice>`\n{COACH_USAGE}").into())
 }
 
 /// Where the document goes, as the flags name it — never as the directory the
@@ -413,10 +493,9 @@ pub fn members(project: &Project) -> Vec<Member> {
 /// the project the flags do not have, which is why the flags stop at
 /// [`Where`] and this goes on from there.
 #[implements(spec::TheWorkspaceFlagNamesTheWorkspaceRoot)]
-#[lid(untyped_error)]
-pub fn package_dir(project: &Project, target: Option<&Where>) -> Result<PathBuf, String> {
+pub fn package_dir(project: &Project, target: Option<&Where>) -> Result<PathBuf, CoachError> {
     match target {
-        Some(Where::Workspace) => project.root().map_err(String::from),
+        Some(Where::Workspace) => project.root().map_err(CoachError::from),
         Some(Where::Package(name)) => named_member(&members(project), name),
         None => sole_member(&members(project)),
     }
@@ -430,14 +509,13 @@ pub fn package_dir(project: &Project, target: Option<&Where>) -> Result<PathBuf,
     spec::APackageNamingAMemberIsThatMembersManifestDirectory,
     spec::APackageNamingNoMemberStopsTheRunListingTheMembers,
 )]
-#[lid(untyped_error)]
-pub fn named_member(members: &[Member], name: &str) -> Result<PathBuf, String> {
+pub fn named_member(members: &[Member], name: &str) -> Result<PathBuf, CoachError> {
     let listed: Vec<&str> = members.iter().map(|member| member.name.as_str()).collect();
     members
         .iter()
         .find(|member| member.name == name)
         .map(|member| member.dir.clone())
-        .ok_or_else(|| format!("no workspace member is named `{name}`; the members are {}", listed.join(", ")))
+        .ok_or_else(|| format!("no workspace member is named `{name}`; the members are {}", listed.join(", ")).into())
 }
 
 /// The directory a workspace answers with when neither flag named one — the
@@ -449,14 +527,14 @@ pub fn named_member(members: &[Member], name: &str) -> Result<PathBuf, String> {
     spec::NoTargetInAOneMemberWorkspaceIsThatMembersDirectory,
     spec::NoTargetInAWorkspaceOfSeveralMembersStopsNamingTheFlag,
 )]
-#[lid(untyped_error)]
-pub fn sole_member(members: &[Member]) -> Result<PathBuf, String> {
+pub fn sole_member(members: &[Member]) -> Result<PathBuf, CoachError> {
     match members {
         [only] => Ok(only.dir.clone()),
         [] | [_, _, ..] => Err(format!(
             "this workspace has {} members: name the one the document goes under with `--package <name>`, or `--workspace` for a slice whose product is the workspace",
             members.len()
-        )),
+        )
+        .into()),
     }
 }
 
@@ -539,8 +617,7 @@ pub fn synced_text(project: &Project, relative: &str) -> Result<String, String> 
     spec::TheSystemPromptIsTheSyncedInterviewMethodThenTheGuideline,
     spec::AnUnreadableGuidelineStopsTheRunNamingItsPath,
 )]
-#[lid(untyped_error)]
-pub fn coaching_system(project: &Project) -> Result<String, String> {
+pub fn coaching_system(project: &Project) -> Result<String, CoachError> {
     let method = synced_text(project, METHOD)?;
     let guideline = synced_text(project, GUIDELINE)?;
     Ok(format!("{method}\n\n{guideline}"))
@@ -555,8 +632,7 @@ pub fn coaching_system(project: &Project) -> Result<String, String> {
     spec::TheCoachDeclaresExactlyTheReadGrepDraftAndAskTools,
     spec::EverySessionTheCoachOpensIsDialledWithTheMaxCost,
 )]
-#[lid(untyped_error)]
-pub fn coaching_settings(project: &Project, max_cost: f64) -> Result<Settings, String> {
+pub fn coaching_settings(project: &Project, max_cost: f64) -> Result<Settings, CoachError> {
     Ok(Settings { system: coaching_system(project)?, policy: policy_for(&declarations()), params: json!({}), max_cost })
 }
 
@@ -1132,12 +1208,11 @@ pub fn declaration(tool: Tool) -> ToolDecl {
     spec::AnOpTheCoachDidNotDeclareIsRefusedWithItsName,
     spec::TheCoachDeclaresExactlyTheReadGrepDraftAndAskTools,
 )]
-#[lid(untyped_error)]
-pub fn declared(op: &str) -> Result<Tool, String> {
+pub fn declared(op: &str) -> Result<Tool, CoachError> {
     COACH_TOOLS
         .into_iter()
         .find(|tool| tool.op() == op)
-        .ok_or_else(|| format!("`{op}` is not a tool this session declared: the coach declares `read`, `grep`, `draft` and `ask`"))
+        .ok_or_else(|| format!("`{op}` is not a tool this session declared: the coach declares `read`, `grep`, `draft` and `ask`").into())
 }
 
 /// `draft`'s arguments: the document's content and nothing else, the one path
@@ -1369,8 +1444,7 @@ pub fn ask_call(noted: &mut Noted, args: &Value) -> ToolResult {
 /// ([`Tool::schema`]) and [`execute`] passes the run's one path, so those are
 /// where the path is asserted.
 #[implements(spec::DraftReplacesTheDocumentWholeCreatingItsDirectory, spec::TheDraftedDocumentSurvivesAHalt)]
-#[lid(untyped_error)]
-pub fn draft(path: &Path, content: &str) -> Result<usize, String> {
+pub fn draft(path: &Path, content: &str) -> Result<usize, CoachError> {
     let directory = path.parent().ok_or_else(|| format!("`{}` names no directory to write the document in", path.display()))?;
     std::fs::create_dir_all(directory).map_err(|e| format!("creating {}: {e}", directory.display()))?;
     std::fs::write(path, content).map_err(|e| format!("writing {}: {e}", path.display()))?;
@@ -1560,8 +1634,7 @@ pub fn judged(project: &Project, coach: &Coach) -> Judging {
 /// synced guideline and reader rather than the document, which is all a model
 /// whose only writing tool is `draft` can act on.
 #[implements(spec::TheDocumentChecksRunOverThePathDraftWrote, spec::TheArtifactChecksAreNotInTheJudgesTurn)]
-#[lid(untyped_error)]
-pub fn document_failures(path: &Path) -> Result<Vec<Failure>, String> {
+pub fn document_failures(path: &Path) -> Result<Vec<Failure>, CoachError> {
     let document = document(path)?;
     Ok([decisions_exist(&document), alternatives(&document), shape_rows(&document), deferred_numbered(&document)].concat())
 }
@@ -1585,10 +1658,10 @@ pub fn document(path: &Path) -> Result<Lld, String> {
 /// ran ([`DOCUMENT_UNREADABLE`]), so that a model reading the judging is not
 /// told a document it can no longer see either holds or fails.
 #[implements(spec::AnUnreadableDocumentsSentenceIsLandedInPlaceOfTheChecksFailures)]
-pub fn checks_section(checks: &Result<Vec<Failure>, String>) -> String {
+pub fn checks_section(checks: &Result<Vec<Failure>, CoachError>) -> String {
     match checks {
         Ok(failures) => failures_section(failures),
-        Err(unreadable) => format!("{DOCUMENT_UNREADABLE}: {unreadable}"),
+        Err(CoachError::Failed { message }) => format!("{DOCUMENT_UNREADABLE}: {message}"),
     }
 }
 
@@ -1620,7 +1693,7 @@ pub fn failures_section(failures: &[Failure]) -> String {
     spec::AJudgingsVerdictIsTheFourDocumentChecksAndNothingElse,
     spec::AnUnreadableDocumentsVerdictIsThatTheChecksDoNotHold,
 )]
-pub fn checks_hold(checks: &Result<Vec<Failure>, String>) -> bool {
+pub fn checks_hold(checks: &Result<Vec<Failure>, CoachError>) -> bool {
     checks.as_ref().is_ok_and(|failures| failures.is_empty())
 }
 
@@ -1631,10 +1704,10 @@ pub fn checks_hold(checks: &Result<Vec<Failure>, String>) -> bool {
 /// beside it, so the model knows a second opinion was meant to be here and is
 /// not.
 #[implements(spec::AFailedReadersSentenceIsLandedInPlaceOfItsFindings)]
-pub fn reader_section(findings: &Result<Vec<String>, String>) -> String {
+pub fn reader_section(findings: &Result<Vec<String>, CoachError>) -> String {
     match findings {
         Ok(found) => found.join("\n"),
-        Err(lost) => format!("{READER_UNCONSULTED}: {lost}"),
+        Err(CoachError::Failed { message }) => format!("{READER_UNCONSULTED}: {message}"),
     }
 }
 
@@ -1650,7 +1723,7 @@ pub fn reader_section(findings: &Result<Vec<String>, String>) -> String {
     spec::TheDocumentChecksAreLandedWhetherOrNotTheReaderAnswers,
     spec::TheJudgesAreLandedAsOneUserMessageUnderAHeading,
 )]
-pub fn judges_message(checks: &Result<Vec<Failure>, String>, findings: &Result<Vec<String>, String>) -> String {
+pub fn judges_message(checks: &Result<Vec<Failure>, CoachError>, findings: &Result<Vec<String>, CoachError>) -> String {
     format!(
         "{JUDGING_HEADING}\n\nThe four document checks over what you just wrote:\n\n{}\n\nThe reader:\n\n{}\n",
         checks_section(checks),
@@ -1663,7 +1736,7 @@ pub fn judges_message(checks: &Result<Vec<Failure>, String>, findings: &Result<V
 /// ([`reader_line`]), in that order — the order the message the model was given
 /// carries them in. Both are decided over the judging's two answers rather than
 /// here, so this joins two lines and chooses nothing.
-pub fn judging_line(checks: &Result<Vec<Failure>, String>, findings: &Result<Vec<String>, String>) -> String {
+pub fn judging_line(checks: &Result<Vec<Failure>, CoachError>, findings: &Result<Vec<String>, CoachError>) -> String {
     format!("{}\n{}", checks_line(checks), reader_line(findings))
 }
 
@@ -1679,11 +1752,11 @@ pub fn judging_line(checks: &Result<Vec<Failure>, String>, findings: &Result<Vec
     spec::TheHumanIsToldHowTheDocumentChecksFoundTheDocument,
     spec::AnUnreadableDocumentIsToldToTheHuman,
 )]
-pub fn checks_line(checks: &Result<Vec<Failure>, String>) -> String {
+pub fn checks_line(checks: &Result<Vec<Failure>, CoachError>) -> String {
     match checks {
         Ok(failures) if failures.is_empty() => "the four document checks hold over what was just written".to_string(),
         Ok(failures) => format!("{} of the four document checks failed over what was just written", failures.len()),
-        Err(unreadable) => format!("{DOCUMENT_UNREADABLE}: {unreadable}"),
+        Err(CoachError::Failed { message }) => format!("{DOCUMENT_UNREADABLE}: {message}"),
     }
 }
 
@@ -1695,10 +1768,10 @@ pub fn checks_line(checks: &Result<Vec<Failure>, String>) -> String {
 /// arrive and a conversation carrying on without a word about it is the one way
 /// a lost reader passes unnoticed.
 #[implements(spec::AFailedReaderIsToldToTheHuman)]
-pub fn reader_line(findings: &Result<Vec<String>, String>) -> String {
+pub fn reader_line(findings: &Result<Vec<String>, CoachError>) -> String {
     match findings {
         Ok(_) => String::new(),
-        Err(lost) => format!("{READER_UNCONSULTED}: {lost}"),
+        Err(CoachError::Failed { message }) => format!("{READER_UNCONSULTED}: {message}"),
     }
 }
 
@@ -1707,8 +1780,7 @@ pub fn reader_line(findings: &Result<Vec<String>, String>) -> String {
 /// for the path, not a second copy of it — without its frontmatter, as the
 /// canopy client reads an agent's body.
 #[implements(spec::TheReadersSystemIsTheSyncedReaderBody)]
-#[lid(untyped_error)]
-pub fn reader_body(project: &Project) -> Result<String, String> {
+pub fn reader_body(project: &Project) -> Result<String, CoachError> {
     Ok(without_frontmatter(&synced_text(project, READER)?))
 }
 
@@ -1722,8 +1794,7 @@ pub fn reader_body(project: &Project) -> Result<String, String> {
     spec::AReaderSessionDeclaresTheCanopyClientsObservationTools,
     spec::EverySessionTheCoachOpensIsDialledWithTheMaxCost,
 )]
-#[lid(untyped_error)]
-pub fn reader_settings(project: &Project, max_cost: f64) -> Result<Settings, String> {
+pub fn reader_settings(project: &Project, max_cost: f64) -> Result<Settings, CoachError> {
     let observation = canopy_declarations(&[CanopyTool::Read, CanopyTool::Grep, CanopyTool::Glob]);
     Ok(Settings { system: reader_body(project)?, policy: policy_for(&observation), params: json!({}), max_cost })
 }
@@ -1770,8 +1841,7 @@ pub fn reader_prompt(path: &Path) -> String {
     spec::TheReaderIsGivenTheDocumentAndAskedForFindings,
     spec::AReaderSessionIsStoppedWhenItAnswers,
 )]
-#[lid(untyped_error)]
-pub fn reader_findings(project: &Project, coach: &Coach) -> Result<Vec<String>, String> {
+pub fn reader_findings(project: &Project, coach: &Coach) -> Result<Vec<String>, CoachError> {
     let settings = reader_settings(project, coach.max_cost)?;
     let mut session = Session::open(&coach.door, &settings, None, settings.policy.tools.clone())?;
     let mut executor = |running: &Project, reading: &Session, op: &str, args: &Value| {
@@ -1780,7 +1850,7 @@ pub fn reader_findings(project: &Project, coach: &Coach) -> Result<Vec<String>, 
     };
     let read = drive(project, &mut session, &mut executor, &mut silent(), &reader_prompt(&coach.path)).map_err(halt_reason);
     let sealed = session.stop().map_err(halt_reason);
-    read.and_then(|settled| sealed.map(|()| numbered(&settled.text)))
+    read.and_then(|settled| sealed.map(|()| numbered(&settled.text))).map_err(CoachError::from)
 }
 
 /// The artifact checks, run once before the first question: `lld-check`'s two
@@ -1796,8 +1866,7 @@ pub fn reader_findings(project: &Project, coach: &Coach) -> Result<Vec<String>, 
     spec::ADriftedChecklistIsReportedAndTheInterviewProceeds,
     spec::AReaderDeclaringTooManyToolsIsReportedAndTheInterviewProceeds,
 )]
-#[lid(untyped_error)]
-pub fn setup(project: &Project) -> Result<Vec<String>, String> {
+pub fn setup(project: &Project) -> Result<Vec<String>, CoachError> {
     let artifacts = [guideline_names_every_check(project)?, reader_observes_only(project)?].concat();
     Ok(artifacts.iter().map(warning).collect())
 }
@@ -2164,10 +2233,10 @@ mod tests {
         let classified: Vec<Option<Flag>> = named.iter().map(|argument| Flag::of(argument)).collect();
         let closed = [Some(Flag::Package), Some(Flag::Workspace), Some(Flag::Slice), Some(Flag::Door), Some(Flag::MaxCost), None];
         assert_eq!(classified, closed, "the five flags, and none for anything else");
-        mentions(&parse_args(&strings(&["--bogus"])).expect_err("rejected"), &["--bogus", COACH_USAGE]);
-        mentions(&parse_args(&strings(&["coach"])).expect_err("a bare argument"), &["coach"]);
-        mentions(&pairs(&strings(&["--bogus", "x"])).expect_err("no flag of that name"), &["--bogus"]);
-        mentions(&parse_args(&strings(&["--slice", "hello", "--door"])).expect_err("a flag with no value"), &["--door"]);
+        mentions(&String::from(parse_args(&strings(&["--bogus"])).expect_err("rejected")), &["--bogus", COACH_USAGE]);
+        mentions(&String::from(parse_args(&strings(&["coach"])).expect_err("a bare argument")), &["coach"]);
+        mentions(&String::from(pairs(&strings(&["--bogus", "x"])).expect_err("no flag of that name")), &["--bogus"]);
+        mentions(&String::from(parse_args(&strings(&["--slice", "hello", "--door"])).expect_err("a flag with no value")), &["--door"]);
         // Which arguments are read as names is what `--workspace` standing
         // alone decides: a flag that consumed the argument after it would take
         // the next flag for its value and reject that flag's value by name.
@@ -2180,8 +2249,8 @@ mod tests {
     #[validates(spec::PackageAndWorkspaceRefuseEachOther)]
     fn package_and_workspace_refuse_each_other() {
         let both = strings(&["--package", "app", "--workspace"]);
-        mentions(&one_target(&both).expect_err("a document has one place"), &["--package", "--workspace"]);
-        mentions(&parse_args(&both).expect_err("refused before either is applied"), &["--package", "--workspace"]);
+        mentions(&String::from(one_target(&both).expect_err("a document has one place")), &["--package", "--workspace"]);
+        mentions(&String::from(parse_args(&both).expect_err("refused before either is applied")), &["--package", "--workspace"]);
         one_target(&strings(&["--package", "app"])).expect("one flag names one place");
         one_target(&strings(&["--workspace"])).expect("one flag names one place");
         one_target(&[]).expect("neither names one, which a project settles");
@@ -2219,8 +2288,8 @@ mod tests {
     fn a_package_naming_no_member_stops_the_run_listing_the_members() {
         let root = fixture::scratch("coach-no-such-member");
         let project = project_at(&root, &[("first", "first"), ("app", "app")]);
-        mentions(&named_member(&members(&project), "missing").expect_err("no member"), &["missing", "first", "app"]);
-        let stop = package_dir(&project, Some(&Where::Package("missing".to_string()))).expect_err("no member");
+        mentions(&String::from(named_member(&members(&project), "missing").expect_err("no member")), &["missing", "first", "app"]);
+        let stop = String::from(package_dir(&project, Some(&Where::Package("missing".to_string()))).expect_err("no member"));
         mentions(&stop, &["missing", "first", "app"]);
     }
 
@@ -2248,9 +2317,9 @@ mod tests {
     fn no_target_in_a_workspace_of_several_members_stops_naming_the_flag() {
         let root = fixture::scratch("coach-several-members");
         let project = project_at(&root, &[("first", "first"), ("app", "app")]);
-        mentions(&sole_member(&members(&project)).expect_err("several members"), &["--package"]);
-        mentions(&sole_member(&[]).expect_err("no member at all"), &["--package"]);
-        let stop = package_dir(&project, None).expect_err("several members and no flag");
+        mentions(&String::from(sole_member(&members(&project)).expect_err("several members")), &["--package"]);
+        mentions(&String::from(sole_member(&[]).expect_err("no member at all")), &["--package"]);
+        let stop = String::from(package_dir(&project, None).expect_err("several members and no flag"));
         mentions(&stop, &["--package"]);
     }
 
@@ -2295,7 +2364,7 @@ mod tests {
     fn an_unreadable_guideline_stops_the_run_naming_its_path() {
         let (root, project) = scratch_project("coach-guideline-unreadable");
         std::fs::remove_file(root.join(GUIDELINE)).expect("take the guideline away");
-        let stopped = coaching_system(&project).expect_err("half the system prompt is gone");
+        let stopped = String::from(coaching_system(&project).expect_err("half the system prompt is gone"));
         mentions(&stopped, &[&root.join(GUIDELINE).display().to_string()]);
         synced_text(&project, METHOD).expect("the interview method is still there");
         assert!(!setup(&project).expect("the artifact checks answer").is_empty(), "setup reports it; coaching_system stops on it");
@@ -2638,7 +2707,7 @@ mod tests {
         let (root, project) = scratch_project("coach-session-stopped");
         let replay = Replay::serve(vec![drafting_then_halted("s-coach", FAILS), answering_reader("s-reader")]);
         let flags = Flags { target: None, slice: Some("hello".to_string()), door: replay.url.clone(), max_cost: MAX_COST };
-        let ended = coached(&project, &replay.door("k"), &flags).expect_err("the turn answering the judges is halted");
+        let ended = String::from(coached(&project, &replay.door("k"), &flags).expect_err("the turn answering the judges is halted"));
         mentions(&ended, &[HALTED]);
         assert!(replay.stopped("s-coach"), "however the conversation ended, a session left open is an unsealed log");
         assert_eq!(replay.opened(), strings(&["s-coach", "s-reader"]));
@@ -2853,7 +2922,7 @@ mod tests {
         let mut noted = Noted::default();
         let args = json!({ "path": "src/lib.rs", "old_string": "a", "new_string": "b" });
         mentions(&String::from(execute(&project, &path, &mut noted, "edit", &args).expect_err("the coach declares no `edit`")), &["edit"]);
-        mentions(&declared("edit").expect_err("outside the set"), &["edit"]);
+        mentions(&String::from(declared("edit").expect_err("outside the set")), &["edit"]);
         assert_eq!((noted, path.exists()), (Noted::default(), false), "a call outside the set runs nothing and writes nothing");
     }
 
@@ -3085,26 +3154,26 @@ mod tests {
         let path = root.join("docs/intent/hello/lld.md");
         let gone = document(&path).expect_err("the file `draft` reported writing has gone");
         mentions(&gone, &[&path.display().to_string()]);
-        let section = checks_section(&Err(gone.clone()));
+        let section = checks_section(&Err(gone.clone().into()));
         mentions(&section, &[DOCUMENT_UNREADABLE, &gone]);
         assert!(!section.contains(EVERY_CHECK_HELD), "a document nobody can see neither holds nor fails");
-        mentions(&judges_message(&Err(gone), &Ok(strings(&[FINDING]))), &[DOCUMENT_UNREADABLE, FINDING]);
+        mentions(&judges_message(&Err(gone.into()), &Ok(strings(&[FINDING]))), &[DOCUMENT_UNREADABLE, FINDING]);
     }
 
     #[test]
     #[validates(spec::AnUnreadableDocumentIsToldToTheHuman)]
     fn an_unreadable_document_is_told_to_the_human() {
         let gone = "reading `docs/intent/hello/lld.md`: no such file or directory".to_string();
-        let line = checks_line(&Err(gone.clone()));
+        let line = checks_line(&Err(gone.clone().into()));
         mentions(&line, &[DOCUMENT_UNREADABLE]);
         assert_ne!(line, checks_line(&Ok(vec![])), "they are the only one who can put back a document that has gone");
-        mentions(&judging_line(&Err(gone), &Ok(strings(&[FINDING]))), &[DOCUMENT_UNREADABLE]);
+        mentions(&judging_line(&Err(gone.into()), &Ok(strings(&[FINDING]))), &[DOCUMENT_UNREADABLE]);
     }
 
     #[test]
     #[validates(spec::AnUnreadableDocumentsVerdictIsThatTheChecksDoNotHold)]
     fn an_unreadable_documents_verdict_is_that_the_checks_do_not_hold() {
-        assert!(!checks_hold(&Err("no such file".to_string())), "a verdict is a statement about checks that ran, and none did");
+        assert!(!checks_hold(&Err("no such file".to_string().into())), "a verdict is a statement about checks that ran, and none did");
         assert!(checks_hold(&Ok(vec![])), "and a document that read back with nothing against it holds");
     }
 
@@ -3228,7 +3297,7 @@ mod tests {
     #[validates(spec::AFailedReadersSentenceIsLandedInPlaceOfItsFindings)]
     fn a_failed_readers_sentence_is_landed_in_place_of_its_findings() {
         let refused = "the door refused the dial: 403".to_string();
-        let landed = reader_section(&Err(refused.clone()));
+        let landed = reader_section(&Err(refused.clone().into()));
         mentions(&landed, &[READER_UNCONSULTED, &refused]);
         let answered_whole = reader_section(&Ok(strings(&[FINDING, "and a second finding"])));
         mentions(&answered_whole, &[FINDING, "and a second finding"]);
@@ -3239,9 +3308,9 @@ mod tests {
     #[validates(spec::AFailedReaderIsToldToTheHuman)]
     fn a_failed_reader_is_told_to_the_human() {
         let halted = "the reader session halted: max_cost reached".to_string();
-        mentions(&reader_line(&Err(halted.clone())), &[READER_UNCONSULTED, &halted]);
+        mentions(&reader_line(&Err(halted.clone().into())), &[READER_UNCONSULTED, &halted]);
         assert!(reader_line(&Ok(strings(&[FINDING]))).is_empty(), "its findings went to the model; there is nothing here to tell them");
-        mentions(&judging_line(&Ok(vec![]), &Err(halted)), &[READER_UNCONSULTED]);
+        mentions(&judging_line(&Ok(vec![]), &Err(halted.into())), &[READER_UNCONSULTED]);
     }
 
     #[test]
@@ -3253,7 +3322,7 @@ mod tests {
         let refused = "the tenant has no budget left";
         let replay = Replay::serve(vec![refused_reader("s-first", refused), refused_reader("s-second", refused)]);
         let coach = judging_coach(&replay, &path);
-        mentions(&reader_findings(&project, &coach).expect_err("the dial was refused"), &[refused]);
+        mentions(&String::from(reader_findings(&project, &coach).expect_err("the dial was refused")), &[refused]);
         let judging = judged(&project, &coach);
         assert!(judging.holds, "the document's checks held, whatever became of the second opinion");
         mentions(&judging.message, &[READER_UNCONSULTED, refused, EVERY_CHECK_HELD]);
@@ -3265,8 +3334,8 @@ mod tests {
         let path = Path::new("/w/docs/intent/hello/lld.md");
         let failures = vec![failure_at(Check::DeferredNumbered, path, 12)];
         let lost = "the reader could not be reached".to_string();
-        mentions(&judges_message(&Ok(failures), &Err(lost.clone())), &["DeferredNumbered", READER_UNCONSULTED]);
-        mentions(&judges_message(&Ok(vec![]), &Err(lost)), &[EVERY_CHECK_HELD, READER_UNCONSULTED]);
+        mentions(&judges_message(&Ok(failures), &Err(lost.clone().into())), &["DeferredNumbered", READER_UNCONSULTED]);
+        mentions(&judges_message(&Ok(vec![]), &Err(lost.into())), &[EVERY_CHECK_HELD, READER_UNCONSULTED]);
     }
 
     #[test]
