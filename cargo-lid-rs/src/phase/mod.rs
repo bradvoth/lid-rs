@@ -29,8 +29,9 @@ use crate::project::Project;
 use crate::sync;
 
 /// The phase slice's message error: the text a failing leaf composed. Every
-/// fn of `policy.rs`, `ending.rs`, `integrity.rs`, `tally.rs` and
-/// `gate_job.rs` whose error is a composed message carries this type.
+/// fn of the phase slice whose error is a composed message carries this
+/// type, apart from `mod.rs`'s gate-floor and red-check fns — from
+/// `execute_with` on — which still return `String`.
 ///
 /// A one-variant enum rather than a bare `String`, because the error bound
 /// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
@@ -126,12 +127,11 @@ pub enum Phase {
 }
 
 impl TryFrom<u8> for Phase {
-    type Error = String;
+    type Error = PhaseError;
 
     /// The phase for a number, or an error naming the phases that have a check.
     #[implements(spec::PhasesWithoutACommitHaveNoCheck)]
-    #[lid(untyped_error)]
-    fn try_from(n: u8) -> Result<Self, String> {
+    fn try_from(n: u8) -> Result<Self, PhaseError> {
         match n {
             1 => Ok(Self::One),
             2 => Ok(Self::Two),
@@ -139,7 +139,7 @@ impl TryFrom<u8> for Phase {
             4 => Ok(Self::Four),
             5 => Ok(Self::Five),
             7 => Ok(Self::Seven),
-            other => Err(format!("phase {other} has no check of its own; the phases with one are {CHECKED_PHASES}")),
+            other => Err(format!("phase {other} has no check of its own; the phases with one are {CHECKED_PHASES}").into()),
         }
     }
 }
@@ -286,14 +286,13 @@ struct PackageRegistry {
 /// the detached job that key names, which writes its own outcome instead of
 /// answering here.
 #[implements(spec::TheSliceComesFromTheBranchName, spec::AnAbsentJobKeyRunsTheCheckInlineAndAPresentOneRunsTheJob)]
-#[lid(untyped_error)]
-pub fn run(args: &[String]) -> Result<(), String> {
+pub fn run(args: &[String]) -> Result<(), PhaseError> {
     let (phase, given, job_key) = parse_args(args)?;
     let project = Project::load_graph()?;
     let slice = resolve_slice(&project, given)?;
     match job_key {
-        None => check(&project, phase, slice.as_deref()),
-        Some(hash) => Ok(gate_job::run_job(&project, phase, &slice.ok_or(NO_SLICE)?, &hash)?),
+        None => Ok(check(&project, phase, slice.as_deref())?),
+        Some(hash) => Ok(gate_job::run_job(&project, phase, &slice.ok_or(NO_SLICE.to_string())?, &hash)?),
     }
 }
 
@@ -352,14 +351,13 @@ fn report_status(status: &GateStatus) -> Result<(), String> {
 /// `no job` rather than `running` with no process to run and no stdout to
 /// capture.
 #[implements(spec::StatusLineAnswersEveryGateStatusItsOwnLineAndOnlyADoneFailureExitsNonZero)]
-#[lid(untyped_error)]
-fn status_line(status: &GateStatus) -> Result<String, String> {
+fn status_line(status: &GateStatus) -> Result<String, PhaseError> {
     match status {
         GateStatus::NoJob => Ok("no job".to_string()),
         GateStatus::Running => Ok("running".to_string()),
         GateStatus::Foreign(other) => Ok(format!("blocked by another attempt ({other:?})")),
         GateStatus::Done(Ok(())) => Ok("done: the gate passed".to_string()),
-        GateStatus::Done(Err(output)) => Err(output.clone()),
+        GateStatus::Done(Err(output)) => Err(output.clone().into()),
     }
 }
 
@@ -412,9 +410,9 @@ fn run_hook(kind: HookKind, phase: Phase) -> Result<HookVerdict, String> {
     let project = Project::load_graph()?;
     let input = HookInput::from_json(&read_stdin()?)?;
     match kind {
-        HookKind::PreTool => hook_pre_tool(&project, phase, &input),
-        HookKind::PostEdit => hook_post_edit(&project, &input),
-        HookKind::Stop => hook_stop(&project, phase, &input),
+        HookKind::PreTool => Ok(hook_pre_tool(&project, phase, &input)?),
+        HookKind::PostEdit => Ok(hook_post_edit(&project, &input)?),
+        HookKind::Stop => Ok(hook_stop(&project, phase, &input)?),
     }
 }
 
@@ -459,7 +457,10 @@ fn hook_kind(name: &str) -> Result<HookKind, String> {
 
 /// The phase named on the command line.
 fn phase_number_arg(n: &str) -> Result<Phase, String> {
-    n.parse::<u8>().map_err(|_| format!("`{n}` is not a phase number\n{HOOK_USAGE}")).and_then(Phase::try_from)
+    n.parse::<u8>()
+        .map_err(|_| PhaseError::from(format!("`{n}` is not a phase number\n{HOOK_USAGE}")))
+        .and_then(Phase::try_from)
+        .map_err(String::from)
 }
 
 /// The hook's stdin, whole.
@@ -517,13 +518,12 @@ fn block_json(reason: &str) -> String {
 /// `hook pre-tool <n>`: an editing tool's target must be in the phase's
 /// allowed set; every call is tallied.
 #[implements(spec::ReadsAreNeverRefused, spec::EveryToolCallIsTallied)]
-#[lid(untyped_error)]
-pub fn hook_pre_tool(project: &Project, phase: Phase, input: &HookInput) -> Result<HookVerdict, String> {
+pub fn hook_pre_tool(project: &Project, phase: Phase, input: &HookInput) -> Result<HookVerdict, PhaseError> {
     let kind = kind_of(input.tool_name.as_deref().unwrap_or(""));
     tally::record(project, &input.agent_id, Event::Tool(kind))?;
     match kind {
         ToolKind::Observation => Ok(HookVerdict::Allow),
-        ToolKind::Edit => edit_verdict(project, phase, input),
+        ToolKind::Edit => Ok(edit_verdict(project, phase, input)?),
         ToolKind::Command => Ok(HookVerdict::Refuse("a phase agent runs no commands; the hooks run every check".to_string())),
     }
 }
@@ -531,7 +531,7 @@ pub fn hook_pre_tool(project: &Project, phase: Phase, input: &HookInput) -> Resu
 /// The policy verdict for one edit on the current branch's slice.
 fn edit_verdict(project: &Project, phase: Phase, input: &HookInput) -> Result<HookVerdict, String> {
     let slice = resolve_slice(project, None)?.ok_or(NO_SLICE)?;
-    edit_verdict_for(project, phase, &slice, input)
+    Ok(edit_verdict_for(project, phase, &slice, input)?)
 }
 
 /// The policy verdict for one edit on a named slice: one decision over the
@@ -545,11 +545,10 @@ fn edit_verdict(project: &Project, phase: Phase, input: &HookInput) -> Result<Ho
     spec::ACompanionThatIsAProcMacroCrateRefusesEveryEdit,
     spec::ACompanionThatIsNotAWorkspaceMemberRefusesEveryEdit,
 )]
-#[lid(untyped_error)]
-fn edit_verdict_for(project: &Project, phase: Phase, slice: &str, input: &HookInput) -> Result<HookVerdict, String> {
-    let target = input.tool_path.as_deref().ok_or("an edit without a file path")?;
+fn edit_verdict_for(project: &Project, phase: Phase, slice: &str, input: &HookInput) -> Result<HookVerdict, PhaseError> {
+    let target = input.tool_path.as_deref().ok_or("an edit without a file path".to_string())?;
     match SliceCrates::resolve(project, slice)? {
-        Err(Refusal::Refusal { reason }) => refuse_edit(project, phase, &[], target, &reason, &input.agent_id),
+        Err(Refusal::Refusal { reason }) => Ok(refuse_edit(project, phase, &[], target, &reason, &input.agent_id)?),
         Ok(crates) => crate_verdict(project, phase, &crates, target, &input.agent_id),
     }
 }
@@ -557,10 +556,9 @@ fn edit_verdict_for(project: &Project, phase: Phase, slice: &str, input: &HookIn
 /// The verdict once the slice's crates are known: the human's acceptance
 /// of a compile-time slice, then the path policy.
 #[implements(spec::ACompileTimeSliceNeedsTheHumansAcceptance)]
-#[lid(untyped_error)]
-fn crate_verdict(project: &Project, phase: Phase, crates: &SliceCrates, target: &Path, agent: &str) -> Result<HookVerdict, String> {
-    acceptance_gate(project, &crates.own, &crates.slice)?
-        .map_or_else(|| path_verdict(project, phase, crates, target, agent), |reason| Ok(HookVerdict::Refuse(reason)))
+fn crate_verdict(project: &Project, phase: Phase, crates: &SliceCrates, target: &Path, agent: &str) -> Result<HookVerdict, PhaseError> {
+    Ok(acceptance_gate(project, &crates.own, &crates.slice)?
+        .map_or_else(|| path_verdict(project, phase, crates, target, agent), |reason| Ok(HookVerdict::Refuse(reason)))?)
 }
 
 /// The reason a compile-time slice's edits are refused until the human
@@ -568,8 +566,7 @@ fn crate_verdict(project: &Project, phase: Phase, crates: &SliceCrates, target: 
 /// is a fact about the crate whose target kinds are read, and so the one
 /// thing here a crate is needed for.
 #[implements(spec::ACompileTimeSliceNeedsTheHumansAcceptance)]
-#[lid(untyped_error)]
-fn acceptance_gate(project: &Project, crate_root: &Path, slice: &str) -> Result<Option<String>, String> {
+fn acceptance_gate(project: &Project, crate_root: &Path, slice: &str) -> Result<Option<String>, PhaseError> {
     match execution_class(project, crate_root)? {
         ExecutionClass::Ordinary => Ok(None),
         ExecutionClass::CompileTime(what) => acceptance_reason(project, slice, &what),
@@ -587,8 +584,7 @@ fn acceptance_gate(project: &Project, crate_root: &Path, slice: &str) -> Result<
 /// there, and where it belongs is a resolution over the project and the slice
 /// alone — the same question, asked where the sentence is written.
 #[implements(spec::ACompileTimeSliceNeedsTheHumansAcceptance)]
-#[lid(untyped_error)]
-fn acceptance_reason(project: &Project, slice: &str, what: &str) -> Result<Option<String>, String> {
+fn acceptance_reason(project: &Project, slice: &str, what: &str) -> Result<Option<String>, PhaseError> {
     if compile_time_accepted(project, slice)? {
         Ok(None)
     } else {
@@ -649,8 +645,7 @@ fn refuse_edit(project: &Project, phase: Phase, permitted: &[PathBuf], target: &
 
 /// `hook post-edit <n>`: clippy, its output as context.
 #[implements(spec::EveryEditIsFollowedByClippy)]
-#[lid(untyped_error)]
-pub fn hook_post_edit(project: &Project, input: &HookInput) -> Result<HookVerdict, String> {
+pub fn hook_post_edit(project: &Project, input: &HookInput) -> Result<HookVerdict, PhaseError> {
     tally::record(project, &input.agent_id, Event::PostEditCheck)?;
     Ok(HookVerdict::Context(clippy_output(project)?))
 }
@@ -661,10 +656,9 @@ pub fn hook_post_edit(project: &Project, input: &HookInput) -> Result<HookVerdic
 /// here at every phase but the seventh, and at Phase 7 reading the answer of a
 /// job another process runs, which may not have one yet.
 #[implements(spec::AStopBlockEndsThePhaseWithoutACommit, spec::ACommitBlockSettlesThePhasesCheckDirectlyOrThroughThePoll)]
-#[lid(untyped_error)]
-pub fn hook_stop(project: &Project, phase: Phase, input: &HookInput) -> Result<HookVerdict, String> {
+pub fn hook_stop(project: &Project, phase: Phase, input: &HookInput) -> Result<HookVerdict, PhaseError> {
     match ending_of(&input.last_message) {
-        Err(format) => refuse_stop(project, input, format.into()),
+        Err(format) => refuse_stop(project, input, format.into()).map_err(PhaseError::from),
         Ok(Ending::Stop(_)) => Ok(HookVerdict::Allow),
         Ok(Ending::Commit(message)) => commit_phase(project, phase, input, &message),
     }
@@ -750,12 +744,11 @@ pub enum DetachedCheck {
     spec::ARefusalCarriesTheOutputTheRuleAndThePermittedMoves,
     spec::APendingEndingIsAllowedAndTalliedAsNeitherACheckNorARefusal,
 )]
-#[lid(untyped_error)]
-fn commit_phase(project: &Project, phase: Phase, input: &HookInput, message: &str) -> Result<HookVerdict, String> {
+fn commit_phase(project: &Project, phase: Phase, input: &HookInput, message: &str) -> Result<HookVerdict, PhaseError> {
     let plan = CommitPlan::new(project, phase)?;
     match gate_commit(project, phase, input, message, &plan) {
         Ok(GateCommit::Committed(_) | GateCommit::Pending(_)) => Ok(HookVerdict::Allow),
-        Err(reason) => refuse_stop(project, input, reason),
+        Err(reason) => refuse_stop(project, input, reason.into()).map_err(PhaseError::from),
     }
 }
 
@@ -809,8 +802,7 @@ fn commit_phase(project: &Project, phase: Phase, input: &HookInput, message: &st
     spec::ASettledResultIsDeletedOnlyAfterTheCommitItPassedHasLanded,
     spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore,
 )]
-#[lid(untyped_error)]
-fn gate_commit(project: &Project, phase: Phase, input: &HookInput, message: &str, plan: &CommitPlan) -> Result<GateCommit, String> {
+fn gate_commit(project: &Project, phase: Phase, input: &HookInput, message: &str, plan: &CommitPlan) -> Result<GateCommit, PhaseError> {
     subject_matches(phase, message)?;
     let edited = changed_within(project, &plan.editing)?;
     nothing_to_commit(phase, &edited)?;
@@ -821,11 +813,11 @@ fn gate_commit(project: &Project, phase: Phase, input: &HookInput, message: &str
     undo_tip(project, replaced.as_ref())?;
     match subject_version_matches(project, phase, message).and_then(|()| detached_gate(project, phase, input, plan)) {
         Ok(DetachedCheck::Inline) => after_undo(project, phase, input, message, plan)
-            .and_then(|staged| commit_now(project, phase, input, message, &staged, replaced.as_ref()))
+            .and_then(|staged| Ok(commit_now(project, phase, input, message, &staged, replaced.as_ref())?))
             .map(GateCommit::Committed)
             .or_else(|reason| restore_tip(project, replaced.as_ref()).and(Err(reason))),
         Ok(DetachedCheck::Settled(key)) => after_undo(project, phase, input, message, plan)
-            .and_then(|staged| commit_now(project, phase, input, message, &staged, replaced.as_ref()))
+            .and_then(|staged| Ok(commit_now(project, phase, input, message, &staged, replaced.as_ref())?))
             .map(|hash| {
                 let _spent = gate_job::consume(project, &key);
                 GateCommit::Committed(hash)
@@ -854,13 +846,12 @@ fn gate_commit(project: &Project, phase: Phase, input: &HookInput, message: &str
     spec::NothingChangedInTheEditingSetIsARefusalAtEveryPhaseButSeven,
     spec::APhaseSevenStopAsksNothingOfTheEditingSetUnlessTheStopOnlyRepeatsIt,
 )]
-#[lid(untyped_error)]
-fn nothing_to_commit(phase: Phase, edited: &[PathBuf]) -> Result<(), String> {
+fn nothing_to_commit(phase: Phase, edited: &[PathBuf]) -> Result<(), PhaseError> {
     match phase {
         Phase::Seven => Ok(()),
-        Phase::One | Phase::Two | Phase::Three | Phase::Four | Phase::Five => (!edited.is_empty())
+        Phase::One | Phase::Two | Phase::Three | Phase::Four | Phase::Five => Ok((!edited.is_empty())
             .then_some(())
-            .ok_or_else(|| "nothing to commit: no file under this phase's allowed paths changed".to_string()),
+            .ok_or_else(|| "nothing to commit: no file under this phase's allowed paths changed".to_string())?),
     }
 }
 
@@ -875,10 +866,9 @@ fn nothing_to_commit(phase: Phase, edited: &[PathBuf]) -> Result<(), String> {
 /// that finds it still running alike — rather than only at the one that
 /// bumps.
 #[implements(spec::APhaseSevenSubjectIsHeldToTheVersionTheBumpWillWriteBeforeThePoll)]
-#[lid(untyped_error)]
-fn subject_version_matches(project: &Project, phase: Phase, message: &str) -> Result<(), String> {
+fn subject_version_matches(project: &Project, phase: Phase, message: &str) -> Result<(), PhaseError> {
     match phase {
-        Phase::Seven => subject_carries_version(message, &version_the_bump_will_write(project)?).map_err(String::from),
+        Phase::Seven => subject_carries_version(message, &version_the_bump_will_write(project)?),
         Phase::One | Phase::Two | Phase::Three | Phase::Four | Phase::Five => Ok(()),
     }
 }
@@ -888,8 +878,7 @@ fn subject_version_matches(project: &Project, phase: Phase, message: &str) -> Re
 /// line of what that produced — the same two leaves `bump_workspace_version`
 /// runs, with the write between them left out.
 #[implements(spec::APhaseSevenSubjectIsHeldToTheVersionTheBumpWillWriteBeforeThePoll)]
-#[lid(untyped_error)]
-fn version_the_bump_will_write(project: &Project) -> Result<String, String> {
+fn version_the_bump_will_write(project: &Project) -> Result<String, PhaseError> {
     version_line(&bump_patch_version(&manifest_at_head(project)?)?).map(|(_, version)| version)
 }
 
@@ -906,8 +895,7 @@ fn version_the_bump_will_write(project: &Project) -> Result<String, String> {
 /// answer to wait for: it is this call's own `Err`, the refusal the stop is
 /// kept running with.
 #[implements(spec::APhaseSevenStopActsOnThePollsAnswerWhileEveryOtherPhaseChecksInline)]
-#[lid(untyped_error)]
-fn detached_gate(project: &Project, phase: Phase, input: &HookInput, plan: &CommitPlan) -> Result<DetachedCheck, String> {
+fn detached_gate(project: &Project, phase: Phase, input: &HookInput, plan: &CommitPlan) -> Result<DetachedCheck, PhaseError> {
     match phase {
         Phase::Seven => {
             let key = gate_job::key(project, phase, &plan.crates.slice, &plan.crates)?;
@@ -938,8 +926,7 @@ fn detached_gate(project: &Project, phase: Phase, input: &HookInput, plan: &Comm
     spec::TheStopCheckEventIsTalliedAtThePollThatSettlesAndAtNoOther,
     spec::AStartedOrRunningPollEndsTheStopPendingWithTheTipPutBack,
 )]
-#[lid(untyped_error)]
-fn settled_or_pending(project: &Project, input: &HookInput, plan: &CommitPlan, key: &JobKey, poll: GatePoll) -> Result<DetachedCheck, String> {
+fn settled_or_pending(project: &Project, input: &HookInput, plan: &CommitPlan, key: &JobKey, poll: GatePoll) -> Result<DetachedCheck, PhaseError> {
     match poll {
         GatePoll::Done(Ok(())) => settled_pass(project, input).map(|_| DetachedCheck::Settled(key.clone())),
         GatePoll::Done(Err(output)) => poll_refusal(project, input, plan, key, &output),
@@ -952,8 +939,7 @@ fn settled_or_pending(project: &Project, input: &HookInput, plan: &CommitPlan, k
 /// check `checked` would have tallied is the one the detached job already ran
 /// — and nothing is left for the stop to wait on.
 #[implements(spec::TheStopCheckEventIsTalliedAtThePollThatSettlesAndAtNoOther)]
-#[lid(untyped_error)]
-fn settled_pass(project: &Project, input: &HookInput) -> Result<Option<JobKey>, String> {
+fn settled_pass(project: &Project, input: &HookInput) -> Result<Option<JobKey>, PhaseError> {
     tally::record(project, &input.agent_id, Event::StopCheck)?;
     Ok(None)
 }
@@ -971,11 +957,10 @@ fn settled_pass(project: &Project, input: &HookInput) -> Result<Option<JobKey>, 
     spec::ADoneErrReachesRefusalForThroughTheBoundedStandIn,
     spec::TheStopCheckEventIsTalliedAtThePollThatSettlesAndAtNoOther,
 )]
-#[lid(untyped_error)]
-fn poll_refusal(project: &Project, input: &HookInput, plan: &CommitPlan, key: &JobKey, output: &str) -> Result<DetachedCheck, String> {
+fn poll_refusal(project: &Project, input: &HookInput, plan: &CommitPlan, key: &JobKey, output: &str) -> Result<DetachedCheck, PhaseError> {
     tally::record(project, &input.agent_id, Event::StopCheck)?;
     let bounded = gate_job::bounded_output(project, key, output)?;
-    Err(refusal_for(project, Phase::Seven, &plan.crates, &bounded))
+    Err(refusal_for(project, Phase::Seven, &plan.crates, &bounded).into())
 }
 
 /// Everything the stop does once the tip is undone, as one item: the synced
@@ -1009,14 +994,13 @@ fn poll_refusal(project: &Project, input: &HookInput, plan: &CommitPlan, key: &J
     spec::ChangesOutsideTheStagedSetRefuseTheStop,
     spec::TheBumpedRootFilesMustStillEqualWhatTheBumpWrote,
 )]
-#[lid(untyped_error)]
-fn after_undo(project: &Project, phase: Phase, input: &HookInput, _message: &str, plan: &CommitPlan) -> Result<Vec<PathBuf>, String> {
+fn after_undo(project: &Project, phase: Phase, input: &HookInput, _message: &str, plan: &CommitPlan) -> Result<Vec<PathBuf>, PhaseError> {
     synced_artifacts_match(project)?;
     let written = settled_writes(project, phase, input, plan)?;
     synced_artifacts_match(project)?;
     outside_policy_clean(project, phase, &plan.crates)?;
     bumped_files_untouched(project, &written)?;
-    Ok(changed_within(project, &staged_paths(project, phase, &plan.crates)?)?)
+    changed_within(project, &staged_paths(project, phase, &plan.crates)?)
 }
 
 /// What the hook wrote before the check that settled this stop, as one
@@ -1033,8 +1017,7 @@ fn after_undo(project: &Project, phase: Phase, input: &HookInput, _message: &str
     spec::APhaseSevenStopActsOnThePollsAnswerWhileEveryOtherPhaseChecksInline,
     spec::TheBumpedRootFilesMustStillEqualWhatTheBumpWrote,
 )]
-#[lid(untyped_error)]
-fn settled_writes(project: &Project, phase: Phase, input: &HookInput, plan: &CommitPlan) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+fn settled_writes(project: &Project, phase: Phase, input: &HookInput, plan: &CommitPlan) -> Result<Vec<(PathBuf, Vec<u8>)>, PhaseError> {
     match phase {
         Phase::Seven => recorded_writes(project, &plan.crates.slice),
         Phase::One | Phase::Two | Phase::Three | Phase::Four | Phase::Five => inline_check(project, phase, input, plan),
@@ -1045,8 +1028,7 @@ fn settled_writes(project: &Project, phase: Phase, input: &HookInput, plan: &Com
 /// `gate_job::running_record` once `gate_job::start` had bumped, and read back
 /// here rather than recomputed at the stop that finally reads `Done`.
 #[implements(spec::TheBumpedRootFilesMustStillEqualWhatTheBumpWrote)]
-#[lid(untyped_error)]
-fn recorded_writes(project: &Project, slice: &str) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+fn recorded_writes(project: &Project, slice: &str) -> Result<Vec<(PathBuf, Vec<u8>)>, PhaseError> {
     let record = gate_job::read_record(project, slice)?.ok_or_else(|| format!("no gate job is recorded for {slice} in this checkout, so nothing names what the bump wrote"))?;
     let gate_job::JobRecord::Running { version_files, .. } = record;
     Ok(version_files)
@@ -1057,8 +1039,7 @@ fn recorded_writes(project: &Project, slice: &str) -> Result<Vec<(PathBuf, Vec<u
 /// 5 commit no release — so there is nothing to hold the integrity pass to
 /// afterward.
 #[implements(spec::ACommitBlockSettlesThePhasesCheckDirectlyOrThroughThePoll)]
-#[lid(untyped_error)]
-fn inline_check(project: &Project, phase: Phase, input: &HookInput, plan: &CommitPlan) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+fn inline_check(project: &Project, phase: Phase, input: &HookInput, plan: &CommitPlan) -> Result<Vec<(PathBuf, Vec<u8>)>, PhaseError> {
     checked(project, phase, &plan.crates, &input.agent_id)?;
     Ok(Vec::new())
 }
@@ -1085,8 +1066,7 @@ pub struct Tip {
     spec::AReplacedTipCarriesTheHooksPhaseTrailerForThisPhase,
     spec::ATipReachableFromMainIsNeverReplaced,
 )]
-#[lid(untyped_error)]
-pub fn tip(project: &Project) -> Result<Option<Tip>, String> {
+pub fn tip(project: &Project) -> Result<Option<Tip>, PhaseError> {
     let output = project
         .git()?
         .args(["log", "-1", "--format=%H%x00%s%x00%b"])
@@ -1120,8 +1100,7 @@ pub fn trailer_of(body: &str, key: &str) -> Option<String> {
 /// repository with no `main` answers false, a ref that does not exist
 /// reaching nothing, and the two trailer conditions carry the decision there.
 #[implements(spec::ATipReachableFromMainIsNeverReplaced)]
-#[lid(untyped_error)]
-pub fn on_the_trunk(project: &Project, commit: &str) -> Result<bool, String> {
+pub fn on_the_trunk(project: &Project, commit: &str) -> Result<bool, PhaseError> {
     let output = project
         .git()?
         .args(["merge-base", "--is-ancestor", commit, "main"])
@@ -1157,8 +1136,7 @@ impl Replaced {
         spec::ATrailerLineTheRendererCouldNotHaveWrittenFailsNamingTheLine,
         spec::LidRsReworksIsOneMoreThanTheReplacedCommitsValueAndZeroWhenNothingIsReplaced,
     )]
-    #[lid(untyped_error)]
-    pub fn of(tip: Tip) -> Result<Self, String> {
+    pub fn of(tip: Tip) -> Result<Self, PhaseError> {
         let tally = tally::from_trailers(&tip.body)?;
         let agents = trailer_of(&tip.body, "Lid-Rs-Agent")
             .ok_or_else(|| format!("no `Lid-Rs-Agent` trailer in the commit it must carry: {:?}", tip.body))?
@@ -1199,8 +1177,7 @@ impl Replaced {
     spec::AReplacedTipCarriesTheHooksPhaseTrailerForThisPhase,
     spec::ATipReachableFromMainIsNeverReplaced,
 )]
-#[lid(untyped_error)]
-pub fn replaced_tip(project: &Project, phase: Phase) -> Result<Option<Replaced>, String> {
+pub fn replaced_tip(project: &Project, phase: Phase) -> Result<Option<Replaced>, PhaseError> {
     let Some(tip) = tip(project)? else { return Ok(None) };
     let tagged = matches!(tag_of(&tip.subject), Tag::Checked(tagged) if tagged == phase);
     let phase_trailer = trailer_of(&tip.body, "Lid-Rs-Phase");
@@ -1223,11 +1200,10 @@ pub fn replaced_tip(project: &Project, phase: Phase) -> Result<Option<Replaced>,
     spec::AReworkedGateDiffsAgainstTheGateBelowTheReplacedCommit,
     spec::AReworkedPhaseSevenBumpsToTheVersionTheReplacedCommitCarried,
 )]
-#[lid(untyped_error)]
-pub fn undo_tip(project: &Project, replaced: Option<&Replaced>) -> Result<(), String> {
+pub fn undo_tip(project: &Project, replaced: Option<&Replaced>) -> Result<(), PhaseError> {
     match replaced {
         None => Ok(()),
-        Some(_) => crate::project::capture(project.git()?.args(["reset", "--soft", "HEAD~1"])).map(|_| ()),
+        Some(_) => Ok(crate::project::capture(project.git()?.args(["reset", "--soft", "HEAD~1"])).map(|_| ())?),
     }
 }
 
@@ -1235,10 +1211,9 @@ pub fn undo_tip(project: &Project, replaced: Option<&Replaced>) -> Result<(), St
     spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore,
     spec::ADirtyCheckoutMakesAlreadyCommittedAnswerNoneWithNothingStaged,
 )]
-#[lid(untyped_error)]
 /// Whether `replaced` is a tip this checkout's own gate job already
 /// committed under an unchanged message and a clean checkout.
-fn already_committed(project: &Project, replaced: Option<&Replaced>, message: &str, slice: &str) -> Result<Option<String>, String> {
+fn already_committed(project: &Project, replaced: Option<&Replaced>, message: &str, slice: &str) -> Result<Option<String>, PhaseError> {
     match replaced {
         None => Ok(None),
         Some(replaced) => Ok(is_a_repeat(project, replaced, message, slice)?.then(|| replaced.commit.hash.clone())),
@@ -1246,37 +1221,33 @@ fn already_committed(project: &Project, replaced: Option<&Replaced>, message: &s
 }
 
 #[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
-#[lid(untyped_error)]
 /// Whether the checkout is clean, the message's first line matches the
 /// tip's, and the running record names the tip's parent, all at once.
-fn is_a_repeat(project: &Project, replaced: &Replaced, message: &str, slice: &str) -> Result<bool, String> {
+fn is_a_repeat(project: &Project, replaced: &Replaced, message: &str, slice: &str) -> Result<bool, PhaseError> {
     Ok(integrity::checkout_is_clean(project)?
         && ending::subject_of(message) == tip_first_line(project, &replaced.commit.hash)?
         && record_names_this_tips_parent(project, replaced, slice)?)
 }
 
 #[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
-#[lid(untyped_error)]
 /// The first line of `hash`'s own commit message, read from `%B` and not
 /// `%s`, the same extraction `ending::subject_of` gives the agent's own
 /// proposed message.
-fn tip_first_line(project: &Project, hash: &str) -> Result<String, String> {
+fn tip_first_line(project: &Project, hash: &str) -> Result<String, PhaseError> {
     let body = crate::project::capture(project.git()?.args(["log", "-1", "--format=%B", hash]))?;
     Ok(ending::subject_of(&body).to_string())
 }
 
 #[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
-#[lid(untyped_error)]
 /// `hash`'s own parent, `git rev-parse {hash}^`.
-fn parent_hash(project: &Project, hash: &str) -> Result<String, String> {
-    crate::project::capture(project.git()?.args(["rev-parse", &format!("{hash}^")])).map(|out| out.trim().to_string())
+fn parent_hash(project: &Project, hash: &str) -> Result<String, PhaseError> {
+    Ok(crate::project::capture(project.git()?.args(["rev-parse", &format!("{hash}^")])).map(|out| out.trim().to_string())?)
 }
 
 #[implements(spec::ARepeatedPhaseSevenStopEndsWithCommittedAtOnceWithNoUndoNoPollNoRestore)]
-#[lid(untyped_error)]
 /// Whether this checkout's running gate-job record names `replaced`'s
 /// own parent as its key's head.
-fn record_names_this_tips_parent(project: &Project, replaced: &Replaced, slice: &str) -> Result<bool, String> {
+fn record_names_this_tips_parent(project: &Project, replaced: &Replaced, slice: &str) -> Result<bool, PhaseError> {
     let parent = parent_hash(project, &replaced.commit.hash)?;
     Ok(gate_job::read_record(project, slice)?.is_some_and(|gate_job::JobRecord::Running { key, .. }| key.head == parent))
 }
@@ -1292,21 +1263,20 @@ fn record_names_this_tips_parent(project: &Project, replaced: &Replaced, slice: 
 /// stay where the failure left them, and the next stop finds an attempt to
 /// replace rather than stacking after all.
 #[implements(spec::ARefusedStopRestoresTheUndoneAttemptFromTheReplacedCommitsTree)]
-#[lid(untyped_error)]
-pub fn restore_tip(project: &Project, replaced: Option<&Replaced>) -> Result<(), String> {
+pub fn restore_tip(project: &Project, replaced: Option<&Replaced>) -> Result<(), PhaseError> {
     match replaced {
         None => Ok(()),
         Some(replaced) => {
             let hash = &replaced.commit.hash;
             let message = format!("{}\n\n{}", replaced.commit.subject, replaced.commit.body);
             let file = project.target_directory()?.join("lid-rs/restore-message");
-            let parent = file.parent().ok_or("no target directory")?;
+            let parent = file.parent().ok_or("no target directory".to_string())?;
             std::fs::create_dir_all(parent).map_err(|e| format!("creating {}: {e}", parent.display()))?;
             std::fs::write(&file, &message).map_err(|e| format!("writing {}: {e}", file.display()))?;
             let restored = crate::project::capture(
                 project.git()?.args(["commit-tree", &format!("{hash}^{{tree}}"), "-p", &format!("{hash}^"), "-F"]).arg(&file),
             )?;
-            crate::project::capture(project.git()?.args(["update-ref", "HEAD", restored.trim()])).map(|_| ())
+            Ok(crate::project::capture(project.git()?.args(["update-ref", "HEAD", restored.trim()])).map(|_| ())?)
         }
     }
 }
@@ -1318,8 +1288,7 @@ pub fn restore_tip(project: &Project, replaced: Option<&Replaced>) -> Result<(),
 /// --workspace --offline`; the new version, read back from the text that was
 /// written, so the join repeats no leaf's arithmetic.
 #[implements(spec::PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead, spec::TheBumpUpdatesTheLockForTheMembersAloneOffline)]
-#[lid(untyped_error)]
-pub fn bump_workspace_version(project: &Project) -> Result<String, String> {
+pub fn bump_workspace_version(project: &Project) -> Result<String, PhaseError> {
     let bumped = bump_patch_version(&manifest_at_head(project)?)?;
     write_root_manifest(project, &bumped)?;
     update_lock_offline(project)?;
@@ -1333,27 +1302,24 @@ pub fn bump_workspace_version(project: &Project) -> Result<String, String> {
 /// `HEAD:Cargo.toml` is relative to the repository's, which need not be the
 /// same directory.
 #[implements(spec::PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead)]
-#[lid(untyped_error)]
-fn manifest_at_head(project: &Project) -> Result<String, String> {
-    crate::project::capture(project.git()?.args(["show", "HEAD:./Cargo.toml"]))
+fn manifest_at_head(project: &Project) -> Result<String, PhaseError> {
+    Ok(crate::project::capture(project.git()?.args(["show", "HEAD:./Cargo.toml"]))?)
 }
 
 /// Writes `manifest` over the workspace root's `Cargo.toml` in the working
 /// tree — the one file the bump edits.
 #[implements(spec::PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead)]
-#[lid(untyped_error)]
-fn write_root_manifest(project: &Project, manifest: &str) -> Result<(), String> {
+fn write_root_manifest(project: &Project, manifest: &str) -> Result<(), PhaseError> {
     let path = project.root()?.join("Cargo.toml");
-    std::fs::write(&path, manifest).map_err(|e| format!("writing {}: {e}", path.display()))
+    Ok(std::fs::write(&path, manifest).map_err(|e| format!("writing {}: {e}", path.display()))?)
 }
 
 /// `cargo update --workspace --offline`: `Cargo.lock` brought to the members'
 /// new version and nothing wider — no third-party entry moves, and no index is
 /// consulted.
 #[implements(spec::TheBumpUpdatesTheLockForTheMembersAloneOffline)]
-#[lid(untyped_error)]
-fn update_lock_offline(project: &Project) -> Result<(), String> {
-    crate::project::capture(project.cargo()?.args(["update", "--workspace", "--offline"])).map(|_| ())
+fn update_lock_offline(project: &Project) -> Result<(), PhaseError> {
+    Ok(crate::project::capture(project.cargo()?.args(["update", "--workspace", "--offline"])).map(|_| ())?)
 }
 
 /// The manifest text with its `[workspace.package]` version line raised one
@@ -1365,8 +1331,7 @@ fn update_lock_offline(project: &Project) -> Result<(), String> {
     spec::TheVersionLineIsTheFirstUnderWorkspacePackageBeforeTheNextTable,
     spec::AManifestTheBumpCannotReadFailsNamingWhatItLookedFor,
 )]
-#[lid(untyped_error)]
-pub fn bump_patch_version(manifest: &str) -> Result<String, String> {
+pub fn bump_patch_version(manifest: &str) -> Result<String, PhaseError> {
     let (index, version) = version_line(manifest)?;
     Ok(with_value_on_line(manifest, index, &version, &next_patch(&version)?))
 }
@@ -1391,20 +1356,18 @@ fn with_value_on_line(manifest: &str, index: usize, from: &str, to: &str) -> Str
 /// never the one patched; a failure names what was looked for, the header or
 /// the line.
 #[implements(spec::TheVersionLineIsTheFirstUnderWorkspacePackageBeforeTheNextTable, spec::AManifestTheBumpCannotReadFailsNamingWhatItLookedFor)]
-#[lid(untyped_error)]
-pub fn version_line(manifest: &str) -> Result<(usize, String), String> {
+pub fn version_line(manifest: &str) -> Result<(usize, String), PhaseError> {
     first_version_line(manifest, workspace_package_table(manifest)?)
 }
 
 /// The index of the line that is the `[workspace.package]` header; a manifest
 /// holding no such line fails naming the header it looked for.
 #[implements(spec::TheVersionLineIsTheFirstUnderWorkspacePackageBeforeTheNextTable, spec::AManifestTheBumpCannotReadFailsNamingWhatItLookedFor)]
-#[lid(untyped_error)]
-fn workspace_package_table(manifest: &str) -> Result<usize, String> {
-    manifest
+fn workspace_package_table(manifest: &str) -> Result<usize, PhaseError> {
+    Ok(manifest
         .lines()
         .position(|line| line.trim() == WORKSPACE_PACKAGE_HEADER)
-        .ok_or_else(|| format!("no `{WORKSPACE_PACKAGE_HEADER}` header in the root manifest: nothing to raise the version of"))
+        .ok_or_else(|| format!("no `{WORKSPACE_PACKAGE_HEADER}` header in the root manifest: nothing to raise the version of"))?)
 }
 
 /// The first line after line `after` that begins `version = "`, stopping at
@@ -1412,26 +1375,24 @@ fn workspace_package_table(manifest: &str) -> Result<usize, String> {
 /// index and its quoted value; a table that ends without one fails naming the
 /// line it looked for, so a later table's `version` is never the answer.
 #[implements(spec::TheVersionLineIsTheFirstUnderWorkspacePackageBeforeTheNextTable, spec::AManifestTheBumpCannotReadFailsNamingWhatItLookedFor)]
-#[lid(untyped_error)]
-fn first_version_line(manifest: &str, after: usize) -> Result<(usize, String), String> {
-    manifest
+fn first_version_line(manifest: &str, after: usize) -> Result<(usize, String), PhaseError> {
+    Ok(manifest
         .lines()
         .enumerate()
         .skip(after + 1)
         .take_while(|(_, line)| !line.starts_with('['))
         .find_map(|(index, line)| line.strip_prefix(VERSION_PREFIX).map(|rest| (index, rest.split('"').next().unwrap_or("").to_string())))
-        .ok_or_else(|| format!("no `{VERSION_PREFIX}` line under `{WORKSPACE_PACKAGE_HEADER}` before the next table: nothing to raise"))
+        .ok_or_else(|| format!("no `{VERSION_PREFIX}` line under `{WORKSPACE_PACKAGE_HEADER}` before the next table: nothing to raise"))?)
 }
 
 /// Three dot-separated numbers with the last raised by one; anything else is
 /// a failure naming the value.
 #[implements(spec::PhaseSevensStopBumpsThePatchVersionFromTheManifestAtHead, spec::AManifestTheBumpCannotReadFailsNamingWhatItLookedFor)]
-#[lid(untyped_error)]
-pub fn next_patch(version: &str) -> Result<String, String> {
+pub fn next_patch(version: &str) -> Result<String, PhaseError> {
     let numbers: Result<Vec<u64>, _> = version.split('.').map(str::parse).collect();
     match numbers.ok().as_deref() {
         Some([major, minor, patch]) => Ok(format!("{major}.{minor}.{}", patch + 1)),
-        Some(_) | None => Err(format!("`{version}` is not three dot-separated numbers, so it has no patch level to raise")),
+        Some(_) | None => Err(format!("`{version}` is not three dot-separated numbers, so it has no patch level to raise").into()),
     }
 }
 
@@ -1452,8 +1413,7 @@ pub fn subject_version(subject: &str) -> Option<String> {
 /// [`synchronous_refusal`] composes from the bounded capture, naming the
 /// permitted paths of both the slice's crates.
 #[implements(spec::ACommitBlockSettlesThePhasesCheckDirectlyOrThroughThePoll)]
-#[lid(untyped_error)]
-fn checked(project: &Project, phase: Phase, crates: &SliceCrates, agent: &str) -> Result<(), String> {
+fn checked(project: &Project, phase: Phase, crates: &SliceCrates, agent: &str) -> Result<(), PhaseError> {
     tally::record(project, agent, Event::StopCheck)?;
     let n = policy::number_of(phase).to_string();
     let output = self_command()?
@@ -1462,7 +1422,7 @@ fn checked(project: &Project, phase: Phase, crates: &SliceCrates, agent: &str) -
         .output()
         .map_err(|e| format!("running phase-check {n}: {e}"))?;
     let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-    output.status.success().then_some(()).ok_or_else(|| synchronous_refusal(project, phase, crates, text.trim()))
+    Ok(output.status.success().then_some(()).ok_or_else(|| synchronous_refusal(project, phase, crates, text.trim()))?)
 }
 
 /// What a failing synchronous check refuses with: the capture bounded through
@@ -1837,7 +1797,7 @@ fn parse_args(args: &[String]) -> Result<(Phase, Option<String>, Option<String>)
     let phase = first
         .parse::<u8>()
         .map_err(|_| format!("`{first}` is not a phase number\n{PHASE_CHECK_USAGE}"))
-        .and_then(Phase::try_from)?;
+        .and_then(|n| Phase::try_from(n).map_err(String::from))?;
     let (slice, job_key) = slice_flag(rest)?;
     Ok((phase, slice, job_key))
 }
@@ -2862,7 +2822,7 @@ mod tests {
     #[validates(spec::PhasesWithoutACommitHaveNoCheck)]
     fn phases_without_a_commit_have_no_check() {
         for n in [0, 6, 8, 9, 42] {
-            let err = Phase::try_from(n).expect_err("no check for that phase");
+            let err = String::from(Phase::try_from(n).expect_err("no check for that phase"));
             assert!(err.contains("1, 2, 3, 4, 5, 7"), "{n}: {err}");
         }
         let checked: Vec<Phase> = [1u8, 2, 3, 4, 5, 7].iter().map(|&n| Phase::try_from(n).expect("has a check")).collect();
@@ -5207,7 +5167,7 @@ diff --git a/src/spec/hello.rs b/src/spec/hello.rs
         let plan = CommitPlan::new(&project, Phase::Seven).expect("the plan");
         let key = gate_job::key(&project, Phase::Seven, &plan.crates.slice, &plan.crates).expect("the key the stop would poll under");
         let settled = GatePoll::Done(Err("Mutants failed: 16 mutant(s) survived their validating tests".to_string()));
-        let refusal = settled_or_pending(&project, &fixture::stop_input("c", ""), &plan, &key, settled).expect_err("a settled failure is the refusal");
+        let refusal = String::from(settled_or_pending(&project, &fixture::stop_input("c", ""), &plan, &key, settled).expect_err("a settled failure is the refusal"));
         assert!(refusal.contains("survived") && refusal.contains("```stop"), "the failing output, the rule, and the permitted moves: {refusal}");
         assert_eq!(fixture::head(&dir), before, "and nothing was committed on that verdict either");
     }
@@ -5315,7 +5275,7 @@ version = \"0.2.8\"
         assert_eq!(bumped.len(), TWINNED_MANIFEST.len(), "no byte beyond the digit moved");
         // A table that ends without a version line is never answered from the next table.
         let later_only = "[workspace.package]\nedition = \"2021\"\n\n[workspace.dependencies]\nversion = \"0.2.8\"\n";
-        let err = version_line(later_only).expect_err("the later table's line is not the one");
+        let err = String::from(version_line(later_only).expect_err("the later table's line is not the one"));
         assert!(err.contains("version = \""), "{err}");
         // And the table may be the manifest's last, with no line beginning `[` after it.
         assert_eq!(version_line("[workspace]\n\n[workspace.package]\nversion = \"1.2.3\"\n").expect("the line"), (3, "1.2.3".to_string()));
@@ -5328,7 +5288,7 @@ version = \"0.2.8\"
         let no_line = "[workspace.package]\nedition = \"2021\"\n\n[package]\nversion = \"0.1.0\"\n";
         let not_three = "[workspace.package]\nversion = \"0.1\"\n";
         for (manifest, looked_for) in [(no_header, "[workspace.package]"), (no_line, "version = \""), (not_three, "0.1")] {
-            let err = bump_patch_version(manifest).expect_err(looked_for);
+            let err = String::from(bump_patch_version(manifest).expect_err(looked_for));
             assert!(err.contains(looked_for), "names what it looked for: {err}");
         }
         assert!(next_patch("0.1.0-beta").is_err() && next_patch("a.b.c").is_err() && next_patch("").is_err(), "not three numbers");
@@ -5949,7 +5909,7 @@ version = \"0.2.8\"
         let capture = format!("Mutants failed: {head}\n{}\n16 mutant(s) survived their validating tests\n", "filler ".repeat(4000));
         let poll = GatePoll::Done(Err(capture.clone()));
         let key = gate_job::key(&project, Phase::Seven, &plan.crates.slice, &plan.crates).expect("the key the stop would poll under");
-        let refusal = settled_or_pending(&project, &fixture::stop_input("b", ""), &plan, &key, poll).expect_err("a settled failure is the refusal");
+        let refusal = String::from(settled_or_pending(&project, &fixture::stop_input("b", ""), &plan, &key, poll).expect_err("a settled failure is the refusal"));
         assert!(refusal.contains("16 mutant(s) survived"), "the stand-in's kept tail, which names the check that fired: {refusal}");
         assert!(!refusal.contains(head), "and never the raw capture, which the result file holds whole at an address the stand-in names");
         assert!(refusal.len() < capture.len(), "bounded however large the failing step's own output is");
@@ -5980,12 +5940,12 @@ version = \"0.2.8\"
     fn an_absent_job_key_runs_the_check_inline_and_a_present_one_runs_the_job() {
         // Absent — a human's or CI's own call: `check` runs in this process and
         // this call blocks on it, so a step of the plan is what answers.
-        let inline = run(&strings(&["1", "--slice", "no-slice-of-this-workspace"])).expect_err("the check ran here");
+        let inline = String::from(run(&strings(&["1", "--slice", "no-slice-of-this-workspace"])).expect_err("the check ran here"));
         assert!(inline.contains("LldChecks"), "a step of the phase's own plan: {inline}");
         // Present — the flag only `gate_job::start` sets: the job runs instead,
         // and one whose key the tree cannot match runs no step of any plan.
         let given = "a hash this tree cannot key to";
-        let job = run(&strings(&["7", "--slice", "phase", "--job-key", given])).expect_err("the tree no longer keys to the job this names");
+        let job = String::from(run(&strings(&["7", "--slice", "phase", "--job-key", given])).expect_err("the tree no longer keys to the job this names"));
         assert!(job.contains(given), "the job's own answer, naming the hash it was given: {job}");
         assert!(!job.contains("failed:"), "and no step of the gate ran: {job}");
     }
@@ -6035,7 +5995,7 @@ version = \"0.2.8\"
         // step wrote, not a word about it.
         let output = "Mutants failed: 16 mutant(s) survived their validating tests";
         let failed = status_line(&GateStatus::Done(Err(output.to_string())));
-        assert_eq!(failed, Err(output.to_string()), "this call's own `Err`, carrying the finished job's output unchanged");
+        assert_eq!(failed.map_err(String::from), Err(output.to_string()), "this call's own `Err`, carrying the finished job's output unchanged");
     }
 }
 

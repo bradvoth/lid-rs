@@ -110,6 +110,14 @@ impl From<conformance::ConformanceError> for CargoLidRsError {
     }
 }
 
+/// [`dispatch`]'s `phase-check` arm reaches [`phase::run`] through
+/// `.map_err`, so the phase slice's error crosses into this crate root's.
+impl From<phase::PhaseError> for CargoLidRsError {
+    fn from(error: phase::PhaseError) -> Self {
+        Self::Failed { message: String::from(error) }
+    }
+}
+
 /// Dispatches to one subcommand.
 #[implements(spec::UnknownSubcommandsFailWithUsage)]
 fn dispatch(args: &[String]) -> Result<(), CargoLidRsError> {
