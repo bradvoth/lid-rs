@@ -970,8 +970,6 @@ them at link time.
 // registered by #[derive(Outcome)], and beside derive(Spec)'s E1 bound:
 #[distributed_slice] pub static OUTCOMES: [Variant] = [..];
 #[distributed_slice] pub static CLAIMED_OWNERS: [ClaimedOwner] = [..];
-// registered by #[implements]'s #[lid(untraced)] and #[lid(untyped_error)]:
-#[distributed_slice] pub static MARKS: [Mark] = [..];
 ```
 
 Each macro expansion emits a `static` placed into a specially-named section. The
@@ -2057,8 +2055,7 @@ held) and 5 unreached flow nodes. Their flip to errors is carried with its own p
 `derive(Traceable)` reads, and the parameter bound on `#[implements]` all exist: every covered parameter's
 `record` is called from its span (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
 bound)"); `#[implements]` bounds a cited fn's resolved `Result` error type on `Outcome`
-(`lid-rs-macros/src/lld.md`, "Amendment 2026-09-29 (marks deleted)"); `MARKS` holds the canary mark
-and every mark the workspace writes; `lid.outcome` recording a real `Ok`/`Err` value through an autoref probe —
+(`lid-rs-macros/src/lld.md`, "Amendment 2026-09-29 (marks deleted)"); `lid.outcome` recording a real `Ok`/`Err` value through an autoref probe —
 `Ok`'s type name, reduced to its last segment when it is a path, its whole qualified
 text otherwise; `Err`'s variant, its error type bound on `Outcome` unconditionally;
 `()` unchanged for every other return type
@@ -2080,7 +2077,7 @@ definition of what they do.
 
 1. `cargo new --lib` plus a thin `bin`.
 2. `lid-rs` support crate: `Spec` trait, `Edge`, `SpecMeta` (pattern, modal,
-   actor, subject, verb, object, owner), `Variant`, the six
+   actor, subject, verb, object, owner), `Variant`, the five
    `#[distributed_slice]` declarations, `canary`, `Traceable`, `Outcome`,
    the capturing layer, `spawn`, `__private` re-export.
 3. `lid-rs-macros`: `derive(Spec)` (enforcing the language, extracting

@@ -141,7 +141,7 @@ Ordered; when two conflict, the higher wins.
 graph TD
     subgraph workspace
         MACROS["lid-rs-macros (proc-macro)\nderive(Spec, Traceable, Outcome) · implements · validates\nimplements_module! · spec · flow · leaf"]
-        LID["lid-rs (runtime; ships skill, agents, workflow)\nSpec trait · Edge · SpecMeta · Variant\nSPECS / IMPLEMENTATIONS / VALIDATIONS / OUTCOMES / CLAIMED_OWNERS / MARKS slices\ncanary · Traceable · Outcome · capturing layer\n__private linkme re-export · extern crate self as lid_rs"]
+        LID["lid-rs (runtime; ships skill, agents, workflow)\nSpec trait · Edge · SpecMeta · Variant\nSPECS / IMPLEMENTATIONS / VALIDATIONS / OUTCOMES / CLAIMED_OWNERS slices\ncanary · Traceable · Outcome · capturing layer\n__private linkme re-export · extern crate self as lid_rs"]
         SHAPE["lid-rs-shape (planned)\nclassify · check A/B/P/V · signatures\npure syn, no cargo"]
         SITE["lid-rs-site (planned)\nbuild · pr_body"]
         CARGO["cargo-lid-rs (published)\nthe command catalog: mutants · phase-check\nsync · init/new · lld-check · coach · canopy"]
@@ -177,7 +177,7 @@ so the gate always exercises the working tree's tool.
 
 | # | Slice (user-visible operation) | Delivers |
 |---|---|---|
-| 1 | "A claim, an implementation, and a validation are enumerable at link time" | Workspace scaffolding + Tier 0 lint config (tenet 2), `lid-rs` core, hand-expanded canary triple; a new distributed slice, `MARKS`, and its hand-expanded canary mark, for the mark vocabulary (owner decision Q17 A; `lid-rs/src/registry/lld.md`, "Amendment 2026-09-26"). |
+| 1 | "A claim, an implementation, and a validation are enumerable at link time" | Workspace scaffolding + Tier 0 lint config (tenet 2), `lid-rs` core, hand-expanded canary triple |
 | 2 | "A citation is written as an attribute and resolved by the compiler" | `lid-rs-macros`; canary converts to macro form; expansion-equivalence test |
 | 3 | "An uncited or unvalidated spec fails the build" | `graph.rs` checks and the `intent_graph!()` emitter; tracing spread through `lid-rs` itself; gate-failure fixtures |
 | 4 | "A vacuous test fails the build" | `xtask` mutation scoping via registry; `[profile.test] opt-level = 0` |

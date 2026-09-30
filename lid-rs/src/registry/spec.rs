@@ -19,8 +19,3 @@ pub struct CanaryConfirmsRegistryPresence;
 /// presence check reads them, that check shall report `false`.
 #[derive(Spec)]
 pub struct CanaryDetectsAStrippedRegistry;
-
-/// When [`mark_is_present`](fn@crate::registry::canary::mark_is_present)
-/// finds the canary mark enumerable in `MARKS`, it shall report `true`.
-#[derive(Spec)]
-pub struct TheMarkCanaryIsEnumerableWhereverTheCrateIsLinked;
