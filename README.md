@@ -2059,10 +2059,12 @@ bound)"); `#[implements]` bounds a cited fn's resolved `Result` error type on `O
 text otherwise; `Err`'s variant, its error type bound on `Outcome` unconditionally;
 `()` unchanged for every other return type
 (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome value)", "Amendment
-2026-09-29 (sentinel retired)"). Not built: `fail`
-and `refuse` as failure verbs (79 claims wait on them), `conformance.aliases` and `runtime.level` in
-[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html), the site, and the pipeline beyond
-`status`.
+2026-09-29 (sentinel retired)"). Not built, and carried out of this burn-down with a plan each:
+`fail` and `refuse` as failure verbs (79 claims wait on them); the flip of checks 23–25 above, with
+`lid_rs::spawn` ([§6.8](https://bradvoth.github.io/lid-rs/spec/traced.html)); `runtime.level` in
+[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html); the site; and the pipeline beyond
+`status`. Not built: `conformance.aliases` in
+[§7](https://bradvoth.github.io/lid-rs/spec/configuration.html).
 <!-- ANCHOR_END: limits -->
 
 ---

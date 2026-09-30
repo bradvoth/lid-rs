@@ -32,7 +32,7 @@ attribution leads the README.
 ## Open Questions & Future Decisions
 
 ### Deferred
-1. `mdbook-mermaid` once rendered diagrams earn the extra install.
+1. `mdbook-mermaid` once rendered diagrams earn the extra install. Decided for the site: the change that first renders the site's flow graphs installs it, pinned, in `book.yml` and `gate.yml`.
 2. A custom domain, if the project outgrows `bradvoth.github.io/lid-rs`.
 
 ## References
