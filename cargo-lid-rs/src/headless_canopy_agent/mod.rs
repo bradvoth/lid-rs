@@ -29,9 +29,9 @@ use crate::project::Project;
 ///
 /// A one-variant enum rather than a bare `String`, because the error bound
 /// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
-/// fn to implement [`lid_rs::Outcome`] unless the fn carries
-/// `#[lid(untyped_error)]`. `From` both ways keeps each `String` producer and
-/// consumer of the error unchanged.
+/// fn to implement [`lid_rs::Outcome`].
+/// `From` both ways keeps each `String` producer and consumer of the error
+/// unchanged.
 ///
 /// The variant's field is named, not positional, and that is chosen for the
 /// shape pass: `From<String>`'s body is then a struct literal, which is not a
@@ -211,8 +211,7 @@ pub enum At {
 /// One variant, carrying the run's own two fields rather than a message, so
 /// it derives [`lid_rs::Outcome`] directly instead of wrapping in a message
 /// enum — the error bound (README §6.5) requires the `Result` error type of
-/// every `#[implements]`-cited fn to implement the trait unless the fn
-/// carries `#[lid(untyped_error)]`.
+/// every `#[implements]`-cited fn to implement the trait.
 ///
 /// The variant takes the type's own name, as the workspace's canaries do
 /// (`CanaryStripped::CanaryStripped`): `Stopped` already names the run's

@@ -26,7 +26,7 @@ use crate::project::Project;
 ///
 /// A one-variant enum rather than a bare `String`, because the error bound
 /// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
-/// fn to implement [`LidOutcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// fn to implement [`LidOutcome`].
 /// `From` both ways keeps each `String` producer and consumer of the error
 /// unchanged.
 ///

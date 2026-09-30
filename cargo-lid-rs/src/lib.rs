@@ -92,7 +92,7 @@ fn without_cargo_subcommand_name(args: &[String]) -> &[String] {
 ///
 /// A one-variant enum rather than a bare `String`, because the error bound
 /// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
-/// fn to implement [`Outcome`] unless the fn carries `#[lid(untyped_error)]`.
+/// fn to implement [`Outcome`].
 /// `From` both ways keeps each `String` producer and consumer of the error
 /// unchanged.
 ///

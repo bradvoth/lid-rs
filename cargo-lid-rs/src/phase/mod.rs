@@ -36,8 +36,8 @@ use crate::sync::{self, SyncError};
 ///
 /// A one-variant enum rather than a bare `String`, because the error bound
 /// (README §6.5) requires the `Result` error type of every `#[implements]`-cited
-/// fn to implement [`lid_rs::Outcome`] unless the fn carries
-/// `#[lid(untyped_error)]`. `From` both ways keeps each `String` producer and
+/// fn to implement [`lid_rs::Outcome`].
+/// `From` both ways keeps each `String` producer and
 /// consumer of the error unchanged.
 ///
 /// The variant's field is named, not positional, and that is chosen for the
