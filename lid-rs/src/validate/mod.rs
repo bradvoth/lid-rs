@@ -128,9 +128,9 @@ pub struct Span {
     /// What the `lid.outcome` field recorded once the body finished.
     ///
     /// `None` means the body never finished: it unwound, since a panic skips
-    /// the record while the span still closes, or, for an `async fn` whose
-    /// value is recorded, its future was dropped while suspended. A unit return
-    /// records `()`, never nothing: the one inference [`no_panics`] reads.
+    /// the record while the span still closes, or its future was dropped
+    /// while suspended, under either mechanism. A unit return records `()`,
+    /// never nothing: the one inference [`no_panics`] reads.
     pub outcome: Option<String>,
     /// Every other field the span carried — `lid.param.<name>`, `lid.feature`,
     /// `lid.state` — as name and value, in the order they were recorded.
@@ -540,12 +540,12 @@ fn last_segment(path: &str) -> &str {
     path.rsplit_once("::").map_or(path, |(_, last)| last)
 }
 
-/// Whether a span citing the claim recorded an outcome — closed without a
-/// panic, whatever it closed as.
+/// Whether a span citing the claim recorded an outcome — returned, whatever
+/// it closed as.
 ///
 /// The arm of both [`event_driven`] and [`unwanted`] for a claim with no
-/// object, where there is nothing to compare and one closing without a panic
-/// suffices. One rule for both patterns, because README states the same
+/// object, where there is nothing to compare and one that returned suffices.
+/// One rule for both patterns, because README states the same
 /// requirement for both. Where [`no_panics`] asks that every citing span
 /// recorded an outcome, this asks that one did.
 #[implements(
@@ -627,11 +627,11 @@ pub fn enough_spans(trace: &Trace, spec: &SpecMeta, minimum: usize) -> bool {
 
 /// Whether the spans citing the claim carry differing `lid.param.*` fields.
 ///
-/// It cannot be satisfied by a real trace until a span actually calls
-/// `Traceable::record` — the wire contract names the field, but nothing in the
-/// workspace emits it yet, so every call of one signature carries the same
-/// empty set. That is the LLD's Deferred 7 and the reason [`LEVEL`] arrives at
-/// [`Ramp::Warn`].
+/// Satisfiable by a real trace now that a span calls `Traceable::record` for
+/// a covered parameter — a citation with no covered parameter still carries
+/// the same empty set every such citation carries, read as indistinct. That
+/// closes the LLD's Deferred 7; [`LEVEL`] still arrives at [`Ramp::Warn`] for
+/// Deferred 8's own reason, not this one.
 #[implements(
     spec::TheDistinctInputsRuleIsSatisfiedByDifferingRecordedParameters,
     spec::TheDistinctInputsRuleIsNotSatisfiedByRepeatedRecordedParameters,
@@ -651,8 +651,9 @@ pub fn distinct_inputs(trace: &Trace, spec: &SpecMeta) -> bool {
     read.iter().collect::<BTreeSet<_>>().len() == read.len()
 }
 
-/// Whether no span citing the claim unwound — which is to say, whether every
-/// one of them recorded a [`Span::outcome`].
+/// Whether every span citing the claim returned — which is to say, whether
+/// every one of them recorded a [`Span::outcome`]; an unwind and a cancelled
+/// `async fn`'s dropped future both leave it absent.
 #[implements(
     spec::TheNoPanicsRuleIsSatisfiedByAnOutcomeOnEveryCitingSpan,
     spec::TheNoPanicsRuleIsNotSatisfiedByASpanThatRecordedNoOutcome,
@@ -675,11 +676,11 @@ pub fn no_panics(trace: &Trace, spec: &SpecMeta) -> bool {
 /// [`Trace`] alone can answer.
 ///
 /// It also prints each span's recorded parameters, `name = value` pairs
-/// comma-separated, immediately after the span's name — a column that is
-/// empty on every trace today, since nothing yet emits a `lid.param.*` field.
-/// The `[flow]` marker of README §6.4's worked output is the LLD's Deferred
-/// 6: it needs `lid-rs-shape`'s classification, which is behind a package
-/// cycle. The column it will stand in is left.
+/// comma-separated, immediately after the span's name — a column that holds
+/// whatever a covered parameter's `Traceable::record` wrote, empty for a
+/// citation with none. The `[flow]` marker of README §6.4's worked output is
+/// the LLD's Deferred 6: it needs `lid-rs-shape`'s classification, which is
+/// behind a package cycle. The column it will stand in is left.
 ///
 /// The test's output *is* the requirements it exercised, so this is a
 /// deliverable and not a debugging aid.
@@ -707,9 +708,9 @@ pub fn render(trace: &Trace, specs: &[&SpecMeta]) -> String {
 /// and a renderer that decided it would be deciding something nobody wrote
 /// down.
 ///
-/// A span that recorded no outcome — one whose body unwound — carries no
-/// outcome rather than an empty one, which is the same absence [`no_panics`]
-/// reads.
+/// A span that recorded no outcome — one whose body unwound, or whose
+/// `async fn`'s future was dropped while suspended — carries no outcome
+/// rather than an empty one, which is the same absence [`no_panics`] reads.
 #[implements(
     spec::TheRenderedTreeSetsAChildSpanBelowItsParent,
     spec::TheRenderedTreeNamesTheClaimBesideTheSpanThatCitesIt,
@@ -767,8 +768,10 @@ fn mark(trace: &Trace, specs: &[&SpecMeta], claim: &str) -> &'static str {
     if promised { " ✓ promised" } else { "" }
 }
 
-/// The guard that records a span's outcome when its body returns, and does not
-/// when the body unwinds.
+/// The guard a synchronous unrecorded citation opens over its body, recording
+/// `()` when the body returns and nothing when it unwinds — an `async fn`'s
+/// unrecorded citation records the same way, from a statement placed after
+/// its inner `async move` block's `.await`, needing no guard at all.
 ///
 /// `lid.outcome` cannot be recorded by a statement after the body, because a
 /// body wrapped in `let value = { .. };` is no longer the fn's tail expression
@@ -807,8 +810,10 @@ lid_rs::implements_module!(
 );
 
 impl Drop for Returned<'_> {
-    /// Records the outcome unless the thread is unwinding, which is the whole
-    /// of the distinction `no_panics` reads.
+    /// Records the outcome unless the thread is unwinding — the whole of what
+    /// the synchronous unrecorded arm's absence means; the async arm's
+    /// absence also covers a future dropped while suspended, which never
+    /// runs through this guard at all.
     fn drop(&mut self) {
         if !std::thread::panicking() {
             self.span.record("lid.outcome", "()");
@@ -914,7 +919,8 @@ fn trace_file_name(crate_name: &str, validator: &str) -> String {
 
 /// One span's own JSON object: its index, its parent's (`null` for a root
 /// span), its name, file and line, the claims it cites, its outcome
-/// (`null` for a span that unwound) and its recorded fields joined at
+/// (`null` for a span that did not return: it unwound, or, for an `async fn`,
+/// its future was dropped while suspended) and its recorded fields joined at
 /// `SEPARATOR`, every text value escaped.
 #[implements(
     spec::AnEmittedSpanNamesItsOwnIndexAndItsParent,
@@ -1842,6 +1848,20 @@ mod tests {
     fn an_ok_return_carries_the_returned_types_last_segment_end_to_end() {
         let t = trybuild::TestCases::new();
         t.pass("tests/ui/async/pass/outcome_value.rs");
+    }
+
+    /// An `async fn` polled at least once, left `Pending`, and dropped before
+    /// it resumes, driven end to end through `#[implements]`'s real emission:
+    /// `tests/ui/async/pass/cancellation.rs`, a separate binary whose own
+    /// fixture fns each cite one `#[lid(free)]` claim of their own — no
+    /// `#[implements]` citation of the claim below appears anywhere inside
+    /// this lib (README §5.2). The fixture's `main` reads each fn's recorded
+    /// `lid.outcome` back out of the trace and asserts it.
+    #[test]
+    #[validates(spec::ACancelledFutureCarriesNoOutcome)]
+    fn a_cancelled_future_carries_no_outcome() {
+        let t = trybuild::TestCases::new();
+        t.pass("tests/ui/async/pass/cancellation.rs");
     }
 
     /// The no-object rule from both sides: a citing span that returned — the

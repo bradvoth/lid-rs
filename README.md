@@ -922,10 +922,10 @@ executions rather than one are held to many:
 
 | Pattern | Required across the validator's citing spans |
 |---|---|
-| Event-driven | at least one closes `Ok(<object type>)` — `Err(<object variant>)` for a failure verb; with no object there is nothing to compare, and one closing without a panic suffices |
-| Unwanted | at least one closes `Err(<object variant>)`; with no object, one closing without a panic suffices |
+| Event-driven | at least one closes `Ok(<object type>)` — `Err(<object variant>)` for a failure verb; with no object there is nothing to compare, and one that returned suffices |
+| Unwanted | at least one closes `Err(<object variant>)`; with no object, one that returned suffices |
 | Optional | at least one carries `feature = <F>` |
-| Ubiquitous | **at least `min_inputs` spans with distinct recorded inputs, none panicking** |
+| Ubiquitous | **at least `min_inputs` spans with distinct recorded inputs, none that failed to return** |
 | State-driven | **at least two distinct `state` values — a transition actually occurred** |
 
 The ubiquitous row is what "property test" means operationally: many inputs, the
@@ -1974,15 +1974,14 @@ having independently of this system.
   instruments its own future directly; `lid_rs::spawn` and the root-keyed
   global capturing layer are not built, and `#[validates]` still refuses an
   `async fn`.
-- **A future dropped while suspended records `lid.outcome` absent, or `()`
-  if its written return type names `impl` or `!`.** The recorded mechanism
-  writes `lid.outcome` only after the future completes, so a cancelled one
-  records nothing, which `no_panics` reads as an unwind. The unrecorded
-  mechanism's `Returned::drop` reads only `std::thread::panicking()`, so
-  there cancellation without a panic is indistinguishable from a normal
-  return (`lid-rs-macros/src/lld.md`, 'Amendment 2026-09-25 (async)';
-  `lid-rs/src/validate/lld.md`, 'Amendment 2026-09-27 (the outcome
-  value)').
+- **A future dropped while suspended and one that panicked are both absent
+  under `lid.outcome`, indistinguishable from each other.** Both mechanisms
+  write it only once the future has produced a value, at a position neither
+  an unwind nor a drop while suspended ever reaches, so a cancelled call and
+  a panicking one read the same way. `no_panics` and check 24's ubiquitous
+  rule see only that absence, with no way to tell which happened
+  (`lid-rs/src/validate/lld.md`, 'Amendment 2026-09-27 (the outcome
+  value)', 'Amendment 2026-09-29 (cancellation)').
 - **A coerced return inside a return type that merely names `impl` or
   contains `!` loses its coercion.** The fake return edge is omitted
   whenever the written type names `impl` or contains `!` anywhere, not only

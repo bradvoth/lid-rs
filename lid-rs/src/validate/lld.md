@@ -168,7 +168,7 @@ A span opened by `#[implements]` carries these fields and no others:
 | Field | Grammar | Read by |
 |---|---|---|
 | `lid.claims` | the cited claims' `Spec::NAME`s, `'\x1f'`-separated — the same `<Path as Spec>::NAME` form `Edge.spec` already uses (`expand.rs:365`), so the two sides of the join can never disagree about naming. A unit separator rather than a comma because a `NAME` is a path and may not contain one | check 23, and every rule of check 24 to find its citing spans |
-| `lid.outcome` | reserved with `field::Empty` at creation. For a fn whose written return type names neither `impl` nor `!`: a `Result<T, E>` return records `Ok` naming `T`'s last segment when `T`'s type name is a path, or `T`'s whole, qualified type name otherwise, or `Err` naming the variant the value is — `E` bound on `Outcome` unconditionally (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)", "Amendment 2026-09-29 (marks deleted)") — and every other return type records `()`; all written by `record_outcome` once the body's closure or `async move` block completes (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome value)", "Amendment 2026-09-29 (sentinel retired)"). For a fn whose written return type names `impl` or `!`: `()` unconditionally, written by a `Returned` guard whose `Drop` checks `std::thread::panicking()` — unchanged from before either amendment. **Present means returned, absent means unwound** under both mechanisms: the recorded mechanism's own write never runs if the body's closure or block panics, and the `Returned` guard's `Drop` skips recording while the thread is unwinding | `no_panics` today; `any_returned`, for presence alone, since the 2026-09-25 no-object amendment below; `closed_ok`/`closed_err`, comparing its value against the claim's object |
+| `lid.outcome` | reserved with `field::Empty` at creation. For a fn whose written return type names neither `impl` nor `!`: a `Result<T, E>` return records `Ok` naming `T`'s last segment when `T`'s type name is a path, or `T`'s whole, qualified type name otherwise, or `Err` naming the variant the value is — `E` bound on `Outcome` unconditionally (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-28 (the error bound)", "Amendment 2026-09-29 (marks deleted)") — and every other return type records `()`; all written by `record_outcome` once the body's closure or `async move` block completes (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome value)", "Amendment 2026-09-29 (sentinel retired)"). For a fn whose written return type names `impl` or `!`: `()` unconditionally — for a synchronous fn, written by a `Returned` guard whose `Drop` checks `std::thread::panicking()`; for an `async fn`, written by a statement placed after its inner `async move` block's `.await` completes, the position the recorded mechanism already writes from, needing no guard (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-29 (cancellation)"). **Absent means the body did not return: it unwound, or, for an `async fn`, its future was dropped while suspended** — every mechanism shares this: the recorded mechanism's and the async unrecorded mechanism's own writes sit after an `.await` neither an unwind nor a drop ever reaches, and the sync unrecorded mechanism's `Returned` guard's `Drop` skips recording while the thread is unwinding | `no_panics` today; `any_returned`, for presence alone, since the 2026-09-25 no-object amendment below; `closed_ok`/`closed_err`, comparing its value against the claim's object |
 | `lid.param.<name>` | **Amendment 2026-09-27 (recorded parameters).** For each parameter that is not a receiver and whose type's `Traceable::RECORDED` is `true` — `<name>` is the parameter's own identifier and the value is what `Traceable::record` wrote for it. Absent for a receiver, or one whose type's `RECORDED` is `false`. The capture layer preserves the order fields arrive in — measured against `tracing-core` 0.1.36's own source, `ValueSet::record` (`src/field.rs:1068-1089`) visits its held slice in the order given, neither sorting nor filtering by anything but callsite identity — so `Span::fields` and every reader of it, `render` included, see a span's recorded parameters in the order the `span!` invocation that opened it named them; this document does not choose that order, since the invocation is the emission's own | `distinct_inputs`; `render` |
 | `lid.feature` | the `feature` gate the item stands behind, absent when there is none | `optional` |
 | `lid.state` | the state the span observed, absent when the claim is not state-driven | `state_driven` |
@@ -212,17 +212,24 @@ the count is no longer seven once `any_returned`, `closed_ok` and `closed_err`
 join them below, all three the same shape, and `event_driven`/`unwanted`
 answer through a dispatch onto that shape rather than a single comparison.
 
-**A span that unwound is a span with no `lid.outcome`.** The emission cannot
-record it with a statement after the body: a body wrapped in `let value = {
-.. };` is no longer its fn's tail expression and loses the coercion to the
-return type, which broke three consumer crates the first time this was written.
-A `Returned` guard records it on `Drop` instead, which runs after the body's
-value is produced and before the span's own guard, and which skips the record
-when `std::thread::panicking()` — and a unit return records `()` rather than
-nothing, so absence means unwound and never "there was nothing to say". That is
-how `no_panics` answers without `std::thread::panicking()`, and it is the one
-inference in the contract, so Phase 3 confirms it against the real emission
-before the cascade.
+**A span that did not return is a span with no `lid.outcome`.** The emission
+cannot always record it with a statement after the body: a body wrapped in
+`let value = { .. };` is no longer its fn's tail expression and loses the
+coercion to the return type, which broke three consumer crates the first time
+this was written. A `Returned` guard records it on `Drop` instead, for a
+synchronous fn's unrecorded arm, which runs after the body's value is produced
+and before the span's own guard, and which skips the record when
+`std::thread::panicking()`. An `async fn`'s unrecorded arm needs no guard: it
+records with a statement placed after its inner `async move` block's `.await`,
+a position an unwind skips the same way it skips any statement after a panic,
+and a dropped-while-suspended future never reaches at all, since dropping the
+`.await` is dropping that statement's only path to running (`lid-rs/src/
+validate/lld.md`, "Amendment 2026-09-29 (cancellation)"). A unit return records
+`()` rather than nothing, so absence means the body did not return — it
+unwound, or, for an `async fn`, its future was dropped while suspended — and
+never "there was nothing to say". That is how `no_panics` answers without
+`std::thread::panicking()` alone, and it is the one inference in the contract,
+so Phase 3 confirms it against the real emission before the cascade.
 
 ### What `#[validates]` does with the answer, and why it warns
 
@@ -4115,6 +4122,10 @@ agent is spawned, not merely before its commit.
    mechanism still records `()` on cancellation. One later change owns both:
    a claim with a cancelling fixture, and the unrecorded mechanism brought
    in line.
+   Closed, 2026-09-29 (cancellation): `lid-rs/src/validate/lld.md`,
+   "Amendment 2026-09-29 (cancellation)" — both mechanisms claimed and
+   measured; `async_span_around_unrecorded` records after its inner
+   `async move` block's `.await` instead of on a `Returned` guard's `Drop`.
 
 ### Per-phase sequence
 
@@ -4694,3 +4705,548 @@ regenerates them narrower, with no hand edit to any of the three.
 - `cargo-lid-rs/src/phase/lld.md`, "Amendment 2026-09-29 (mark counts
   retired)" — Deferred item 1, the standing reason a claim retired by
   deletion lands as a hand cascade.
+
+## Amendment 2026-09-29 (cancellation)
+
+"Amendment 2026-09-27 (the outcome value)"'s Deferred item 4, "Cancellation,
+claimed," left two things open: no claim states what a cited `async fn`'s
+future does to `lid.outcome` when it is polled at least once, left `Pending`,
+and dropped before it resumes; and the unrecorded mechanism (a written return
+type naming `impl` or `!`) records `()` on that drop, the same value it
+records for a fn that actually returned. This change states the claim and
+brings the unrecorded mechanism in line.
+
+### Facts
+
+A fixture polls each candidate fn once over an inner future that returns
+`Pending` on its first poll and drops it there without resuming it, then runs
+a fresh instance of the same fn to completion — a hand-written,
+dependency-free, single-threaded poll driven with `std::task::Waker::noop()`,
+the same shape the existing `tests/ui/async/pass/*.rs` fixtures' `block_on`
+already drives to completion — captured with `lid_rs::validate::captured`.
+
+Before this change:
+
+| Fn | Cancelled | Completed |
+|---|---|---|
+| `-> Result<u32, Typed>` (recorded) | absent | `Ok(u32)` |
+| `-> u8` (recorded) | absent | `()` |
+| `-> impl core::fmt::Display` (unrecorded) | `()` | `()` |
+| `-> impl core::fmt::Display`, an early `return` in the body (unrecorded) | `()` | `()` |
+| `async fn () -> !` (unrecorded; compiles under `#[implements]`) | absent | absent (reachable only by panicking) |
+
+Both recorded rows and the diverging row already answer absent when
+cancelled. The two `impl Trait` rows answer `()` when cancelled —
+indistinguishable from completion, the violation this change corrects.
+
+With the design's change applied (below), same fixture, same fn bodies: both
+`impl Trait` rows answer absent when cancelled and `()` when completed; every
+other row is unchanged.
+
+A body that panics — driven past its one `Pending` poll to the panic, under
+either mechanism, before and after this change — carries no `lid.outcome`.
+
+`cargo test --workspace --lib --no-fail-fast`, with the design's change
+applied: every crate's `test result` line reads `ok`, with the one standing
+exception `app::intent_graph::trace_document_is_fresh`, printed inside
+`cargo-lid-rs`'s own run ahead of its own `ok.` line — the nested `app`
+fixture `cargo-lid-rs`'s test harness builds and runs a copy of this checkout
+as, not a failure of `cargo-lid-rs`'s own suite. No `.stderr` pin changed with
+the design's change applied. Adding the claim's own struct changes one:
+`lid-rs/tests/ui/fail/not_a_spec.stderr` pins rustc's capped, alphabetical
+list of `Spec` implementers, and `ACancelledFutureCarriesNoOutcome` sorts
+into it, displacing the list's last entry.
+
+`cargo clippy --all-targets -- -D warnings`, with the design's change applied:
+clean, workspace-wide, with the changed emission built into every existing
+async citation site.
+
+### Design
+
+One statement moves: `async_span_around_unrecorded`
+(`lid-rs-macros/src/expand.rs`) drops the `Returned` guard it built inside its
+inner `async move` block, and instead records `lid.outcome` in the outer
+block, after that block's `.await` completes — the position
+`async_span_around_recorded` already writes `record_outcome`'s call from.
+`span_around_unrecorded`, the synchronous arm, is unchanged: a synchronous
+call has no notion of being polled and dropped mid-suspension, so it has no
+cancellation case to bring in line.
+
+Before:
+
+```rust,ignore
+fn async_span_around_unrecorded(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    let recorded_params = recordable_params(sig)?;
+    let name = sig.ident.to_string();
+    let fake_return_edge = fake_return_edge(&sig.output);
+    let (param_fields, param_records) = param_record_tokens(&recorded_params);
+    Ok(parse_quote! {{
+        let __lid_span = ::lid_rs::__private::tracing::span!(
+            target: ::lid_rs::validate::TARGET,
+            ::lid_rs::validate::SPAN_LEVEL,
+            #name,
+            lid.claims = [#(<#paths as ::lid_rs::Spec>::NAME),*]
+                .join(&::lid_rs::validate::SEPARATOR.to_string())
+                .as_str(),
+            lid.outcome = ::lid_rs::__private::tracing::field::Empty,
+            #param_fields
+        );
+        #param_records
+        let __lid_inner = __lid_span.clone();
+        ::lid_rs::__private::tracing::Instrument::instrument(
+            async move {
+                #fake_return_edge
+                let __lid_returned = ::lid_rs::validate::Returned::of(&__lid_inner);
+                #body
+            },
+            __lid_span,
+        )
+        .await
+    }})
+}
+```
+
+After:
+
+```rust,ignore
+fn async_span_around_unrecorded(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn::Result<Block> {
+    let recorded_params = recordable_params(sig)?;
+    let name = sig.ident.to_string();
+    let fake_return_edge = fake_return_edge(&sig.output);
+    let (param_fields, param_records) = param_record_tokens(&recorded_params);
+    Ok(parse_quote! {{
+        let __lid_span = ::lid_rs::__private::tracing::span!(
+            target: ::lid_rs::validate::TARGET,
+            ::lid_rs::validate::SPAN_LEVEL,
+            #name,
+            lid.claims = [#(<#paths as ::lid_rs::Spec>::NAME),*]
+                .join(&::lid_rs::validate::SEPARATOR.to_string())
+                .as_str(),
+            lid.outcome = ::lid_rs::__private::tracing::field::Empty,
+            #param_fields
+        );
+        #param_records
+        let __lid_inner = __lid_span.clone();
+        let __lid_value = ::lid_rs::__private::tracing::Instrument::instrument(
+            async move {
+                #fake_return_edge
+                #body
+            },
+            __lid_inner,
+        )
+        .await;
+        __lid_span.record("lid.outcome", "()");
+        __lid_value
+    }})
+}
+```
+
+`async_span_around_unrecorded`'s own doc comment changes beside its body, two
+sentences of it being false once the swap lands. Before:
+
+```rust,ignore
+/// `#[implements]`'s span for an `async fn` whose return type
+/// [`unrecorded_return`] excludes: the span [`span_around_unrecorded`] opens
+/// for a synchronous one — the same target, level, name, `lid.claims` and
+/// `lid.outcome` — entered only while the fn's future is polled or dropped.
+/// Today's mechanism, unchanged.
+///
+/// The body is wrapped in `async move { .. }` and instrumented through
+/// `tracing::Instrument`, never by an entered guard held across its `.await`s,
+/// which would attribute every future polled in the interval to the cited
+/// claim; the `Returned` guard sits inside that inner future, so it drops with
+/// it. It takes the whole signature rather than the name alone because the
+/// wrapped block needs the declared return type back as well
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)").
+///
+/// Reads the parameter bound's covered-parameter set itself, with
+/// [`recordable_params`], the same way [`span_around_unrecorded`] does — from
+/// the whole signature, as this fn's first, only-fallible statement, which is
+/// why it answers a `syn::Result<Block>` rather than a bare `Block`
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+/// bound)"). Its `lid.param.<name>` fields are spliced into `span!`'s
+/// argument list, and its recording calls run once, right after the span
+/// opens and one line before the `async move` block that would otherwise move
+/// a covered parameter's value away from them. Nothing in an `async fn`'s
+/// body runs before its returned future is first polled, so those calls run
+/// once, during that first poll, never once per poll.
+```
+
+After, the first two paragraphs (the third, about the parameter bound, is
+unaffected and stays exactly as written):
+
+```rust,ignore
+/// `#[implements]`'s span for an `async fn` whose return type
+/// [`unrecorded_return`] excludes: the span [`span_around_unrecorded`] opens
+/// for a synchronous one — the same target, level, name, `lid.claims` and
+/// `lid.outcome` — entered only while the fn's future is polled or dropped.
+/// Records `lid.outcome` from a statement placed after the instrumented
+/// `.await` completes, the same position [`async_span_around_recorded`]
+/// writes from, so neither an unwind nor a drop while suspended ever reaches
+/// it (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-29 (cancellation)").
+///
+/// The body is wrapped in `async move { .. }` and instrumented through
+/// `tracing::Instrument`, never by an entered guard held across its `.await`s,
+/// which would attribute every future polled in the interval to the cited
+/// claim. It takes the whole signature rather than the name alone because the
+/// wrapped block needs the declared return type back as well
+/// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)").
+```
+
+"Today's mechanism, unchanged" is gone: the mechanism is exactly what this
+amendment changes. "The `Returned` guard sits inside that inner future, so it
+drops with it" is gone: no `Returned` guard exists inside that future
+anymore (Design, above). Every other sentence — the span's identity, the
+`async move`/`Instrument` wrapping, the whole-signature reasoning, the
+parameter-bound paragraph — stays true and stays written.
+
+Three changes to the body, in order: the span passed to `Instrument::instrument`
+is the clone, `__lid_inner`, not the original — the original, `__lid_span`, is
+kept so the statement after `.await` still has a handle to record on, the same
+reason the recorded arm keeps it. The `Returned::of` construction is gone
+from inside the inner `async move` block. The `.await`'s value is bound,
+unascribed, to `__lid_value`, which stands in the block's tail position after
+the record call — the value the fn returns is unchanged, only reordered
+around the new statement.
+
+No type ascription is needed on `__lid_value`, unlike the recorded arm's
+`let __lid_value: #ty = ...`: the unrecorded arm records a literal `()`
+regardless of what the value is, so nothing needs to name the fn's own
+`impl Trait`/`!` return type at this position, and the ascription the
+recorded arm needs to coerce a diverging body or preserve a borrow does not
+apply here.
+
+An early `return` (or `?`) inside `#body` returns from the inner
+`async move` block alone — the same reasoning `async_span_around_recorded`'s
+own design already relies on — so every normal exit, early or not, still
+reaches the `.await` and then the record statement. A future dropped while
+the `.await` is suspended, or one that unwinds through it, never reaches the
+record statement, the same way neither ever reaches `record_outcome`'s call in
+the recorded arm.
+
+`Returned` itself, and `span_around_unrecorded`'s use of it, are unchanged: a
+synchronous unrecorded citation still opens its guard inline and lets `Drop`
+record on any non-panicking exit, since a synchronous call is never polled
+and dropped mid-suspension.
+
+No Shape update: `async_span_around_unrecorded`'s role is unchanged — a leaf
+building a span and awaiting a future, no new decision. Moving one statement
+inside an unchanged leaf adds no branch this document's Shape table needs a
+new row for. "Amendment 2026-09-27 (the outcome value)"'s Shape row for
+`span_around_unrecorded`, `async_span_around_unrecorded` together — "Today's
+mechanism, renamed, byte for byte — unchanged shape" — now holds for
+`span_around_unrecorded` alone: `async_span_around_unrecorded`'s signature is
+unchanged, but its body is no longer byte for byte (Design, above). That row
+is left as written; it is not this amendment's to edit.
+
+### Claims
+
+One claim, appended to `lid-rs/src/validate/spec.rs`:
+
+```rust,ignore
+/// When [`implements`](macro@crate::implements) is written on an `async fn`,
+/// and its future is polled at least once, left `Pending`, and dropped
+/// before it resumes, the `tracing::Span` it opened shall carry no
+/// `lid.outcome`, whatever its written return type.
+#[derive(Spec)]
+pub struct ACancelledFutureCarriesNoOutcome;
+```
+
+One claim, not two, covering both mechanisms: the recorded mechanism's half
+is already true at main (Facts, above), so a claim scoped to it alone could
+turn red at Phase 5 only through a neighbour's assertion, proving nothing
+about its own behaviour. This claim is false at main as a whole — the
+`impl Trait` rows above (Facts) show `()` recorded on cancellation, the same
+value a completed call records — and its own validator is red for its own
+reason: the cancelled-unrecorded row reads `()` (Validators and fixtures,
+below).
+
+Actor: `` [`implements`](macro@crate::implements) `` — the same actor every
+claim in "Amendment 2026-09-27 (the outcome value)" uses, for the same
+reason: the behaviour is the macro's own dispatch over a return-type
+category, not one delegate fn's isolated correctness, and only a link an
+operation mark marks may stand as a claim's actor or subject. Subject: none —
+the clause holds no other link. Cited by a hand edge naming
+`lid_rs_macros::expand`, the same module-level granularity every macro-actor
+claim in this document already uses; its S2-op is the uncounted "cannot be
+joined" note the same claims already carry.
+
+### Validators and fixtures
+
+One `#[validates]` test, in `validate/mod.rs`'s test module, citing the claim
+and running one pinned trybuild fixture,
+`tests/ui/async/pass/cancellation.rs` — the same shape "Amendment 2026-09-27
+(the outcome value)" chose for the same reason: a fixture fn cited from
+inside the lib test module adds an implementer row to a real claim in this
+crate's own registry, and a separate binary (README §5.2) adds neither.
+
+The fixture, built by struct update from the outcome-value fixture's own
+conventions (a local `mod spec` of `#[lid(free)]` claims, `Typed` reused as
+the recorded rows' error type, the same hand-written `block_on`):
+
+- Two rows to completion — the fixture's positive control, so an absent
+  outcome cannot pass vacuously: a recorded `async fn` (`-> Result<u32,
+  Typed>`) and an unrecorded `async fn` (`-> impl core::fmt::Display`), each
+  run once with `block_on` to a real `Ok(u32)`/`()` outcome.
+- Two rows cancelled, varying exactly one thing from the two rows above —
+  polled once over an inner future that answers `Pending` on its first poll,
+  then dropped there, never resumed: the same recorded `async fn`, asserted
+  absent, and the same unrecorded `async fn`, asserted absent.
+- A third row to completion, varying exactly one thing from the completed
+  unrecorded row above — an early `return` inside the body, taken before the
+  body's end — asserted `()`: an early exit reaches the record after the
+  inner block's `.await` exactly as falling off the end does, so a record
+  placed anywhere an early `return` skips would fail this row, while every
+  cancelled row would still pass.
+
+Every row's claim is `#[lid(free)]`; no citation of the new claim appears
+anywhere inside `lid-rs`'s own lib (README §5.2).
+
+**Why the claim is red at Phase 5.** At the Phase 5 checkpoint
+(`async_span_around_unrecorded` unchanged from main), the harness's assertion
+on the cancelled-unrecorded row fails: that row reads `()`, not the absence
+the assertion expects. The three completed rows and the cancelled-recorded
+row pass at this checkpoint — they are the positive control — so the test is
+red for the claim's own reason, over its own row, not through a neighbour's
+assertion.
+
+### The `no_panics` consequence
+
+After this change, an absent `lid.outcome` no longer distinguishes an unwind
+from a cancelled `async fn`'s dropped future, under either mechanism —
+`no_panics`, and check 24's ubiquitous rule generally, read only that
+absence, for every return-type shape. Every passage that glossed absence as
+"unwound" or "panicking" alone is reconciled to "did not return," or
+equivalent, rather than kept apart with a new distinguishing field (Decisions,
+below) — `no_panics`'s and `any_returned`'s own doc comments, the
+`Span::outcome` field's doc comment, `Returned`'s own doc comment, README
+§4.8's ubiquitous, event-driven and unwanted rows, and README §12 (Documents
+revised in place and What lands by hand, below).
+
+### Decisions
+
+| Decision | Chosen | Rejected alternative | Why |
+|---|---|---|---|
+| One claim, not two | `ACancelledFutureCarriesNoOutcome`, covering both mechanisms in one sentence ("whatever its written return type") | Two claims, one per mechanism | The recorded half is true at main, so as a claim of its own it could turn red at Phase 5 only through a neighbour's assertion, and that red would prove nothing about it. The single claim is false at main, and its own validator is red for its own reason: the cancelled-unrecorded row reads `()`. |
+| Record after `.await`, not a completion flag on `Returned` | Drop the guard from the unrecorded arm's inner `async move` block entirely; record `lid.outcome` from a plain statement in the outer block, after the `.await` completes | A completion flag on `Returned`, set at the guarded body's own tail, read by `Drop` | The statement-after-`.await` position already exists in the recorded arm and needs no new state: an early return or `?` resolves the inner block the same way a fall-through tail does, so every normal exit reaches it, and neither an unwind nor a drop while suspended ever does. A completion flag needs `Returned` to gain a field, its `Drop` to read it, and the guarded body to set it at its own tail — the same complexity "Amendment 2026-09-25 (async)"'s Deferred item 3 already declined to build. |
+| The synchronous unrecorded arm is unchanged | `span_around_unrecorded` keeps its inline `Returned::of` guard | Moving the synchronous arm to the same statement-after-body shape, for symmetry | A synchronous call is never polled and dropped mid-suspension — it either returns or unwinds, both of which the guard's `Drop` already answers correctly — so there is no cancellation case to bring in line, and no fact motivates touching a working mechanism. |
+| The fixture is a new trybuild `pass/` file, not an addition to the existing one | `tests/ui/async/pass/cancellation.rs`, built by struct update from the outcome-value fixture's own conventions | Adding cancelled rows to `tests/ui/async/pass/outcome_value.rs` | That fixture's own claims are already cited by "Amendment 2026-09-27 (the outcome value)"'s hand edges; adding rows to it would mix two amendments' fixtures in one file rather than keeping one fixture per amendment. |
+| Absence stays undifferentiated between an unwind and a cancelled future | Accept it, and reconcile every doc comment and README passage that glossed absence as "unwound" or "panicking" alone, within this change | A distinguishing field, written by a guard reinstated inside the unrecorded arm's `async move` block, with a completion flag set at the body's own tail | Nothing in the workspace reads "cancelled" apart from "unwound" today, and the distinguishing field re-adds the guard this change removes, for a reading no claim asks for. |
+
+### Documents revised in place
+
+- **This document's own `lid.outcome` Behaviour row**, above the first dated
+  amendment. Rewritten in this Phase 1 commit (Design, above, folded into the
+  row directly): the row's own "Present means returned, absent means
+  unwound" becomes "Absent means the body did not return: it unwound, or,
+  for an `async fn`, its future was dropped while suspended," and its
+  account of the unrecorded mechanism now splits synchronous (guard-based)
+  from `async` (statement-based).
+- **This document's own "A span that unwound is a span with no
+  `lid.outcome`" paragraph**, immediately below the Behaviour table, in the
+  same section. It states the same fact the Behaviour row states, in prose,
+  and would contradict that row if left unrewritten. Rewritten alongside the
+  row (Design, above, folded into the paragraph directly): retitled "A span
+  that did not return is a span with no `lid.outcome`," and its guard-only
+  account of the unrecorded mechanism now names the synchronous guard and
+  the `async` statement separately.
+- **`lid-rs-macros/src/lld.md`'s Deferred item 3** (under "Amendment
+  2026-09-25 (async)"), narrowed once already by "Amendment 2026-09-27 (the
+  outcome value)." Closed by this change: appended with a dated closure, in
+  place beside its own narrowing sentence, naming this amendment and stating
+  that `async_span_around_unrecorded` no longer holds a guard over the body
+  at all.
+- **This document's own "Amendment 2026-09-27 (the outcome value)," Deferred
+  item 4** ("Cancellation, claimed"). Closed by this change: appended with a
+  dated closure, the same form Deferred items 1 and 2 above it already
+  carry.
+- **README §12, "Honest limits."** Before: "**A future dropped while
+  suspended records `lid.outcome` absent, or `()` if its written return type
+  names `impl` or `!`.** The recorded mechanism writes `lid.outcome` only
+  after the future completes, so a cancelled one records nothing, which
+  `no_panics` reads as an unwind. The unrecorded mechanism's
+  `Returned::drop` reads only `std::thread::panicking()`, so there
+  cancellation without a panic is indistinguishable from a normal return
+  (`lid-rs-macros/src/lld.md`, 'Amendment 2026-09-25 (async)';
+  `lid-rs/src/validate/lld.md`, 'Amendment 2026-09-27 (the outcome
+  value)')." After: "**A future dropped while suspended and one that
+  panicked are both absent under `lid.outcome`, indistinguishable from each
+  other.** Both mechanisms write it only once the future has produced a
+  value, at a position neither an unwind nor a drop while suspended ever
+  reaches, so a cancelled call and a panicking one read the same way.
+  `no_panics` and check 24's ubiquitous rule see only that absence, with no
+  way to tell which happened (`lid-rs/src/validate/lld.md`, 'Amendment
+  2026-09-27 (the outcome value)', 'Amendment 2026-09-29
+  (cancellation)')."
+- **README §4.8's check 24 table, Ubiquitous row.** Before: "at least
+  `min_inputs` spans with distinct recorded inputs, none panicking." After:
+  "at least `min_inputs` spans with distinct recorded inputs, none that
+  failed to return."
+- **README §4.8's check 24 table, Event-driven row.** Before: "at least one
+  closes `Ok(<object type>)` — `Err(<object variant>)` for a failure verb;
+  with no object there is nothing to compare, and one closing without a
+  panic suffices." After: "at least one closes `Ok(<object type>)` —
+  `Err(<object variant>)` for a failure verb; with no object there is
+  nothing to compare, and one that returned suffices."
+- **README §4.8's check 24 table, Unwanted row.** Before: "at least one
+  closes `Err(<object variant>)`; with no object, one closing without a
+  panic suffices." After: "at least one closes `Err(<object variant>)`; with
+  no object, one that returned suffices."
+
+No HLD passage names "present means returned," "absent means unwound," or
+`no_panics`; none needs an edit — a line-joined search of the whole document
+found only row 20, which names the autoref probe and neither phrase.
+
+### What lands by hand
+
+One hand edge for the new claim, naming `lid_rs_macros::expand`, lands in
+`lid-rs/src/lib.rs`'s existing `const _` block beside `record_param`'s and
+"Amendment 2026-09-27 (the outcome value)"'s five — the same block, the same
+reason: the actor is the macro, and this block is where every such edge
+already sits. No new `__private` item is needed; this change's whole
+leaf-level content is the one edit inside `async_span_around_unrecorded`
+(Design, above), which is not part of `validate`'s own phase-editable paths
+(it lives in `lid-rs-macros`, a different crate), so it lands by hand,
+following the same two-step precedent as before:
+
+1. **The pin, before Phase 5.** `lid-rs/tests/ui/async/pass/cancellation.rs`
+   — the fixture file alone, its claims `#[lid(free)]`. Its
+   cancelled-unrecorded row's assertion fails at run time against today's
+   `async_span_around_unrecorded`, giving the claim its genuine red without
+   a `todo!()` (Claims, above).
+2. **The swap, after Phase 5, before the Phase 6/7 agent is spawned.**
+   `lid-rs-macros/src/expand.rs`'s `async_span_around_unrecorded`, replaced
+   whole, doc comment included (Design, above) — what turns the pinned
+   fixture's red green.
+3. **The `not_a_spec` pin, after Phase 2.** `lid-rs/tests/ui/fail/not_a_spec.stderr`
+   is regenerated with the scoped command
+   `TRYBUILD=overwrite cargo test -p lid-rs --lib -- lid_rs_macros::tests::malformed_citations_fail_to_compile`,
+   and its diff is exactly that file: the new claim enters rustc's
+   implementer list, and the last listed name leaves it.
+
+One hand `cascade:` commit, doc-only, no claim or code change, the same
+standing a wording-only cascade already has in this workspace's history for
+a correction that follows from a change but carries no claim of its own. Its
+set: every doc comment in `lid-rs/src/validate/mod.rs`, `lid-rs/src/lib.rs`
+and `lid-rs-macros/src/expand.rs` that reads an absent `lid.outcome` as an
+unwind alone (the `no_panics` consequence, above) — `async_span_around_unrecorded`'s
+own doc comment is not a member: it is part of the swap, above, not this
+cascade. Its members, all in `lid-rs/src/validate/mod.rs`:
+
+- **`no_panics`**. Before: "Whether no span citing the claim unwound — which
+  is to say, whether every one of them recorded a [`Span::outcome`]." After:
+  "Whether every span citing the claim returned — which is to say, whether
+  every one of them recorded a [`Span::outcome`]; an unwind and a cancelled
+  `async fn`'s dropped future both leave it absent."
+- **`any_returned`**. Before: "Whether a span citing the claim recorded an
+  outcome — closed without a panic, whatever it closed as." and, in the
+  paragraph beneath it, "The arm of both [`event_driven`] and [`unwanted`]
+  for a claim with no object, where there is nothing to compare and one
+  closing without a panic suffices. One rule for both patterns, because
+  README states the same requirement for both. Where [`no_panics`] asks
+  that every citing span recorded an outcome, this asks that one did."
+  After, the first sentence: "Whether a span citing the claim recorded an
+  outcome — returned, whatever it closed as." After, the second paragraph's
+  opening clause: "The arm of both [`event_driven`] and [`unwanted`] for a
+  claim with no object, where there is nothing to compare and one that
+  returned suffices." — the rest of that paragraph unaffected.
+- **`Span::outcome`'s field doc comment**, its second paragraph — "What the
+  `lid.outcome` field recorded once the body finished," the first
+  paragraph, is unaffected. Before: "`None` means the body never finished:
+  it unwound, since a panic skips the record while the span still closes,
+  or, for an `async fn` whose value is recorded, its future was dropped
+  while suspended. A unit return records `()`, never nothing: the one
+  inference [`no_panics`] reads." After: "`None` means the body never
+  finished: it unwound, since a panic skips the record while the span
+  still closes, or its future was dropped while suspended, under either
+  mechanism. A unit return records `()`, never nothing: the one inference
+  [`no_panics`] reads."
+- **`Returned`**, its opening paragraph alone. Before: "The guard that
+  records a span's outcome when its body returns, and does not when the
+  body unwinds." After: "The guard a synchronous unrecorded citation opens
+  over its body, recording `()` when the body returns and nothing when it
+  unwinds — an `async fn`'s unrecorded citation records the same way, from
+  a statement placed after its inner `async move` block's `.await`, needing
+  no guard at all." The two paragraphs beneath it are unaffected.
+- **`line`**, its closing paragraph alone. Before: "A span that recorded no
+  outcome — one whose body unwound — carries no outcome rather than an
+  empty one, which is the same absence [`no_panics`] reads." After: "A span
+  that recorded no outcome — one whose body unwound, or whose `async fn`'s
+  future was dropped while suspended — carries no outcome rather than an
+  empty one, which is the same absence [`no_panics`] reads." The paragraphs
+  above it are unaffected.
+- **`trace_span_json`**. Before: "One span's own JSON object: its index,
+  its parent's (`null` for a root span), its name, file and line, the
+  claims it cites, its outcome (`null` for a span that unwound) and its
+  recorded fields joined at `SEPARATOR`, every text value escaped." After:
+  "One span's own JSON object: its index, its parent's (`null` for a root
+  span), its name, file and line, the claims it cites, its outcome (`null`
+  for a span that did not return: it unwound, or, for an `async fn`, its
+  future was dropped while suspended) and its recorded fields joined at
+  `SEPARATOR`, every text value escaped."
+
+`span_around_unrecorded`'s doc comment reads an absent `lid.outcome` as an
+unwind the same way, and is not a member: it documents the synchronous arm,
+where absence still does mean an unwind (Design, above; Decisions, above) —
+nothing there is stale. Every test doc comment and assertion that builds an
+unwound span (`lid-rs/src/validate/mod.rs`'s test module) is not a member
+either: each describes a fixture that really is unwound, not cancelled, and
+stays true exactly as written.
+
+**`distinct_inputs`** is a separate one-line item in the same commit, outside
+the set above (its doc comment glosses `lid.param.*`, not `lid.outcome`):
+its claim that nothing in the workspace emits `lid.param.*` has been false
+since `lid-rs-macros/src/lld.md`, "Amendment 2026-09-27 (the parameter
+bound)"; corrected here.
+
+No Phase 8: nothing is renamed, deprecated, or aliased.
+
+### Per-phase sequence
+
+1. Phase 1 — this amendment.
+2. Phase 2 — the claim above, appended to `lid-rs/src/validate/spec.rs`.
+
+   **Hand pin** (after Phase 2, "What lands by hand," above):
+   `lid-rs/tests/ui/fail/not_a_spec.stderr`.
+3. Phase 3/4 (companion, `lid-rs/src/lib.rs`; own slice,
+   `lid-rs/src/validate/mod.rs`): `lib.rs` gains the one hand-authored edge
+   above — its only change, since no new `__private` item exists for this
+   claim. `validate/mod.rs` gains no new fn: `no_panics`, `any_returned`,
+   `closed_ok`, `closed_err`, `Returned` and `distinct_inputs` are all
+   unchanged in behaviour, only in doc comment (What lands by hand, above,
+   the hand cascade, not this phase).
+
+   **Hand pin** (before Phase 5, "What lands by hand," above):
+   `tests/ui/async/pass/cancellation.rs`.
+4. Phase 5 (own slice, `lid-rs/src/validate/mod.rs`): the one new validating
+   test, "Validators and fixtures," above, citing the claim. The harness is
+   red on the cancelled-unrecorded row's run-time assertion, not a
+   `todo!()`, the same standing "Amendment 2026-09-27 (the outcome value)"
+   already established for a macro-actor claim pinned by a trybuild
+   fixture.
+
+   **Hand swap** (after Phase 5, before the Phase 6/7 agent is spawned,
+   "What lands by hand," above): `lid-rs-macros/src/expand.rs`'s
+   `async_span_around_unrecorded`.
+5. Phase 7 (own slice only): no leaf remains to implement — the hand swap
+   already turned the pinned fixture green, and Phase 3/4 added only the
+   one hand edge, not a `todo!()`. The seat's whole job is the gate (README
+   §4.5) and the commit, the same standing a wording-only Phase 7 seat
+   already has in this workspace.
+
+No Phase 6 commit, for the reason "Amendment 2026-09-27 (the outcome value)"
+already gave: the same agent that would implement a leaf also gates, and
+here there is no leaf for it to implement either.
+
+### Deferred
+
+None.
+
+### References
+
+- `lid-rs/src/validate/lld.md`, "Amendment 2026-09-27 (the outcome value),"
+  immediately above — Deferred item 4, closed by this change; the recorded
+  mechanism's own design, left as written.
+- `lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)" — Deferred item
+  3, closed by this change; the guard-based mechanism this change narrows to
+  the synchronous arm alone.

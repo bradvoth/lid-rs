@@ -14,8 +14,8 @@ help: the trait `Spec` is not implemented for `NotASpec`
             ABehaviourVerbRecordsTheStarTemplate
             ABracketInsideBackticksOpensNoLink
             ACallOrMacroSuffixIsNotPartOfTheTarget
+            ACancelledFutureCarriesNoOutcome
             ACitationIsNotMadeForAnotherClaimsEdge
             ACitationNamesTheCitingItemWithItsSite
             AClaimOutsideTheUnwantedPatternIsNoClaimedOwner
-            AClaimWhoseVerbBindsNoOwnerCarriesNoOutcomeBound
           and $N others

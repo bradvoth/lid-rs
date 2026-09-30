@@ -712,13 +712,15 @@ fn async_span_around(sig: &syn::Signature, paths: &[Path], body: &Block) -> syn:
 /// [`unrecorded_return`] excludes: the span [`span_around_unrecorded`] opens
 /// for a synchronous one — the same target, level, name, `lid.claims` and
 /// `lid.outcome` — entered only while the fn's future is polled or dropped.
-/// Today's mechanism, unchanged.
+/// Records `lid.outcome` from a statement placed after the instrumented
+/// `.await` completes, the same position [`async_span_around_recorded`]
+/// writes from, so neither an unwind nor a drop while suspended ever reaches
+/// it (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-29 (cancellation)").
 ///
 /// The body is wrapped in `async move { .. }` and instrumented through
 /// `tracing::Instrument`, never by an entered guard held across its `.await`s,
 /// which would attribute every future polled in the interval to the cited
-/// claim; the `Returned` guard sits inside that inner future, so it drops with
-/// it. It takes the whole signature rather than the name alone because the
+/// claim. It takes the whole signature rather than the name alone because the
 /// wrapped block needs the declared return type back as well
 /// (`lid-rs-macros/src/lld.md`, "Amendment 2026-09-25 (async)").
 ///
@@ -751,15 +753,16 @@ fn async_span_around_unrecorded(sig: &syn::Signature, paths: &[Path], body: &Blo
         );
         #param_records
         let __lid_inner = __lid_span.clone();
-        ::lid_rs::__private::tracing::Instrument::instrument(
+        let __lid_value = ::lid_rs::__private::tracing::Instrument::instrument(
             async move {
                 #fake_return_edge
-                let __lid_returned = ::lid_rs::validate::Returned::of(&__lid_inner);
                 #body
             },
-            __lid_span,
+            __lid_inner,
         )
-        .await
+        .await;
+        __lid_span.record("lid.outcome", "()");
+        __lid_value
     }})
 }
 

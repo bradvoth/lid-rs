@@ -739,3 +739,10 @@ pub struct AReturnTypeThatIsNotAResultCarriesUnit;
 /// change.
 #[derive(Spec)]
 pub struct AnUnrecordableReturnTypeKeepsTodaysUnitOutcome;
+
+/// When [`implements`](macro@crate::implements) is written on an `async fn`,
+/// and its future is polled at least once, left `Pending`, and dropped
+/// before it resumes, the `tracing::Span` it opened shall carry no
+/// `lid.outcome`, whatever its written return type.
+#[derive(Spec)]
+pub struct ACancelledFutureCarriesNoOutcome;

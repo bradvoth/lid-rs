@@ -1955,6 +1955,12 @@ per-edit clippy would already refuse an undocumented leaf before its stop.
    future of it dropped while suspended records `lid.outcome` absent,
    measured. The limit remains for an `async fn` whose written return type
    names `impl` or `!`.
+   Closed, 2026-09-29 (cancellation): `lid-rs/src/validate/lld.md`,
+   "Amendment 2026-09-29 (cancellation)" — the remaining case is closed:
+   `async_span_around_unrecorded` no longer holds a `Returned` guard over
+   the body at all, recording `lid.outcome` from a statement placed after
+   its inner `async move` block's `.await`, unreachable on an unwind or a
+   drop while suspended alike.
 4. Coercion in a return type that names `impl` or contains `!` anywhere but
    is not itself a bare `impl Trait` or the never type (e.g.
    `-> Result<impl Display, Box<dyn Error>>` with a coerced `Err`). Cause:

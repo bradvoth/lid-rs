@@ -93,7 +93,8 @@ pub use ::lid_rs_macros::{flow, leaf};
 [`crate::validate::spec::AnOkReturnCarriesTheReturnedTypesLastSegment`], \
 [`crate::validate::spec::AnErrWithAnOutcomeImplementationCarriesItsVariant`], \
 [`crate::validate::spec::AReturnTypeThatIsNotAResultCarriesUnit`], \
-[`crate::validate::spec::AnUnrecordableReturnTypeKeepsTodaysUnitOutcome`]."]
+[`crate::validate::spec::AnUnrecordableReturnTypeKeepsTodaysUnitOutcome`], \
+[`crate::validate::spec::ACancelledFutureCarriesNoOutcome`]."]
 const _: () = {
     /// One hand edge per (claim, macro item) pair.
     macro_rules! macro_edge {
@@ -183,6 +184,11 @@ const _: () = {
     macro_edge!(crate::validate::spec::AnErrWithAnOutcomeImplementationCarriesItsVariant, "lid_rs_macros::expand");
     macro_edge!(crate::validate::spec::AReturnTypeThatIsNotAResultCarriesUnit, "lid_rs_macros::expand");
     macro_edge!(crate::validate::spec::AnUnrecordableReturnTypeKeepsTodaysUnitOutcome, "lid_rs_macros::expand");
+    // Cancellation: kept by `async_span_around_recorded` and
+    // `async_span_around_unrecorded` in `lid_rs_macros::expand`, the module
+    // this edge names, the same hand-edge granularity as the rows above
+    // (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-29 (cancellation)").
+    macro_edge!(crate::validate::spec::ACancelledFutureCarriesNoOutcome, "lid_rs_macros::expand");
 };
 
 // The same exception, for the controlled-language slice: the language is
