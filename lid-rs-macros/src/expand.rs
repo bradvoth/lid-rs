@@ -7,8 +7,8 @@ use quote::{ToTokens, quote, quote_spanned};
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 use syn::{
-    Attribute, Block, Data, DataEnum, DeriveInput, Fields, Ident, ItemEnum, ItemFn, ItemStruct,
-    LitStr, Path, Token, parse_quote, parse_quote_spanned,
+    Attribute, Block, Data, DataEnum, DeriveInput, Fields, Ident, ItemEnum, ItemFn, ItemStatic,
+    ItemStruct, LitStr, Path, Token, parse_quote, parse_quote_spanned,
 };
 
 use crate::claim::Unwanted;
@@ -230,6 +230,24 @@ fn outcome_registration(ident: &Ident, variant: &Ident) -> TokenStream {
             };
         };
     }
+}
+
+/// Expands the stand-in for `linkme::distributed_slice` on a target with no
+/// linker-section arm: the registration static as an unnamed `const`.
+///
+/// The static's own attributes are kept, less `#[linkme(crate = ..)]`, which
+/// is inert only under the attribute this one stands in for. The second const
+/// is the check `linkme` makes of an element against its slice: the slice the
+/// registration names must hold the static's type.
+pub fn unregistered(slice: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
+    let slice: Path = syn::parse2(slice)?;
+    let ItemStatic { mut attrs, ty, expr, .. } = syn::parse2(item)?;
+    attrs.retain(|attr| !attr.path().is_ident("linkme"));
+    Ok(quote! {
+        #(#attrs)*
+        const _: #ty = #expr;
+        const _: fn() -> &'static [#ty] = || &#slice;
+    })
 }
 
 /// Rejects derive targets that are not plain unit structs.

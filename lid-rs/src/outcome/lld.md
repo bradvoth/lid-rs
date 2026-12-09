@@ -1091,3 +1091,73 @@ Grepped `variant`, `Outcome`, `NAME` across README and the HLD on main
   primitive,vocab/fail/no_seal}.stderr`) print only an impl block's opening
   line or a claim name, neither of which this change alters; confirmed
   unchanged by the spike's full `cargo test --lib --workspace` run.
+
+## Amendment 2026-12-09 (WebAssembly targets)
+
+`OUTCOMES` and `CLAIMED_OWNERS` are declared empty on a WebAssembly target,
+and nothing registers into them there. The decision, its reasons and what was
+measured are the registry slice's (`lid-rs/src/registry/lld.md`, "Amendment
+2026-12-09 (WebAssembly targets)"); this section is what it means for the
+two slices this module declares, and for two of this slice's claims.
+
+### The declarations
+
+Each `#[distributed_slice]` declaration in `outcome/mod.rs` gains
+`#[cfg(not(target_family = "wasm"))]`, as the `linkme` import above them
+does, and beside each stands its WebAssembly form:
+
+```rust,ignore
+#[cfg(target_family = "wasm")]
+pub static OUTCOMES: [OutcomeMeta; 0] = [];
+#[cfg(target_family = "wasm")]
+pub static CLAIMED_OWNERS: [ClaimedOwner; 0] = [];
+```
+
+`derive(Outcome)`'s registration per variant, `derive(Spec)`'s
+`CLAIMED_OWNERS` registration and the canary's two hand-written ones are
+unchanged on every target. On a WebAssembly target the attribute they sit
+under is `lid_rs_macros::unregistered`, which keeps each one's type and
+value compiled and places nothing in the binary
+(`lid-rs-macros/src/lld.md`, "Amendment 2026-12-09 (the unregistered
+stand-in)").
+
+So on a WebAssembly target `derive(Outcome)` still implements `Outcome`,
+with `NAME` and `variant`, and E1 is still a compile error: the bound and
+the variant match are in the registration's value, which is still compiled.
+`canary::present(&OUTCOMES)` is `false`, and E2 has nothing to read. E2 runs
+in `intent_graph!()`'s `every_variant_has_a_claim`, which guards on the
+canary and reports the empty registry by name; it is a check of the source,
+run where `cargo test --lib` runs on a target `linkme` gathers a section on.
+
+### Claims
+
+Two sentences are narrowed in place, each under its own name. Each said what
+a registry carries and is true where `linkme` gathers a section.
+
+```rust,ignore
+/// When an enum derives [`Outcome`](derive@crate::Outcome) in a crate built
+/// for a target `linkme` gathers a section on, [`OUTCOMES`](crate::OUTCOMES)
+/// shall carry one [`OutcomeMeta`](crate::outcome::OutcomeMeta) for each
+/// variant that enum declares.
+#[derive(Spec)]
+pub struct EachVariantOfAnOutcomeEnumRegistersIntoOutcomes;
+
+/// When a binary built for a target `linkme` gathers a section on links the
+/// crate that ships [`CanaryOutcome`](crate::outcome::canary::CanaryOutcome),
+/// [`OUTCOMES`](crate::OUTCOMES) shall carry one entry for each variant that
+/// enum declares, its registration standing outside `cfg(test)`.
+#[derive(Spec)]
+pub struct TheCanaryOutcomeIsEnumerableWhereverTheCrateIsLinked;
+```
+
+Their implementers and validators are unchanged. No claim is added: the
+slice gains two constants under a `#[cfg]` that is false wherever its tests
+run, and what holds them is the gate's cross-compile step
+(`lid-rs/src/registry/lld.md`, the same amendment, "Validation").
+
+### Decisions
+
+| Decision | Chosen | Alternatives Considered | Rationale |
+|---|---|---|---|
+| `TheCanaryOutcomeIsEnumerableWhereverTheCrateIsLinked`'s name | Kept, over the narrowed sentence | Renaming it for the narrowed sentence, with the old name kept as a `#[deprecated]` alias | "Wherever the crate is linked" was written against `cfg(test)`: the registration is unconditional, so it reaches a consumer's binary and not only this crate's tests, and that is still what the name says. Read against targets it now overstates. A rename would put the claim in Phase 5's red set, where its validator has nothing to be red about on the host, so the name is kept and the sentence carries the limit. |
+| Where the two declarations' design lives | In the registry slice's amendment, with this section naming only what is this module's | A full amendment here, repeating the predicate, the alternatives and the measurements | One decision made once. The five declarations differ in nothing but their element type. |

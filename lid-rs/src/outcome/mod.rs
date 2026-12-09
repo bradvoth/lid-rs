@@ -2,6 +2,7 @@
 use crate::claim::Pattern;
 use crate::registry::SpecMeta;
 use lid_rs::{Traceable, implements};
+#[cfg(not(target_family = "wasm"))]
 use linkme::distributed_slice;
 
 /// An enum whose variants are outcomes a claim may name.
@@ -54,8 +55,14 @@ pub struct OutcomeMeta {
 /// [`CanaryOutcome`](canary::CanaryOutcome) registers into it unconditionally,
 /// so a section the linker stripped is distinguishable from a binary that
 /// legitimately registers no outcome of its own.
+#[cfg(not(target_family = "wasm"))]
 #[distributed_slice]
 pub static OUTCOMES: [OutcomeMeta];
+
+/// [`OUTCOMES`] on a WebAssembly target, where `linkme` gathers nothing: declared
+/// empty, and nothing registers into it.
+#[cfg(target_family = "wasm")]
+pub static OUTCOMES: [OutcomeMeta; 0] = [];
 
 /// One unwanted claim's owner, resolved through the type the claim names.
 ///
@@ -98,8 +105,14 @@ pub struct ClaimedOwner {
 /// The fifth distributed slice, beside [`OUTCOMES`] and the triple. It supplies
 /// a spelling and nothing else: which claims put an enum in scope is still
 /// [`claimed_owners`]'s answer, read from the registered claims themselves.
+#[cfg(not(target_family = "wasm"))]
 #[distributed_slice]
 pub static CLAIMED_OWNERS: [ClaimedOwner];
+
+/// [`CLAIMED_OWNERS`] on a WebAssembly target, where `linkme` gathers nothing: declared
+/// empty, and nothing registers into it.
+#[cfg(target_family = "wasm")]
+pub static CLAIMED_OWNERS: [ClaimedOwner; 0] = [];
 
 /// The owner named by every unwanted claim whose object names a variant.
 ///

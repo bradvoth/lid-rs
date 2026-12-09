@@ -38,6 +38,9 @@ Three mechanisms carry it:
 - **Link-time enumeration.** `linkme` distributed slices collect every spec,
   citation, and validation into the test binary with no source parsing
   (README [§5](https://bradvoth.github.io/lid-rs/spec/registry.html)), guarded by a canary against silently-empty registries.
+  On a WebAssembly target, where `linkme` gathers nothing, citations are
+  still type-checked and nothing is enumerated
+  (README [§5.4](https://bradvoth.github.io/lid-rs/spec/registry.html)).
 - **Gated structure.** Twenty-six checks (README [§4](https://bradvoth.github.io/lid-rs/spec/gates.html)) — fourteen built
   and gating, six more built and awaiting their caller or their document, the
   rest specified and numbered by seam — every one failing the build
@@ -141,7 +144,7 @@ Ordered; when two conflict, the higher wins.
 graph TD
     subgraph workspace
         MACROS["lid-rs-macros (proc-macro)\nderive(Spec, Traceable, Outcome) · implements · validates\nimplements_module! · spec · flow · leaf"]
-        LID["lid-rs (runtime; ships skill, agents, workflow)\nSpec trait · Edge · SpecMeta · Variant\nSPECS / IMPLEMENTATIONS / VALIDATIONS / OUTCOMES / CLAIMED_OWNERS slices\ncanary · Traceable · Outcome · capturing layer\n__private linkme re-export · extern crate self as lid_rs"]
+        LID["lid-rs (runtime; ships skill, agents, workflow)\nSpec trait · Edge · SpecMeta · Variant\nSPECS / IMPLEMENTATIONS / VALIDATIONS / OUTCOMES / CLAIMED_OWNERS slices\ncanary · Traceable · Outcome · capturing layer\n__private linkme re-export (unregistered stand-in on wasm) · extern crate self as lid_rs"]
         SHAPE["lid-rs-shape (planned)\nclassify · check A/B/P/V · signatures\npure syn, no cargo"]
         SITE["lid-rs-site (planned)\nbuild · pr_body"]
         CARGO["cargo-lid-rs (published)\nthe command catalog: mutants · phase-check\nsync · init/new · lld-check · coach · canopy"]
@@ -238,7 +241,7 @@ Each slice runs Phases 0–7 (README [§8](https://bradvoth.github.io/lid-rs/spe
 | `extern crate self as lid_rs` + literal `::lid_rs` expansion paths | `proc-macro-crate` name lookup at expansion time | Zero dependencies and stable vs. compile-time TOML parsing with workspace-layout fragility (tenet 3). Consumers cannot rename the dependency; the crate's own rename from `lid` was a one-time cascade in which the literal paths named every site. |
 | Hand-expand the canary triple before writing macros | Leave `lid-rs` untraced until macros exist, then brownfield-retrofit | Validates the expansion design when changing it is free; gives slice 2 an exact, testable target; the hand-expansion becomes the canary rather than throwaway work. |
 | Claims are Rust items in `src/spec/`, descriptive names | Prose EARS files with numbered IDs (classic LID, as the installed `linked-intent-dev` skill defaults to) | README [§3.1](https://bradvoth.github.io/lid-rs/spec/mapping.html)–3.2: compiler-resolved citations require items; names make citation sites self-documenting; rename-breaks-citations is the desired re-review behaviour. `#[spec("...")]` aliases cover genuine foreign keys. |
-| `linkme` sections, `inventory` behind a feature flag as fallback | `inventory` primary; build-script codegen; source scanning | Zero runtime cost and no life-before-main on mainstream targets; the escape hatch is a feature flag, not a rewrite (README [§5.4](https://bradvoth.github.io/lid-rs/spec/registry.html)). Source scanning violates constraint 2. |
+| `linkme` sections wherever `linkme` gathers one; on a WebAssembly target nothing is registered and every citation is still type-checked | `inventory` primary; `inventory` as the WebAssembly fallback; build-script codegen; source scanning | Zero runtime cost and no life-before-main on mainstream targets. The graph checks need the registry once per source tree, and the host's test run gives it, so the WebAssembly build is asked only to compile. `inventory` there registers through constructors that a `wasm32-wasip2` reactor built with the pinned toolchain never runs, and `linkme` upstream declined the target (`lid-rs/src/registry/lld.md`, "Amendment 2026-12-09 (WebAssembly targets)"; README [§5.4](https://bradvoth.github.io/lid-rs/spec/registry.html)). Source scanning violates constraint 2. |
 | Skill developed in-repo, promoted to plugin later | Plugin-shaped from the start | Dogfood the skill where it's built; packaging before the methodology settles would version-churn the plugin. |
 | Gates on from the first commit | Switch gates on when every check exists | Tenet 2; the bootstrap window is when untraced drift would accrete. |
 | `tracing` for claim spans (slice 20) | A `lid-rs`-owned thread-local recorder; spans behind a feature flag | The feature's payoff is production telemetry in the requirements' language (README [§6.7](https://bradvoth.github.io/lid-rs/spec/traced.html)), which needs an ecosystem subscriber, and span propagation across a single-threaded `.await` chain (README §6.8), delivered directly through `tracing::Instrument` (`lid-rs-macros/src/lld.md`, 'Amendment 2026-09-25 (async)') — a global layer is still needed only for `lid_rs::spawn` crossing onto another thread (`validate/lld.md` Deferred 2). A recorder proves checks 23–25 and nothing else, so the constrained option fails at design time rather than after being built twice; a feature flag contradicts "nothing is enforced by opt-in" (README [§2](https://bradvoth.github.io/lid-rs/spec/constraints.html)). Tenet 3's escalation, with the evidence stated. |

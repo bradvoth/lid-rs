@@ -1,4 +1,5 @@
 #![doc = include_str!("lld.md")]
+#[cfg(not(target_family = "wasm"))]
 use linkme::distributed_slice;
 
 /// One registered claim.
@@ -37,16 +38,34 @@ pub struct Edge {
 }
 
 /// Every claim registered by `derive(Spec)`, gathered at link time.
+#[cfg(not(target_family = "wasm"))]
 #[distributed_slice]
 pub static SPECS: [SpecMeta];
 
+/// [`SPECS`] on a WebAssembly target, where `linkme` gathers nothing: declared
+/// empty, and nothing registers into it.
+#[cfg(target_family = "wasm")]
+pub static SPECS: [SpecMeta; 0] = [];
+
 /// Every implementation citation registered by `#[implements]`.
+#[cfg(not(target_family = "wasm"))]
 #[distributed_slice]
 pub static IMPLEMENTATIONS: [Edge];
 
+/// [`IMPLEMENTATIONS`] on a WebAssembly target, where `linkme` gathers nothing: declared
+/// empty, and nothing registers into it.
+#[cfg(target_family = "wasm")]
+pub static IMPLEMENTATIONS: [Edge; 0] = [];
+
 /// Every validation citation registered by `#[validates]`.
+#[cfg(not(target_family = "wasm"))]
 #[distributed_slice]
 pub static VALIDATIONS: [Edge];
+
+/// [`VALIDATIONS`] on a WebAssembly target, where `linkme` gathers nothing: declared
+/// empty, and nothing registers into it.
+#[cfg(target_family = "wasm")]
+pub static VALIDATIONS: [Edge; 0] = [];
 
 // The slice declarations above are what deliver the enumeration claim, and
 // statics cannot carry `#[implements]` — the whole module is traced by

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["lid-rs", "lid-rs-macros", "cargo-lid-rs", "lid-rs-shape", "lid-rs-pipeline", "xtask"]
 
 [workspace.package]
-version = "0.3.86"
+version = "0.3.87"
 edition = "2024"
 rust-version = "1.97"
 license = "Apache-2.0"
@@ -13,7 +13,9 @@ homepage = "https://bradvoth.github.io/lid-rs/"
 
 [workspace.dependencies]
 lid-rs = { path = "lid-rs", version = "0.3.8" }
-lid-rs-macros = { path = "lid-rs-macros", version = "0.3.8" }
+# 0.3.87 is the first `lid-rs-macros` that exports `unregistered`, which
+# `lid-rs` names on a WebAssembly target.
+lid-rs-macros = { path = "lid-rs-macros", version = "0.3.87" }
 lid-rs-shape = { path = "lid-rs-shape", version = "0.3.8" }
 linkme = "0.3"
 proc-macro2 = "1"
@@ -43,8 +45,14 @@ missing_docs_in_private_items = "warn"
 
 [workspace.metadata.lid_rs]
 mutation_scope = "diff"
-# The workspace's own gate step, run by `phase-check 7` after the floor.
-gate_extra = [["mdbook", "build", "book"]]
+# The workspace's own gate steps, run by `phase-check 7` after the floor, in
+# this order: `lid-rs` compiled for a WebAssembly target, where nothing is
+# registered and no host test looks (`lid-rs/src/registry/lld.md`, "Amendment
+# 2026-12-09 (WebAssembly targets)"), then the book.
+gate_extra = [
+    ["cargo", "clippy", "-p", "lid-rs", "--target", "wasm32-wasip2", "--locked", "--", "-D", "warnings"],
+    ["mdbook", "build", "book"],
+]
 
 [workspace.metadata.lid_rs.shape]
 # The workspace-wide default; `slices` below narrows or widens it per slice.

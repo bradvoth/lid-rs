@@ -39,6 +39,11 @@ expand them.
 | `flow` | attribute | fn (free, inherent, trait declaration, trait impl) | the item's tokens unchanged — a pin `lid-rs-shape` reads from source |
 | `leaf` | attribute | the same fn positions | the item's tokens unchanged — the same |
 
+The crate exports one further attribute that no user writes:
+`unregistered`, hidden, which `lid-rs` puts in `linkme::distributed_slice`'s
+place on a target `linkme` gathers no section on ("Amendment 2026-12-09 (the
+unregistered stand-in)", below).
+
 ### Why module-level tracing is a function-like macro
 
 The natural spelling would be an inner attribute, `#![implements(…)]`, but
@@ -6669,3 +6674,244 @@ writes one for any item this change narrows.
    `#[lid(untyped_error)]`". Sixteen occurrences, in fifteen files (measured
    by joining each doc comment's own line-wrapped words before matching,
    over the working tree).
+
+## Amendment 2026-12-09 (the unregistered stand-in)
+
+### Context
+
+Every registration this crate emits is a static under
+`#[::lid_rs::__private::linkme::distributed_slice(..)]`, and `linkme` has no
+arm for a WebAssembly target, so a crate that cites a claim does not compile
+there. `lid-rs/src/registry/lld.md`, "Amendment 2026-12-09 (WebAssembly
+targets)" decides what such a target gets — nothing registered, everything
+still type-checked — and decides it by what that one path names. This
+document builds the item the path names there: `unregistered`, a hidden
+attribute that stands where `distributed_slice` stands and turns the
+registration static into an unnamed `const`.
+
+No expansion changes. `derive(Spec)`, `derive(Outcome)`, `#[implements]`,
+`#[validates]` and `implements_module!` emit what they emit today, on every
+target; a proc macro runs on the host and could not tell the targets apart if
+it tried.
+
+This seat is `lid-rs-macros`'s crate root (`lib.rs`, `expand.rs`) plus its
+companion's crate root (`lid-rs/src/lib.rs`'s `__private` module and hand
+edges) plus its module directory (`lid-rs/src/lid_rs_macros/spec.rs`,
+`mod.rs`) plus `lid-rs/tests/ui`.
+
+### Facts
+
+Measured at `4e245fc` with the pinned toolchain, in a throwaway clone that
+was discarded.
+
+| Fact | Measured | Method |
+|---|---|---|
+| The expansion under `linkme`'s own slices, on the host | compiles: inside a closure whose type is given as `fn() -> &'static [T]`, `&SLICE` coerces from `&DistributedSlice<[T]>` | `pass/reaches_no_registry.rs`, run through a throwaway harness |
+| The same expansion on a WebAssembly target | compiles for `wasm32-wasip2` and `wasm32-unknown-unknown` over the `[T; 0]` declarations, at every registration in `lid-rs` (its two canaries, its hand edges and every macro-emitted one), and is clean under clippy with warnings denied | `cargo build -p lid-rs --target ..`, `cargo clippy -p lid-rs --target wasm32-wasip2 -- -D warnings` |
+| A static naming a slice of another element type | E0308, spanned on the attribute: "expected `&[SpecMeta]`, found `&DistributedSlice<[Edge]>`" | `fail/another_slices_type.rs` |
+| A static whose value is of another type | E0308, spanned on the offending expression in the user's own tokens | `fail/value_of_another_type.rs` |
+| A static whose value names a path that does not resolve | E0433, spanned on the path | `fail/unresolved_citation.rs` |
+| A static under the stand-in, at run time on the host | absent from the slice it names, while a second static registered through `linkme` in the same file is present | `pass/reaches_no_registry.rs`'s `main` |
+| `const _: &'static [SpecMeta] = &lid_rs::SPECS;` on the host | E0015: "cannot perform non-const deref coercion on `DistributedSlice<[SpecMeta]>` in constants" | a throwaway example in `lid-rs` |
+| `#[linkme(crate = ..)]` left on an item `linkme`'s macro does not expand | "cannot find attribute `linkme` in this scope" | the same example |
+| A citation of a type that is not a `Spec`, under the stand-in | E0277, with rustc's capped alphabetical list of `Spec` implementers in the diagnostic — the list `tests/ui/fail/not_a_spec.stderr` already pins and every new claim near the front of the alphabet moves | a fourth fixture, tried and not kept |
+
+### Design
+
+`unregistered(slice)` on `static NAME: T = EXPR;` expands to two unnamed
+constants:
+
+```rust,ignore
+#(#attrs)*
+const _: #ty = #expr;
+const _: fn() -> &'static [#ty] = || &#slice;
+```
+
+- **The first is the registration, unplaced.** Its type and its value are
+  the static's own tokens, so everything the compiler checked of the static
+  it checks of the constant: the `<Path as ::lid_rs::Spec>::NAME` projection
+  that makes a bad citation a compile error, the field types of `SpecMeta`,
+  `Edge`, `OutcomeMeta` and `ClaimedOwner`, and `derive(Spec)`'s E1 bound
+  where the registration carries it. An unnamed constant that nothing reads
+  leaves nothing in the binary.
+- **The second is the check `linkme` makes of an element against its
+  slice.** The slice the registration names must hold elements of the
+  static's type. It is a closure coerced to a function pointer and never
+  called, so it reads no static at compile time, and it compiles over a
+  `DistributedSlice<[T]>` and over a `[T; 0]` alike.
+- **The static's attributes are kept, less `#[linkme(..)]`.** A registration
+  carries `#[allow(missing_docs, clippy::missing_docs_in_private_items)]`,
+  which the constant needs as the static did, and `#[linkme(crate = ..)]`,
+  an attribute only `linkme`'s own macro consumes.
+
+The attribute is exported from this crate as `#[doc(hidden)] pub fn
+unregistered`, and from `lid-rs` at two paths: `__private::unregistered` on
+every target, and `__private::linkme::distributed_slice` on a WebAssembly
+target, where it is the only item of a module that takes the re-exported
+crate's name. The first path is how a host fixture applies it; the second is
+how every registration reaches it.
+
+It validates nothing of its own. Its input is a registration static another
+macro or this workspace's own hand has already written, and a malformed one
+is `syn`'s parse error at the item.
+
+### Shape
+
+| Item | Role |
+|---|---|
+| `expand::unregistered` | Leaf, in `expand.rs`. The whole expansion: the slice path and the static parsed, the `linkme` attribute dropped, the two constants built. No decision of its own. |
+| `unregistered` | The exported `#[proc_macro_attribute]` entry point in `lib.rs`, the four-line wrapper over `expand::unregistered` that every macro in this crate is over its expansion. |
+| `lid_rs::__private::unregistered`, `lid_rs::__private::linkme::distributed_slice` | The two re-exports in `lid-rs/src/lib.rs`, the second under `#[cfg(target_family = "wasm")]`. |
+
+### Phase 2: exact text
+
+Three claims, appended to `lid-rs/src/lid_rs_macros/spec.rs`. Each is false
+at `4e245fc`, where the attribute does not exist.
+
+```rust,ignore
+// ---- Amendment 2026-12-09 (the unregistered stand-in) ----------------------
+
+/// When [`unregistered`](macro@crate::__private::unregistered) is written on
+/// a static, the slice it names shall not carry that static.
+#[derive(Spec)]
+pub struct AnUnregisteredStaticReachesNoRegistry;
+
+/// When [`unregistered`](macro@crate::__private::unregistered) is written on
+/// a static whose value does not compile as a value of the static's own
+/// type, compilation shall fail.
+#[derive(Spec)]
+pub struct AnUnregisteredStaticWhoseValueDoesNotCompileFailsToCompile;
+
+/// When [`unregistered`](macro@crate::__private::unregistered) is written on
+/// a static whose type is not the element type of the slice it names,
+/// compilation shall fail.
+#[derive(Spec)]
+pub struct AnUnregisteredStaticNamingASliceOfAnotherTypeFailsToCompile;
+```
+
+Three of the six earliest claims are narrowed in place, each under its own
+name: the registration it promises is made where `linkme` gathers a section,
+and the sentence now says so. Nothing else in them changes.
+
+```rust,ignore
+/// When a unit struct derives [`Spec`](derive@crate::Spec) in a crate built
+/// for a target `linkme` gathers a section on, [`SPECS`](crate::SPECS) shall
+/// carry a `SpecMeta` registration for it.
+#[derive(Spec)]
+pub struct DerivedSpecsRegisterIntoSpecs;
+
+/// When an item carries [`implements`](macro@crate::implements) in a crate
+/// built for a target `linkme` gathers a section on,
+/// [`IMPLEMENTATIONS`](crate::IMPLEMENTATIONS) shall carry one edge per
+/// cited spec, keyed by the cited spec's `NAME` and naming the citing item.
+#[derive(Spec)]
+pub struct ImplementsCitationsRegisterEdges;
+
+/// When a test fn carries [`validates`](macro@crate::validates) in a crate
+/// built for a target `linkme` gathers a section on,
+/// [`VALIDATIONS`](crate::VALIDATIONS) shall carry one edge per cited
+/// spec, keyed by the cited spec's `NAME` and naming the citing test.
+#[derive(Spec)]
+pub struct ValidatesCitationsRegisterEdges;
+```
+
+`ModuleCitationsTraceByContainment` is left as written. It speaks of "the
+registered edge's item", and where no edge is registered it promises nothing;
+the edge the invocation builds carries the enclosing module path on every
+target.
+
+### Validation
+
+One dedicated harness, `an_unregistered_static_reaches_no_registry` in
+`lid-rs/src/lid_rs_macros/mod.rs`, cites all three claims and runs four
+fixtures under their own directory, `lid-rs/tests/ui/unregistered/`, which
+no other harness's glob reaches:
+
+- `pass/reaches_no_registry.rs` — a `SpecMeta` static under the stand-in, in
+  the form every registration is written in, `#[linkme(crate = ..)]` line
+  included, and a second one registered through `linkme` itself. Its `main`
+  asserts that `lid_rs::SPECS` carries the second and not the first. The
+  control is what makes the absence mean something: the registry it is
+  absent from is not empty.
+- `fail/value_of_another_type.rs` and `fail/unresolved_citation.rs` — an
+  `Edge` whose `line` is given a string, and an `Edge` whose `spec` is
+  projected from a path that names nothing.
+- `fail/another_slices_type.rs` — a `SpecMeta` static naming
+  `IMPLEMENTATIONS`.
+
+All four run on the host, under `linkme`'s own slices. That is the
+attribute's whole behaviour — it is the same tokens on every target — and it
+is not the WebAssembly wiring: that the path resolves to it there, and that
+the slices are empty, is held by the gate's cross-compile step and by no
+claim (`lid-rs/src/registry/lld.md`, "Amendment 2026-12-09 (WebAssembly
+targets)", Decisions, "What carries 'empty on WebAssembly'").
+
+A citation of a type that is not a `Spec` has no fixture here. It fails
+under the stand-in as it does under `linkme` (Facts), and its diagnostic
+carries a list this repository already pins once and regenerates whenever a
+claim is added; the unresolved path shows the same thing, that the value is
+still compiled, without a second copy of that list.
+
+### Check 12 (predicted, not measured — the gate's own run at Phase 7 is the real one)
+
+Two functions, both in `lid-rs-macros`. `expand::unregistered` has a
+whole-body replacement answering an empty expansion, under which the three
+`fail/` fixtures compile and the harness reports each as a compile-fail
+fixture that did not fail. The entry point's replacement is the same empty
+stream and is caught the same way. Neither function holds an operator or a
+branch of its own to mutate.
+
+### What lands by hand
+
+- **Before Phase 5** — the four fixture sources and the three `.stderr`
+  pins, in a hand commit. The pins are the diagnostics recorded in Facts,
+  taken with `TRYBUILD=overwrite` in the spike against the expansion written
+  in Design. The harness globs its two directories, so a citation whose
+  fixtures are not yet on disk is a vacuous green and Phase 5 could not show
+  red.
+- `lid-rs/tests/ui/fail/not_a_spec.stderr`, if the three new claims move
+  rustc's first eight `Spec` implementers: regenerated by the scoped
+  `TRYBUILD=overwrite` run of `malformed_citations_fail_to_compile`, in a
+  hand commit after Phase 2.
+- The gate-written documents are in no hand commit: each library member's
+  `trace.md`, `conformance.md` and `runtime.md`, and `shape.md`. The gate
+  writes them, and they land with the Phase 7 commit.
+
+### Decisions
+
+| Decision | Chosen | Rejected alternatives | Rationale |
+|---|---|---|---|
+| What the registration becomes | An unnamed `const` of the static's type and value | Nothing at all; the static itself, unplaced; a `const` inside a function nobody calls | An empty expansion drops the citation's type assertion, which is the half of a citation that needs no registry. A bare `static` is still an item with storage, where the point is that nothing is placed. A constant is checked, unnamed, and leaves nothing behind. |
+| The element check | A second constant, a never-called closure typed `fn() -> &'static [T]` over `&SLICE` | No check; a constant `&'static [T]` initialised from `&SLICE` | Without it a registration naming the wrong slice compiles on WebAssembly and fails on the host, so the two builds of one source disagree about whether it is well-formed. A constant initialised from the slice does not compile on the host (Facts: E0015); the closure body is type-checked and never evaluated. |
+| Where the attribute is nameable | `lid_rs::__private::unregistered` on every target, as well as the WebAssembly-only path | Only under the WebAssembly `#[cfg]`; fixtures naming `lid_rs_macros::unregistered` | Under the `#[cfg]` alone no host test can apply it, and its three claims would have no validator. A fixture naming this crate directly would be the one place a user-shaped file reaches around `lid-rs`, which the re-export exists to prevent. |
+| The harness | Its own, over its own directory | Extending `malformed_citations_fail_to_compile`'s citation list | That harness's claims are about citations a user writes. These are about an attribute no user writes, and a failure should name which. The cost is one more `TestCases`, as the async and error-bound harnesses already pay. |
+| One harness for three claims | `an_unregistered_static_reaches_no_registry`, citing all three | One harness per claim | Check 14 admits a validator named for any one claim it cites. All four fixtures reach the same function, and at Phase 5 each fails on its own: the pass fixture does not compile, and each fail fixture's diagnostic is a panic's instead of its pin. |
+| Malformed input | No validation and no claim: `syn`'s error for an item that is not a `static`, or an argument that is not a path | A refusal with this crate's own message, and a claim for it | Nothing a user writes reaches the attribute. Its callers are this crate's expansions and three hand-written registrations in `lid-rs`, all of which are statics naming a slice path. |
+| The three registration claims | Reworded under their own names | Renames with `#[deprecated]` aliases | Each name stays true of its narrowed sentence, and each implementer and validator is the same item showing the same thing on the host. A rename would put all three in Phase 5's red set with nothing to be red about. |
+
+### Deferred
+
+None.
+
+### Per-phase sequence
+
+1. Phase 1 — this amendment, with `lid-rs/src/registry/lld.md`'s and
+   `lid-rs/src/outcome/lld.md`'s of the same date.
+2. Phase 2 — the three claims above appended, and the three sentences
+   narrowed, "Phase 2: exact text", above.
+3. Phase 3 (this slice's crate, `lid-rs-macros/src/lib.rs` and `expand.rs`;
+   companion, `lid-rs/src/lib.rs`): the entry point, wired to
+   `expand::unregistered` with the ordinary `todo!()`, because nothing in a
+   host build carries the attribute until the fixtures do ("Sequence: pin,
+   then red, then wire", above, on `flow` and `leaf`). `lid-rs/src/lib.rs`
+   gains the two re-exports, the three doc-attribute links and the three
+   `macro_edge!` lines, each naming `"lid_rs_macros::expand"`. The registry
+   and outcome slices' WebAssembly declarations land in the same commit. At
+   this commit a host build is whole and a WebAssembly build reaches the
+   `todo!()`.
+4. The fixtures, by hand ("What lands by hand", above).
+5. Phase 5 — the harness. Red on the `todo!()`: `pass/reaches_no_registry.rs`
+   fails to compile, and each `fail/` fixture fails on the panic rather than
+   on its pinned `.stderr`.
+6. Phase 7 — `expand::unregistered`'s body, and the gate, which from this
+   commit includes the workspace's own WebAssembly step.

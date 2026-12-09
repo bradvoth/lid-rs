@@ -3,8 +3,9 @@
 use lid_rs::Spec;
 
 /// When [`crate::SPECS`](static@crate::SPECS), [`crate::IMPLEMENTATIONS`] or [`crate::VALIDATIONS`]
-/// is iterated in a binary that links a crate containing registration
-/// statics, it shall carry those registrations.
+/// is iterated in a binary, built for a target `linkme` gathers a section
+/// on, that links a crate containing registration statics, it shall carry
+/// those registrations.
 #[derive(Spec)]
 pub struct LinkedRegistrationsAreEnumerable;
 

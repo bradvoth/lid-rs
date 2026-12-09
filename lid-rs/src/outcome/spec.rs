@@ -112,10 +112,10 @@ use lid_rs::Spec;
 #[derive(Spec)]
 pub struct TheOutcomeNameIsTheEnumsDefinitionSitePath;
 
-/// When an enum derives [`Outcome`](derive@crate::Outcome),
-/// [`OUTCOMES`](crate::OUTCOMES) shall carry one
-/// [`OutcomeMeta`](crate::outcome::OutcomeMeta) for each variant that enum
-/// declares.
+/// When an enum derives [`Outcome`](derive@crate::Outcome) in a crate built
+/// for a target `linkme` gathers a section on, [`OUTCOMES`](crate::OUTCOMES)
+/// shall carry one [`OutcomeMeta`](crate::outcome::OutcomeMeta) for each
+/// variant that enum declares.
 #[derive(Spec)]
 pub struct EachVariantOfAnOutcomeEnumRegistersIntoOutcomes;
 
@@ -246,8 +246,8 @@ pub struct UnclaimedVariantsScopeToTheInvokingCrate;
 
 // ---- The fourth registry's canary --------------------------------------------
 
-/// When a binary links the crate that ships
-/// [`CanaryOutcome`](crate::outcome::canary::CanaryOutcome),
+/// When a binary built for a target `linkme` gathers a section on links the
+/// crate that ships [`CanaryOutcome`](crate::outcome::canary::CanaryOutcome),
 /// [`OUTCOMES`](crate::OUTCOMES) shall carry one entry for each variant that
 /// enum declares, its registration standing outside `cfg(test)`.
 #[derive(Spec)]

@@ -64,6 +64,21 @@
 //! reworded by burn-down 3.5c (`lid-rs-macros/src/lld.md`, "Burn-down 3.5c:
 //! the six free claims join the controlled language") — the last free
 //! marks `lid-rs` carried.
+//!
+//! The three claims of "Amendment 2026-12-09 (the unregistered stand-in)"
+//! are about an attribute no user writes: `unregistered`, which `lid-rs`
+//! puts in `linkme::distributed_slice`'s place on a target `linkme` gathers
+//! no section on. They are three because its behaviours fail separately: an
+//! expansion that placed the static would falsify
+//! [`AnUnregisteredStaticReachesNoRegistry`] while both checks held, one
+//! that dropped the static's value would falsify
+//! [`AnUnregisteredStaticWhoseValueDoesNotCompileFailsToCompile`] alone,
+//! and one that dropped the check of the element against its slice would
+//! falsify [`AnUnregisteredStaticNamingASliceOfAnotherTypeFailsToCompile`]
+//! alone. Three of the six earliest claims — the `SPECS`,
+//! `IMPLEMENTATIONS` and `VALIDATIONS` registrations — are narrowed by the
+//! same amendment to the targets `linkme` gathers a section on, each under
+//! its own name.
 
 use lid_rs::Spec;
 
@@ -73,18 +88,21 @@ use lid_rs::Spec;
 #[derive(Spec)]
 pub struct DerivedSpecsCarryTheirDefinitionPath;
 
-/// When a unit struct derives [`Spec`](derive@crate::Spec),
-/// [`SPECS`](crate::SPECS) shall carry a `SpecMeta` registration for it.
+/// When a unit struct derives [`Spec`](derive@crate::Spec) in a crate built
+/// for a target `linkme` gathers a section on, [`SPECS`](crate::SPECS) shall
+/// carry a `SpecMeta` registration for it.
 #[derive(Spec)]
 pub struct DerivedSpecsRegisterIntoSpecs;
 
-/// When an item carries [`implements`](macro@crate::implements),
+/// When an item carries [`implements`](macro@crate::implements) in a crate
+/// built for a target `linkme` gathers a section on,
 /// [`IMPLEMENTATIONS`](crate::IMPLEMENTATIONS) shall carry one edge per
 /// cited spec, keyed by the cited spec's `NAME` and naming the citing item.
 #[derive(Spec)]
 pub struct ImplementsCitationsRegisterEdges;
 
-/// When a test fn carries [`validates`](macro@crate::validates),
+/// When a test fn carries [`validates`](macro@crate::validates) in a crate
+/// built for a target `linkme` gathers a section on,
 /// [`VALIDATIONS`](crate::VALIDATIONS) shall carry one edge per cited
 /// spec, keyed by the cited spec's `NAME` and naming the citing test.
 #[derive(Spec)]
@@ -229,3 +247,22 @@ pub struct AnAsyncImplementsSpanRecordsItsParametersOnceNotOncePerPoll;
 /// implementing `Outcome`, compilation shall fail naming `Outcome`.
 #[derive(Spec)]
 pub struct AnErrorTypeThatIsNotOutcomeFailsToCompile;
+
+// ---- Amendment 2026-12-09 (the unregistered stand-in) ----------------------
+
+/// When [`unregistered`](macro@crate::__private::unregistered) is written on
+/// a static, the slice it names shall not carry that static.
+#[derive(Spec)]
+pub struct AnUnregisteredStaticReachesNoRegistry;
+
+/// When [`unregistered`](macro@crate::__private::unregistered) is written on
+/// a static whose value does not compile as a value of the static's own
+/// type, compilation shall fail.
+#[derive(Spec)]
+pub struct AnUnregisteredStaticWhoseValueDoesNotCompileFailsToCompile;
+
+/// When [`unregistered`](macro@crate::__private::unregistered) is written on
+/// a static whose type is not the element type of the slice it names,
+/// compilation shall fail.
+#[derive(Spec)]
+pub struct AnUnregisteredStaticNamingASliceOfAnotherTypeFailsToCompile;

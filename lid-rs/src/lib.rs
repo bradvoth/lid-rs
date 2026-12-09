@@ -94,7 +94,10 @@ pub use ::lid_rs_macros::{flow, leaf};
 [`crate::validate::spec::AnErrWithAnOutcomeImplementationCarriesItsVariant`], \
 [`crate::validate::spec::AReturnTypeThatIsNotAResultCarriesUnit`], \
 [`crate::validate::spec::AnUnrecordableReturnTypeKeepsTodaysUnitOutcome`], \
-[`crate::validate::spec::ACancelledFutureCarriesNoOutcome`]."]
+[`crate::validate::spec::ACancelledFutureCarriesNoOutcome`], \
+[`crate::lid_rs_macros::spec::AnUnregisteredStaticReachesNoRegistry`], \
+[`crate::lid_rs_macros::spec::AnUnregisteredStaticWhoseValueDoesNotCompileFailsToCompile`], \
+[`crate::lid_rs_macros::spec::AnUnregisteredStaticNamingASliceOfAnotherTypeFailsToCompile`]."]
 const _: () = {
     /// One hand edge per (claim, macro item) pair.
     macro_rules! macro_edge {
@@ -189,6 +192,14 @@ const _: () = {
     // this edge names, the same hand-edge granularity as the rows above
     // (`lid-rs/src/validate/lld.md`, "Amendment 2026-09-29 (cancellation)").
     macro_edge!(crate::validate::spec::ACancelledFutureCarriesNoOutcome, "lid_rs_macros::expand");
+    // The stand-in for `linkme::distributed_slice` on a target `linkme`
+    // gathers no section on: kept by `unregistered` in
+    // `lid_rs_macros::expand`, the module these edges name, the same
+    // hand-edge granularity as the rows above (`lid-rs-macros/src/lld.md`,
+    // "Amendment 2026-12-09 (the unregistered stand-in)").
+    macro_edge!(crate::lid_rs_macros::spec::AnUnregisteredStaticReachesNoRegistry, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AnUnregisteredStaticWhoseValueDoesNotCompileFailsToCompile, "lid_rs_macros::expand");
+    macro_edge!(crate::lid_rs_macros::spec::AnUnregisteredStaticNamingASliceOfAnotherTypeFailsToCompile, "lid_rs_macros::expand");
 };
 
 // The same exception, for the controlled-language slice: the language is
@@ -449,7 +460,22 @@ pub trait Spec {
 #[doc(hidden)]
 pub mod __private {
     pub use crate::vocab::Declared;
+    #[cfg(not(target_family = "wasm"))]
     pub use linkme;
+    // The stand-in for `linkme::distributed_slice` on a target `linkme`
+    // gathers no section for. Named here on every target, so a native test
+    // can apply it; on a WebAssembly target the `linkme` module below is how
+    // every registration reaches it.
+    pub use ::lid_rs_macros::unregistered;
+    /// `linkme` gathers no section on a WebAssembly target, so the path every
+    /// registration names resolves here instead: the attribute keeps the
+    /// registration type-checked and places nothing in the binary
+    /// (`lid-rs/src/registry/lld.md`, "Amendment 2026-12-09 (WebAssembly
+    /// targets)").
+    #[cfg(target_family = "wasm")]
+    pub mod linkme {
+        pub use ::lid_rs_macros::unregistered as distributed_slice;
+    }
     // The path the `#[implements]` span and the `#[validates]` capture reach
     // `tracing` by, for the same reason `linkme` stands here: four of the five
     // workspace crates carrying citations have no `tracing` dependency and no

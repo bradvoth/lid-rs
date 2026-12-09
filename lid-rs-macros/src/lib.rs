@@ -35,6 +35,23 @@ pub fn derive_outcome(input: TokenStream) -> TokenStream {
         .into()
 }
 
+/// Stands where `linkme::distributed_slice` stands on a registration static,
+/// on a target `linkme` has no linker-section arm for: the static becomes an
+/// unnamed `const` of the same type and value, so the registration is still
+/// type-checked — the `<Path as lid_rs::Spec>::NAME` projection that makes a
+/// bad citation a compile error included — and nothing is placed in the binary.
+///
+/// `lid-rs` re-exports it as `__private::linkme::distributed_slice` on those
+/// targets, which is the path every registration already names, so the
+/// expansions themselves are the same on every target.
+#[doc(hidden)]
+#[proc_macro_attribute]
+pub fn unregistered(slice: TokenStream, item: TokenStream) -> TokenStream {
+    expand::unregistered(slice.into(), item.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
 /// Derives `lid_rs::Traceable` for a struct or an enum: `NOUN` the type's bare
 /// identifier, the seal `Declared`, and `lid_rs::Noun` — the three impls that
 /// make the type a noun.

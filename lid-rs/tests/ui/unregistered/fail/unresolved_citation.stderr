@@ -1,0 +1,7 @@
+error[E0433]: cannot find module or crate `spec` in this scope
+ --> tests/ui/unregistered/fail/unresolved_citation.rs:8:16
+  |
+8 |         spec: <spec::NoSuchClaim as ::lid_rs::Spec>::NAME,
+  |                ^^^^ use of unresolved module or unlinked crate `spec`
+  |
+  = help: if you wanted to use a crate named `spec`, use `cargo add spec` to add it to your `Cargo.toml`
