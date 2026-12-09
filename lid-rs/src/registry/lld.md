@@ -45,6 +45,10 @@ because macro expansions address them as `::lid_rs::…`:
 This module's own three, not the crate's five: `OUTCOMES` and `CLAIMED_OWNERS`
 are declared in `outcome/mod.rs` instead.
 
+On a WebAssembly target each of the three is declared as an empty array of the
+same element type, `[SpecMeta; 0]` and `[Edge; 0]`, and nothing registers into
+it ("Amendment 2026-12-09 (WebAssembly targets)", below).
+
 ## Self-reference
 
 `lid-rs`'s own code cites `lid-rs`'s own specs, and macro output says `::lid_rs::…`,
@@ -103,6 +107,13 @@ inside the `EDGE` static itself — no separate assertion item exists. Its
 observable behaviour (a bad path is a compile error at the citation site) is
 exercised by slice 2's UI tests; the canary hand-expansion carries the shape.
 
+The block above is what a registration is on every target. What differs by
+target is what the path `::lid_rs::__private::linkme::distributed_slice`
+names: `linkme`'s own attribute wherever `linkme` gathers a section, and on a
+WebAssembly target `lid_rs_macros::unregistered`, which keeps the static's
+type and value compiled and places nothing in the binary ("Amendment
+2026-12-09 (WebAssembly targets)", below).
+
 ## The canary
 
 `lid_rs::canary` ships the known triple, registered unconditionally — **not**
@@ -123,6 +134,11 @@ entry appears in its slice. The split exists because the false branch — a
 stripped registry — cannot be produced at runtime from the real statics, so
 the testable leaf takes the slices as parameters and the stripped case is
 tested with empty slices.
+
+On a WebAssembly target the three slices are empty by declaration, so
+`present()` answers `false` there: the answer `triple_is_present` gives over
+empty slices, from the same code ("Amendment 2026-12-09 (WebAssembly
+targets)", below).
 
 ## Also delivered by this slice: workspace scaffolding
 
@@ -247,7 +263,7 @@ leaves — nothing here changes a signature or a test).
 
 | Decision | Chosen | Alternatives Considered | Rationale |
 |---|---|---|---|
-| Enumeration mechanism | `linkme` distributed slices | `inventory` (ctors); build-script codegen; source scanning | Zero runtime cost, no life-before-main; source scanning violates constraint 2. `inventory` remains the designated escape hatch behind a feature flag if a target's linker defeats sections — deferred until such a target exists (tenet 3). |
+| Enumeration mechanism | `linkme` distributed slices, on every target `linkme` gathers a section on; on a WebAssembly target nothing is enumerated | `inventory` (ctors); build-script codegen; source scanning | Zero runtime cost, no life-before-main; source scanning violates constraint 2. A WebAssembly target is the one target decided for so far, and it is decided without `inventory`: "Amendment 2026-12-09 (WebAssembly targets)", Decisions, below. `inventory` remains a candidate for a target that defeats linker sections and must also run the graph checks — deferred until such a target exists (tenet 3). |
 | Self-reference | `extern crate self as lid_rs` | `proc-macro-crate` name lookup | Zero dependencies, stable; renames declared unsupported rather than engineered for. |
 | Registration static scoping | `const _: () = { static … }` wrapper | Sibling statics with name-mangled uniquifiers (`__LID_IMPL_a3f2`) | Scoping removes the uniqueness problem entirely instead of solving it with hashes; keeps hand-expansion and macro output directly comparable; same wrapper works in future function-body expansion positions. |
 | Join key between `SpecMeta` and `Edge` | Derive-generated `Spec::NAME` associated const (`module_path!()` + ident at the definition site) | `core::any::type_name::<T>()` on both sides; stringified path tokens at the citation site | `type_name` is not const-stable, so it cannot initialize a registration static on stable — proven by compile failure, not assumed. Stringified citation paths break the join when sites path differently. `NAME` is single-sourced at the definition, and the projection doubles as the citation's type assertion and `#[deprecated]` propagation point. |
@@ -263,7 +279,10 @@ leaves — nothing here changes a signature or a test).
    `lid_rs::registry` — expansions address the root, humans read the module.
 
 ### Deferred
-1. `inventory` fallback feature — until a real target defeats linker sections.
+1. `inventory` fallback feature — until a target both defeats linker sections
+   and must run the graph checks. A WebAssembly target defeats the sections
+   and is given no fallback: "Amendment 2026-12-09 (WebAssembly targets)",
+   below, with what `inventory` was measured to do there.
 2. Linker-flag CI matrix (LTO, `--gc-sections` with/without canary tripping) —
    candidate for the slice-3 gate-failure fixtures.
 
@@ -1084,3 +1103,233 @@ None.
 - `lid-rs/src/registry/lld.md`, "Amendment 2026-09-26 (untraced marks)",
   above — the design this change retires in full; every reverted passage
   in this amendment is quoted against that one's own additions.
+
+## Amendment 2026-12-09 (WebAssembly targets)
+
+### Context
+
+A crate that cites claims is often a crate that also ships as a WebAssembly
+component: its library tests run on the host, where the graph checks read the
+registry, and the same source is then compiled for `wasm32-wasip2`. `linkme`
+has no arm for a WebAssembly target, so that second build fails inside
+`lid-rs` itself, before any of the consumer's code is reached. The only way
+through is to compile every citation out of the WebAssembly build by hand,
+which also removes the two things a citation gives that need no registry: the
+compile error on a bad citation, and the `#[implements]` span.
+
+This amendment decides what a WebAssembly target gets. It registers nothing
+and keeps everything else: every registration is still type-checked, every
+`#[implements]` span is still opened, the five registries are empty, and the
+canary answers `false`. The graph checks stay where they already run, in a
+crate's `cargo test --lib` on a target `linkme` gathers a section on.
+
+The mechanism is one attribute and one path. Every registration, hand-written
+or macro-emitted, names `::lid_rs::__private::linkme::distributed_slice`
+("Expansion contract", above). On a WebAssembly target `lid-rs` resolves that
+path to `lid_rs_macros::unregistered`, an attribute that rewrites the
+registration static to an unnamed `const` of the same type and value. No
+macro's output changes, and neither does a hand-written registration.
+
+The attribute's own design, its claims and its fixtures are the macros
+slice's: `lid-rs-macros/src/lld.md`, "Amendment 2026-12-09 (the unregistered
+stand-in)". `OUTCOMES` and `CLAIMED_OWNERS` are the outcome slice's:
+`lid-rs/src/outcome/lld.md`, "Amendment 2026-12-09 (WebAssembly targets)".
+This document carries the decision, the three slices this module declares,
+and the canary.
+
+### Facts
+
+Measured at `4e245fc` with the pinned toolchain (1.97.1) unless a row says
+otherwise, each in a throwaway clone that was discarded.
+
+| Fact | Measured | Method |
+|---|---|---|
+| `lid-rs` on `wasm32-wasip2`, unmodified | 25 errors, five for each of the five slice declarations, all inside `linkme`'s expansion | `cargo check -p lid-rs --target wasm32-wasip2` |
+| Why `linkme` cannot be given an arm from here | a static holding a reference is refused in a custom `#[link_section]` on a WebAssembly target: "statics with a custom `#[link_section]` must be a simple list of bytes on the wasm target" | a one-static probe crate built for `wasm32-wasip2` |
+| Which half of `linkme` refuses the target | the slice declaration only; the element attribute has no error arm, and expands through a `macro_rules!` item named after the slice that the declaration would have emitted | reading `linkme` 0.3.37's expansion (the locked version) and 0.3.38's (the latest) |
+| `lid-rs` on a WebAssembly target under this design | builds for `wasm32-wasip2` and `wasm32-unknown-unknown`; `cargo clippy -p lid-rs --target wasm32-wasip2 -- -D warnings` is clean | the three commands, in the spike |
+| The same tree on the host | `cargo test --lib -p lid-rs -p lid-rs-macros`: every test that passed before passes, none added or removed by the registry's own change | run before and after |
+| A consumer's bad citation on `wasm32-wasip2` | a citation of a path that is no claim fails to compile on a struct, on an enum and in `implements_module!`, with the diagnostics the host gives (E0425, E0277, E0425) | three one-line edits to a consumer crate, built for the target |
+| A consumer's `#[implements]` span on `wasm32-wasip2` | opened, with target `lid`, the fn's name, and `lid.claims` | the consumer's library test binary built for the target and its core module run under `node` with the WASI imports stubbed; no component runtime ran it |
+| The canary on `wasm32-wasip2` | `present()` is `false`; a consumer's `intent_graph!()` test `registry_is_populated` fails with the canary's own message, and its tests that read no registry pass | the same binary, the same way |
+| Size of a consumer's release components | three components, one of them carrying a citation: +14,516, +17,053 and −157 bytes against the same components before the workspace depended on `lid-rs` | `cargo build --release --target wasm32-wasip2`, file sizes compared |
+| `inventory` 0.3.25 on WebAssembly | registers through `.init_array`; `wasm-ld` synthesizes `__wasm_call_ctors`. A `wasm32-unknown-unknown` library enumerates its entries once an export has run the constructors, and a `wasm32-wasip2` command and a libtest binary enumerate them. A `wasm32-wasip2` reactor (a `cdylib` component, the shape a host calls into) built with 1.97.1 exports no `_initialize` and enumerates nothing; built with 1.100.1 it exports `_initialize` and enumerates after it has run | a two-entry probe crate built in each shape, core modules run under `node` with stubbed imports |
+| `linkme` upstream | WebAssembly support was requested in [dtolnay/linkme#86](https://github.com/dtolnay/linkme/issues/86), which is open, and offered in [dtolnay/linkme#127](https://github.com/dtolnay/linkme/pull/127), which the maintainer closed unmerged, pointing to `inventory` for constructor-based behaviour | the two threads, read on 2026-12-09 |
+
+### Design
+
+**The predicate is `target_family = "wasm"`.** It is written as a literal
+`#[cfg]` in `lid-rs`, in three places: the `__private::linkme` path, this
+module's three slice declarations, and the outcome slice's two. It covers
+every WebAssembly target, `wasm32-wasip1`, `wasm32-wasip2`,
+`wasm32-unknown-unknown`, `wasm64` and Emscripten among them. `wasm32-wasip2`
+was measured not to compile `lid-rs` without it (Facts); the others were not
+each measured, and share the rule of the object format that causes the
+failure.
+
+**The path.** `lid_rs::__private` re-exports `linkme` on every other target.
+On a WebAssembly target it declares a module of that name instead, holding
+one item:
+
+```rust,ignore
+#[cfg(not(target_family = "wasm"))]
+pub use linkme;
+pub use ::lid_rs_macros::unregistered;
+#[cfg(target_family = "wasm")]
+pub mod linkme {
+    pub use ::lid_rs_macros::unregistered as distributed_slice;
+}
+```
+
+`__private::unregistered` is exported on every target, which is what lets a
+fixture compiled for the host apply it; nothing on the host reaches it
+otherwise.
+
+**The three slices.** Each `#[distributed_slice]` declaration gains
+`#[cfg(not(target_family = "wasm"))]`, and beside it stands its WebAssembly
+form:
+
+```rust,ignore
+#[cfg(target_family = "wasm")]
+pub static SPECS: [SpecMeta; 0] = [];
+#[cfg(target_family = "wasm")]
+pub static IMPLEMENTATIONS: [Edge; 0] = [];
+#[cfg(target_family = "wasm")]
+pub static VALIDATIONS: [Edge; 0] = [];
+```
+
+A reader that takes `&SPECS` where `&[SpecMeta]` is wanted, or calls `.iter()`
+or `.len()`, compiles against either form: `linkme`'s `DistributedSlice<[T]>`
+dereferences to `[T]`, and `[T; 0]` unsizes to it. `canary::present` is such
+a reader and is unchanged. Code that names the type `DistributedSlice` does
+not compile for a WebAssembly target; nothing in this workspace does, and the
+type is reachable only through `__private`.
+
+**What a WebAssembly build gets.**
+
+- Every citation is type-checked. The registration static's value is still
+  compiled, so the `<Path as ::lid_rs::Spec>::NAME` projection still refuses a
+  path that does not resolve or does not implement `Spec`, and `derive(Spec)`
+  still runs every check it makes of a claim's sentence.
+- Every `#[implements]` span is opened, and every doc line is appended:
+  neither goes through the registry.
+- Nothing is registered. The five registries are empty, and no registration
+  occupies the binary.
+- `canary::present()` is `false`, and so is the outcome canary's answer over
+  `OUTCOMES`.
+
+**What it does not get.** The graph checks. `intent_graph!()`'s tests read
+the canary first and refuse an empty registry by name, so a library test
+binary built for a WebAssembly target fails them rather than passing over
+nothing. They are checks of the source, not of the target: run them where
+`linkme` gathers, which is where `cargo test --lib` runs unless a target is
+forced. Nothing in a non-test build reads the canary.
+
+### Claims
+
+One claim of this slice is narrowed, in place and under its own name: its
+sentence said "a binary" and is true of a binary built for a target `linkme`
+gathers a section on.
+
+```rust,ignore
+/// When [`crate::SPECS`](static@crate::SPECS), [`crate::IMPLEMENTATIONS`] or [`crate::VALIDATIONS`]
+/// is iterated in a binary, built for a target `linkme` gathers a section
+/// on, that links a crate containing registration statics, it shall carry
+/// those registrations.
+#[derive(Spec)]
+pub struct LinkedRegistrationsAreEnumerable;
+```
+
+`CanaryConfirmsRegistryPresence` and `CanaryDetectsAStrippedRegistry` are
+unchanged. Each states what the presence check answers over what it reads,
+and both hold on a WebAssembly target as written: the second is the one that
+applies there.
+
+No claim is added to this slice. That the registries are empty and the canary
+`false` on a WebAssembly target is not a claim anywhere, by the Decisions row
+"What carries 'empty on WebAssembly'", below.
+
+### Validation
+
+`LinkedRegistrationsAreEnumerable` keeps its implementer, `implements_module!`
+over this module, and its validator, both unchanged: the sentence is narrowed
+to what they already show, on the host.
+
+The WebAssembly forms of the three declarations are `#[cfg]`-ed out of every
+host build, so no host test reads them and check 12 generates no mutant for
+them: they are constants with no function body. What holds them is the gate
+step this change adds to the workspace's own (`gate_extra`, in the root
+manifest), after the floor and before the book:
+
+```text
+cargo clippy -p lid-rs --target wasm32-wasip2 --locked -- -D warnings
+```
+
+It fails if `lid-rs` stops compiling for the target, which is the failure
+this amendment removes, and if the WebAssembly-only items draw a lint. It
+runs nothing: no step in the gate executes a WebAssembly binary, and
+`rust-toolchain.toml` names the target so that the pinned toolchain has it.
+
+### Landing
+
+One change lands across three slices, as one set of phase commits and one
+gate: the macros slice's attribute and its claims, this slice's three
+declarations, and the outcome slice's two (Decisions, "One landing", below).
+
+This slice's own part is the `#[cfg]` on `lid-rs/src/registry/mod.rs`'s
+`linkme` import and on each of its three declarations, the three WebAssembly
+declarations, and one reworded sentence. It adds no function and no claim, so
+it has no red of its own to show at Phase 5; the red is the macros slice's
+three new claims. By phase:
+
+1. Phase 1 — this amendment, the two it names, and the README and HLD
+   passages that state the same decision.
+2. Phase 2 — `LinkedRegistrationsAreEnumerable`'s sentence, with the other
+   two slices' claims.
+3. Phase 3 — the declarations in `registry/mod.rs`, beside the path in
+   `lid-rs/src/lib.rs`.
+4. Phase 7 — the root manifest's `gate_extra` entry, `rust-toolchain.toml`'s
+   `targets`, the workflow's step and `CLAUDE.md`'s gate list, with the
+   implementation that first makes the step pass.
+
+### Decisions
+
+| Decision | Chosen | Rejected alternatives | Rationale |
+|---|---|---|---|
+| What a WebAssembly target gets | Nothing registered; every registration still type-checked; spans kept; the graph checks left to a target `linkme` gathers on | `inventory` on WebAssembly, so the registries fill there too; an arm in `linkme` itself; leaving the target unsupported, so a consumer compiles its citations out by hand | The graph checks need the registry once per source tree, and the host run already gives it. `inventory` fills the registry through constructors that a `wasm32-wasip2` reactor built with the pinned toolchain never runs (Facts), so a component would report an empty registry exactly where its shape differs from a test binary's, and a second mechanism would be carried to produce that. `linkme` upstream declined the target (Facts). Leaving it unsupported costs every consumer the bad-citation error and the span on the build they ship. |
+| Where the target is decided | In `lid-rs`, by what one path names: `__private::linkme::distributed_slice` is `linkme`'s attribute or `lid_rs_macros::unregistered` | A `#[cfg]` pair on each emitted static, the registered form and an unnamed `const`; a `macro_rules!` shim in `lid-rs` that every expansion calls; a cfg set by `lid-rs`'s build script | A proc macro runs on the host and cannot see the target, so a per-static pair doubles every expansion at ten emitting sites and writes the predicate into every consumer's expanded code. A shim changes every expansion and the hand-written canary with it. A build-script cfg is set for `lid-rs` alone and is invisible in a consumer's crate, where the expansions are compiled. The path already exists for `linkme`'s own reasons, every registration already names it, and swapping what it names changes no expansion. |
+| The predicate | `target_family = "wasm"` | `linkme`'s own list of supported operating systems, negated; `target_arch = "wasm32"`; `target_os = "wasi"` | A copy of `linkme`'s list goes stale when `linkme` gains a target, and then withholds the registry from a target that has one. `wasm32` omits `wasm64`, and `wasi` omits `wasm32-unknown-unknown`; both fail the same way for the same reason. The family names the reason: the object format has no section a reference may sit in. |
+| The registries' type on a WebAssembly target | `[T; 0]`, an empty array | `&'static [T]`; leaving the five names undeclared there | An undeclared name fails every reader, `canary::present` first. An empty array and a slice reference both serve every reader in the workspace; the array states its emptiness in its type and unsizes where a `DistributedSlice` dereferences, so `&SPECS` means the same thing to a caller on both. |
+| The canary on a WebAssembly target | `present()` unchanged, answering `false` over the empty slices | `present()` answering `true` there by `#[cfg]`; `intent_graph!()` expanding to a `compile_error!` under the predicate | `true` over an empty registry is the vacuous pass the canary exists to refuse. A compile error would break `cargo check --all-targets` for a WebAssembly target on every crate that invokes `intent_graph!()`, to forbid a test run nobody asked for; the named failure at run time already says what happened. |
+| What carries "empty on WebAssembly" | No claim. The limit is stated in README §12 and here, and the gate step compiles the target | A claim validated by a test built for and run on a WebAssembly target; a claim validated on the host by a fixture that imitates the `#[cfg]` | A validator is a `#[cfg(test)]` unit test in the library, run by `cargo test --lib` on the host, where the predicate is false: it cannot observe the WebAssembly declarations at all. Running one on the target needs a WebAssembly runtime in the gate, which this workspace does not have and tenet 3 does not yet justify. A host fixture that re-declares the slices would validate its own copy. What can be observed on the host is claimed: the stand-in places nothing in a slice and keeps the type check (`lid-rs-macros/src/lld.md`), and the presence check answers `false` over empty slices (`CanaryDetectsAStrippedRegistry`). |
+| The gate's WebAssembly step | One `gate_extra` entry: clippy on `lid-rs` for `wasm32-wasip2`, warnings denied | `cargo check` alone; a second entry for `wasm32-unknown-unknown`; `--all-targets` | Clippy is a superset of the check for one compile. The two targets share the predicate and the code under it, so the second compile would show nothing the first does not. `--all-targets` would compile the test harness and `trybuild` for a target the tests are not run on. |
+| One landing | The three slices' parts land together: one set of phase commits, one gate, one version | Three changes in order, each its own phase commits and release: the macros slice's attribute, then this slice's declarations, then the outcome slice's | The only evidence that any part works is `lid-rs` compiling for a WebAssembly target, and it compiles only when the path and all five declarations are present. Landed apart, the first two changes would each pass a gate that cannot see what they are for, and the gate step could join only the third. The cost is the rule that the trunk takes one commit per slice, set aside here and recorded so. |
+| `LinkedRegistrationsAreEnumerable` | Reworded under its own name | A rename with a `#[deprecated]` alias; a second claim for the WebAssembly case | The name stays true of the narrowed sentence, and the implementer and validator are the same items showing the same thing, so a rename would enter Phase 5's red set with nothing to be red about. The WebAssembly case is the row above. |
+
+### Deferred
+
+1. **Running the graph checks on a WebAssembly target.** Needs the registry
+   there, which is `inventory` or its like, and a runtime in the gate. Not
+   started until a consumer has source that only compiles for WebAssembly, so
+   that no host run can stand in.
+2. **Executing a WebAssembly binary in the gate.** The step added here
+   compiles. A consumer's span and canary were observed once, by hand, on a
+   core module under `node` (Facts); no component runtime has run this code.
+
+### References
+
+- `lid-rs-macros/src/lld.md`, "Amendment 2026-12-09 (the unregistered
+  stand-in)" — the attribute, its three claims, its fixtures, and the phase
+  sequence this change lands in.
+- `lid-rs/src/outcome/lld.md`, "Amendment 2026-12-09 (WebAssembly targets)" —
+  `OUTCOMES`, `CLAIMED_OWNERS` and the outcome canary on the same predicate.
+- [dtolnay/linkme#86](https://github.com/dtolnay/linkme/issues/86),
+  [dtolnay/linkme#127](https://github.com/dtolnay/linkme/pull/127) — the
+  request and the declined implementation.
+- [`inventory`](https://docs.rs/inventory) — the constructor-based
+  alternative measured above.
+- README [§5.1](https://bradvoth.github.io/lid-rs/spec/registry.html),
+  [§5.3](https://bradvoth.github.io/lid-rs/spec/registry.html),
+  [§5.4](https://bradvoth.github.io/lid-rs/spec/registry.html) and
+  [§12](https://bradvoth.github.io/lid-rs/spec/limits.html) — the same
+  decision, stated for a consumer.

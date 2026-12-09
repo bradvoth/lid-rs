@@ -996,6 +996,14 @@ emits `linkme::…` paths. Every generated registration therefore carries
 `#[linkme(crate = ::lid_rs::__private::linkme)]`, linkme's wrapper-crate
 override, which redirects those paths through the re-export.
 
+On a WebAssembly target (`target_family = "wasm"`) `linkme` gathers nothing,
+and the same path names something else. There `__private::linkme` is a module
+of `lid-rs`'s own whose `distributed_slice` is a stand-in attribute: it turns
+the registration static into an unnamed `const` of the same type and value,
+so the registration is compiled and checked and nothing is placed in the
+binary. The slices are declared empty — `pub static SPECS: [SpecMeta; 0] =
+[];` and its four siblings. No expansion differs by target.
+
 Generated statics are scoped inside `const _` blocks and carry
 `#[allow(missing_docs, clippy::missing_docs_in_private_items)]` — without the
 allows, check 3 fires on every citation in the crate, catching code the user
@@ -1030,15 +1038,36 @@ by its own mechanism.
 registries. Every registry-based check asserts it first. A stripped section
 becomes a named failure instead of an inferred pass.
 
+On a WebAssembly target the registries are empty by declaration
+([§5.4](https://bradvoth.github.io/lid-rs/spec/registry.html)), so `present()`
+is false there and the registry-based checks fail by that name if they are
+run. Nothing outside those checks reads the canary.
+
 ### 5.4 Where the mechanism leaks
 
 - **Compile errors.** A malformed registration surfaces as a linkme diagnostic
   pointing at expanded code. Mitigate by validating aggressively in the macro and
   emitting `compile_error!` with a LID-rs message before linkme sees bad input.
-- **Target support.** On an exotic target the section trick fails. Ship
-  `inventory` behind `features = ["inventory"]` — it registers via
-  life-before-main constructors, costs a little startup time, and changes only
-  macro output, so the escape hatch is a flag rather than a rewrite.
+- **Target support.** `linkme` gathers a section on the operating systems
+  it names — at 0.3.37: Linux, Android, macOS, iOS, tvOS, Windows, FreeBSD,
+  OpenBSD, illumos, Fuchsia, UEFI, PSP, and bare metal (`target_os =
+  "none"`). On any other target the slice declarations do not compile.
+- **WebAssembly.** The one target outside that list that `lid-rs` decides
+  for. A crate built for `wasm32-wasip2`, `wasm32-unknown-unknown` or any
+  other `target_family = "wasm"` target compiles with its citations in
+  place. Every citation is still type-checked, so a path that does not
+  resolve or is not a `Spec` is the same compile error; every
+  `#[implements]` span is still opened; the derives still implement their
+  traits. Nothing is registered: the five slices are empty, the canary is
+  false, and no registration occupies the binary. The graph checks are
+  therefore the host's: run `cargo test --lib` on a target `linkme` gathers
+  on, which is what it does unless a target is forced, and build for
+  WebAssembly as a second step. A library test binary built for a
+  WebAssembly target fails `intent_graph!()`'s tests at the canary.
+  `inventory`, which registers through life-before-main constructors, was
+  measured as the alternative and not taken: a `wasm32-wasip2` component
+  that a host calls into, built with the pinned toolchain, never runs
+  them.
 - **LTO and `--gc-sections`.** Aggressive linker settings can strip the section.
   The canary catches it; the fix is a documented profile setting.
 - **Dependency audits.** It appears in `cargo tree` and `cargo deny` output.
@@ -1994,7 +2023,15 @@ having independently of this system.
   complexity threshold is a measurement to make ([§7](https://bradvoth.github.io/lid-rs/spec/configuration.html)).
 - **`linkme` has platform edges.** See [§5.4](https://bradvoth.github.io/lid-rs/spec/registry.html). The canary converts silent failure
   into loud failure, but on an unusual target you will be debugging a linker
-  mechanism. The `inventory` fallback exists for that case.
+  mechanism. No fallback is built.
+- **A WebAssembly build has no intent graph.** It type-checks every citation
+  and opens every span, and registers nothing ([§5.4](https://bradvoth.github.io/lid-rs/spec/registry.html)).
+  Checks 10, 11, 21, 22 and the rest that read the registry run on the host
+  build of the same source, and nothing verifies that a crate's host build
+  and its WebAssembly build compile the same items: code under
+  `#[cfg(target_family = "wasm")]` alone is cited, type-checked and never
+  enumerated. This workspace's gate compiles `lid-rs` for `wasm32-wasip2`
+  and runs no WebAssembly binary.
 - **Module-level `implements_module!` is coarse.** It traces by containment, so a
   module that grows past its original claim will carry a citation that's become
   approximate. Treat module size as the check on this — nothing enforces it.
