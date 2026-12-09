@@ -766,4 +766,29 @@ mod tests {
         let t = trybuild::TestCases::new();
         t.compile_fail("tests/ui/error_bound/fail/*.rs");
     }
+
+    // ---- Amendment 2026-12-09 (the unregistered stand-in) -----------------
+
+    /// One `TestCases` over `tests/ui/unregistered/` is the whole proof for
+    /// the stand-in `lid-rs` puts in `linkme::distributed_slice`'s place on a
+    /// target `linkme` gathers no section on. It is applied here on the host,
+    /// under `linkme`'s own slices, as `lid_rs::__private::unregistered`.
+    ///
+    /// `pass/reaches_no_registry.rs` is run as well as compiled: its `main`
+    /// asserts that `lid_rs::SPECS` carries a control registered through
+    /// `linkme` and does not carry the static under the stand-in. The three
+    /// `fail/` fixtures are a value of another type and a citation path that
+    /// names nothing — the static's value is still compiled — and a static
+    /// naming a slice of another element type.
+    #[test]
+    #[validates(
+        crate::lid_rs_macros::spec::AnUnregisteredStaticReachesNoRegistry,
+        crate::lid_rs_macros::spec::AnUnregisteredStaticWhoseValueDoesNotCompileFailsToCompile,
+        crate::lid_rs_macros::spec::AnUnregisteredStaticNamingASliceOfAnotherTypeFailsToCompile
+    )]
+    fn an_unregistered_static_reaches_no_registry() {
+        let t = trybuild::TestCases::new();
+        t.compile_fail("tests/ui/unregistered/fail/*.rs");
+        t.pass("tests/ui/unregistered/pass/*.rs");
+    }
 }
