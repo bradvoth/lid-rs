@@ -232,6 +232,17 @@ fn outcome_registration(ident: &Ident, variant: &Ident) -> TokenStream {
     }
 }
 
+/// Expands the stand-in for `linkme::distributed_slice` on a target with no
+/// linker-section arm: the registration static as an unnamed `const`.
+///
+/// The static's own attributes are kept, less `#[linkme(crate = ..)]`, which
+/// is inert only under the attribute this one stands in for. The second const
+/// is the check `linkme` makes of an element against its slice: the slice the
+/// registration names must hold the static's type.
+pub fn unregistered(_slice: TokenStream, _item: TokenStream) -> syn::Result<TokenStream> {
+    todo!()
+}
+
 /// Rejects derive targets that are not plain unit structs.
 fn ensure_unit_struct(item: &DeriveInput) -> syn::Result<()> {
     let unit = matches!(&item.data, Data::Struct(s) if matches!(s.fields, Fields::Unit));
