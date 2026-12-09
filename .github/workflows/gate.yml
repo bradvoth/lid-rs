@@ -22,6 +22,10 @@ jobs:
       - run: cargo package -p lid-rs -p lid-rs-macros -p cargo-lid-rs -p lid-rs-shape --allow-dirty
       - run: cargo run -p cargo-lid-rs -- sync --check
       - run: cargo run -p cargo-lid-rs -- mutants --diff-base origin/main
+      # `lid-rs` registers nothing on a WebAssembly target and no host test
+      # compiles that half of it; `rustup show` installed the target, which
+      # rust-toolchain.toml names.
+      - run: cargo clippy -p lid-rs --target wasm32-wasip2 --locked -- -D warnings
       # The book is assembled by inclusion; a renamed anchor or moved doc
       # breaks its build, and that breakage gates here, not only at deploy.
       - name: Install mdBook
